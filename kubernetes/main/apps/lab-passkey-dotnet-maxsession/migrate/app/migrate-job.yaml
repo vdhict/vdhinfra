@@ -59,6 +59,9 @@ spec:
               value: "Host=pp-dotnet-pg-rw.lab-passkey-dotnet-maxsession.svc.cluster.local;Port=5432;Database=passkeypoint;Username=$(PGUSER_MIGRATOR);Password=$(PGPASSWORD_MIGRATOR);SSL Mode=VerifyFull;Root Certificate=/tls/pg/ca.crt"
             - {name: HOME, value: /tmp}
           securityContext:
+            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
+            runAsUser: 65532
+            runAsGroup: 65532
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
