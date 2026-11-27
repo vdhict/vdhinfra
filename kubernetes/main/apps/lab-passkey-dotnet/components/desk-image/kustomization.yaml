@@ -27,10 +27,17 @@
 #   b9a1b6d idp_unavailable refusal for Entra outages at the code exchange + tests through the real MSAL catch), built +
 #   signed by k8s-engineer (grype gate 0, cosign verify + slsaprovenance1 vs OOB key, evidence 20261107t2049z/2055z-desk-10d8340-*).
 #   Same base (mcr aspnet 84def277), migrations V001-V012 same set. Was e0f369e6 (0404ac1). Rollback: git revert.
+#   chg-2026-11-24-003 (27-11, v13c gate): desk-c3b9b59 = mypka-bot/passkey-point-dotnet c3b9b596e467d235ab4082b9c82cf076523b5c30
+#   (v13c + runtime re-pin, parent 557e3a6, tree 53e1ae7d; Red Hat Hardened aspnet-runtime 407bc1e0, .NET 10.0.15, openssl 0.5.hum1,
+#   SDK 10.0.115, user 65532), list 4ae7bb9a (amd64 8d64376a, arm64 0e548608), built + signed by k8s-engineer 2026-11-26
+#   (grype gate 0 both arches, cosign verify + slsaprovenance1 vs OOB key, evidence ops/evidence/chg-2026-11-24-003/106-107-*;
+#   Argus GO 11:41Z; gate of record 115-119 PASSED on c3b9b59). Line change back to the v13c line; migrations V001-V012 same
+#   versions (comment-only SQL deltas; the migrator records versions only). Replaces the unpinned desk-557e3a6 build (old base
+#   7efd2bb3, High CVE-2026-124709 in openssl). Was abfa7f25 (10d8340). Rollback: git revert.
 # A new desk build: change digest (and the comment), and the Job names in migrate/app + grants/app (immutable Jobs).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: passkey-point-desk
     newName: forge.bluejungle.net/palamedes/passkey-point-dotnet
-    digest: sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+    digest: sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
