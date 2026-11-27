@@ -13,10 +13,6 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: pp-dotnet-pg
-  # chg-2026-11-20-040 PP asleep: CNPG declarative hibernation (pod stops, PVC + data stay). Wake: git revert
-  # the hibernation commit (Flux drops the annotation); runbook docs/runbooks/passkey-point-wake.md.
-  annotations:
-    cnpg.io/hibernation: "on"
 spec:
   # hibernated, chg-2026-11-20-040; revert on wake (set true or drop; runbook passkey-point-wake.md).
   # No pods while hibernated, so the PDB would only fire KubePdbNotEnoughHealthyPods.
