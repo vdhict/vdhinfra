@@ -1,0 +1,62 @@
+# chg-2026-11-28-111 wq-183 Grafana OIDC role mapping, measured 2026-11-28T14:42:34Z
+# Grafana 12.3.1, chart 10.5.15. User ids hashed md5('wq183-'||id)[:8]; no names/emails.
+## live grafana.ini (pod), auth sections, url/secret lines removed
+[auth.generic_oauth]
+client_id = grafana
+empty_scopes = false
+enabled = true
+groups_attribute_path = groups
+login_attribute_path = preferred_username
+name = Authelia
+name_attribute_path = name
+scopes = openid profile email groups
+use_pkce = true
+[auth.generic_oauth.group_mapping]
+org_id = 1
+role_attribute_path = contains(groups[*], 'admin') && 'Admin' || contains(groups[*], 'people') && 'Viewer'
+
+[auth.ldap]
+## finding 1: role_attribute_path sits in [auth.generic_oauth.group_mapping], a section OSS Grafana does not read -> mapping never applied
+## finding 2: path names groups 'admin' and 'people'; LLDAP has neither (it has 'admins', 'users', ...) -> would match nobody even if read
+## sso_setting overrides in DB (rows):
+0
+## Grafana users by auth/role (read-only txn), non-service-accounts
+auth|role|server_admin|n|seen90d
+local|Admin|t|1|0
+oauth_generic_oauth|Viewer|f|1|0
+(2 rows)
+uid|auth|role|last_seen
+5a22754c|local|Admin|2026-06-21
+65fb2d82|oauth_generic_oauth|Viewer|2026-06-21
+(2 rows)
+## OIDC user -> LLDAP groups (hash of login) and all LLDAP group profiles (counts)
+oidc_users=1
+b9e8f408 in_lldap=1 groups=admins,gezin,ouders,owui-profiel-4,teamregie,users,vikunja
+admins,gezin,ouders,owui-profiel-N,teamregie,users,vikunja|1
+gezin,owui-profiel-N|1
+gezin,owui-profiel-N|1
+gezin,owui-profiel-N|1
+admins,lldap_admin,users|1
+owui-keuken|1
+## Grafana OIDC log lines last 14d (Loki, app=grafana |~ oauth): 0 series returned
+## role per group profile, current (old) vs proposed path, offline jmespath 1.0.1 on synthetic claims
+oidc-user-today (admins,gezin,ouders,owui-profiel-N,teamregie,users,vikunja): old=False new='Admin'
+service admin (admins,lldap_admin,users): old=False new='Admin'
+family member (gezin,owui-profiel-N) x3: old=False new=False
+kitchen account (owui-keuken): old=False new=False
+no groups: old=False new=False
+## rendered grafana.ini after change (helm template grafana 10.5.15)
+[auth.generic_oauth]
+allow_assign_grafana_admin = false
+client_id = grafana
+empty_scopes = false
+enabled = true
+groups_attribute_path = groups
+login_attribute_path = preferred_username
+name = Authelia
+name_attribute_path = name
+role_attribute_path = contains(groups[*], 'admins') && 'Admin' || contains(groups[*], 'users') && 'Viewer'
+role_attribute_strict = true
+scopes = openid profile email groups
+use_pkce = true
+[auth.ldap]
