@@ -1,0 +1,65 @@
+---
+# chg-2026-11-28-112 step 8/9 (Argus C7, O4): mint one Open WebUI session per test account per run, in-cluster, and
+# store it in family-ai/teamtest-session-{v,k}. Suspended template, started per test run:
+#   kubectl -n security create job --from=cronjob/teamtest-session teamtest-session-<stamp>
+# backoffLimit 0 + restartPolicy Never: a failed login is never retried (Authelia regulation, C7).
+# chat/auth -> 172.16.2.253 (envoy-gezin): the exact surface a tailnet device gets.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: teamtest-session
+  annotations:
+    # shell/${} inside: Flux postBuild must not substitute here
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: teamtest-login
+          automountServiceAccountToken: true
+          enableServiceLinks: false
+          hostAliases:
+            - ip: 172.16.2.253
+              hostnames: [chat.bluejungle.net, auth.bluejungle.net]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: session
+              # same pinned image as open-webui/kennisdienst (python3 + certifi); nothing from Open WebUI is imported
+              image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
+              command: ["python3", "-I", "-B", "/code/session_token.py"]
+              env:
+                - {name: TEAMTEST_V_USER, value: teamtest-v}
+                - {name: TEAMTEST_K_USER, value: teamtest-k}
+                - name: TEAMTEST_V_PASS
+                  valueFrom: {secretKeyRef: {name: teamtest-login-v, key: password}}
+                - name: TEAMTEST_K_PASS
+                  valueFrom: {secretKeyRef: {name: teamtest-login-k, key: password}}
+                - {name: HOME, value: /tmp}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: code, mountPath: /code, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: code
+              configMap: {name: teamtest-session-code}
+            - name: tmp
+              emptyDir: {sizeLimit: 16Mi}

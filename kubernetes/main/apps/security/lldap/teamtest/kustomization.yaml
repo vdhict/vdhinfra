@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112: passwords + the two Jobs (as suspended CronJobs, started by hand with create job --from).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./passwords.yaml
+  - ./serviceaccount.yaml
+  - ./setpw-cronjob.yaml
+  - ./session-cronjob.yaml
+configMapGenerator:
+  - name: teamtest-session-code
+    files:
+      - ./files/session_token.py
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

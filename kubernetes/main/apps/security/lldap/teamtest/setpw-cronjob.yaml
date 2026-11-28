@@ -1,0 +1,65 @@
+---
+# chg-2026-11-28-112 step 7 [owner YES]: set the generated passwords on the lldap accounts teamtest-v / teamtest-k
+# (the accounts themselves are created by hack/ops/chg-2026-11-28-112-lldap-users.py first). Suspended template:
+#   kubectl -n security create job --from=cronjob/teamtest-lldap-setpw teamtest-lldap-setpw-<stamp>
+# The user password goes in through env LLDAP_USER_PASSWORD (the tool's own env input); the lldap admin password is
+# argv of lldap_set_password inside this single-purpose pod only. No output but the tool's status line per user.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: teamtest-lldap-setpw
+  annotations:
+    # shell/${} inside: Flux postBuild must not substitute here
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: setpw
+              image: ghcr.io/lldap/lldap:v0.6.2@sha256:9e605a66c02514bfcffd1b67cafb1e98d50992216bb2871d7ae44622047dd09d
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  A="${LLDAP_USER_DN%%,*}"; A="${A#*=}"
+                  for U in v k; do
+                    eval "P=\${PW_$U}"
+                    [ "${#P}" -eq 32 ] || { echo "teamtest-$U: generated password missing"; exit 1; }
+                    LLDAP_USER_PASSWORD="$P" /app/lldap_set_password --base-url http://lldap.security.svc.cluster.local:8080 \
+                      --admin-username "$A" --admin-password "$LLDAP_LDAP_USER_PASS" --username "teamtest-$U" >/dev/null 2>&1 \
+                      && echo "teamtest-$U: password set" || { echo "teamtest-$U: FAILED"; exit 1; }
+                  done
+              env:
+                - name: LLDAP_USER_DN
+                  valueFrom: {secretKeyRef: {name: lldap-secret, key: LLDAP_USER_DN}}
+                - name: LLDAP_LDAP_USER_PASS
+                  valueFrom: {secretKeyRef: {name: lldap-secret, key: LLDAP_LDAP_USER_PASS}}
+                - name: PW_v
+                  valueFrom: {secretKeyRef: {name: teamtest-login-v, key: password}}
+                - name: PW_k
+                  valueFrom: {secretKeyRef: {name: teamtest-login-k, key: password}}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 16Mi}
+                limits: {memory: 64Mi}
