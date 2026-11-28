@@ -1,0 +1,68 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112: hermes-profiel-test ("Testprofiel team"), the team's adult test profile = profiel-1's shape
+# (Studio only, plugins kennis/model-providers/webeerlijk, toolsets memory/session_search/kennis/web), with its OWN
+# empty 2Gi PVC (no VolSync), own gateway key, own kennis token, own squid port 3135. Reached only from Open WebUI
+# connection 5 by group owui-profiel-test (design ev 61 §1b/§1c).
+# NOT wired into ../kustomization.yaml until ./bundle.sops.yaml exists: Mack's NEUTRALISED copy of the profiel-1
+# bundle (Argus C5: no person-specific fact in SOUL/config; owner YES on what is copied). Secret name in the bundle:
+# family-ai-hermes-profiel-bundle (kustomize suffixes it to -test).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+nameSuffix: "-test"
+labels:
+  - pairs:
+      app.kubernetes.io/instance: hermes-profiel-test
+    includeSelectors: true
+    includeTemplates: true
+resources:
+  - ../base
+  - ./externalsecret.yaml
+  - ./bundle.sops.yaml
+patches:
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
+        value: family-ai-hermes-profiel-test
+      # API_SERVER_KEY + KENNIS_TOKEN: the ONE generated source (../../teamtest/tokens), also read by OWUI and kennisdienst
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {secretRef: {name: family-ai-teamtest-v-tokens}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: API_SERVER_MODEL_NAME, value: hermes-agent-profiel-test}
+      # web-extract caller id -> squid port 3135 (same deny rules as every port, Argus C10)
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: FIRECRAWL_API_KEY, value: profiel-test}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KENNIS_URL, value: "http://kennisdienst.family-ai.svc.cluster.local:8088"}
+      # as profiel-1 (chg-2026-11-17-011 C1): Studio only, so a private hit stays local
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KENNIS_MODUS, value: lokaal}
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests
+        value: {cpu: 20m, memory: 256Mi}
+  # no gezin plugin and no token (as profiel-1)
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hermes-profiel
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: GEZIN_URL
+                    $patch: delete
+  - target: {kind: PersistentVolumeClaim, name: hermes-profiel-data}
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 2Gi

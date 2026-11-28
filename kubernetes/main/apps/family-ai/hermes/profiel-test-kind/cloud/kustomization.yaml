@@ -1,0 +1,54 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112 OPTIONAL Component: cloud route ON for hermes-profiel-test-kind, within the existing shared cap
+# and cost tripwire (one more consumer of hermes-cloud-spend-shared). NOT referenced anywhere. BLOCKED until:
+#   1. Mack: family-cloud accepts person "profiel-test-kind" (state person_usd keys, sticky-profiel-test-kind.json)
+#      and hermes/cloud-spend/cloud-spend-init.py PEOPLE/STICKY include it, with a migration that adds the key to
+#      the live month.json under the flock (today set(person_usd) == {profiel-1,2,3} is enforced on both sides);
+#   2. owner YES on cloud for the child test (money);
+#   3. CNP hermes-profiel-test-kind-cloud (api.anthropic.com:443, copy of hermes-profiel-3-cloud.yaml) + the
+#      CLOUD_API_KEY entry in ../externalsecret.yaml + hack/family-ai/check-cloud-wiring.py --cloud on the render.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: HERMES_IMAGE, value: "docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CLOUD_SPEND_PATH, value: /cloud-spend/month.json}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: cloud-spend, mountPath: /cloud-spend}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: cloud-spend
+          persistentVolumeClaim: {claimName: hermes-cloud-spend-shared}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: cloud-spend-init
+          configMap: {name: hermes-cloud-spend-init-shared, defaultMode: 0555}
+      - op: add
+        path: /spec/template/spec/initContainers/-
+        value:
+          name: cloud-spend-init
+          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          command: ["/opt/hermes/.venv/bin/python", "-I", "/cloud-spend-init/cloud-spend-init.py"]
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: cloud-spend, mountPath: /cloud-spend}
+            - {name: data, mountPath: /opt/data}
+            - {name: cloud-spend-init, mountPath: /cloud-spend-init, readOnly: true}

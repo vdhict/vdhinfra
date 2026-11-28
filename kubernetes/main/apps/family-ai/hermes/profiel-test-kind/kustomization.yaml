@@ -1,0 +1,53 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112: hermes-profiel-test-kind ("Testprofiel kind") = profiel-3's shape (plugins gezin/huiswerk/lesstof/
+# model-providers, toolsets memory/gezin) with its OWN empty 2Gi PVC (no VolSync), own gateway/kennis/gezin tokens.
+# CLOUD ROUTE: OFF in this overlay (no CLOUD_API_KEY -> family-cloud answers on the Studio, rule cloud_off).
+#   The proposal asks for cloud ON; ./cloud is the ready Component, deliberately NOT referenced, because the current
+#   family-cloud code and cloud-spend-init accept ONLY person profiel-1/2/3 in the shared ledger (measured
+#   2026-11-28: set(person_usd) must equal {profiel-1,2,3}; sticky-profiel-[123].json). A copy that keeps
+#   person=profiel-3 would book test spend on the child's share and share its sticky store; a new person key would
+#   make the router fail closed. Needs Mack's code first (see ./cloud/kustomization.yaml).
+# Kennis (Argus C4): the token reaches ONLY huiswerk-profiel-test-kind (1-unit placeholder). lesstof-profiel-3 lives
+#   entirely on /prive (no public part), so it is NOT granted.
+# NOT wired into ../kustomization.yaml until ./bundle.sops.yaml exists (Mack, neutralised profiel-3 bundle, Argus C5,
+#   with family-cloud settings person != profiel-3).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+nameSuffix: "-test-kind"
+labels:
+  - pairs:
+      app.kubernetes.io/instance: hermes-profiel-test-kind
+    includeSelectors: true
+    includeTemplates: true
+resources:
+  - ../base
+  - ./externalsecret.yaml
+  - ./bundle.sops.yaml
+# components:
+#   - ./cloud   # ONLY after Mack's person-key code + owner YES on cloud for the test child (money)
+patches:
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
+        value: family-ai-hermes-profiel-test-kind
+      # API_SERVER_KEY + KENNIS_TOKEN + GEZIN_TOKEN (../../teamtest/tokens)
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {secretRef: {name: family-ai-teamtest-k-tokens}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: API_SERVER_MODEL_NAME, value: hermes-agent-profiel-test-kind}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KENNIS_URL, value: "http://kennisdienst.family-ai.svc.cluster.local:8088"}
+      # GEZIN_URL stays from ../base: gezinsdienst subject test-kind (gezinsdienst config, separate step)
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests
+        value: {cpu: 20m, memory: 256Mi}
+  - target: {kind: PersistentVolumeClaim, name: hermes-profiel-data}
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 2Gi
