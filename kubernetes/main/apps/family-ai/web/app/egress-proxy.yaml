@@ -38,6 +38,7 @@ spec:
     - {name: profiel-2, port: 3132, targetPort: profiel-2}
     - {name: profiel-3, port: 3133, targetPort: profiel-3}
     - {name: profiel-4, port: 3134, targetPort: profiel-4}
+    - {name: profiel-test, port: 3135, targetPort: profiel-test}   # chg-2026-11-28-112
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -79,6 +80,7 @@ spec:
             - {name: profiel-2, containerPort: 3132}
             - {name: profiel-3, containerPort: 3133}
             - {name: profiel-4, containerPort: 3134}
+            - {name: profiel-test, containerPort: 3135}   # chg-2026-11-28-112
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

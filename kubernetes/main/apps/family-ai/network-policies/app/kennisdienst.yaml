@@ -28,6 +28,16 @@ spec:
             app.kubernetes.io/instance: hermes-profiel-3
       toPorts:
         - ports: [{port: "8088", protocol: TCP}]
+    # chg-2026-11-28-112: the two team test profiles; each token grants only public/placeholder collections (Argus C4)
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: hermes
+            app.kubernetes.io/instance: hermes-profiel-test
+        - matchLabels:
+            app.kubernetes.io/name: hermes
+            app.kubernetes.io/instance: hermes-profiel-test-kind
+      toPorts:
+        - ports: [{port: "8088", protocol: TCP}]
   # Explicit empty rule: default-deny for egress even if default-deny.yaml
   # is ever changed.
   egress:
@@ -82,6 +92,40 @@ spec:
     matchLabels:
       app.kubernetes.io/name: hermes
       app.kubernetes.io/instance: hermes-profiel-3
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: kennisdienst
+      toPorts:
+        - ports: [{port: "8088", protocol: TCP}]
+---
+# chg-2026-11-28-112
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hermes-profiel-test-kennis
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes
+      app.kubernetes.io/instance: hermes-profiel-test
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: kennisdienst
+      toPorts:
+        - ports: [{port: "8088", protocol: TCP}]
+---
+# chg-2026-11-28-112
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hermes-profiel-test-kind-kennis
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes
+      app.kubernetes.io/instance: hermes-profiel-test-kind
   egress:
     - toEndpoints:
         - matchLabels:

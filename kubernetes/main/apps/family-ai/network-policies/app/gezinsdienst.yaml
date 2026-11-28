@@ -29,7 +29,8 @@ spec:
           matchExpressions:
             - key: app.kubernetes.io/instance
               operator: In
-              values: [hermes-profiel-2, hermes-profiel-3]
+              # chg-2026-11-28-112: + the child test profile (own subject test-kind, signaal false, Argus C9)
+              values: [hermes-profiel-2, hermes-profiel-3, hermes-profiel-test-kind]
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
           rules:
