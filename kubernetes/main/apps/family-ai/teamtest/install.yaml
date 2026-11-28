@@ -1,0 +1,60 @@
+---
+# chg-2026-11-28-112 (tsk-2026-11-28-202): standing team test access to the family chat. Design ev 61, Argus C1-C12.
+# Both Kustomizations land SUSPENDED: merging this file creates nothing in family-ai. Each step un-suspends its own
+# Kustomization in its own commit (canary + automatic rollback per step, AGR-109). Rollback of everything:
+# hack/ops/chg-2026-11-28-112-rollback.sh.
+#   family-ai-teamtest-tokens  step 3a: the 5 generated tokens (2 gateway, 2 kennis, 1 gezin). [owner YES]
+#   family-ai-teamtest-access  step 8 : empty session-token Secrets + RBAC (writer = security/teamtest-login Job,
+#                                       reader = SA teamtest-reader, get-only on the two session Secrets, Argus C7)
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app family-ai-teamtest-tokens
+  namespace: flux-system
+spec:
+  suspend: true
+  targetNamespace: family-ai
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: family-ai
+      app.kubernetes.io/component: teamtest
+  dependsOn:
+    - name: family-ai-network-policies
+    - name: external-secrets-stores
+  path: ./kubernetes/main/apps/family-ai/teamtest/tokens
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app family-ai-teamtest-access
+  namespace: flux-system
+spec:
+  suspend: true
+  targetNamespace: family-ai
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: family-ai
+      app.kubernetes.io/component: teamtest
+  dependsOn:
+    - name: family-ai-teamtest-tokens
+  path: ./kubernetes/main/apps/family-ai/teamtest/access
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

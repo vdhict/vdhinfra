@@ -27,3 +27,4 @@ resources:
   - ./huiswerk-refresh/install.yaml   # chg-2026-10-15-001
   - ./cloud-cutover/install.yaml   # chg-2026-11-17-011 (G5 lock, G6 alerts, G7 probe; build + drill)
   - ./cloud-digest/install.yaml   # chg-2026-11-22-008 (G8 monthly digest)
+  - ./teamtest/install.yaml   # chg-2026-11-28-112 team test access (lands suspended)

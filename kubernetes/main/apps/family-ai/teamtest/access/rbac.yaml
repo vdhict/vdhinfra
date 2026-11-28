@@ -1,0 +1,55 @@
+---
+# writer: the in-cluster login Job (namespace security, SA teamtest-login) may get + patch ONLY the two session Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: teamtest-session-writer
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [teamtest-session-v, teamtest-session-k]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: teamtest-session-writer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: teamtest-session-writer
+subjects:
+  - kind: ServiceAccount
+    name: teamtest-login
+    namespace: security
+---
+# reader: the Mini-side runner (Argus C7). Token minted per run with `kubectl create token --duration=24h` (or less);
+# GET on the two session Secrets only. Never the password Secrets (they are in another namespace and named nowhere here).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: teamtest-reader
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: teamtest-session-reader
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [teamtest-session-v, teamtest-session-k]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: teamtest-session-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: teamtest-session-reader
+subjects:
+  - kind: ServiceAccount
+    name: teamtest-reader
+    namespace: family-ai

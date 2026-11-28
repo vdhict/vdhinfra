@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112 step 3a: the ONE source of every test token (Argus answer 6: ESO-generated, in-cluster only,
+# never on the Mini, refreshInterval 0). Consumers reference these Secrets by name:
+#   family-ai-teamtest-v-tokens  API_SERVER_KEY -> hermes-profiel-test (envFrom) + OWUI connection 5 (in-pod script)
+#                                KENNIS_TOKEN   -> hermes-profiel-test (envFrom) + kennisdienst KENNIS_TOKEN_PROFIEL_TEST
+#   family-ai-teamtest-k-tokens  API_SERVER_KEY -> hermes-profiel-test-kind + OWUI connection 6
+#                                KENNIS_TOKEN   -> hermes-profiel-test-kind + kennisdienst KENNIS_TOKEN_PROFIEL_TEST_KIND
+#                                GEZIN_TOKEN    -> hermes-profiel-test-kind + gezinsdienst GEZIN_TOKEN_TEST_KIND
+# Rotation = delete the Secret (reviewed rollback script) and let ESO regenerate; then re-run the OWUI script (apply).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./generators.yaml
+  - ./externalsecrets.yaml

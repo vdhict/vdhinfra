@@ -1,0 +1,11 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-112 step 8 (Argus C7, O4 only): where the Open WebUI session tokens of the two test accounts live.
+# No password is here: the passwords live in the security namespace next to lldap and are read ONLY by the login Job
+# (kubernetes/main/apps/security/lldap/teamtest). The Mini holds nothing but a <=24h token of SA teamtest-reader,
+# which can GET exactly the two session Secrets below (resourceNames) and nothing else.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./session-secrets.yaml
+  - ./rbac.yaml
