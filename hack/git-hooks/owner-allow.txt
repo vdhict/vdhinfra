@@ -1,0 +1,7 @@
+# Owner own-name tokens (lower case, one per line). A family term whose words are ALL listed here is not scanned.
+# Reviewed file: changes need review. Never add a family member or client name here.
+sander
+heijden
+sheijden
+van
+der

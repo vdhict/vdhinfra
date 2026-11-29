@@ -1,0 +1,2 @@
+# Reviewed fingerprints: sha256 of one added line (no leading +, no newline), 64 hex chars, one per line.
+# Allows a known false positive on that exact line only. Compute: printf %s "$line" | shasum -a 256

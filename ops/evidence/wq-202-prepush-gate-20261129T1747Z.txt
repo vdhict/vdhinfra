@@ -1,0 +1,24 @@
+wq-202 pre-push gate evidence 20261129T1747Z (no terms printed)
+PASS clean push passes
+PASS client-term line refused
+PASS family-term line refused
+PASS owner name passes
+PASS SOPS file exempt from client scan
+PASS allowlisted fingerprint passes
+PASS near-miss line (other fingerprint) refused
+PASS missing client list fails closed
+PASS missing family list fails closed
+PASS missing client_filter fails closed
+PASS new-branch push refused on client
+PASS new-branch clean push passes
+PASS term added then removed in history refused
+RESULT: pass=13 fail=0
+--- dry run vs origin/main~5..origin/main (1a85b8cf):
+pre-push: push refused. Fix the lines (or, if a reviewed false positive, add its line fingerprint to hack/git-hooks/term-allow.txt). Do NOT use --no-verify (forbidden).
+REFUSED: hack/ops/chg-2026-11-28-114-b1/b1_reconcile_counts.py:10 (family)
+REFUSED: hack/ops/chg-2026-11-28-114-check.sh:118 (family)
+REFUSED: hack/ops/chg-2026-11-28-114-check.sh:119 (family)
+REFUSED: hack/ops/chg-2026-11-28-114-check.sh:126 (family)
+REFUSED: hack/ops/chg-2026-11-28-114-check.sh:127 (family)
+REFUSED: hack/ops/chg-2026-11-28-114-push-canary.sh:105 (family)
+dry rc=
