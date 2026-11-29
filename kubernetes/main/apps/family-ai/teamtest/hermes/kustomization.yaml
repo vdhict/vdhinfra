@@ -1,0 +1,10 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# chg-2026-11-28-114: the two team test Hermes profiles, applied by Flux family-ai-teamtest-hermes AFTER the generated
+# tokens exist (their pods read family-ai-teamtest-{v,k}-tokens). Kept out of ../../hermes/kustomization.yaml so that
+# the family Kustomization family-ai-hermes never waits on, or prunes with, the test profiles.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../hermes/profiel-test
+  - ../../hermes/profiel-test-kind

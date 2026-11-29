@@ -102,14 +102,13 @@ spec:
             # Mack's toegang.json: token env name -> collections it may search.
             # chg-2026-10-19-001: lesstof-profiel-2/-3 live only on /prive (filled before this line lands; an unknown
             # collection here makes kennisdienst exit). Same book units in both, each readable by its own token only.
-            # chg-2026-11-28-112 (Argus C4): the team test tokens never name a collection that has a /prive part.
-            #   zeevaart-openbaar = the SAME public zeevaart Secret mounted a second time; /prive has no dir of that
-            #   name, so it holds the public units only (check script asserts extra == 0 for it).
-            #   huiswerk-profiel-test-kind = the 1-unit placeholder. lesstof-profiel-3 is entirely /prive: not granted.
-            - {name: KENNIS_TOEGANG, value: '{"KENNIS_TOKEN_PROFIEL_1": ["zeevaart"], "KENNIS_TOKEN_PROFIEL_2": ["huiswerk-profiel-2", "lesstof-profiel-2"], "KENNIS_TOKEN_PROFIEL_3": ["huiswerk-profiel-3", "lesstof-profiel-3"], "KENNIS_TOKEN_PROFIEL_TEST": ["zeevaart-openbaar"], "KENNIS_TOKEN_PROFIEL_TEST_KIND": ["huiswerk-profiel-test-kind"]}'}
+            # chg-2026-11-28-114 (Argus C4/B8): each team test token names EXACTLY one collection, Mack's made-up set
+            #   (family-ai-cluster 2a24892 content/test-kennis, ConfigMaps below, never on /prive; no /prive dir of either
+            #   name - the check script asserts it). zeevaart and lesstof-profiel-3 answer 403 to both test tokens.
+            - {name: KENNIS_TOEGANG, value: '{"KENNIS_TOKEN_PROFIEL_1": ["zeevaart"], "KENNIS_TOKEN_PROFIEL_2": ["huiswerk-profiel-2", "lesstof-profiel-2"], "KENNIS_TOKEN_PROFIEL_3": ["huiswerk-profiel-3", "lesstof-profiel-3"], "KENNIS_TOKEN_PROFIEL_TEST": ["vakkennis-test"], "KENNIS_TOKEN_PROFIEL_TEST_KIND": ["lesstof-profiel-test-kind"]}'}
             # The two test tokens come from the ONE generated source (../../teamtest/tokens). optional:false on purpose:
-            # this commit lands only AFTER both Secrets exist (run script pre-check), and a missing token must not
-            # start a kennisdienst that silently drops a grant.
+            # Flux applies this only after family-ai-teamtest-tokens is Ready (dependsOn in ../install.yaml), so the
+            # Recreate rollout never starts without them.
             - name: KENNIS_TOKEN_PROFIEL_TEST
               valueFrom:
                 secretKeyRef: {name: family-ai-teamtest-v-tokens, key: KENNIS_TOKEN}
@@ -139,10 +138,8 @@ spec:
             requests:
               cpu: 50m
               memory: 2Gi
-            # chg-2026-11-28-112: + zeevaart-openbaar (~1236 public units, +16 %); memory.peak measured 2,666,086,400 B
-            # (2.48 GiB) at 7852 units on 2026-11-28 -> ~2.9 GiB expected, so the limit goes to 3.5Gi.
             limits:
-              memory: 3584Mi
+              memory: 3Gi
           # /gezond answers only once every index is built (~40 s measured).
           startupProbe:
             httpGet: {path: /gezond, port: http}
@@ -164,9 +161,9 @@ spec:
             - {name: zeevaart, mountPath: /kennis/collecties/zeevaart, readOnly: true}
             - {name: models, mountPath: /models, readOnly: true}
             - {name: prive, mountPath: /prive, readOnly: true}
-            # chg-2026-11-28-112 (Argus C4): public-only twin of zeevaart and the test child's placeholder
-            - {name: zeevaart, mountPath: /kennis/collecties/zeevaart-openbaar, readOnly: true}
-            - {name: huiswerk-leeg, mountPath: /kennis/collecties/huiswerk-profiel-test-kind, readOnly: true}
+            # chg-2026-11-28-114 (Argus C4/B8/B9): the team test collections, made-up text, data path (not the image)
+            - {name: test-vakkennis, mountPath: /kennis/collecties/vakkennis-test, readOnly: true}
+            - {name: test-lesstof, mountPath: /kennis/collecties/lesstof-profiel-test-kind, readOnly: true}
             # chg-2026-10-15-001: public placeholder per homework collection (one unit), so a token can name the
             # collection before the first fill; the private files join it from /prive/huiswerk-profiel-N.
             - {name: huiswerk-leeg, mountPath: /kennis/collecties/huiswerk-profiel-2, readOnly: true}
@@ -193,6 +190,12 @@ spec:
         - name: huiswerk-leeg
           configMap:
             name: kennisdienst-huiswerk-leeg
+        - name: test-vakkennis
+          configMap:
+            name: kennisdienst-collectie-vakkennis-test
+        - name: test-lesstof
+          configMap:
+            name: kennisdienst-collectie-lesstof-profiel-test-kind
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi

@@ -21,6 +21,14 @@ configMapGenerator:
   - name: kennisdienst-huiswerk-leeg   # chg-2026-10-15-001 placeholder (blob 923cbc59)
     files:
       - ./files/huiswerk-leeg.md
+  # chg-2026-11-28-114: team test collections (Mack, family-ai-cluster 2a24892 content/test-kennis; made-up text)
+  - name: kennisdienst-collectie-vakkennis-test
+    files:
+      - ./files/test-kennis/vakkennis-test/reglement-testhaven.md
+      - ./files/test-kennis/vakkennis-test/tarieven-testhaven.md
+  - name: kennisdienst-collectie-lesstof-profiel-test-kind
+    files:
+      - ./files/test-kennis/lesstof-profiel-test-kind/aardrijkskunde-testa.md
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled

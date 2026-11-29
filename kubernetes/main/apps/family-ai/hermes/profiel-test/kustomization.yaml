@@ -4,9 +4,10 @@
 # (Studio only, plugins kennis/model-providers/webeerlijk, toolsets memory/session_search/kennis/web), with its OWN
 # empty 2Gi PVC (no VolSync), own gateway key, own kennis token, own squid port 3135. Reached only from Open WebUI
 # connection 5 by group owui-profiel-test (design ev 61 §1b/§1c).
-# NOT wired into ../kustomization.yaml until ./bundle.sops.yaml exists: Mack's NEUTRALISED copy of the profiel-1
-# bundle (Argus C5: no person-specific fact in SOUL/config; owner YES on what is copied). Secret name in the bundle:
-# family-ai-hermes-profiel-bundle (kustomize suffixes it to -test).
+# chg-2026-11-28-114 (owner-signed): wired by ../../teamtest/hermes (Flux family-ai-teamtest-hermes, after the tokens),
+# never by ../kustomization.yaml. ./bundle.sops.yaml = SOUL from Mack's bin/test-prompts (sha256 88fae54b, B1 exit 0),
+# profiel-1 config.yaml + generic plugins, kennis -> vakkennis-test only, webeerlijk names = made-up test names
+# (ev chg-2026-11-28-114/01). Rebuild: hack/family-ai/build-bundle.sh test <delivery>.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test"

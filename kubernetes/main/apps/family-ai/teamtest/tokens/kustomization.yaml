@@ -6,7 +6,8 @@
 #                                KENNIS_TOKEN   -> hermes-profiel-test (envFrom) + kennisdienst KENNIS_TOKEN_PROFIEL_TEST
 #   family-ai-teamtest-k-tokens  API_SERVER_KEY -> hermes-profiel-test-kind + OWUI connection 6
 #                                KENNIS_TOKEN   -> hermes-profiel-test-kind + kennisdienst KENNIS_TOKEN_PROFIEL_TEST_KIND
-#                                GEZIN_TOKEN    -> hermes-profiel-test-kind + gezinsdienst GEZIN_TOKEN_TEST_KIND
+#                                GEZIN_TOKEN    -> hermes-profiel-test-kind only (chg-114: NOT in gezinsdienst, no subject,
+#                                                  no [TEST] row; its POSTs are refused = fail closed)
 # Rotation = delete the Secret (reviewed rollback script) and let ESO regenerate; then re-run the OWUI script (apply).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization

@@ -1,11 +1,10 @@
 ---
-# chg-2026-11-28-112 (tsk-2026-11-28-202): standing team test access to the family chat. Design ev 61, Argus C1-C12.
-# Both Kustomizations land SUSPENDED: merging this file creates nothing in family-ai. Each step un-suspends its own
-# Kustomization in its own commit (canary + automatic rollback per step, AGR-109). Rollback of everything:
-# hack/ops/chg-2026-11-28-112-rollback.sh.
-#   family-ai-teamtest-tokens  step 3a: the 5 generated tokens (2 gateway, 2 kennis, 1 gezin). [owner YES]
-#   family-ai-teamtest-access  step 8 : empty session-token Secrets + RBAC (writer = security/teamtest-login Job,
-#                                       reader = SA teamtest-reader, get-only on the two session Secrets, Argus C7)
+# chg-2026-11-28-114 (tsk-2026-11-28-202, owner-signed; design ev chg-2026-11-20-100/61, Argus C1-C12 + B1-B12):
+# standing team test access to the family chat. Rollback of everything: hack/ops/chg-2026-11-28-112-rollback.sh.
+#   family-ai-teamtest-tokens  the 5 tokens, generated in-cluster by ESO (2 gateway, 2 kennis, 1 gezin); never printed
+#   family-ai-teamtest-hermes  hermes-profiel-test + hermes-profiel-test-kind, own empty 2Gi PVCs, after the tokens
+# Test sessions: minted <= 24 h in the open-webui pod (hack/ops/chg-2026-11-28-114-sessions.sh), revoked after each
+# run. The chg-112 session-Secret/reader-SA route is archived (docs/archive/chg-2026-11-28-112-teamtest-access).
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -13,7 +12,6 @@ metadata:
   name: &app family-ai-teamtest-tokens
   namespace: flux-system
 spec:
-  suspend: true
   targetNamespace: family-ai
   commonMetadata:
     labels:
@@ -37,10 +35,9 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app family-ai-teamtest-access
+  name: &app family-ai-teamtest-hermes
   namespace: flux-system
 spec:
-  suspend: true
   targetNamespace: family-ai
   commonMetadata:
     labels:
@@ -48,7 +45,10 @@ spec:
       app.kubernetes.io/component: teamtest
   dependsOn:
     - name: family-ai-teamtest-tokens
-  path: ./kubernetes/main/apps/family-ai/teamtest/access
+    - name: family-ai-hermes        # shared ConfigMap family-ai-runtime + CNPs of the hermes pods
+    - name: family-ai-kennisdienst  # the test kennis tokens are granted there
+    - name: rook-ceph-cluster
+  path: ./kubernetes/main/apps/family-ai/teamtest/hermes
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -57,4 +57,4 @@ spec:
   wait: true
   interval: 30m
   retryInterval: 1m
-  timeout: 5m
+  timeout: 10m

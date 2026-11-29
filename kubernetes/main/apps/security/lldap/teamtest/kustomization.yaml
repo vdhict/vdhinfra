@@ -1,17 +1,17 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
-# chg-2026-11-28-112: passwords + the two Jobs (as suspended CronJobs, started by hand with create job --from).
+# chg-2026-11-28-112/114: passwords + the two Jobs (suspended CronJobs, started by hand with create job --from):
+# set-password and the verify-only first-login check. Sessions are NOT minted here (see the check's header).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./passwords.yaml
-  - ./serviceaccount.yaml
   - ./setpw-cronjob.yaml
-  - ./session-cronjob.yaml
+  - ./login-check-cronjob.yaml
 configMapGenerator:
-  - name: teamtest-session-code
+  - name: teamtest-login-check-code
     files:
-      - ./files/session_token.py
+      - ./files/login_check.py
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled

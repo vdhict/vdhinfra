@@ -26,10 +26,10 @@ spec:
     substitute:
       APP: *app
 ---
-# chg-2026-11-28-112 (tsk-2026-11-28-202): login material for the two team test accounts (teamtest-v, teamtest-k).
-# Lands SUSPENDED; un-suspended in its own commit at step 7 [owner YES: creates the passwords]. The passwords are
-# generated here, next to lldap, and read only by two in-cluster Jobs (set-password, session-token). Nothing here
-# is readable by any identity the Mini holds (Argus C7). Rollback: hack/ops/chg-2026-11-28-112-rollback.sh.
+# chg-2026-11-28-112/114 (tsk-2026-11-28-202, owner-signed): login material for the two team test accounts
+# (teamtest-v, teamtest-k). The passwords are generated here by ESO, next to lldap, and read only by two in-cluster
+# Jobs (set-password, first-login check), both suspended CronJob templates. Never printed, never on the Mini (Argus C7).
+# Rollback: hack/ops/chg-2026-11-28-112-rollback.sh.
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -37,7 +37,6 @@ metadata:
   name: &app lldap-teamtest
   namespace: flux-system
 spec:
-  suspend: true
   targetNamespace: security
   commonMetadata:
     labels:

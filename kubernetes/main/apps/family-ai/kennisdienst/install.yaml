@@ -15,6 +15,9 @@ spec:
     - name: family-ai-network-policies
     - name: external-secrets-stores
     - name: rook-ceph-cluster
+    # chg-2026-11-28-114: the deployment reads the two generated test kennis tokens (optional: false, Recreate):
+    # never roll it before they exist.
+    - name: family-ai-teamtest-tokens
   path: ./kubernetes/main/apps/family-ai/kennisdienst/app
   sourceRef:
     kind: GitRepository

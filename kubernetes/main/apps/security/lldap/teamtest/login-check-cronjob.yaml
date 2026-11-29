@@ -1,13 +1,14 @@
 ---
-# chg-2026-11-28-112 step 8/9 (Argus C7, O4): mint one Open WebUI session per test account per run, in-cluster, and
-# store it in family-ai/teamtest-session-{v,k}. Suspended template, started per test run:
-#   kubectl -n security create job --from=cronjob/teamtest-session teamtest-session-<stamp>
+# chg-2026-11-28-114 first-login check (Argus C7/C8): one OIDC login per test account, verify role + exact group, the
+# cookie is DISCARDED (90 d global lifetime; sessions are minted <= 24 h by hack/ops/chg-2026-11-28-114-sessions.sh).
+# Suspended template, started by hand:
+#   kubectl -n security create job --from=cronjob/teamtest-login-check teamtest-login-check-<stamp>
 # backoffLimit 0 + restartPolicy Never: a failed login is never retried (Authelia regulation, C7).
-# chat/auth -> 172.16.2.253 (envoy-gezin): the exact surface a tailnet device gets.
+# chat/auth -> 172.16.2.253 (envoy-gezin): the exact surface a tailnet device gets. No ServiceAccount token.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: teamtest-session
+  name: teamtest-login-check
   annotations:
     # shell/${} inside: Flux postBuild must not substitute here
     kustomize.toolkit.fluxcd.io/substitute: disabled
@@ -24,8 +25,7 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          serviceAccountName: teamtest-login
-          automountServiceAccountToken: true
+          automountServiceAccountToken: false
           enableServiceLinks: false
           hostAliases:
             - ip: 172.16.2.253
@@ -36,10 +36,10 @@ spec:
             runAsGroup: 65534
             seccompProfile: {type: RuntimeDefault}
           containers:
-            - name: session
+            - name: login-check
               # same pinned image as open-webui/kennisdienst (python3 + certifi); nothing from Open WebUI is imported
               image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
-              command: ["python3", "-I", "-B", "/code/session_token.py"]
+              command: ["python3", "-I", "-B", "/code/login_check.py"]
               env:
                 - {name: TEAMTEST_V_USER, value: teamtest-v}
                 - {name: TEAMTEST_K_USER, value: teamtest-k}
@@ -60,6 +60,6 @@ spec:
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - name: code
-              configMap: {name: teamtest-session-code}
+              configMap: {name: teamtest-login-check-code}
             - name: tmp
               emptyDir: {sizeLimit: 16Mi}

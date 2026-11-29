@@ -1,16 +1,17 @@
-"""chg-2026-11-28-112 session-token Job (Argus C7, option O4): one real OIDC login per test account, in-cluster.
+"""chg-2026-11-28-114 first-login check (Argus C7/C8): one real OIDC login per test account, in-cluster, VERIFY ONLY.
 
-For each of teamtest-v / teamtest-k: Open WebUI /oauth/oidc/login -> Authelia first factor (lldap password from this
-pod's env, never printed) -> consent -> callback -> Open WebUI `token` cookie (a session JWT). The JWT is written ONLY
-into family-ai Secret teamtest-session-<v|k> (key token, plus minted_at / exp_utc), through the Kubernetes API with
-this pod's ServiceAccount (RBAC: get+patch on exactly those two names). Nothing secret is printed: output is status
-codes, booleans, role, group count and the token's remaining lifetime in hours.
+For each of teamtest-v / teamtest-k: Open WebUI /oauth/oidc/login -> Authelia FIRST factor only (lldap password from this
+pod's env, never printed; a 2FA prompt would fail the login = C8 evidence) -> consent -> callback -> Open WebUI `token`
+cookie. The first run creates the Open WebUI account. Then it asserts role == user and groups == [own test group] (C1)
+and DISCARDS the cookie: it carries Open WebUI's global JWT_EXPIRES_IN (90 d), so it is never stored anywhere. Test
+sessions (<= 24 h) are minted separately in the open-webui pod: hack/ops/chg-2026-11-28-114-sessions.sh.
+Output: status codes, booleans, role, group count, the cookie's lifetime in hours (to record that it is NOT <= 24 h).
 
 The path is the FAMILY-OUTSIDE surface: chat and auth resolve to envoy-gezin (172.16.2.253, hostAliases), the same
 listener a tailnet device uses (local signin 403 there, OIDC only).
 Never retries a login (Authelia regulation bans after failed attempts): one attempt per account per run, exit 1 on
-any failure. Run: kubectl -n security create job --from=cronjob/teamtest-session teamtest-session-<stamp>.
-python3 -I -B, standard library only.
+any failure. Run: kubectl -n security create job --from=cronjob/teamtest-login-check teamtest-login-check-<stamp>.
+python3 -I -B, standard library only. No Kubernetes API access (no ServiceAccount token mounted).
 """
 import base64
 import http.cookiejar
@@ -28,9 +29,6 @@ AUTH = "https://auth.bluejungle.net"
 CLIENT_ID = "open-webui"
 ACCOUNTS = (("v", "TEAMTEST_V_USER", "TEAMTEST_V_PASS", "owui-profiel-test"),
             ("k", "TEAMTEST_K_USER", "TEAMTEST_K_PASS", "owui-profiel-test-kind"))
-NS = "family-ai"
-K8S = "https://kubernetes.default.svc"
-SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -127,19 +125,6 @@ def login(user, password):
     return tok, me.get("role"), groups
 
 
-def store(key, tok, exp):
-    sa_tok = open(SA + "/token").read().strip()
-    ctx = ssl.create_default_context(cafile=SA + "/ca.crt")
-    patch = {"stringData": {"token": tok, "minted_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                            "exp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(exp)) if exp else ""}}
-    req = urllib.request.Request(f"{K8S}/api/v1/namespaces/{NS}/secrets/teamtest-session-{key}", method="PATCH",
-                                 data=json.dumps(patch).encode(),
-                                 headers={"Authorization": "Bearer " + sa_tok,
-                                          "Content-Type": "application/merge-patch+json"})
-    with urllib.request.urlopen(req, context=ctx, timeout=30) as r:
-        return r.status
-
-
 fail = 0
 for key, uenv, penv, want_group in ACCOUNTS:
     print(f"teamtest-{key}:")
@@ -149,9 +134,9 @@ for key, uenv, penv, want_group in ACCOUNTS:
         ok = role == "user" and groups == [want_group]
         print("  role user:", role == "user", "groups == [own test group]:", groups == [want_group],
               "group count:", len(groups), "token hours left:", hours)
+        tok = None   # discarded: never stored, never printed
         if not ok:
-            raise SystemExit("account shape wrong: token NOT stored (C1)")
-        print("  stored:", store(key, tok, exp))
+            raise SystemExit("account shape wrong (C1)")
     except SystemExit as e:
         print("  FAIL:", e)
         fail = 1

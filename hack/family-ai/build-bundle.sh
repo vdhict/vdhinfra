@@ -3,7 +3,8 @@
 # Build the SOPS Secret carrying one Hermes profile's config bundle
 # (chg-2026-09-26-001). Run on the workstation, inside the repo.
 #
-#   hack/family-ai/build-bundle.sh <1|2|3|4> <delivery-root>
+#   hack/family-ai/build-bundle.sh <1|2|3|4|test|test-kind> <delivery-root>
+#   (test, test-kind: chg-2026-11-28-114 team test profiles; exact names, never a pattern)
 #
 # <delivery-root> is Mack's delivery (path from Sander). Its root SHA256SUMS
 # is verified in full first; a delivery carrying VERVANGEN.txt (superseded)
@@ -22,7 +23,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 N="${1:-}"; SRC="${2:-}"
-case "$N" in 1|2|3|4) ;; *) die "usage: $0 <1|2|3|4> <delivery-root>";; esac
+case "$N" in 1|2|3|4|test|test-kind) ;; *) die "usage: $0 <1|2|3|4|test|test-kind> <delivery-root>";; esac
 command -v sops >/dev/null || die "sops not on PATH (mise install)"
 verify_delivery "$SRC"
 ROOT="$(git rev-parse --show-toplevel)"

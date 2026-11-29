@@ -1,17 +1,17 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
-# chg-2026-11-28-112: hermes-profiel-test-kind ("Testprofiel kind") = profiel-3's shape (plugins gezin/huiswerk/lesstof/
+# chg-2026-11-28-112: hermes-profiel-test-kind ("Testprofiel kind") = profiel-3's shape (plugins gezin/lesstof/
 # model-providers, toolsets memory/gezin) with its OWN empty 2Gi PVC (no VolSync), own gateway/kennis/gezin tokens.
-# CLOUD ROUTE: OFF in this overlay (no CLOUD_API_KEY -> family-cloud answers on the Studio, rule cloud_off).
-#   The proposal asks for cloud ON; ./cloud is the ready Component, deliberately NOT referenced, because the current
-#   family-cloud code and cloud-spend-init accept ONLY person profiel-1/2/3 in the shared ledger (measured
-#   2026-11-28: set(person_usd) must equal {profiel-1,2,3}; sticky-profiel-[123].json). A copy that keeps
-#   person=profiel-3 would book test spend on the child's share and share its sticky store; a new person key would
-#   make the router fail closed. Needs Mack's code first (see ./cloud/kustomization.yaml).
-# Kennis (Argus C4): the token reaches ONLY huiswerk-profiel-test-kind (1-unit placeholder). lesstof-profiel-3 lives
-#   entirely on /prive (no public part), so it is NOT granted.
-# NOT wired into ../kustomization.yaml until ./bundle.sops.yaml exists (Mack, neutralised profiel-3 bundle, Argus C5,
-#   with family-cloud settings person != profiel-3).
+# CLOUD ROUTE: OFF (chg-2026-11-28-114 as signed). Three independent locks: no CLOUD_API_KEY in this overlay, no
+#   cloud-spend mount (the family ledger is never mounted: B3-B6 untouched), settings.json workspace_id EMPTY
+#   (family-cloud 54246efd routes every turn to the Studio, rule config). ./cloud is NOT referenced; turning cloud on is
+#   a new change with its own owner YES (money) and Argus B3/B4.
+# Kennis (Argus C4/B8): the token reaches ONLY lesstof-profiel-test-kind (Mack's made-up chapter, a ConfigMap, never
+#   on /prive). The huiswerk plugin is not enabled (its family collection is /prive-only; one collection per token).
+# Gezin: GEZIN_URL + GEZIN_TOKEN kept so the child's output filter and memory tools register exactly as on profiel-3;
+#   gezinsdienst has NO subject for this token (no [TEST] row, not in Mack's bundle) -> its POSTs get refused.
+# ./bundle.sops.yaml: SOUL 140b2e29 (bin/test-prompts), B1 exit 0 (ev chg-2026-11-28-114/01); wired by
+#   ../../teamtest/hermes, never by ../kustomization.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test-kind"
@@ -24,8 +24,6 @@ resources:
   - ../base
   - ./externalsecret.yaml
   - ./bundle.sops.yaml
-# components:
-#   - ./cloud   # ONLY after Mack's person-key code + owner YES on cloud for the test child (money)
 patches:
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
