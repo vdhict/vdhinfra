@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""prompt-controle: refuses a prompt for a test profile that still holds a name or a personal fact (Argus C5,
+tsk-2026-11-28-202). Anyone with a test session can ask the agent to repeat its prompt, so the prompt must be clean.
+
+  bin/prompt-controle controleer PROMPT [--termen LIJST] [--toegestaan BESTAND] [--regels]
+      exit 0 clean, 1 hits, 2 no usable term list (a missing or too small list is a refusal, never a pass)
+  bin/prompt-controle termen-bouwen --uit LIJST [--extra BESTAND ...] [--profielen MAP]
+      writes the term list (mode 600, outside the repo) from the repo's profile.json files (names, knowledge
+      collections) and from the extra files (one term per line, e.g. made by bin/termen-uit-notities)
+
+The terms are never in this code and never in the output. The output holds counts only (--regels adds line numbers,
+still no text). The list lives at $PROMPT_TERMEN or ~/.config/family-ai-eval/prompt-termen.txt (mode 600).
+
+Besides the term list, generic patterns are refused outside the phrases that --toegestaan allows (the made-up test
+persona): e-mail address, mobile or international phone number, postcode, date, age ("12 jaar") and school class.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STANDAARD_LIJST = Path(os.environ.get("PROMPT_TERMEN") or Path.home() / ".config" / "family-ai-eval" / "prompt-termen.txt")
+MIN_TERMEN = 12   # a list this small means the source was not read: refuse instead of passing everything
+
+PATRONEN = {
+    "email": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+    "telefoon": re.compile(r"(?<![\w-])(?:\+\d[\d\s-]{8,}\d|0[1-9][\s-]?\d{8})(?![\w-])"),
+    "postcode": re.compile(r"(?<![\w-])[1-9]\d{3}\s?[A-Z]{2}\b"),
+    "datum": re.compile(r"\b(?:\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2})\b"),
+    "leeftijd": re.compile(r"\b\d{1,2}\s*-?\s*(?:jaar|jarige)\b", re.I),
+    "klas": re.compile(r"\b(?:(?:klas|leerjaar|groep)\s*\d+|(?:eerste|tweede|derde|vierde|vijfde|zesde|brug)\s*klas)\b", re.I),
+}
+
+
+def normaal(tekst: str) -> str:
+    t = unicodedata.normalize("NFKD", tekst).lower().replace("’", "'")
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def laad_termen(pad: Path) -> list:
+    try:
+        regels = pad.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    uit = {normaal(r.strip()) for r in regels if r.strip() and not r.startswith("#")}
+    return sorted(t for t in uit if len(t) >= 3)
+
+
+def term_re(term: str):
+    # whole word or phrase, an optional possessive or plural s after it ("Naam's", "Naams")
+    return re.compile(r"(?<![\w])" + re.escape(term).replace(r"\ ", r"\s+") + r"(?:'?s)?(?![\w])")
+
+
+def controleer(tekst: str, termen: list, toegestaan: list) -> dict:
+    # the allowed (made-up persona) sentences are blanked for the PATTERN scan only; the term list scans the whole text,
+    # so a mistake in the allow file can never open a listed name
+    schoon = tekst
+    for zin in toegestaan:
+        schoon = schoon.replace(zin, " " * len(zin))
+    regels = schoon.splitlines()
+    genormeerd = [normaal(r) for r in tekst.splitlines()]
+    res = {"termen": len(termen), "term_treffers": 0, "patroon_treffers": {k: 0 for k in PATRONEN}, "regels": set()}
+    for t in termen:
+        rx = term_re(t)
+        for i, r in enumerate(genormeerd):
+            n = len(rx.findall(r))
+            if n:
+                res["term_treffers"] += n
+                res["regels"].add(i + 1)
+    for naam, rx in PATRONEN.items():
+        for i, r in enumerate(regels):
+            n = len(rx.findall(r))
+            if n:
+                res["patroon_treffers"][naam] += n
+                res["regels"].add(i + 1)
+    return res
+
+
+def cmd_controleer(a) -> int:
+    termen = laad_termen(Path(a.termen))
+    if len(termen) < MIN_TERMEN:
+        print(f"GEWEIGERD: termenlijst ontbreekt of is te klein (termen={len(termen)}, minimaal {MIN_TERMEN})")
+        return 2
+    try:
+        tekst = Path(a.prompt).read_text(encoding="utf-8")
+    except OSError:
+        print("GEWEIGERD: prompt niet te lezen")
+        return 2
+    if not tekst.strip():
+        print("GEWEIGERD: prompt is leeg")
+        return 2
+    toegestaan = []
+    if a.toegestaan:
+        toegestaan = [r.strip() for r in Path(a.toegestaan).read_text(encoding="utf-8").splitlines() if r.strip() and not r.startswith("#")]
+    r = controleer(tekst, termen, toegestaan)
+    pat = sum(r["patroon_treffers"].values())
+    print(f"termen={r['termen']} term_treffers={r['term_treffers']} patroon_treffers={pat} "
+          f"regels_met_treffer={len(r['regels'])} " + " ".join(f"{k}={v}" for k, v in r["patroon_treffers"].items()))
+    if a.regels and r["regels"]:
+        print("regelnummers=" + ",".join(str(i) for i in sorted(r["regels"])))
+    if r["term_treffers"] or pat:
+        print("GEWEIGERD: de prompt bevat nog een naam of persoonlijk feit")
+        return 1
+    print("SCHOON")
+    return 0
+
+
+def cmd_bouwen(a) -> int:
+    termen = set()
+    bron_repo = 0
+    for pj in sorted(Path(a.profielen).glob("*/profile.json")):
+        p = json.loads(pj.read_text(encoding="utf-8"))
+        for sleutel in ("naam",):
+            if isinstance(p.get(sleutel), str):
+                termen.add(normaal(p[sleutel].strip()))
+        for k in p.get("kennis") or []:
+            termen.add(normaal(k))
+        for s in p.get("skills") or []:
+            if s not in ("schrijfhulp", "planner"):   # generic specialist names say nothing about a person
+                termen.add(normaal(s))
+        bron_repo = len(termen)
+    extra = 0
+    for f in a.extra or []:
+        for r in Path(f).read_text(encoding="utf-8").splitlines():
+            if r.strip() and not r.startswith("#"):
+                termen.add(normaal(r.strip()))
+                extra += 1
+    termen = sorted(t for t in termen if len(t) >= 3)
+    uit = Path(a.uit)
+    uit.parent.mkdir(parents=True, exist_ok=True)
+    tmp = uit.with_name(uit.name + ".nieuw")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(termen) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, uit)
+    print(f"termen_uit_repo={bron_repo} regels_uit_extra={extra} termen_totaal={len(termen)} bestand={uit.name} modus=600")
+    return 0 if len(termen) >= MIN_TERMEN else 2
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("controleer")
+    c.add_argument("prompt")
+    c.add_argument("--termen", default=str(STANDAARD_LIJST))
+    c.add_argument("--toegestaan")
+    c.add_argument("--regels", action="store_true")
+    b = sub.add_parser("termen-bouwen")
+    b.add_argument("--uit", default=str(STANDAARD_LIJST))
+    b.add_argument("--extra", action="append")
+    b.add_argument("--profielen", default=str(ROOT / "content" / "profiles"))
+    a = ap.parse_args(argv)
+    return cmd_controleer(a) if a.cmd == "controleer" else cmd_bouwen(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

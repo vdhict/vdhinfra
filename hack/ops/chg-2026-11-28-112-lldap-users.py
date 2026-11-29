@@ -97,8 +97,9 @@ for uid, (disp, own) in USERS.items():
         continue
     have = sorted(gr["displayName"] for gr in x["groups"])
     print(uid, "groups == [gezin, own]:", have == sorted(["gezin", own]), "| in a NEVER group:", bool(set(have) & NEVER),
-          "| email .invalid:", (x.get("email") or "").endswith("@teamtest.invalid"))
-    if have != sorted(["gezin", own]) or set(have) & NEVER or not (x.get("email") or "").endswith("@teamtest.invalid"):
+          "| email exact <uid>@teamtest.invalid:", x.get("email") == f"{uid}@teamtest.invalid")
+    # chg-2026-11-28-114 (Argus answer 8): exact equality, never a suffix
+    if have != sorted(["gezin", own]) or set(have) & NEVER or x.get("email") != f"{uid}@teamtest.invalid":
         err.append(f"{uid} shape")
 # no OTHER account may be in a test group (the test group must never carry a family member)
 for n in GROUPS:

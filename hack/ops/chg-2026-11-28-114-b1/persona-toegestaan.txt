@@ -1,0 +1,2 @@
+# Verzonnen testpersoon: deze zinnen mogen in een testprompt staan (bin/prompt-controle --toegestaan)
+een verzonnen testpersoon van 12 jaar in klas 1 van de Testschool

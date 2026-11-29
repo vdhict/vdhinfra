@@ -4,7 +4,7 @@
 #   "fam": ["hermes-agent-profiel-1", ..-2, ..-3],                       family models that must stay byte-identical
 #   "profiles": [{"model_id", "naam", "group", "template_group", "template_model", "conn_url", "conn_key",
 #                 "system", "system_sha256"}, ...],                        conn_key piped from family-ai-teamtest-*-tokens
-#   "showcase": {"features": {...}, "chat": {...}},                        group-permission overrides, TEST groups only
+#   "showcase": {"<exact test group>": {"features": {...}}},             per-group permission overrides, TEST groups only
 #   "functions": [{"fid", "content", "sha256", "rollback_content", "rollback_sha256"}]   Mack's sources (optional)
 # }
 # Keys and system texts are never printed. Output: ids, booleans, counts, hash prefixes.
@@ -21,15 +21,20 @@ MODE = sys.argv[1]
 assert MODE in ("dry", "apply", "verify", "rollback"), MODE
 spec = json.load(sys.stdin)
 FAM, PROFILES, SHOW, FUNCS = spec["fam"], spec["profiles"], spec.get("showcase") or {}, spec.get("functions") or []
+assert set(SHOW) <= {"owui-profiel-test", "owui-profiel-test-kind"}, "showcase names a non-test group"
 for p in PROFILES:
     assert len(p["conn_key"]) == 48 and p["conn_key"].isalnum(), "gateway key has the wrong shape"
     assert hashlib.sha256(p["system"].encode()).hexdigest() == p["system_sha256"], "system prompt hash mismatch"
-    assert p["model_id"].startswith("hermes-agent-profiel-test") and p["group"].startswith("owui-profiel-test")
+    # chg-2026-11-28-114 (Argus answer 8): exact pairs only, never a prefix
+    assert (p["model_id"], p["group"]) in (("hermes-agent-profiel-test", "owui-profiel-test"),
+                                           ("hermes-agent-profiel-test-kind", "owui-profiel-test-kind")), "not a test pair"
 for f in FUNCS:
     assert hashlib.sha256(f["content"].encode()).hexdigest() == f["sha256"], "function hash mismatch"
     assert hashlib.sha256(f["rollback_content"].encode()).hexdigest() == f["rollback_sha256"], "rollback hash mismatch"
 U = "http://127.0.0.1:8080"
-META_ALLOW = ("capabilities", "profile_image_url", "suggestion_prompts", "tags", "actionIds", "filterIds")
+# chg-2026-11-28-114 (C5): no suggestion_prompts / profile_image_url / tags from a family model (they can carry
+# family text or an avatar); capabilities + the action/filter ids (maak_document, gezin_voortgang) only.
+META_ALLOW = ("capabilities", "actionIds", "filterIds")
 KEYS = ("meta", "params", "access_grants", "base_model_id", "is_active", "name")
 TEST_IDS = {p["model_id"] for p in PROFILES}
 TEST_URLS = [p["conn_url"] for p in PROFILES]
@@ -66,8 +71,22 @@ def merge(base, over):
     return out
 
 
-tok = req("POST", "/api/v1/auths/signin",
-          {"email": os.environ["WEBUI_ADMIN_EMAIL"], "password": os.environ["WEBUI_ADMIN_PASSWORD"]})["token"]
+# chg-2026-11-28-114: no signin (that would mint a JWT_EXPIRES_IN = 90 d admin token). The service admin's token is minted
+# here with Open WebUI's own create_token(), expires_delta 30 min (pattern hack/ops/chg-2026-10-20-010-go-session.sh);
+# it lives only in this process.
+def _admin_token():
+    from datetime import timedelta
+    sys.path.insert(0, "/app/backend")
+    c = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True)
+    rows = c.execute("select id, role from user where email = ?", (os.environ.get("WEBUI_ADMIN_EMAIL", "").strip(),)).fetchall()
+    c.close()
+    if not (len(rows) == 1 and rows[0][1] == "admin"):
+        raise SystemExit("service admin not found or not admin")
+    from open_webui.utils.auth import create_token
+    return create_token({"id": rows[0][0]}, expires_delta=timedelta(minutes=30))
+
+
+tok = _admin_token()
 
 
 def allmodels():
@@ -89,7 +108,8 @@ def fn(fid):
 def test_users():
     us = req("GET", "/api/v1/users/all", tok=tok) or {}
     us = us.get("users", us) if isinstance(us, dict) else us
-    return [u for u in us if (u.get("email") or "").lower().endswith("@teamtest.invalid")]
+    # chg-2026-11-28-114 (Argus answer 8): the exact two addresses, never a suffix
+    return [u for u in us if (u.get("email") or "") in ("teamtest-v@teamtest.invalid", "teamtest-k@teamtest.invalid")]
 
 
 def fam_conn(c, n):
@@ -134,7 +154,7 @@ if MODE in ("dry", "apply"):
                                                        "OPENAI_API_KEYS": keys, "OPENAI_API_CONFIGS": c.get("OPENAI_API_CONFIGS") or {}}, tok)
             # 2. group: template permissions + showcase overrides; members come from the OIDC claim at first login
             g = groups()
-            perms = merge(g[p["template_group"]].get("permissions"), SHOW)
+            perms = merge(g[p["template_group"]].get("permissions"), SHOW.get(p["group"]) or {})
             if p["group"] not in g:
                 req("POST", "/api/v1/groups/create", {"name": p["group"], "description": "Team test (chg-2026-11-28-112)",
                                                       "permissions": perms, "data": copy.deepcopy(g[p["template_group"]].get("data"))}, tok)
@@ -149,7 +169,7 @@ if MODE in ("dry", "apply"):
                 sm = src.get("meta") or {}
                 assert not any(sm.get(k) for k in ("knowledge", "toolIds", "skillIds")), "template carries resource references"
                 meta = {k: copy.deepcopy(sm[k]) for k in META_ALLOW if k in sm}
-                meta["description"] = "Team test (chg-2026-11-28-112)"
+                meta["description"] = "Team test (chg-2026-11-28-114)"
                 params = {k: v for k, v in (src.get("params") or {}).items() if k in ("function_calling", "stream_response")}
                 params["system"] = p["system"]
                 req("POST", "/api/v1/models/create", {
@@ -237,7 +257,7 @@ if MODE in ("apply", "verify"):
         checks = {
             "connection+key": keyok,
             "group": bool(gid),
-            "group perms == template+showcase": bool(gg) and h(gg.get("permissions")) == h(merge(g[p["template_group"]].get("permissions"), SHOW)),
+            "group perms == template+showcase": bool(gg) and h(gg.get("permissions")) == h(merge(g[p["template_group"]].get("permissions"), SHOW.get(p["group"]) or {})),
             "members only test accounts (C1)": all(i in tu for i in ids),
             "members <= 1": len(ids) <= 1,
             "model present+active": bool(d) and d.get("is_active") is not False,

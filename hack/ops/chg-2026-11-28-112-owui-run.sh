@@ -2,8 +2,9 @@
 # chg-2026-11-28-112: run hack/ops/chg-2026-11-28-112-owui-in-pod.py in the open-webui pod.
 #   chg-2026-11-28-112-owui-run.sh <system-test.txt> <system-test-kind.txt> <evidence-file> <mode> [mode...]
 #   modes: dry | apply | verify | rollback
-# system-*.txt: Mack's NEUTRALISED system prompts for the two test models (Argus C5; copied from hermes-agent-profiel-1
-# and -3 only after his check and the owner's YES). The gateway keys are piped from the generated Secrets
+# system-*.txt: the Open WebUI system prompt of each test model. chg-2026-11-28-114: pass an EMPTY file for both
+# (Mack's bundle has no neutralised Open WebUI prompt; the family ones carry names, ev chg-112/02 C5). The persona is
+# the Hermes SOUL from bin/test-prompts. The gateway keys are piped from the generated Secrets
 # family-ai-teamtest-{v,k}-tokens; keys and prompt texts are never in argv, a repo file or output. Write-once evidence.
 # SHOWCASE: group-permission overrides for the TEST groups only. The family groups owui-profiel-1..4 are never written.
 #   automations: per-group effective today (global automations.enable is already true, every family group has false).
@@ -14,7 +15,8 @@ set -uo pipefail
 SYS_V="${1:?system prompt test}"; SYS_K="${2:?system prompt test-kind}"; EV="${3:?evidence}"; shift 3
 [ ! -e "$EV" ] || { echo "evidence $EV exists" >&2; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SHOWCASE='{"features": {"automations": true}}'
+# chg-2026-11-28-114: automations on the ADULT test group only (Argus showcase review, bundle 3: GO adult test group only).
+SHOWCASE='{"owui-profiel-test": {"features": {"automations": true}}}'
 key() {   # the gateway key of one test profile; rollback needs none, so a missing Secret is only fatal elsewhere
   if kubectl -n family-ai get secret "$1" >/dev/null 2>&1; then
     kubectl -n family-ai get secret "$1" -o jsonpath='{.data.API_SERVER_KEY}' | base64 -d
