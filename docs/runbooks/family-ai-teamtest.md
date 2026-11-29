@@ -22,12 +22,12 @@ Windows: an Open WebUI or kennisdienst restart hits the family (B10/C11), so pus
    - Ready order: `family-ai-teamtest-tokens` (ESO generates the 5 tokens), `family-ai-kennisdienst` (dependsOn tokens; restarts),
      `family-ai-teamtest-hermes` (2 pods, 2 new PVCs), `lldap-teamtest` (2 passwords), `family-ai-open-webui` (overlay
      0fc621c, restart), `family-ai-web` (squid 3135), `family-ai-network-policies`.
-   - Canary: `flux get ks -A | grep -E 'teamtest|family-ai|lldap'` all Ready.
-   - Canary: chat `/health` 200 on 172.16.2.241 and .253.
-   - Canary: kennisdienst `/gezond` family counts == `02-kennis-base-*.json`.
-   - Canary: hermes-profiel-1..3 Ready.
-   - Red: `git revert <range> && git push`, then Flux. On kennisdienst/OWUI CrashLoop: revert first, then
-     `flux reconcile ks family-ai-kennisdienst --with-source`.
+   - Canary with automatic rollback (Argus B10), right after the push:
+     `hack/ops/chg-2026-11-28-114-push-canary.sh $E/NN-push-canary-$T.txt --apply-rollback`
+     It waits for Flux on origin/main, then checks: baseline 02 (Ready, chat /health, kennis counts, B11 shas), the family
+     attachment probe per owui-profiel-1..3, a family kennis query per token, and squid deny on 3131/3133.
+     On any red it reverts the chg-112/114 commits one by one in a fresh worktree, pushes, reconciles and reads back.
+     Without `--apply-rollback` it prepares the revert and prints the exact push command.
    - Secrets readback, key names only:
      `kubectl -n family-ai get secret family-ai-teamtest-{v,k}-tokens -o json | jq '.items? // [.] | .[].data | keys'`.
 2. **lldap.**
