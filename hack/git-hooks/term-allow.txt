@@ -1,2 +1,9 @@
 # Reviewed fingerprints: sha256 of one added line (no leading +, no newline), 64 hex chars, one per line.
 # Allows a known false positive on that exact line only. Compute: printf %s "$line" | shasum -a 256
+# school-level word in regex (b1_reconcile_counts.py)
+693c1208801767f531c39939e32309481e20f8c2687ee18c15f46be19a8bcc74
+# collection name (check.sh, two lines)
+74cf3dbccd377ef215940909949214082469b3aab6293133ab36d5c639a7479c
+c89a645117d7561907c2d664ce39eed52602bb8e549ef581efa9216f85c518f1
+# collection name (push-canary.sh)
+9ceac5b695602763383bc8c19640a05fc1d80d845fee97cb29fd4795fbeeb5e0

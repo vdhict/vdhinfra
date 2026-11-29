@@ -1,0 +1,3 @@
+PASS term added then removed in history refused
+RESULT: pass=13 fail=0
+dry rc=0
