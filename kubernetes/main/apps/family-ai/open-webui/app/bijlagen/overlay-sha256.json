@@ -1,5 +1,5 @@
 {
- "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006)",
+ "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py from family-ai-cluster 0fc621c (exact test groups, chg-2026-11-28-114, Argus B10)",
  "doel": "land 3 overlay, sha256 per ConfigMap key ('/' encoded as '--'); init container refuses on mismatch",
  "sha256": {
   "open_webui--config.py": "0ab5a98b6b1500177d25c37f5604795267c6df6ca9e9e02f6ecc25a81d957dec",
@@ -17,7 +17,7 @@
   "open_webui--utils--access_control--__init__.py": "f0c4d033fcb1c6829b1d2506d0d54fab3061625db4c8e93b637b0ab8f01f0bd4",
   "open_webui--utils--files.py": "4183622e47f152a0becd6cc2397e009750d14a30444c03ed50cd2c5f0d91711c",
   "open_webui--utils--middleware.py": "0a791bdef3616a9a9dbd27931698418670f612ff84a0aa888c362515c239482b",
-  "service--owui_bijlagen--__init__.py": "0dcae50efdf43adcaef27ac3375db4c9ac64705474379442ed36922de96812e5",
+  "service--owui_bijlagen--__init__.py": "ab00b9d8f2383784672350eed8748e644f9c88cd06d4875ff8242db7f0befcb8",
   "service--owui_bijlagen--server.py": "a246728ad559b866edd0a074e4a33c5ac5504803031f167bcd86e0e914f1e18e",
   "service--studiemateriaal--__init__.py": "a51eb6cbf23cb8cd48c0b745407c42d17953c1debedaf42da9bb430251af3971",
   "service--studiemateriaal--core.py": "fc1f94a3f86292445b7ddd9686facfc9f37c8bd4add694eef759a1fec7693517"

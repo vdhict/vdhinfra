@@ -23,7 +23,11 @@ FILE_WAIT_S = 240            # a chat message waits this long for a family membe
 FILE_POLL_S = 1.0
 MAX_DECODES = 2              # image decodes at once in this process (memory, Argus C3)
 DECODE_SLOTS = threading.BoundedSemaphore(MAX_DECODES)
-GROUPS = {'owui-profiel-1', 'owui-profiel-2', 'owui-profiel-3', 'owui-profiel-4'}
+FAMILY_GROUPS = {'owui-profiel-1', 'owui-profiel-2', 'owui-profiel-3', 'owui-profiel-4'}
+# tsk-2026-11-28-202 (Argus, Atlas 155206 point 1): the two team test groups, exact names only. A set, never a prefix or
+# pattern: 'owui-profiel-test-x' and 'owui-profiel-2-test' are not groups of this overlay.
+TEST_GROUPS = {'owui-profiel-test', 'owui-profiel-test-kind'}
+GROUPS = FAMILY_GROUPS | TEST_GROUPS
 
 UPLOAD_USER = contextvars.ContextVar('attachment_upload_user', default=None)
 
