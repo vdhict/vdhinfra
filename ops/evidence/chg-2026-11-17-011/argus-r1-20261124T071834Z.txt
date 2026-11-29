@@ -1,0 +1,31 @@
+Argus R-1/R-2 fix review, chg-2026-11-17-011 (tsk-2026-11-22-914), 20261124T071834Z
+Commits 11d8da43 + fada1b78 on origin/main 93692fdf (fast-forward ok). cloud_alert.py 39fcabc0 -> f60e2261adb67f2338d936e0ab5b23cf9d62c1e22e1c77c1ffc938222fc06a2d
+Bundle SHA256SUMS: all OK; bundle cloud_alert.py == git show fada1b78 == f60e2261.
+VERDICT: GO for landing (MONEY_TO_OWNER stays false). R-1 and R-2 CLEARED as blockers. Flip still needs owner word + its own Argus review.
+
+1 Probes (Argus, /opt/homebrew/bin/python3 -I -B, git-archive scratch, test helpers reused):           new f60e2261 | old 39fcabc0
+  R1 [off/billing, sm200, on, off/key], off file = key (ts +40.002)                        MoneyCandidate      | NotMoney
+  R2 [off/key, sm200, on, off/billing], off file = billing                                  NotMoney            | MoneyCandidate
+  R1 with MONEY_TO_OWNER=true                                                               MoneyReopen critical| NotMoney
+  R2 with MONEY_TO_OWNER=true                                                               NotMoney            | MoneyReopen critical (false money)
+  D6 two billing episodes same month                                                        2x MoneyCandidate   | 1x (second missed)
+2 Dedupe (off file ts != line ts, repeat sm200 same episode, cursor past first):
+  D1 new key held, file present -> 0 posted (old code: duplicate). D2 file moved -> 0. D3 old file-ts key held, file present -> 0. D5 one run x2 -> 1.
+  D4 (residual, low, NOT new: old code identical): old file-ts key held + file already moved + repeat sm200 -> one duplicate warning.
+     Needs an episode open across the upgrade. Live 07:18Z: family-cloud-lock "off": false, offgate absent -> no open episode; cannot trigger at landing.
+  Fallback: M1 rotated ledger, file older, no on -> Money (ok). M2 rotated, file newer than line -> NotMoney (R-3, accepted).
+  R-2 source check: ~/mypka-handoff/2026-11-17 b7b3a96 diff: trip_cloud_off and _append_transition each call round(time.time(), 3) -> ts differ. Mack's claim holds;
+     the key now comes from the transition ts, so equality is no longer needed.
+3 Tests: fada1b78 files: CLOUD GUARD TESTS 43/43 passed, rc 0. New tests vs 93692fdf cloud_alert.py: 37/43, the 6 new ones FAIL. Claim confirmed.
+4 Live (read-only, 07:17-07:19Z): CronJob family-cloud-alert */5, MONEY_TO_OWNER=false, scripts CM family-cloud-cutover-scripts-kbg9d87f97 cloud_alert.py sha 39fcabc0
+  == origin/main. State: cursor 2026-11-24T06:50:16Z, dedupe 3 (None|2026-11, two 2026-11 ts keys), pending_money []. Last run: prod, posted 0.
+  Landing conditions = F7-b C1-C5 with sha f60e2261 in place of 39fcabc0 (C1 git show origin/main sha; C2 CM sha + CronJob ref after Flux from main;
+  C3 next */5 run exit 0, money_to_owner false, posted 0 or explained, no FamilyCloudStateUnreadable; C4 revert -> readback 39fcabc0 + exit 0; C5 one log line).
+  No ALERTPY pin exists in the driver (rechecked F7-b); BRIEF's "update the ALERTPY pin" does not apply.
+5 Still blocking MONEY_TO_OWNER=true:
+  B1 owner's word (money route), not an AGR alone.  B2 own Argus review of the flip change (C6), incl. a DRILL run of MoneyReopen night-hold/day-release.
+  B3 R-4 (low, pre-existing, Mack declared): non-numeric transition ts raises in the main loop -> every run fails, cursor stuck = silent missed money.
+     Before the flip: guard it (skip + note) or prove a failed alert Job pages the team; add a test.
+  B4 this fix landed and C2/C3 read back green.
+Read-only review: no push, no cluster write, no rm.
+— Argus

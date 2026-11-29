@@ -1,0 +1,35 @@
+Argus read-only review: gitleaks Match[:80] in posture-scan output (chg-2026-11-27-004)
+Measured 2026-11-27T13:14:20Z against origin/main a8a44759bd78a5480f12edeb5e131f726ca9cff8. No match text reproduced here.
+
+1. Data path (kubernetes/main/apps/observability/cluster-health/app/scripts/ops_security_scan.py)
+- L183 check_gitleaks: evidence = "line N: " + Match[:80].
+- L452-457 ops_event(chg,"validated",{"findings": all_findings[:50]}) -> ops/changes.jsonl in the clone.
+- L480-492 git add ops/changes.jsonl ops/incidents.jsonl, commit, push to main (PUBLIC).
+- incidents.jsonl gets only title[:80] (L462-466), no Match. log() lines and post_summary_to_ha carry no Match.
+- Self-amplification: --no-git scans the clone incl. ops/changes.jsonl, so earlier quoted findings are re-detected and re-quoted.
+
+2. Public history (git log origin/main -p -- ops/changes.jsonl ops/incidents.jsonl)
+- 40 posture-scan commits, 459 gitleaks finding instances, all in ops/changes.jsonl; 0 in incidents.jsonl.
+- First commit with Match text: 25cc8aa1; bulk from ec9bf03b; latest variant 5f7dc969.
+- 20 unique (rule, source file, match) tuples. Rules: generic-api-key 11, kubernetes-secret 5, private-key 4.
+- Test: git log origin/main -F -S <match> -- <source file>, per tuple: 20/20 match strings already exist in the public history of the same source file. 0 bytes newly exposed by the scan.
+
+3. Classification (redacted shape: value length / prefix class)
+- CLAUDE.md:70 and ops/changes.jsonl:330 (generic, len 64, backtick+lower): the SOPS Age PUBLIC recipient key. FP.
+- mint-waker-forge-token.py (generic, len 22, lower): a K8s Secret NAME. FP.
+- provision(.in).sh:79 (generic, len 16, lower): ssh key comment. FP.
+- chg-2026-11-18-001-ar011-k4-regrant.test.mjs:24-26 (generic, len 36, UUID): Graph permission ids in a test fixture. Public identifiers. FP.
+- passkey-point env-api/env-portal/env-roster (generic, len 36, UUID): Entra audience/client ID. Public identifiers, not secrets. FP.
+- 5x secretstore*/e2e-secrets.yaml (kubernetes-secret, "data: - secretKey/remoteRef"): ExternalSecret references, no values. FP.
+- courseware/ha-zones/vikunja-sync externalsecret.yaml (private-key): "-----BEGIN OPENSSH PRIVATE KEY-----" inside a template hasPrefix guard/{{ }}; courseware has no key body lines (0 base64 lines of 60+ chars in L45-60). FP.
+- Possibly real secrets: 0. Rotation needed: none.
+
+4. Verdict: no secret published. The design defect stays: any future true positive would be pushed to the public main within one scan.
+
+5. Fix (before the next scan run)
+- L183: evidence = f"rule={RuleID} file={rel} line={StartLine} fp={Fingerprint}" with no Match and no Secret. Strip the /tmp/argus-* prefix.
+- Add a .gitleaksignore or path allowlist for ops/changes.jsonl to stop self-amplification. Add the known FPs above to .gitleaksignore by fingerprint.
+- Optionally fail closed: if a gitleaks finding is not on the ignore list, push only counts and alert privately.
+- History rewrite: NOT required, because no secret is in the published text. A rewrite stays a team/owner decision if anyone disagrees.
+Post-check for the fix: after the next scan, grep the new validated event and confirm 0 occurrences of "line N: <text>" in the gitleaks evidence.
+— Argus

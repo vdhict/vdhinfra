@@ -1,0 +1,3 @@
+forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:cf0837cbd228f53fddb0e7b5c08169fd8511be0cd18b7bd22c99f084b42c63c8
+amd64 forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:75cb38aaa267a9c667223860e92e0ea396efbbaa542b6ff18b5ee076ae8fed30
+arm64 forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:675c33abd993d13cfefb5991f28b2a895a14082c67980896f0cf203e36004e13

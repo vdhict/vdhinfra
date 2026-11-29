@@ -1,0 +1,40 @@
+# measured 2026-11-23T19:09:56Z on forge-pg-1 (read-only)
+# action_runner (id | name | owner | repo | labels | version | last_online | deleted)
+1 | forgejo-runner-vdhict | vdhict | - | null |  | never | 2026-11-03T13:48:16Z
+# action_runner_token (id | owner | repo_id | active)
+1 | vdhict |  | f
+2 | - | 27 | f
+3 | - | 27 | f
+4 | vdhict |  | t
+5 | - | 27 | t
+# action_run status=5 (waiting) per repo (repo | count)
+vdhict/doc-extract-local | 1
+vdhict/gezin-dashboard | 1
+vdhict/passkey-point | 1
+vdhict/passkey-point-docs | 1
+vdhict/print3d | 1
+vdhict/print3d-mini | 1
+# action_run status=6 (running) per repo
+# waiting runs detail (run id | repo | index | trigger_user | workflow | created)
+405 | vdhict/doc-extract-local | 4 | - | ci.yml | 2026-11-23T04:23Z
+406 | vdhict/gezin-dashboard | 5 | - | ci.yml | 2026-11-23T06:24Z
+402 | vdhict/passkey-point | 276 | - | compliance.yml | 2026-11-23T04:17Z
+401 | vdhict/passkey-point-docs | 71 | - | docs.yml | 2026-11-23T02:23Z
+404 | vdhict/print3d | 9 | - | ci.yml | 2026-11-23T04:23Z
+403 | vdhict/print3d-mini | 6 | - | ci.yml | 2026-11-23T04:23Z
+# waiting jobs runs_on (repo | runs_on | count)
+vdhict/doc-extract-local | ["docker"] | 1
+vdhict/gezin-dashboard | ["docker"] | 1
+vdhict/passkey-point | ["docker"] | 1
+vdhict/passkey-point-docs | ["docker"] | 1
+vdhict/print3d | ["docker"] | 1
+vdhict/print3d-mini | ["docker"] | 1
+# all-status per vdhict (status | count): 3=cancelled 5=waiting
+3 | 373
+5 | 6
+# mobile-app + dotnet (repo | status | count | max index)
+vdhict/secure-access-mobile-app | 3 | 4 | 4
+mypka-bot/passkey-point-dotnet | 2 | 7 | 14
+mypka-bot/passkey-point-dotnet | 3 | 20 | 27
+# box probe: 22 closed, 2222 closed, control Mini:22 open (nc -z) at 19:09Z; box off => no owner session (AGR-114)
+# C1: origin/main 38f0c134 provision.sh sha256 8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5, wrapper b428faf9feb95bc6d0841abf3f40faed40a601da1d73edef7ea568c1b2a6633a pins it

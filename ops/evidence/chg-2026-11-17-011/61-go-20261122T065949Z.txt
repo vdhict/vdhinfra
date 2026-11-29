@@ -1,0 +1,119 @@
+chg-2026-11-17-011 go-live driver go 20261122T065949Z A=341387af534feec3117fc7a31ef8eef23008aaa7 B=5c66f762e9da923f9ba374cfa56b3ace399b09e9 dormant-ack=2026-11-20T18:41:21Z (wq-001; AGR-109: tests are the gate)
+driver sha256 77a53af86f6e1954ee7584eab7e6bb5df8ebd54e1e7feb84cd001813da3f9cf9; gate sha256 37441bdc9984b0d2e873bd18ae4b5f6d5ad3da0da57bda6cd3705b1075bc1d0c
+== 0 pre-checks
+  ok   worktree clean, HEAD == B, B^ == A
+  ok   origin/main is an ancestor of A; origin/main..A^ touches only hack/ops/chg-2026-11-17-011-* tooling
+  ok   commit B touches exactly the CNP kustomization line + probe suspend
+  ok   C1: A's p3 bundle == origin/main's with exactly family-cloud/__init__.py 82fafe60 -> 99fb4183 (in-memory decrypt)
+  info rollback material: origin/main bf6fbc2bfb490c971ada333cc977077b3da7318b p3 bundle.sops.yaml sha256 0c0efb931e8424f4585701f2cf39eaca3036ab27095a4a69b01d603f2efc7262; bundle.tar.gz a901743ebbe7b26f72cd0bed6fa111d499ac1623fccb711216491b3299c3c274; A bundle.tar.gz 6184d36a2bc5dd107a120dbdacc6d8f1ab418aa44f83d411dff3fefd73cd50d0
+  info gate tests: TESTS 69/69 passed
+  ok   gate tests all passed
+  info G4 helper tests: G4POD TESTS 59/59 passed
+  ok   G4 helper tests all passed (trip / swap-prev / abort-archive / uid drop / pin guard on a synthetic ledger)
+  info driver snippet tests: DRIVER SNIPPET TESTS 75/75 passed
+  ok   driver snippet tests all passed (F4 owner check / L1 log reads / L7, stubbed)
+  ok   server dry-run: A's p3 bundle Secret (decrypted in a pipe, -o name only)
+  ok   server dry-run: hermes render (non-Secret objects)
+  ok   server dry-run: B network-policies render (with hermes-profiel-3-cloud)
+  ok   server dry-run: B cloud-cutover render (probe suspend false)
+  ok   server dry-run: probe Job from the CronJob (G4 3d/3e shape)
+  ok   ks family-ai-hermes Ready at origin/main
+  ok   ks family-ai-network-policies Ready at origin/main
+  ok   ks family-ai-cloud-cutover Ready at origin/main
+  ok   p1 Ready, restarts 0, one pod
+  ok   p1 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p2 Ready, restarts 0, one pod
+  ok   p2 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p3 Ready, restarts 0, one pod
+  ok   p3 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p4 Ready, restarts 0, one pod
+  ok   p4 live bundle == origin/main bundle (decrypt in a pipe)
+  info pods: p1 c36abb51 p2 02910867 p3 0b9bf2a1 p4 ac74ecdd; bundles p1 f937e7b86a052784 p2 42732b08aa02057f p3 a901743ebbe7b26f p4 5087e48a8a3e8460
+  ok   p3 live bundle == the C1 base (rollback material)
+  ok   probe CronJob suspended
+  ok   no *-cloud CNP in the cluster
+  ok   no family-cloud-offgate / family-cloud-lock CNP
+  ok   MONEY_TO_OWNER=false (alert CronJob)
+  ok   family-cloud-lock: newest finished run succeeded, last success < 6 min
+  ok   family-cloud-alert: newest finished run succeeded, last success < 11 min
+  ok   0 probe Jobs this UTC day (G4 needs 2 of the T3 allowance of 2)
+  info p3 state: ledger month 2026-11 usd 0.22082600000000002; off false; plugin 82fafe60ce93a817; settings f91318cd801b73a7 budget 99 confirmed true workspace_ok true school_keys []
+  info /cloud-spend file owners: ["cloud-off.aborted-g4-20261121T064806Z.json=10000:10000/644/reg","cloud-transitions.jsonl=10000:10000/600/reg","month.json=10000:10000/644/reg"]
+  ok   F4 every cloud-* file and month.json is a regular file owned 10000:10000 (lock/alert run as 10000 on a read-only mount)
+  ok   F2 in-pod helper drops to uid/gid 10000 in p2 (drop-check: no file opened, setuid(0) must fail)
+  ok   F2 in-pod helper drops to uid/gid 10000 in p3 (drop-check: no file opened, setuid(0) must fail)
+  ok   F6 p3: 0 uid-0 names under /opt/data/{plugins,.plugins.old,.plugins.new} (find -xdev -uid 0; step 2 restarts p3)
+  ok   ledger readable and usd <= 98 (Argus Q4 0)
+  ok   no cloud-off.json now
+  ok   p3 live settings: budget 99, price_confirmed true, workspace ok, no school keys
+  ok   G1 pointer present (exact name, regular file)
+  ok   no billing_change event since 2026-11-18
+  ok   p2 (pre-signal family-cloud) cannot reach api.anthropic.com:443 (condition 4)
+  ok   p3 cannot reach api.anthropic.com:443 yet (dark)
+  ok   p3 -> Studio 172.16.2.200:443 connects
+  ok   OWUI pod Running with the admin login env names
+  ok   local time 0759 within 0740-2000 Europe/Amsterdam (team window; avoids the 07:05 probe catch-up)
+== 1 snapshot
+  ok   VolSync hermes-profiel-3 manual c011-20261122t065949z done (2026-11-22T07:00:30Z)
+  ok   VolumeSnapshot c011-20261122t065949z-cloud-spend-forensic (hermes-cloud-spend-shared, forensic only) readyToUse
+== 2 commit A (dark deploy)
+mise WARN  unknown field in ~/Code/homelab-migration/_wt/golive-r2-2211/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/_wt/golive-r2-2211/.mise.toml:2:1: settings.pipx_uvx
+  ok   pushed A 341387af534feec3117fc7a31ef8eef23008aaa7 to main
+  ok   ks family-ai-hermes at A
+  ok   R1 p3 Secret bundle.tar.gz == A's (6184d36a2bc5dd107a120dbdacc6d8f1ab418aa44f83d411dff3fefd73cd50d0)
+  ok   R2 p3 new pod Ready within 10 min of the push, one pod, restarts 0
+  ok   R2 no Traceback/ImportError/ModuleNotFoundError/SyntaxError/NameError/AttributeError, no family-cloud import/load line in p3 logs (logs read, non-empty: L1)
+  ok   R2 family-cloud module imports in the pod (pin-guarded loader, as uid 10000, -B: no bytecode written)
+  ok   R2 F6 p3: 0 uid-0 names under /opt/data/{plugins,.plugins.old,.plugins.new} after the in-pod checks (find -xdev -uid 0)
+  ok   R1 in-pod family-cloud/__init__.py == 99fb4183
+  ok   R1 probe script in the CronJob ConfigMap == f1d9aed6
+  ok   settings.json unchanged (sha f91318cd801b73a7) and fields budget 99 / confirmed / workspace ok / no school keys
+  ok   R3 p1/p2/p4 pod uid + bundle unchanged
+  ok   p3 still cannot reach api.anthropic.com:443 (egress closed)
+  ok   no off file after the deploy
+== 3 G4 canary
+  3a trip: {"tripped": true}
+  3a seen from p2: {"off_seen": true, "off_present": true, "off_readable": true, "as_uid": 10000}
+  3a /cloud-spend file owners: ["cloud-off.aborted-g4-20261121T064806Z.json=10000:10000/644","cloud-off.json=10000:10000/644","cloud-transitions.jsonl=10000:10000/600","month.json=10000:10000/644"]
+  ok   3a trip_cloud_off wrote the shared off state (billing 402 billing_error, month 2026-11, no person)
+  ok   3a off state READ (open + parse) as uid 10000 from the p2 pod
+  ok   3a F4 every cloud-* file and month.json still a regular file owned 10000:10000 after the trip
+  3a first lock run after the trip: {"actions":{"family-cloud-offgate":"created"},"mode":"prod","off":true,"probes_today":0,"triggers":[]}
+  ok   3a F4 the first lock run after the trip succeeded: no error, off true, triggers []
+  3b route records: [["studio","cloud_off"]]
+  ok   3b synthetic turn answered (Studio), canary account deleted
+  ok   3b rule cloud_off, no cloud record
+  ok   3b no cloud request: p3 person_usd unchanged
+  ok   3c offgate CNP present within 2 lock runs
+  ok   3c the alert job posted exactly ONE FamilyCloudOff, severity warning (team)
+  ok   3c R7 no "person" in the alert job output since G4 start
+  ok   3c R7 MONEY_TO_OWNER still false
+  3d probe 1: {"probe_run": "pins ok", "plugin_sha256": "99fb4183deb1793c", "probe_sha256": "f1d9aed6b482808c"} {"probe_exit": 3, "probe_run": {"day": "2026-11-22", "result": "same_month_200", "status": 200, "ts": 1795331114.85}}
+  ok   3d R1 pins ok (no pin_mismatch class)
+  ok   3d result same_month_200, probe_exit 3, Job succeeded (S-F1 on the real PVC)
+  ok   3d stays off (month 2026-11)
+  ok   3d ledger rise (minus p2) <= PROBE_MAX_COST_USD 0.0001
+  3e swap: {"swapped": true, "archived_as": "cloud-off.cleared-g4-20261122T070523Z.json", "synthetic_month": "2026-10"}
+  ok   3e real off file archived by link (no delete), synthetic previous-month off file written
+  3e probe 2: {"probe_run": "pins ok", "plugin_sha256": "99fb4183deb1793c", "probe_sha256": "f1d9aed6b482808c"} {"probe_exit": 0, "probe_run": {"day": "2026-11-22", "result": "cleared", "status": 200, "ts": 1795331125.738}}; off files now ["cloud-off.aborted-g4-20261121T064806Z.json","cloud-off.cleared-1795331125.json","cloud-off.cleared-g4-20261122T070523Z.json"]
+  ok   3e pins ok, result cleared, probe_exit 0
+  ok   3e off state gone, both archives present
+  ok   3e ledger rise (minus p2) <= 0.0001
+  ok   3e the lock job removed the offgate; no lock CNP
+  ok   3e probe Jobs this UTC day == 2 (T3 not exceeded)
+  3e transitions since G4 start: [["off","billing"],["off","same_month_200"],["on","probe"]]
+  ok   3e transitions: off(billing), off(same_month_200), on(probe); no call_while_off
+  alerts since G4 start:  1 {"alert":"FamilyCloudOff","severity":"warning"}; 1 {"alert":"FamilyCloudOn","severity":"warning"}; 1 {"alert":"FamilyCloudSameMonth200NotMoney","severity":"warning"};
+  RED  alert_team_only: only FamilyCloudOff / FamilyCloudMoneyCandidate / FamilyCloudOn, all warning, on-transition seen
+  ok   R7 no "person" in alert output; MONEY_TO_OWNER false
+  ok   R3 p1/p2/p4 unchanged after G4
+ROLLBACK (R4): G4 alerts: alert_team_only: only FamilyCloudOff / FamilyCloudMoneyCandidate / FamilyCloudOn, all warning, on-transition seen
+  info nothing pushed that this trigger reverts (A stays dark for R4; cloud state left fail-closed)
+  ok   rollback read-back: no *-cloud CNP
+  ok   rollback read-back: probe CronJob suspended
+  ok   rollback read-back (L9): family-cloud-lock newest finished run succeeded, last success < 6 min
+  ok   rollback read-back (L9): family-cloud-alert newest finished run succeeded, last success < 11 min
+  ok   rollback read-back: every cloud-* file and month.json owned 10000 (helper state)
+  ok   rollback read-back (F6): p3 0 uid-0 names under /opt/data/{plugins,.plugins.old,.plugins.new} (find -xdev -uid 0)
+RESULT go RED at G4 alerts (R4) -> rolled back

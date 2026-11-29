@@ -1,0 +1,206 @@
+diff --git a/docs/adr/0004-forge-no-offsite-backup-interim.md b/docs/adr/0004-forge-no-offsite-backup-interim.md
+new file mode 100644
+index 00000000..682a26e4
+--- /dev/null
++++ b/docs/adr/0004-forge-no-offsite-backup-interim.md
+@@ -0,0 +1,44 @@
++# 0004 — Forge backups stay on-prem only (interim)
++
++Status: accepted (interim)
++Date: 2026-09-23
++Decision-makers: user (Sander), recorded by Atlas
++
++## Context
++
++The Forgejo programme (`chg-2026-09-15-003`) backs up the forge in two ways: barman
++for forge-pg goes to `s3://forge-backups`, and VolSync restic for the Forgejo data
++PVC goes to `s3://forge-volsync`. Both buckets live on MinIO, which is backed by the
++Synology NAS. Neither bucket is in the `minio-offsite-mirror` loop
++(`for bucket in cnpg-backups volsync`). That was deliberate: the programme approval
++says "off-site copying of client repos … default remains NO".
++
++Themis raised this as a user decision on `chg-2026-09-18-002`. One event (a house
++fire, theft, or losing both Ceph and the NAS) destroys the forge and every copy of
++it at once. The NAS has no backup of itself either (`inc-2026-09-15-005`).
++
++## Decision
++
++Sander, 2026-09-23, typed in session:
++
++> I accept that the forge has no off-site backup for now, and the same risk for
++> other projects until I decide on off-site backups in general. Not a blocker for
++> P2 or P3.
++
++- Forge backups (`forge-backups`, `forge-volsync`) stay **on-prem only**.
++- The same acceptance covers other projects' repos hosted on the forge. The first
++  are `garmin-health`, `pka-tennis-sync` and `pka-voetbal-sync`, which today have
++  **no remote at all**. Moving them to the forge strictly improves their position
++  (one copy on the Mini → Mac + forge + on-prem backups).
++- This is **not** a decision against off-site backup. It lasts until Sander decides
++  on off-site backups in general.
++
++## Consequences
++
++- A site-level loss destroys the forge and its backups. For the three repos above,
++  the Mini's working copy is a second copy only while the Mini survives.
++- The off-site path stays opt-in. Adding a forge bucket to the mirror loop, or any
++  other off-site copy, needs a separate approval. `chg-2026-09-15-003` does not
++  cover it.
++- Review when the general off-site-backup decision is made, and by 2027-03-23 at
++  the latest.
+diff --git a/docs/adr/0009-forgejo-runner.md b/docs/adr/0009-forgejo-runner.md
+new file mode 100644
+index 00000000..9d26238c
+--- /dev/null
++++ b/docs/adr/0009-forgejo-runner.md
+@@ -0,0 +1,30 @@
++# 0009: The VDHICT `docker` runner runs off-cluster, in a VM on LAB-VLAN
++
++Status: proposed
++Date: 2026-10-05
++Decision-makers: user (via myPKA orchestrator), infra-ops, k8s-engineer, udm-engineer, security-engineer
++Design: `docs/design/forgejo-runner.md` (chg-2026-10-05-032); implementation chg-2026-10-05-031
++
++## Context
++
++Org VDHICT needs a Forgejo Actions runner with label `docker`. Its first job is the passkey-point compliance workflow: build, scan, sign, push to the forge registry. Any writer in any VDHICT repo can add a workflow, and third-party actions are fetched at run time, so every job has to be treated as hostile.
++
++A `docker` label means the job controls a Docker daemon. On Kubernetes that daemon needs `privileged: true`, and Docker states the rootless DinD image needs it too. Privileged access means node root. The cluster has only three schedulable workers, and all three run family-critical pods (HA stack, z2m, zwave, postgres16, authelia, family-ai, Flux, envoy), so no node can be dedicated to CI. Rootless BuildKit avoids `privileged`, but it needs Unconfined seccomp (forbidden by PSA baseline) or user namespaces (a Talos change on every worker), and it removes `docker` semantics anyway. Forgejo Runner has no first-party Kubernetes executor. The v13.1 plugin protocol is alpha, and the existing plugins are third-party, which conflicts with the vendor-images-only rule.
++
++## Decision
++
++We do not run the `docker` runner on this cluster. forgejo-runner v13.2.0 runs in a dedicated Linux VM whose only NIC is on LAB-VLAN 60 (fixed 172.16.6.20, no inbound). The VM gets full Docker semantics, and the VM itself is the isolation boundary. The default host is the Mac Studio (no shared folders, VLAN 60 tagged on its port). The alternative is a dedicated x86 box, which needs the owner because it is a purchase. The UDM Lab zone enforces egress: internet 80/443 plus one new allow to a new single-hostname Gateway `envoy-forge`, so jobs cannot reach the other envoy-internal hostnames. The registration token never enters the cluster. It is regenerated after registration.
++
++## Consequences
++
++- Enables: unmodified workflows; isolation that can be proven with UDM hit counters and pcaps; no new privileged or PSA exemption on family nodes; Argus sec-03 is not triggered, because devtools gets no attacker-controlled pods.
++- Constrains: the runner is not Flux-managed. Its config lives in Git (`hack/forgejo-runner/`), and myPKA operates the instance. LAB-VLAN becomes a long-lived dependency, beyond the 2026-10-29 Passkey teardown. arm64 hosting needs amd64 cross-builds. A hostile job can persist in the VM between jobs (capacity 1, monthly rebuild).
++- Owes: the `envoy-forge` Gateway, one UniFi policy and a port-24 VLAN tag (high); CMDB entries; Argus answers A1-A6; a decision on repo-scope versus org-scope registration and on secret scoping for the registry token and cosign key.
++- Revisit: when Forgejo ships a first-party Kubernetes backend, or when the cluster gains a node that can be dedicated to untrusted workloads.
++
++## Related
++
++- Changes: chg-2026-10-05-031, chg-2026-09-15-003 (P7 "Studio runner"), chg-2026-09-18-003 (Argus sec-01/sec-03, FORCE_PRIVATE), chg-2026-10-05-008 (LAB UniFi build)
++- ADR 0007 (LAB VLAN), ADR 0008 (image signature admission)
++- CMDB `k8s.devtools.forgejo`, `hw.mac.studio`, `net.vlan.lab`, `net.firewall.zone.lab`
++- Memory: `vendor-images-only`, `flux-deploys-from-main`, `security-review-is-a-gate`, `test-evidence-required`
+diff --git a/ops/accepted_risks.yaml b/ops/accepted_risks.yaml
+index b5bdda86..c683e9b3 100644
+--- a/ops/accepted_risks.yaml
++++ b/ops/accepted_risks.yaml
+@@ -29,9 +29,17 @@ risks:
+     accepted_at: 2026-05-13
+     review_by: 2027-05-13
+     rationale: Flux v2 requires cluster-admin on its core controllers; multi-tenant Flux + custom ClusterRole alternatives rejected as too costly for this scale.
++  - id: ar-002
++    adr: docs/adr/0004-forge-no-offsite-backup-interim.md
++    finding_title: "^.*(no off-?site|off-?site).*(backup|copy).*$"
++    target: "^(devtools/.*|k8s\\.devtools\\..*|s3://forge-(backups|volsync).*)$"
++    accepted_by: user
++    accepted_at: 2026-09-23
++    review_by: 2027-03-23
++    rationale: Forge backups stay on-prem only until Sander decides on off-site backups in general; interim, typed in session 2026-09-23.
+   # ar-017 (Connect token for vault cursus-gast) CLOSED 2026-10-29: store, ExternalSecret and
+-  # vault link removed after go-live (Argus D1). Keep the id reserved; ar-002..ar-016 are
+-  # taken in unpushed work (main worktree).
++  # vault link removed after go-live (Argus D1). Keep the id reserved; ar-003..ar-016 are
++  # taken in unpushed work (main worktree). ar-002 landed on main 2026-11-26 (G1 row e).
+   # chg-2026-10-28-002 (Argus go-live D2/B1).
+   - id: ar-018
+     adr: "ops change chg-2026-10-28-002 (Argus go-live review 72427592, D2); closes with tsk-2026-10-26-002"
+diff --git a/ops/cmdb.yaml b/ops/cmdb.yaml
+index 27077d73..bf434953 100644
+--- a/ops/cmdb.yaml
++++ b/ops/cmdb.yaml
+@@ -382,6 +382,41 @@ components:
+     sla_tier: ops-only
+     health_source: none:tooling-not-runtime
+ 
++  # ── Self-hosted forge (devtools) ─────────────────────────────────────
++  # Programme chg-2026-09-15-003. Live on main: kubernetes/main/apps/devtools/.
++  # P6 monitoring (k8s.devtools.forge-monitoring) is not on main yet and has no
++  # entry here until it lands.
++  k8s.ns.devtools:
++    type: k8s-namespace
++    owner_agent: k8s-engineer
++    description: "devtools namespace holding the self-hosted Forgejo forge. Carries a ResourceQuota that caps services.loadbalancers at 1 and services.nodeports at 0 - the LB cap is a deliberate guard because the Cilium l2-pool 172.16.2.0/23 overlaps the CLIENT-VLAN DHCP range. Quota deliberately omits limits.cpu so the paired LimitRange never forces a CPU limit onto a git server."
++    depends_on: [k8s.cluster]
++    sensitive: false
++    tier: 4
++    group: devtools
++    sla_tier: ops-only
++    health_source: k8s://namespace/devtools
++  k8s.devtools.forge-pg:
++    type: k8s-app
++    owner_agent: k8s-engineer
++    description: "CNPG PostgreSQL 16 cluster (2 instances) backing Forgejo. Deliberately SEPARATE from postgres16 so client-repo data and CI-reachable credentials never share an instance with the household's authelia/home_assistant/grafana/lldap databases. Barman backups go to s3://forge-backups/ NOT s3://cnpg-backups/ - the latter is rclone-mirrored to Azure nightly and this DB holds client repo metadata, which chg-2026-09-15-003 explicitly does not permit off-site. Known gap: barman is gzip, not encrypted; MinIO has no KMS so SSE-S3 is unavailable. postgres16 has the same gap."
++    depends_on: [k8s.ns.devtools, k8s.storage.rook-ceph, k8s.secrets.external-secrets]
++    sensitive: true
++    tier: 5
++    group: devtools
++    sla_tier: ops-only
++    health_source: k8s://cluster/devtools/forge-pg
++  k8s.devtools.forgejo:
++    type: k8s-app
++    owner_agent: k8s-engineer
++    description: "Forgejo git forge (chart 17.1.7 / app 15.0.9). HOLDS CLIENT REPOSITORIES. VolSync restic target is s3://forge-volsync/ NOT s3://volsync/ - the shared components/volsync would have mirrored the git object store to Azure. [mirror] DISABLE_NEW_PUSH=true stops a user replicating a repo to an external host. server DOMAIN/ROOT_URL are pinned explicitly so enabling the P4 HTTPRoute cannot silently change the forge's own URL. CONSEQUENCE OF THE NO-OFFSITE RULE: the forge has no off-site backup at all."
++    depends_on: [k8s.devtools.forge-pg, k8s.storage.rook-ceph, k8s.secrets.external-secrets]
++    sensitive: true
++    tier: 5
++    group: devtools
++    sla_tier: ops-only
++    health_source: k8s://hr/devtools/forgejo
++
+   # ── Home Assistant + automations ─────────────────────────────────────
+   ha.pod:
+     type: k8s-app
+@@ -626,6 +661,49 @@ components:
+     sla_tier: family-critical
+     health_source: ceph://daemon/mds.ceph-filesystem-b
+ 
++  # ── Macs (agent hosts + household AI platform) ───────────────────────
++  # Added 2026-09-15 under chg-2026-09-15-004 after Argus found (SEC-03) that
++  # 172.16.2.200 had no CMDB entry at all while DNS records were being pointed
++  # at it. CLAUDE.md requires the entry before the work; this is a late fix.
++  hw.mac.mini:
++    type: physical-host
++    owner_agent: infra-ops
++    description: "Mac mini (Mac16,10, M4), macOS 26.7.3 build 25G342 (measured 2026-11-26). Hostname vdhmini01 / 'Sanders-Mini', 172.16.2.201, wired CLIENT-VLAN sw_port 2, MAC 1c:f6:4c:42:d3:3a, DHCP reservation. 24x7 agent host and Sander's primary Claude Code workstation - Atlas and the myPKA agents all run here as uid 501 sheijden. Holds config/age.key (0600) and config/unifi-api-key (0644)."
++    depends_on: [net.udm]
++    sensitive: true
++    tier: 1
++    group: agent-hosts
++    sla_tier: family-important
++    location: "Main Equipment Room"
++    physical_link_to: []
++  hw.mac.studio:
++    type: physical-host
++    owner_agent: infra-ops
++    description: >-
++      Mac Studio, hostname vdhllmsrv01, 172.16.2.200, wired CLIENT-VLAN sw_port 24,
++      MAC 9c:76:0e:3b:bc:08 (Apple OUI), DHCP reservation. Household AI platform host
++      for local models, operated by the myPKA agent team, NOT by Atlas. 64 GB RAM is
++      reported by myPKA, not verified by us.
++      RETRACTED 2026-09-15 by Atlas: an earlier version of this entry said the port
++      posture had changed unannounced (22 closed, then open, then closed). That was an
++      ARTEFACT of a broken probe - bash /dev/tcp is silently blocked by macOS Local
++      Network Privacy on the Mini and reports EVERY port closed. Re-tested with nc,
++      validated against a known-open control port: tcp/22 is OPEN and has been
++      throughout; 443 and 80 are closed because Caddy is not built yet. There was no
++      unannounced change. See memory:macos-local-network-privacy.
++      CA-ROTATION COUPLING (chg-2026-09-26-001): Caddy's `tls internal` root is
++      pinned in TWO places - network/caddy-studio-ca (envoy -> Caddy, studio-ai)
++      and family-ai/studio-ca (the only CA bundle of the family-ai pods, which
++      reach 172.16.2.200:443 directly). Regenerating Caddy's CA requires
++      replacing both in ONE commit, or both paths fail closed.
++    depends_on: [net.udm, net.dns.unifi-static, k8s.gateway.envoy-internal]
++    sensitive: true
++    tier: 3
++    group: agent-hosts
++    sla_tier: household-convenience
++    location: "Main Equipment Room"
++    physical_link_to: []
++
+   # ── Physical OSD drives ───────────────────────────────────────────────
+   # Verified via `ceph device ls` from rook-ceph-tools, 2026-05-14
+   hw.ssd.osd0:

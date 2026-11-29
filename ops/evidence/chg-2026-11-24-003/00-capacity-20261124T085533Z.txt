@@ -1,0 +1,7 @@
+chg-2026-11-24-003 capacity before planning (2026-11-24T08:55:33Z), kubectl top nodes:
+vdhclu01master01   757m    19%   5634Mi    43%   
+vdhclu01master02   570m    14%   5114Mi    39%   
+vdhclu01master03   549m    13%   5491Mi    41%   
+vdhclu01node01     1009m   12%   13522Mi   22%   
+vdhclu01node02     577m    7%    16224Mi   26%   
+vdhclu01node03     931m    11%   12171Mi   19%   

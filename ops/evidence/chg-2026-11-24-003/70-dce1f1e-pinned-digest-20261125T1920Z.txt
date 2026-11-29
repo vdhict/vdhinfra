@@ -1,0 +1,10 @@
+# chg-2026-11-24-003 / tsk-2026-11-24-961: demo-video Job image, pinned for the apply step after the v13c gate (26-11 wake). Written 2026-11-25T19:16:41Z by k8s-engineer (Heph). NOT applied.
+image=forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:cf0837cbd228f53fddb0e7b5c08169fd8511be0cd18b7bd22c99f084b42c63c8 (tag e2e-dce1f1e; list amd64+arm64)
+amd64=sha256:75cb38aaa267a9c667223860e92e0ea396efbbaa542b6ff18b5ee076ae8fed30 arm64=sha256:675c33abd993d13cfefb5991f28b2a895a14082c67980896f0cf203e36004e13
+source=VDHICT/passkey-point dce1f1e2fff3301eed0213c92be16474c965e6d6 (Mack bundle d8c3d68b, on 8e24b22), base node 24.22.3-trixie-slim 4d00acb4
+signature: cosign verify --key passkey-point-cosign.pub (DER 6ad2a90a) OK on the list and both children; slsaprovenance1 attestation verified, commit dce1f1e, C1 builder.id vdhmini01; no tlog (pinned no-tlog config F3)
+grype gate PASS both arches (0 outside ar-015); C2 before-key-fetch and after-key-removal real=0
+token: palamedes write:package (narrowest Forgejo allows), minted 19:10:55Z via forgejo admin CLI (13-10 route), deleted by SQL in finally: rows with its name 0, palamedes rows 2 before = 2 after, API 401 after; token file truncated, old revoked file moved aside
+apply: e2e/deploy/e2e-demo-video.yaml of the passkey-point repo, IMAGE := the image line above; Job not created
+evidence: run4-20261125T1906Z/ (60 build, 61 sign, 62 token lifecycle, DIGESTS, prov); scripts hack/ops/chg-2026-11-24-003-e2e-demo-dce1f1e-v2-build-sign.sh, hack/ops/chg-2026-11-24-003-palamedes-package-token-sign.py
+deviations: C2 grep now -D skip (v2 script): run1 and run3 hung in open() on named pipes; control test: plain grep -r hangs on a FIFO, -D skip does not; regular-file coverage unchanged. disk-guard prune removed run2 (12:27Z) and run3 (17:57Z) images during hung scans; run4 built and signed in one pass.

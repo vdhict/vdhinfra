@@ -1,0 +1,89 @@
+# Argus delta review v3: download fix (V1-V4, profile-4, real rollback). tsk-2026-11-20-949, chg-2026-11-20-100.
+# written 2026-11-28T18:12:26Z (date -u). Read-only. Roles only, no names, no chat content, no secret values. AGR-109: tests are the gate.
+# Inputs: bundle klaar-voor-atlas-2026-11-28-verzoek-bijlagen-v3, SHA256SUMS 11/11 OK (re-run by Argus). Bundle fetched onto a scratch
+#   clone of the family-ai-cluster repo: branch tip 29708a7, 6 commits on 0a86b93. `git diff 0a86b93 29708a7 | shasum -a 256` = c1d22fd6...
+#   = shipped v2-delta diff; `git diff d49d5d2 29708a7` = 160f87a1... = shipped base diff (both byte-identical).
+#   Function source sha256 (git show REV:owui/maak_document.py): d49d5d2 8617d45d, 0a86b93 09ac130b (= live v2), 29708a7 3ce89ee9.
+#   Vendor source read: _toolchains/open-webui-0.11.4-test (utils/chat_id.py, models/chats.py L1732-1751, routers/groups.py L162-172,
+#   models/users.py L685-693, routers/files.py L515-546, models/files.py L318-329, config.py L2086-2089).
+VERDICT: GO WITH CONDITIONS for v3 to p1-p4 in one switch, canary acceptatie-document p1-p4 right after, auto-rollback on red.
+
+## V1 owner check: PASS
+- maak_document.py L675: `if _is_opgeslagen(chat_id) and not await _is_eigenaar(chat_id, uid)` -> refuse, log `geweigerd niet_van_jou`.
+  Order: after uid + group check (L667-674), BEFORE text read, rate limit, _claim (L701), Storage.upload_file (L728),
+  Files.insert_new_file (L730) and _link_in_antwoord upsert. Nothing is created or written for a foreign chat.
+- Fails closed twice: vendor get_chat_by_id_and_user_id wraps its query in `except Exception: return None` (chats.py L1750) and the
+  Action wraps the call in `except Exception -> log class, return False` (L630-639). filter_by(id, user_id) -> admin gets no bypass here.
+- Note: the vendor getter may commit its own repair/sanitise on the row it found; it only finds the presser's own chat. Not a finding.
+- Temporary/unsaved chats skip the check but also never reach a DB write (same _is_opgeslagen gate in _link_in_antwoord L646).
+- Tests: foreign chat -> rows/upserts/messages/completions all empty; DB error -> refusal + ERROR log class only. Mutants
+  (`if False`, `return True`, except->True) all caught.
+## V2 saved-chat check: PASS
+- Vendor is_saved_chat_id = bool(id) and not startswith(('temporary:','local:','channel:')) (utils/chat_id.py). Fallback on
+  ImportError uses the same three prefixes. Unit test loops all three prefixes -> no upsert. Mutants caught.
+- LOW: no mutant on the ImportError fallback branch (dead on 0.11.4; matters only after a vendor move). Add one next change.
+## V3 near-miss groups: PASS
+- test_groepen_bijna_raak_v3: gezin only, owui-profiel-1x, owui-profiel, xowui-profiel-1, owui-profiel-40, owui-profiel-5,
+  'owui-profiel-4 ' and 'owui-profiel-1 ' (trailing space), OWUI-PROFIEL-4, Owui-Profiel-1, owui-profiel-test-kind2, [] -> refused.
+  Mutants startswith('owui-profiel'), any(g), lower().strip() all caught; removing owui-profiel-4 from the tuple caught.
+- Argus re-run (scratch clone 29708a7, 0.11.4 venv, PYTHONDONTWRITEBYTECODE=1, own PYTHONPYCACHEPREFIX, MAAK_DOCUMENT_DOCX_VERPLICHT=1):
+  `python -m unittest tests.test_maak_document tests.test_opruimen_documenten` -> "Ran 109 tests ... OK";
+  `python tests/mutaties_maak_document.py` -> "72/72 mutanten gevangen" (python-docx present, no Word skips; v2 had 59/61).
+  The 5 --e2e mutants of main() (rollback path) were NOT re-run by me; the builder's 5/5 output accepted, the rollback itself is
+  re-proven by the live canary condition C3 below.
+- Note: the group check is "member of ANY allowed group", not "member of the group of THIS model". Unchanged since v2, no
+  escalation (V1 now pins the chat to the presser), stated so nobody reads it as per-profile binding.
+## V4 cleanup script: SAFE, matches the 0.11.4 API; still NOT to be run with --uitvoeren
+- Members via POST /api/v1/groups/id/<id>/users (admin-only, returns list[UserInfoResponse] with id) - matches routers/groups.py L162.
+  Refuses (exit 2) on non-200/non-list members, on zero owners, and when owui-profiel-1..3 are not all found.
+- Files paged limit=1000 + skip, ordered created_at desc, id desc (models/files.py L328); cap 200 pages -> refuse.
+  Admin search sees all files only because BYPASS_ADMIN_ACCESS_CONTROL defaults True (config.py L2086, not set in the deployment env).
+- --dagen still required (argparse required, >=1), --verwezen required + must exist, dry run default, counts only. --nu is test-only
+  epoch; harmless, but must never appear in a real run (C5).
+- LOW functional: vendor search raises 404 on an EMPTY page (files.py L541), so a file count that is an exact multiple of 1000
+  (or zero files) makes the script refuse (safe direction).
+- LOW scope gaps (safe direction, nothing extra deleted): GROEPEN (L30) lacks owui-profiel-4, and TYPEN covers .docx/.pdf only.
+- Still bound by the owner signature (V4f) and V5 (ids-only --verwezen query, reviewed once). No --uitvoeren before both.
+## Profile 4: GO, low risk
+- Exact string 'owui-profiel-4' in TOEGESTANE_GROEPEN; near-miss tests cover -40, trailing space, upper case.
+- EXTRA_PROFIELEN adds action + adult DOCUMENTEN block to hermes-agent-profiel-4. model_form omits access grants -> the model's
+  access list is untouched. The block carries the owner's own first name into his own profile's system prompt: acceptable, own data.
+- Absent model -> skipped with OPMERKING (all-profile run), error with --profielen profiel-4. Fine.
+- Note: the cleanup script does not yet cover this group (see V4).
+## New refusal message: PASS, LOW info disclosure only
+- _geen_recht_tekst: model id must fullmatch hermes-agent-profiel-(\d{1,2}); output = profile number + 'owui-profiel-<n>' + fixed text.
+  No user names, ids or membership of others; the number comes from a regex group, no injection. It tells a non-member that a group
+  naming scheme exists, which any model-list viewer can infer. Shown only to authenticated users who can pick that model. Accepted.
+## Rollback --terugdraaien-naar: SOUND
+- Reads owui/maak_document.py and content/document-regel*.txt via `git show REV:path` (argv list, no shell), exits on a missing path.
+  Refuses combination with --terugdraaien/--profielen. Order: strip action+block from p4 first (function stays active because p1-3
+  still carry it), then write REV source + REV blocks on p1-3, then verifieer with alle_profielen=None, which flags p4 if it still
+  carries action/block, then reads the function back and compares sha256 with the REV source (exit 1 on mismatch). The comparison is
+  against the revision itself, not a hard-coded hash: d49d5d2 gives 8617d45d, 0a86b93 gives 09ac130b (measured above).
+- Profile list (content/profiles) comes from the working tree; unchanged d49d5d2..29708a7, so correct for both targets.
+- Must be run from a v3 (or later) checkout: older revisions have no --terugdraaien-naar.
+## Merge with the showcase branch (maak_document v1.2.0, tip fc5b7a7 on 0a86b93): measured
+- Bundle SHA256SUMS OK. `git merge-tree --write-tree v3 fc5b7a7`: owui/maak_document.py and tests/test_maak_document.py AUTO-merge;
+  tests/mutaties_maak_document.py CONFLICTS; content/document-regel.txt changes only on the showcase side (DOCUMENTEN block text).
+- In the merged tree: TOEGESTANE_GROEPEN still has owui-profiel-4; the owner check sits at L976, before Storage.upload_file
+  (L1029) and insert_new_file (L1031), for all four formats (single action(), fmt from __id__ incl. excel/powerpoint);
+  _is_opgeslagen/_is_eigenaar/_geen_recht_tekst are present; all 6 V1/V2/V3/p4 test functions are present. Merged function sha256 ccd8711d.
+- How to merge (required): merge the showcase branch INTO v3 (29708a7 as first parent); resolve the mutant list as the UNION
+  (keep every v3 V1/V2/V3/p4/rollback entry + M_E2E + the python-docx guard + every v1.2.0 entry); keep bin/owui-document from v3
+  (EXTRA_PROFIELEN, --terugdraaien-naar). Do not rebase v3 onto showcase and do not take "theirs" on maak_document.py.
+  Then on the merged tip: grep that the four V1-V3/p4 lines above exist, full unittest, `mutaties_maak_document.py` (all caught),
+  `--e2e` mutants, eval/owui-document-test.py with p1-p4 and the rollback, and a delta Argus look at the merged maak_document
+  (the new Excel/PowerPoint parsers are outside this review). Rollback target for that release becomes 3ce89ee9 (v3 tip).
+  Cleanup script: add .xlsx/.pptx to TYPEN and owui-profiel-4 to GROEPEN in the same or a later change (safe either way).
+
+## Conditions for the v3 switch on p1-p4
+C1 Apply from a clean checkout of exactly 29708a7 (no showcase merge in it); function read-back sha256 must be 3ce89ee9.
+C2 Auto-rollback target is the LIVE v2: `--terugdraaien-naar 0a86b93`, expect read-back 09ac130b and p4 clean. d49d5d2 (8617d45d)
+   only as second step if v2 itself is suspect. Rolling to d49d5d2 would also drop the v2 download fix that is live now.
+C3 Canary acceptatie-document on profiles 1, 2, 3 and 4 right after apply; any red -> C2 automatically, then read back hash +
+   verifieer exit 0. Also a negative check: a press by an account outside the groups shows the group message, writes no file.
+C4 G1 stays HARD (real phone and iPad, Safari): v3 does not change the link route, but it is still unmeasured on WebKit.
+C5 bin/owui-document-opruimen: no --uitvoeren until the owner has signed --dagen 30 in the register AND the V5 query was reviewed;
+   a first real dry run (no --nu) with counts in evidence is allowed. Never a standing key in a CronJob.
+C6 Showcase v1.2.0 only as the merge described above, on its own change with its own review; never deploy fc5b7a7 alone (it lacks V1-V3 and p4).
+-- Argus

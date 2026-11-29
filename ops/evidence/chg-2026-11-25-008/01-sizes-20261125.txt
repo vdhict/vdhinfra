@@ -1,0 +1,16 @@
+wq-132 Mini disk survey 2026-11-25 (sizes only, directory level). Volume 228Gi, avail 33Gi (~14%) before and after.
+Target >20% = ~46Gi free, i.e. +13Gi needed.
+~/.local            20.2G  (share/containers 11G = podman machine raw disk, 60G sparse, ~18G allocated; mise 4.4G; claude 1.3G)
+~/Code              14.1G  (pka-wires 6.6G, homelab-migration 4.4G, scratch 2.6G)
+Library/App Support 21.6G  (Claude/vm_bundles 11.6G, Google/Chrome 5.1G)
+Library/Caches       9.0G  (grype 3.4G, trivy 1.7G, Google 0.8G, playwright 0.5G, Homebrew 0.4G)
+~/.lmstudio          8.3G  (models, keep/decision)
+~/backups            7.1G  (backups, keep)
+~/.cache             6.8G  (huggingface 4.3G, codex-runtimes 1.5G, chg-* 0.5G)
+/private/tmp/claude-501 8.9G (this Atlas session scratchpad 8.2G: wq017-tc 4.5G, wsl2311 1.0G, backup 0.9G)
+/opt/homebrew 4.5G; /Applications 13G; ~/.ollama 12K (empty)
+/private/var/folders/.../X/com.google.Chrome.code_sign_clone 132G logical = APFS clones, not real usage
+podman system df: images 2 (3.1G, both active), containers 5 stopped (0.9MB), volumes 16 (3.7G, 5 active)
+Reclaimed: brew cleanup --prune=7, uv cache clean, npm cache clean, podman image prune -f (nothing dangling),
+ podman container prune -f (5 stopped, <1MB), fstrim in VM: net change ~0 (<5 MB).
+Finding: disk-guard.sh runs `podman image prune -af` which removes every image not used by a container = demo build.

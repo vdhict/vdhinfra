@@ -1,0 +1,13 @@
+== C3 trivy k8s-engineer 20261126T144858Z host vdhmini01 Version: 0.75.0
+DB: UpdatedAt 2026-11-26T07:04:32.419054275Z DownloadedAt 2026-11-26T11:56:02.878188Z
+pull auth: mypka Secret cluster-wires-pull-v8 copied 0600 for the 0e4a7d4 scans (value not shown), size 455
+  new-amd64 @sha256:a8d767f00136e39571512f333ffa37efb13eea3eb4836201e996d741d290c95c: CRITICAL 6 (fix 1), HIGH 183 (fix 15)  json sha256 eefefc555fc0b59d39c16bc35f94a124ff37821deced51b8070fa96dcc725955
+  new-arm64 @sha256:b28b043bd2381766415b3c7a824fd21e9dfab6cd02153cd881a5dd70e220c994: CRITICAL 6 (fix 1), HIGH 183 (fix 15)  json sha256 e573acf9f5fb86d617b93b40ce0b06867c0c193d056a8981d858df52971fd7ae
+  s0e4-amd64 @sha256:19958253fda52149cf3e847ff30ba24cbb97b4b84bb7e9471aa37386eac3cc7f: CRITICAL 6 (fix 1), HIGH 183 (fix 15)  json sha256 f25a8a5c4f61bd572582fc970497e6402fa4b668b24bf00bbf59b2d268f4c671
+  s0e4-arm64 @sha256:583b9f22d2c38b6a603763d218fcfaa592dc7a5b657dff5dbd96c5d77aeeab68: CRITICAL 6 (fix 1), HIGH 183 (fix 15)  json sha256 cb69537b6be71ddea35099f88afdc340c7a29997578c80c20058a005f3711528
+pull auth copy emptied: 0 B
+  stage-0e4a7d4 -> new amd64: only-in-0e4a7d4 0, only-in-new 0
+  stage-0e4a7d4 -> new arm64: only-in-0e4a7d4 0, only-in-new 0
+  targets naming pka-travel-vdh in new-amd64: 0 with findings
+  travel-vdh venv packages with HIGH/CRITICAL (new-amd64): 
+== C3 done 20261126T144914Z

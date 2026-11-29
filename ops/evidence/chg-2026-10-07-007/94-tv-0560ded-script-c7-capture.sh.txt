@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh 0560ded: Hubble flow capture for namespace mypka, started BEFORE the shadow Job is created.
+# One `hubble observe --namespace mypka --follow -o json` per cilium agent (all 6 nodes; the pod's node is not known in advance),
+# raw flows kept privately (scratch 0600, never in the repo). Runs until the PIDs in private/hubble.pids are killed (c7-stop).
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-056
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+umask 077; D=$W/private/hubble; mkdir -p $D; : > $W/private/hubble.pids
+echo "# c7 capture start $(date -u +%Y%m%dT%H%M%SZ)"
+for AG in $(kubectl -n kube-system get pods -l k8s-app=cilium -o jsonpath='{range .items[*]}{.metadata.name}={.spec.nodeName}{"\n"}{end}'); do
+  a=${AG%%=*}; n=${AG#*=}
+  kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err &
+  echo $! >> $W/private/hubble.pids; echo "  $n agent $a pid $!"
+done
+echo "# capture running; waiting"
+wait
+echo "# c7 capture ended $(date -u +%Y%m%dT%H%M%SZ)"

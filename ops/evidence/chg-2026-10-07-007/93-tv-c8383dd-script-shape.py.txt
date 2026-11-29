@@ -1,0 +1,14 @@
+"""Print the masked shape of non-unparsed text lines: allowlisted words and digit-only tokens kept, every other word -> x, digits inside words -> 9."""
+import sys, re
+ALLOW = set("travel-vdh listed travel read parsed unparsed auth-failed conflicts removed dry run dry-run nothing written leg legs flight train hotel car parking stay kind type mode shadow would write calendar events event mails mail skipped new changed unchanged total".split())
+seen = set()
+for l in open(sys.argv[1], errors="replace"):
+    l = l.rstrip("\n")
+    if l.startswith("{") or l.startswith("unparsed"): continue
+    toks = re.split(r"(\s+|[:=,;/()\[\]|]+)", l)
+    out = []
+    for t in toks:
+        if not t or re.fullmatch(r"(\s+|[:=,;/()\[\]|]+)", t) or t.lower() in ALLOW: out.append(t)
+        else: out.append(re.sub(r"\d", "9", re.sub(r"[^\W\d]+", "x", t)))
+    s = "".join(out)
+    if s not in seen: seen.add(s); print(s)

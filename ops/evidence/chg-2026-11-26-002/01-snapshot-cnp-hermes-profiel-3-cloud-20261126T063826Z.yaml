@@ -1,0 +1,44 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  creationTimestamp: "2026-11-24T06:55:46Z"
+  generation: 1
+  labels:
+    app.kubernetes.io/part-of: family-ai
+    kustomize.toolkit.fluxcd.io/name: family-ai-network-policies
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+  name: hermes-profiel-3-cloud
+  namespace: family-ai
+  resourceVersion: "316940442"
+  uid: 94fb8e17-ce4e-46be-b73c-fdeaadb1d4f6
+spec:
+  egress:
+  - toFQDNs:
+    - matchName: api.anthropic.com
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        k8s-app: kube-dns
+        k8s:io.kubernetes.pod.namespace: kube-system
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: UDP
+      - port: "53"
+        protocol: TCP
+      rules:
+        dns:
+        - matchName: api.anthropic.com
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: hermes-profiel-3
+      app.kubernetes.io/name: hermes
+status:
+  conditions:
+  - lastTransitionTime: "2026-11-24T06:55:46Z"
+    message: Policy validation succeeded
+    status: "True"
+    type: Valid

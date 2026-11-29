@@ -1,0 +1,3 @@
+Erratum to argus-n6-20261128T014432Z.txt, measured 20261128T014444Z. Section B, last line: "Other plugs did not flap at the same time" is NOT supported.
+Measured switch last_changed: sonos_keuken 01:41:13Z, sonos_eetkamer 01:04:36Z. Both had state changes tonight, so the flapping may be IoT-wide (consistent with 48-bartafel-flap).
+Verdict and M1-M9 unchanged. M2 (sub on for at least 60 s) and M8 (classify by device fw_id) already cover it. — Argus

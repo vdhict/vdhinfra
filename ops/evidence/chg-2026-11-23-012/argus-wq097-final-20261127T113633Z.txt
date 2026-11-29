@@ -1,0 +1,33 @@
+Argus final review wq-097 C1-C5 (card tsk-2026-11-23-110, chg-2026-11-23-012) against argus-wq097-delta-20261127T085636Z.txt
+Measured 20261127T113633Z (date -u). AGR-109: tests are the gate. Read-only; no coordinates, zone names or table contents in this file.
+INPUT: bundle sha256 b1bec4c58d9f76621f15482210a1b4cf204e79cc945fd05af2ee05eb8082b859 (matches .sha256 file); scratch clone; commit
+ 79e820d7dad0c2ba6c43fc06de1ececb2f393707, parent f7112aee0500a301ac96f5c60363f105349d86e6. Diff: 6 files, +105/-18 (hawebsocket, zones, zones_apply, tests, SPEC, traceability).
+RERUN: unittest discover -> Ran 59, OK; tests.test_zones -> Ran 18, OK; bin/trace exit 0 (tick lines show "zones": <int>, "unresolved": <int>).
+
+PER CLAIM
+ C1 MET: load_wanted reads f.read(MAX_FILE_BYTES+1), MAX=64*1024, refuses len>MAX before json.loads; decode errors -> HAError (non-UTF8 probe: refused).
+    Probe: wanted path = symlink to /dev/zero -> "larger than 65536 bytes", returns at once. Deep nesting 30000 -> parsed then refused by validate, CLI exit 1.
+ C2 MET: HAClient.call refuses any kind outside {zone/list, zone/create}; zone/delete only with allow_delete=True, set only in rollback(). Auth goes
+    via _send_json, not call(); no other caller of _call. Mutants drop-allowlist / delete-always / add zone/update / rollback-without-flag: all KILLED.
+ C3 MET: fresh = 0 <= age <= 24 h; mutant "future counts as fresh" KILLED.
+ C4 MET: tick summary zones=len, unresolved=len; ZonesError carries a count; zones_unknown_airport emit removed; sync.py reuses the counted reason.
+    Mutants names-in-summary / names-in-error KILLED.
+ C5 MET: HA_PROTECTED_LATLON "lat,lon;..." parsed with the home parser; malformed ('1,2;x', 'nan,1', '91,0') -> HAError -> run refused; empty -> none.
+    Same MIN_KM loop as home. Mutants drop-protected / tolerant-parse KILLED.
+ Own mutants: 13 run, 11 KILLED, 2 SURVIVED (A3 whole-file read; E3 smaller radius for protected places only).
+
+SURVIVOR A3 (whole read vs capped read): NOT equivalent in resources. The wanted file comes from a git checkout that an exchange writer controls;
+ git can carry a symlink, and a symlink to /dev/zero (or a multi-GB blob) makes a whole read unbounded (hang/OOM). The current capped read bounds it
+ (probe above), so the code is right today; outcome is fail-closed either way (nothing created). Risk LOW, regression guard only.
+SURVIVOR E3: test gap only (protected-place test point lies well inside 50 km); code uses the same MIN_KM. Risk LOW.
+
+FOLLOW-UPS (non-blocking for this GO, due in the next commit or the C7 manifest):
+ F1 test that kills A3 (e.g. wanted path -> /dev/zero, or a file object asserting read(n) with n<=MAX+1).
+ F2 applier refuses a non-regular wanted file (lstat S_ISREG / O_NOFOLLOW), and/or C7 checkout with core.symlinks=false; a symlink to a pod file
+    (env/token) is parsed-then-refused without echo today, but should not be opened at all.
+ F3 protected-place test at ~30-45 km so E3 dies.
+
+VERDICT: GO for the code at 79e820d7 (C1-C5 met, tests and trace green). Live run stays NO-GO until C6-C8 are in place per the delta file
+ (HA user/LLAT, read-only deploy key, CronJob manifest -> one Argus look incl. F2, attended first live run).
+Note: one grep during this review echoed test-fixture city names into the Argus session transcript only; none in this file or the reply.
+— Argus

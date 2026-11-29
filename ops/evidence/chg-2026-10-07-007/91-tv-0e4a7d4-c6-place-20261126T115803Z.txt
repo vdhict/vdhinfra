@@ -1,0 +1,51 @@
+== c6 place run k8s-engineer 20261126T115803Z job travel-vdh-place-0e4a7d4-202611261158 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:2da9b089f323691b17c854173254faf1add1dba675f97fe4f8fbb239e430a398
+cronjob suspend before: true
+running pods on travel-vdh-data: 0
+-- source hashes (sha256 prefix 16)
+  known-exceptions.json 785b383b67cc3fd5 482 B
+  stay-corrections.json 585e441d9f43369e 395 B
+  sender-deny.json 0ff23a3f3dfc66b8 198 B
+  legacy-origins.json 7048b06379a3b3a5 11 B
+  helper: image sha256:2da9b089f323691b17c854173254faf1add1dba675f97fe4f8fbb239e430a398, sa cluster-wires, volumes ["data","tmp","shm"], mounts ["data:/var/lib/wire","tmp:/tmp","shm:/dev/shm"], podSC {"runAsUser":10001,"runAsGroup":10001,"runAsNonRoot":true,"fsGroup":10001,"fsGroupChangePolicy":"OnRootMismatch","seccompProfile":{"type":"RuntimeDefault"}}, containerSC {"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false}
+-- server dry run
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-place-0e4a7d4-202611261158 created (server dry run)
+  job.batch/travel-vdh-place-0e4a7d4-202611261158 created (server dry run)
+-- snapshot
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-place-0e4a7d4-202611261158 created
+  travel-vdh-data-pre-travel-vdh-place-0e4a7d4-202611261158 readyToUse=true size=1Gi
+-- helper job
+  job.batch/travel-vdh-place-0e4a7d4-202611261158 created
+  pod travel-vdh-place-0e4a7d4-202611261158-h7fsk node vdhclu01node03
+-- (1) state dir in the Job env (cwd /opt/wires/pka-travel-vdh, the wire's venv)
+  env TRAVEL_VDH_STATE: unset | env TRAVEL_VDH_DATA: unset
+  paths.state_dir() = /opt/wires/pka-travel-vdh/state | resolves to /var/lib/wire/state/pka-travel-vdh | exists True | on PVC mount /var/lib/wire: True
+  <state>/data exists False | files there now: []
+  uid 10001 gid 10001
+-- (2) place via stdin into /var/lib/wire/state/pka-travel-vdh/data
+  wrote known-exceptions.json 482 B, stream sha256 785b383b67cc3fd5
+  wrote stay-corrections.json 395 B, stream sha256 585e441d9f43369e
+  wrote sender-deny.json 198 B, stream sha256 0ff23a3f3dfc66b8
+  wrote legacy-origins.json 11 B, stream sha256 7048b06379a3b3a5
+-- (3) re-read from disk in the pod
+  known-exceptions.json sha256 785b383b67cc3fd5 mode 0o600 uid 10001 gid 10001 size 482
+  stay-corrections.json sha256 585e441d9f43369e mode 0o600 uid 10001 gid 10001 size 395
+  sender-deny.json sha256 0ff23a3f3dfc66b8 mode 0o600 uid 10001 gid 10001 size 198
+  legacy-origins.json sha256 7048b06379a3b3a5 mode 0o600 uid 10001 gid 10001 size 11
+  data dir mode 0o2700 entries 4 | leftover .part files 0
+  known-exceptions.json: pod hash == source, 0600, uid 10001 OK
+  stay-corrections.json: pod hash == source, 0600, uid 10001 OK
+  sender-deny.json: pod hash == source, 0600, uid 10001 OK
+  legacy-origins.json: pod hash == source, 0600, uid 10001 OK
+-- (4) code lookup in the pod picks the PVC copies
+  known-exceptions.json from state/data (PVC)
+  stay-corrections.json from state/data (PVC)
+  sender-deny.json from state/data (PVC)
+  legacy-origins.json from state/data (PVC)
+  deny_config configured: True
+-- (5) persisted state on the PVC, counts only (origin values and stay corrections through the code's own functions)
+  origin-check functions found: 1 | legacy values loaded: 1 | corrections loaded: 1 drop actions 1
+  TOTAL persisted: {'origin': 0, 'legacy': 0, 'current': 0, 'fn_true': 0, 'stays': 0, 'stays_dropped': 0}
+  helper job succeeded=1 failed=0 start 2026-11-26T11:58:05Z end 2026-11-26T11:58:32Z
+cronjob suspend after: true
+PLACE_OK=1 JOB=travel-vdh-place-0e4a7d4-202611261158 SNAP=travel-vdh-data-pre-travel-vdh-place-0e4a7d4-202611261158
+== c6 done 20261126T115832Z

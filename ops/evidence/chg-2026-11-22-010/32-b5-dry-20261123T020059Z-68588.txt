@@ -1,0 +1,17 @@
+[02:00:59Z] chg=chg-2026-11-22-010 batch=b5 mode=dry run=20261123T020059Z-68588 main_pid=68588 bash=3.2.57(1)-release
+[02:00:59Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/32-b5-dry-20261123T020059Z-68588.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T020059Z-68588 pod-work=/tmp/chg-2026-11-22-010-dry-20261123T020059Z-68588 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.Oqc5OX
+[02:00:59Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[02:00:59Z] HA version 2026.11.2 state RUNNING
+[02:00:59Z] Z2M bridge connection: on
+[02:00:59Z] UPS-feed guard: update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65 are refused by svc(); self-test:
+[02:00:59Z]   install on update.0xa4c138909e11e8e9 REFUSED as required
+[02:00:59Z]   install on update.0xa4c138bdc1d57e65 REFUSED as required
+[02:00:59Z]   herstarten button REFUSED as required
+[02:00:59Z]   beta firmware entity REFUSED as required
+[02:01:01Z] [update.0xa4c138935509f13a] installed=421410437 latest=423114373 in_progress=false switch=switch.0xa4c138935509f13a pre-state=off
+[02:01:01Z] DRY: would call update.install on update.0xa4c138935509f13a 
+[02:01:01Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[02:01:01Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[02:01:01Z] SELFTEST >| rewrite under noclobber OK
+[02:01:01Z] RESULT b5 dry-run=PASS
+[02:01:01Z] done (20261123T020101Z)

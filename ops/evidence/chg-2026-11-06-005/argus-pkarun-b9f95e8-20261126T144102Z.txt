@@ -1,0 +1,86 @@
+Argus (security-engineer) read-only delta review, estate b9f95e8 (parent 6edf903), wq-152, AGR-114/AGR-115
+Written 2026-11-26T14:41:02Z. Reviewed in a detached worktree (scratchpad). No pka-run --off run, vdhwslin01 not touched.
+No secrets read or printed. Implements Argus C2/C3/C4/R1 from argus-pkarun-waker-off-20261126T114655Z.txt.
+
+VERDICT: GO for using `pka-run --off` on waker boots with b9f95e8. Non-blocking notes N1-N4 and one interaction I1 below.
+Expect: the first --off on a waker boot refuses (it starts the sampler); it can pass only on a run >= 15 min later.
+
+DIFF SCOPE
+  git diff --stat 6edf903 b9f95e8: README.md +12, bin/estate_lib.py +38/-20, tests/test_input.py +69/-2, tests/test_pkarun.py +7/-1.
+  b9f95e8 = b9f95e8d74de0de3320b6f8043135a6b969d4ae6, fetched from remote mini.
+
+C2 (coverage) - MET
+  input_guard_blocks: watched = now - number(state['started']); watched<0 -> ValueError -> block; watched < quiet*60 -> block
+  "watched only N s". The check is AFTER the boot_id and heartbeat-age (0..30 s) checks and BEFORE last_input; all must pass.
+  Old-format state (no `started`): state['started'] KeyError -> "input activity unknown ('started')" -> block. Measured:
+    started absent -> (True, "input activity unknown ('started')")
+    started=True / NaN / -1 -> (True, 'input activity unknown (invalid time)')   (number() rejects bool, non-finite, <0)
+    started=99, now=1000, heartbeat=999, last_input None -> (False, ...)          (901 s watched >= 900)
+  Clock: started/heartbeat/now are all /proc/uptime (CLOCK_BOOTTIME) on the box, and state is only accepted with the current
+  boot_id, so the value is boot-bound; it cannot carry over a reboot.
+  Carry-over: a restarted sampler keeps old `started` only if same boot_id, old started+heartbeat numeric, and
+  0 <= now - old_heartbeat <= 30 (and >= 10, because a sampler whose old heartbeat is < 10 s old exits at once). Any longer gap,
+  another boot, or old format resets started=now. Nothing restarts the sampler automatically (nohup setsid, no supervisor); only
+  pka-run wake and waker --off start it, so a "crash loop" needs a restarter that does not exist. A crash before the first write
+  leaves no fresh heartbeat -> stale after 30 s -> block.
+  N1 (low, residual): on a carried-over restart the 10-30 s gap is unobserved (previous=None drops the IRQ counts of the gap and
+    the min(deltas) baseline restarts). Input only inside that gap, followed by --off within 15 min, could pass. Needs a sampler
+    death plus a restart inside 30 s plus input only in that window. Hardening if wanted: on carry-over set
+    last_input = max(last_input, old heartbeat), or drop the carry-over (reset on every restart).
+  N2 (info): CLOCK_BOOTTIME counts suspend time as watched time. A keyboard resume produces xhci IRQs that count as input.
+  Waker path: poweroff() calls start_input_sampler() right after team_boot_marker_ok() returns the boot id; a fresh sampler has
+  started=now, so the same --off run reads watched ~0 s and stays on. An already running sampler holds the flock and the new
+  one exits; an old-format sampler (Mack: one running on vdhwslin01 since 11:39Z) keeps writing no `started` -> blocks for
+  the rest of this boot (fail closed).
+  Sampler user/rule: start_input_sampler() is the wake_machine() block moved verbatim: same INPUT_SAMPLER text, same
+  machine['guard']['input_irq'] args (vdhwslin01: [xhci_hcd], input_quiet_minutes 15), run over ssh as the machine's ssh user
+  (machines.yaml vdhwslin01 user: agent), non-root, python3 -I. is_input() rule unchanged (delta > 2*baseline+4).
+
+C3 (boot-bound poweroff) - MET
+  guarded_poweroff_cmd(id) = 'test "$(cat /proc/sys/kernel/random/boot_id)" = ' + shlex.quote(id) + ' && systemctl poweroff'.
+  Used on both paths: own boot (id from woken-<name>, already compared over ssh) and waker boot (id returned by
+  team_boot_marker_ok, which only returns it when 'boot_id=<id>' and 'started_by=team' are exact lines of /run/team-boot).
+  build_remote_argv wraps it once more: sh -lc shlex.quote(cmd); shlex.split of the final arg gives ['sh','-lc',<cmd>] intact.
+  The id is NOT validated as a UUID, but injection is not possible: executed the command locally with stubs
+  (boot_id read -> echo <uuid>, systemctl poweroff -> echo WOULD_POWEROFF):
+    id "x'; touch <scratch>/pwn; echo '$(touch <scratch>/pwn2)" -> rc 1, no output; ls pwn pwn2: No such file or directory
+    id "6ace3283-0000-0000-0000-000000000000"                  -> rc 0, WOULD_POWEROFF
+  A multi-line id cannot reach it (marker lines are splitlines(), so 'boot_id=a\nb' never matches). A mismatch gives rc 1
+  -> 'poweroff command failed' logged, exit 1, nothing powered off.
+  N3 (nit): validate the id with re.fullmatch(r'[0-9a-f-]{36}') before use (defence in depth; not required).
+
+OTHER GUARDS - no regression
+  Order unchanged: provenance (woken- file | waker marker) -> other_claims -> own-boot boot_id re-check -> SESSION_SCRIPT +
+  guard_blocks -> input guard -> boot-bound poweroff. team_boot_marker_ok now returns the id or None (was True/False); every
+  failure path (OSError, timeout, rc!=0, no separator, empty id, stale id, no started_by=team) still returns None.
+  --dry-run without a woken- file is still refused in run_main; dry-run prints guarded_poweroff_cmd('<boot_id>').
+
+C4 (tests) - MET
+  cd <worktree b9f95e8>; python3 -m unittest discover -s tests
+  Ran 160 tests in 46.347s / OK (skipped=3). Matches Mack (160 OK, 3 skipped).
+  New: test_fresh_sampler_refuses (100 s, 899 s refuse; 900 s passes; started None / future refuse; old format refuses),
+  test_sampler_keeps_started_over_restart_and_resets_on_gap (gap 10 s keeps 50, gap 900 s resets to 1000),
+  test_waker_boot_off_refused_without_or_with_fresh_input_state (no state and 500 s sampler: no poweroff, sampler started),
+  test_pkarun waker/own allowed paths assert the exact boot-bound command with the right id.
+
+R1 (README) - MET. README states the marker proves initramfs-ssh unlock, not who unlocked.
+  N4 (doc nit): README says /run/vdh-input is "root-owned"; the unit has User=vdh-sampler + RuntimeDirectory, so it is owned by
+  vdh-sampler. No security effect.
+
+COEXISTENCE with vdh-input-sampler (vdhinfra 8546cb67, src/vdh-input-sampler.service, src/input-sampler.sh)
+  No interference found:
+  - paths: pka uses /tmp/pka-input-state + /tmp/pka-input-sampler.lock (user agent); vdh uses /run/vdh-input/state
+    (User=vdh-sampler, PrivateTmp=yes, ProtectSystem=strict). vdh cannot see or touch the host /tmp files; pka never
+    opens /run/vdh-input. Different lock files; no shared flock.
+  - IRQ reading: both only read /proc/interrupts (cumulative counters, read-only); a reader cannot reset or consume counts.
+  - Rule: vdh uses the same xhci_hcd delta rule (its header cites INPUT_SAMPLER) with a 60 min quiet window vs 15 for --off.
+  I1 (interaction, outside b9f95e8, low, for Atlas): two poweroff actors on a team boot. idle-poweroff (root timer, every 5 min,
+    uptime >= 2 h) excludes agent sessions and checks only the forgejo-runner job markers; it does not see pka-run claims or a
+    `pka-run --tmux` job. A long --tmux job on a waker boot can be powered off by idle-poweroff after 60 min without local
+    input. Not a security issue (team work interrupted, no owner data at risk); consider a job marker pka-run writes and
+    idle-poweroff honours, or keep --tmux jobs on waker boots under 2 h / off-hours.
+
+CONDITIONS: none blocking. The old-format sampler on today's boot keeps --off refusing until it is restarted (agent user) and
+15 min have been watched; that is fail-closed and Atlas's call, not a gate.
+
+-- Argus

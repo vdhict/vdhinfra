@@ -1,0 +1,125 @@
+# chg-2026-11-28-104 Forgejo on the restored data + recovered DB. Same image
+# digest as live. The restored app.ini (keeps SECRET_KEY/INTERNAL_TOKEN so
+# encrypted DB columns decrypt) is COPIED to an emptyDir and overridden; the
+# file on the PVC is not edited. No LB, no HTTPRoute, no SSH, no mail, no
+# Actions, no mirrors, no cron, no federation, no OpenID, no OAuth2 provider,
+# no update checker, webhooks loopback only. The init container runs the C4
+# readback (ConfigMap forgejo-drill-readback, from
+# hack/ops/chg-2026-11-28-104-inpod-config-readback.sh) and fails closed.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: forgejo-drill-env, namespace: forge-drill}
+data:
+  FORGEJO__server__DOMAIN: forgejo-drill.forge-drill.svc.cluster.local
+  FORGEJO__server__ROOT_URL: http://forgejo-drill.forge-drill.svc.cluster.local:3000/
+  FORGEJO__server__LOCAL_ROOT_URL: http://127.0.0.1:3000/
+  FORGEJO__server__SSH_DOMAIN: forgejo-drill.forge-drill.svc.cluster.local
+  FORGEJO__server__DISABLE_SSH: "true"
+  FORGEJO__server__START_SSH_SERVER: "false"
+  FORGEJO__server__OFFLINE_MODE: "true"
+  FORGEJO__database__HOST: forge-drill-pg-rw.forge-drill.svc.cluster.local:5432
+  FORGEJO__database__SSL_MODE: require
+  FORGEJO__mailer__ENABLED: "false"
+  FORGEJO__actions__ENABLED: "false"
+  FORGEJO__mirror__ENABLED: "false"
+  FORGEJO__cron__ENABLED: "false"
+  FORGEJO__cron_0X2E_update_mirrors__ENABLED: "false"
+  FORGEJO__cron_0X2E_sync_external_users__ENABLED: "false"
+  FORGEJO__cron_0X2E_update_checker__ENABLED: "false"
+  FORGEJO__webhook__ALLOWED_HOST_LIST: loopback
+  FORGEJO__webhook__DELIVER_TIMEOUT: "1"
+  FORGEJO__federation__ENABLED: "false"
+  FORGEJO__oauth2__ENABLED: "false"
+  FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
+  FORGEJO__migrations__ALLOW_LOCALNETWORKS: "false"
+  FORGEJO__migrations__ALLOWED_DOMAINS: drill.invalid
+  FORGEJO__picture__DISABLE_GRAVATAR: "true"
+  FORGEJO__service__DISABLE_REGISTRATION: "true"
+  FORGEJO__metrics__ENABLED: "false"
+  FORGEJO__session__PROVIDER: db
+  FORGEJO__cache__ADAPTER: memory
+  FORGEJO__queue__TYPE: level
+  FORGEJO__log__LEVEL: Info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: forgejo-drill, namespace: forge-drill}
+spec:
+  replicas: 0            # scaled to 1 only after RD Successful + Cluster Ready
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: forgejo-drill}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: forgejo-drill}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: drill-app-ini
+          image: code.forgejo.org/forgejo/forgejo:15.0.9-rootless@sha256:caf1bca332f95cdcf124227a4bfa3b49bbbfbbc8a5e4a97406921cb581165413
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              test -s /data/gitea/conf/app.ini
+              cp /data/gitea/conf/app.ini /etc/drill/app.ini
+              environment-to-ini --config /etc/drill/app.ini
+              sh /readback/readback.sh /etc/drill/app.ini
+          envFrom: [{configMapRef: {name: forgejo-drill-env}}]
+          env:
+            - name: FORGEJO__database__PASSWD
+              valueFrom: {secretKeyRef: {name: forge-drill-pg-app, key: password}}
+          securityContext: &sc
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: drill-conf, mountPath: /etc/drill}
+            - {name: readback, mountPath: /readback, readOnly: true}
+      containers:
+        - name: forgejo
+          image: code.forgejo.org/forgejo/forgejo:15.0.9-rootless@sha256:caf1bca332f95cdcf124227a4bfa3b49bbbfbbc8a5e4a97406921cb581165413
+          envFrom: [{configMapRef: {name: forgejo-drill-env}}]
+          env:
+            - {name: GITEA_WORK_DIR, value: /data}
+            - {name: GITEA_APP_INI, value: /etc/drill/app.ini}
+            - name: FORGEJO__database__PASSWD
+              valueFrom: {secretKeyRef: {name: forge-drill-pg-app, key: password}}
+          ports: [{name: http, containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /api/healthz, port: http}
+            periodSeconds: 10
+          securityContext: *sc
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: drill-conf, mountPath: /etc/drill}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: forgejo-drill-data}
+        - name: drill-conf
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: readback
+          configMap: {name: forgejo-drill-readback}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: forgejo-drill, namespace: forge-drill}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: forgejo-drill}
+  ports: [{name: http, port: 3000, targetPort: http}]

@@ -1,0 +1,9 @@
+[02:01:05Z] chg=chg-2026-11-22-010 batch=b4 mode=live run=20261123T020105Z-69239 main_pid=69239 bash=3.2.57(1)-release
+[02:01:05Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/34-b4-live-20261123T020105Z-69239.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T020105Z-69239 pod-work=/config/.chg-2026-11-22-010/20261123T020105Z-69239 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.qq1EqI
+[02:01:05Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[02:01:05Z] window OK (local 03:01)
+[02:01:05Z] HA version 2026.11.2 state RUNNING
+[02:01:07Z] [update.verlichting_schuur_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.verlichting_schuur pre-state=off
+[02:06:09Z] [update.verlichting_schuur_firmware] NOT OK after 300s: installed=2.1.1 in_progress=? switch=off (pre off)
+[02:06:09Z] STOP b4: update.verlichting_schuur_firmware failed - no further devices
+[02:06:09Z] RESULT b4 live=FAIL

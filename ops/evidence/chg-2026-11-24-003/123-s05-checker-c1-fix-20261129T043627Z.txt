@@ -1,0 +1,52 @@
+chg-2026-11-24-003 / wq-121: S0.5 checker fix for Argus C1 + C2 (argus-rebase-v3-20261129T043418Z.txt), k8s-engineer (Heph)
+20261129T043627Z (date -u), vdhmini01. Addendum note to 122-wake-plan-v3-addendum-20261129T042829Z.md section 3.
+Nothing pushed, applied or deleted. The cluster calls were `get` plus `--dry-run=server` only. Shell for every path list: bash.
+
+SUPERSEDES the checker sha256s in 122- section 3. The old staged copies in scripts-v3/ and scripts-v3/SHA256SUMS stay as history.
+  checker  chg-2026-11-24-003-s05-keyout-check.sh       8f57f6df74137a2a61f324b426d648b0a94c14af53bcfade1af723a02ab6bb7a  (was de0020b5)
+  tests    chg-2026-11-24-003-s05-keyout-check.test.sh  fd9c563dd1b42d0194ba989b5e8303f00ad1f66faca4915202fd090e8552361e  (was d7d50e02)
+  Staged write-once: ~/Code/homelab-migration/backups/chg-2026-11-24-003/scripts-v3/c1/ (files 0444)
+                     + NEW sums file scripts-v3/SHA256SUMS-c1 (0444); shasum -c OK. Same bytes as the vdhinfra working tree (uncommitted).
+
+C1 (X1 fail-open) fix:
+  - Lines are counted with awk 'END{print NR}' instead of wc -l, so a last line without a newline counts.
+  - The output must also end in a newline: the last byte must be 0a.
+  Decisions, all fail-closed:
+    7th line WITHOUT a trailing newline     -> FAIL (7 lines)
+    extra trailing blank line               -> FAIL (7 lines)
+    correct 6 lines, missing final newline  -> FAIL. kubectl always ends its output with a newline, so this capture
+                                               is not what key-out.sh wrote.
+    CRLF endings                            -> FAIL
+C2 fix:
+  - The key-in case is now its own verdict: "S0.5 key-out: KEY-IN (...; NOT green for the wake preflight, Argus C2)", exit 3.
+  - `run` passes rc 3 through. The only green result is "S0.5 key-out: PASS (key out)" with exit 0.
+  - FAIL keeps exit 1.
+
+Tests:
+  - The harness now requires the verdict line AND its exit code: PASS 0, FAIL 1, KEY-IN 3.
+  - Run with the real key-out capture (rc 1): RESULT 23 ok, 0 wrong.
+  - It covers the 14 earlier cases, with key-in now expected as KEY-IN.
+  - New cases:
+    - X1;
+    - the trailing blank line;
+    - the missing final newline;
+    - CRLF;
+    - empty output;
+    - a missing file;
+    - "users:  0 <name>";
+    - Forbidden on the ES get;
+    - X5: key in with users 3 and suspend=false, which gives KEY-IN, not PASS.
+  - Negative control:
+    - the OLD checker (scripts-v3, de0020b5) on the X1 fixture gives "PASS (key out)", rc 0, so the hole is reproduced;
+    - the NEW checker on the same fixture gives "FAIL (dry rc 1 with 7 lines ...)", rc 1.
+
+Live, read-only, 20261129T043621Z (origin/main 6236d8f0; key-out.sh at sha256 23e507ed, from a worktree on origin/main):
+  - dry rc=1;
+  - the exact 6-line asleep shape;
+  - "restore manifest: server dry-run ok (run by the S0.5 check)";
+  - verdict "S0.5 key-out: PASS (key out)", rc 0.
+
+Not changed: the TOCTOU between the hash check and the awk re-read of key-out.sh. Argus rated it low: it is a local file.
+Not run: shellcheck (not installed on vdhmini01). bash -n is clean on both files.
+C5 note: the gitleaks generic-api-key hit on the checker (the KEYOUT_SHA256 constant) remains a false positive.
+  Allowlist it by fingerprint if the checker is ever committed.

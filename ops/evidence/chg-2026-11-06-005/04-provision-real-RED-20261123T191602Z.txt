@@ -1,0 +1,210 @@
+# pre-rotation (fresh token, Larry's 18:50Z repo-scoped call ignored)
+deactivated vdhict tokens: 1
+new token generated (value discarded)
+rotation ok: 1 active vdhict token, id 6 > previous max 4
+# real run (token minted into 0600 FIFO, expect real)
+real start 2026-11-23T19:14:06Z
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight real
+vdh-provision-tonight: mode=real log=/var/log/vdh-provision-real-20261123T191406Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
++ pacman -S --needed --noconfirm qemu-base libisoburn
+resolving dependencies...
+looking for conflicting packages...
+
+Package (22)                    New Version  Net Change  Download Size
+
+extra/capstone                  5.0.9-1       14.54 MiB       0.95 MiB
+extra/dtc                       1:1.8.1-1      0.67 MiB       0.16 MiB
+extra/edk2-ovmf                 202608-1      15.57 MiB       5.20 MiB
+core/libaio                     0.3.113-5      0.04 MiB       0.02 MiB
+extra/libburn                   1.5.8-1        0.68 MiB       0.27 MiB
+extra/libisofs                  1.5.8.2-1      0.85 MiB       0.29 MiB
+extra/libslirp                  4.9.5-1        0.16 MiB       0.07 MiB
+extra/libtraceevent             1:1.9.0-1      0.42 MiB       0.17 MiB
+extra/libtracefs                1.8.3-1        0.38 MiB       0.22 MiB
+extra/libxdp                    1.6.3-2        0.47 MiB       0.10 MiB
+extra/ndctl                     85-1           0.99 MiB       0.39 MiB
+extra/qemu-common               11.1.2-1       4.52 MiB       1.90 MiB
+extra/qemu-img                  11.1.2-1      10.75 MiB       2.21 MiB
+extra/qemu-system-x86           11.1.2-1      54.98 MiB       6.49 MiB
+extra/qemu-system-x86-firmware  11.1.2-1       0.12 MiB       0.02 MiB
+extra/rdma-core                 65.0-1        10.18 MiB       2.72 MiB
+extra/seabios                   1.17.0-2       1.04 MiB       0.17 MiB
+extra/vde2                      2.3.3-10       0.70 MiB       0.21 MiB
+extra/virtiofsd                 1.14.0-1       2.40 MiB       0.90 MiB
+extra/wolfssl                   5.9.4-1        5.70 MiB       1.21 MiB
+extra/libisoburn                1.5.8.2-1      1.86 MiB       0.83 MiB
+extra/qemu-base                 11.1.2-1       0.05 MiB       0.01 MiB
+
+Total Download Size:    24.50 MiB
+Total Installed Size:  127.07 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ qemu-system-x86-11.1.2-1-x86_64 downloading...
+ edk2-ovmf-202608-1-any downloading...
+ rdma-core-65.0-1-x86_64 downloading...
+ qemu-img-11.1.2-1-x86_64 downloading...
+ qemu-common-11.1.2-1-x86_64 downloading...
+ wolfssl-5.9.4-1-x86_64 downloading...
+ capstone-5.0.9-1-x86_64 downloading...
+ virtiofsd-1.14.0-1-x86_64 downloading...
+ libisoburn-1.5.8.2-1-x86_64 downloading...
+ ndctl-85-1-x86_64 downloading...
+ libisofs-1.5.8.2-1-x86_64 downloading...
+ libburn-1.5.8-1-x86_64 downloading...
+ libtracefs-1.8.3-1-x86_64 downloading...
+ vde2-2.3.3-10-x86_64 downloading...
+ libtraceevent-1:1.9.0-1-x86_64 downloading...
+ seabios-1.17.0-2-any downloading...
+ dtc-1:1.8.1-1-x86_64 downloading...
+ libxdp-1.6.3-2-x86_64 downloading...
+ libslirp-4.9.5-1-x86_64 downloading...
+ qemu-system-x86-firmware-11.1.2-1-x86_64 downloading...
+ libaio-0.3.113-5-x86_64 downloading...
+ qemu-base-11.1.2-1-x86_64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+checking available disk space...
+:: Running pre-transaction hooks...
+(1/1) Waiting for limine-snapper-sync to finish...
+:: Processing package changes...
+installing qemu-common...
+installing libaio...
+installing qemu-img...
+installing capstone...
+installing libslirp...
+installing libxdp...
+installing libtraceevent...
+Optional dependencies for libtraceevent
+    libtraceevent-docs: for documentation
+installing libtracefs...
+Optional dependencies for libtracefs
+    libtracefs-docs: for documentation
+installing ndctl...
+installing rdma-core...
+Optional dependencies for rdma-core
+    python: for the Python API (pyverbs) [installed]
+installing wolfssl...
+installing vde2...
+installing dtc...
+Optional dependencies for dtc
+    python: Python bindings [installed]
+installing edk2-ovmf...
+installing qemu-system-x86-firmware...
+installing seabios...
+Optional dependencies for seabios
+    seabios-docs: for documentation
+installing qemu-system-x86...
+installing virtiofsd...
+installing qemu-base...
+Optional dependencies for qemu-base
+    qemu-user-static: for static user mode emulation of QEMU targets [installed]
+    samba: for SMB/CIFS server support
+    qemu-block-iscsi: for iSCSI block driver
+    qemu-chardev-baum: for Baum chardev driver
+    qemu-docs: for documentation
+    qemu-emulators-full: for all system emulators
+    qemu-full: for a full QEMU installation
+    qemu-hw-s390x-virtio-gpu-ccw: for s390x-virtio-gpu-ccw display device
+    qemu-pr-helper: for persistent reservation utility
+    qemu-system-aarch64: for AARCH64 system emulator
+    qemu-system-alpha: for Alpha system emulator
+    qemu-system-arm: for ARM system emulator
+    qemu-system-avr: for AVR system emulator
+    qemu-system-hexagon: for Hexagon system emulator
+    qemu-system-hppa: for HPPA system emulator
+    qemu-system-m68k: for ColdFire (m68k) system emulator
+    qemu-system-microblaze: for Microblaze system emulator
+    qemu-system-mips: for MIPS system emulator
+    qemu-system-or1k: for OpenRisc32 system emulator
+    qemu-system-ppc: for PPC system emulator
+    qemu-system-riscv: for RISC-V system emulator
+    qemu-system-rx: for RX system emulator
+    qemu-system-s390x: for S390 system emulator
+    qemu-system-sh4: for SH4 system emulator
+    qemu-system-sparc: for SPARC system emulator
+    qemu-system-tricore: for tricore system emulator
+    qemu-system-xtensa: for Xtensa system emulator
+    qemu-tests: for QEMU tests
+    qemu-tools: for QEMU tools
+    qemu-user: for user mode emulation of QEMU targets
+    qemu-audio-alsa: for ALSA audio driver
+    qemu-audio-dbus: for D-Bus audio driver
+    qemu-audio-jack: for JACK audio driver
+    qemu-audio-oss: for OSS audio driver
+    qemu-audio-pa: for PulseAudio audio driver
+    qemu-audio-pipewire: for PipeWire audio driver
+    qemu-audio-sdl: for SDL audio driver
+    qemu-audio-spice: for spice audio driver
+    qemu-block-curl: for curl block driver
+    qemu-block-dmg: for DMG block driver
+    qemu-block-nfs: for NFS block driver
+    qemu-block-ssh: for SSH block driver
+    qemu-chardev-spice: for the spice chardev driver
+    qemu-desktop: for dependencies commonly used on a desktop
+    qemu-hw-display-qxl: for the QXL display device
+    qemu-hw-display-virtio-vga: for the virtio-vga display device
+    qemu-hw-display-virtio-vga-gl: for the virtio-vga-gl display device
+    qemu-hw-display-virtio-vga-rutabaga: for the virtio-vga-rutabaga display device
+    qemu-hw-display-virtio-gpu: for the virtio-gpu display device
+    qemu-hw-display-virtio-gpu-gl: for the virtio-gpu-gl display device
+    qemu-hw-display-virtio-gpu-rutabaga: for the virtio-gpu-rutabaga display device
+    qemu-hw-display-virtio-gpu-pci: for the virtio-gpu-pci display device
+    qemu-hw-display-virtio-gpu-pci-gl: for the virtio-gpu-pci-gl display device
+    qemu-hw-display-virtio-gpu-pci-rutabaga: for the virtio-gpu-pci-rutabaga display device
+    qemu-hw-uefi-vars: for UEFI variable support
+    qemu-hw-usb-host: for host USB support
+    qemu-hw-usb-redirect: for USB redirect support
+    qemu-hw-usb-smartcard: for USB smartcard support
+    qemu-ui-curses: for ncurses UI driver
+    qemu-ui-dbus: for D-Bus UI driver
+    qemu-ui-egl-headless: for EGL headless UI driver
+    qemu-ui-gtk: for GTK UI driver
+    qemu-ui-opengl: for OpenGL UI driver
+    qemu-ui-sdl: for SDL UI driver
+    qemu-ui-spice-app: for spice app UI driver
+    qemu-ui-spice-core: for spice core UI driver
+    qemu-user: for user mode emulation of QEMU targets
+    qemu-vhost-user-gpu: for vhost-user-gpu display device
+    qemu-vmsr-helper: for accessing the Running Average Power Limit (RAPL) MSR
+installing libburn...
+installing libisofs...
+installing libisoburn...
+Optional dependencies for libisoburn
+    tk: for xorriso-tcltk frontend
+    sudo: for use with xorriso-dd-target [installed]
+:: Running post-transaction hooks...
+(1/7) Creating system user accounts...
+Creating group 'rdma' with GID 960.
+Creating group 'qemu' with GID 959.
+Creating user 'qemu' (QEMU user) with UID 959 and GID 959.
+(2/7) Reloading system manager configuration...
+(3/7) Reloading device manager configuration...
+(4/7) Arming ConditionNeedsUpdate...
+(5/7) Updating icon theme caches...
+(6/7) Updating the info directory file...
+(7/7) Updating the desktop file MIME type cache...
+==> user runner
++ useradd --system --user-group --home-dir /var/lib/forgejo-runner --create-home --shell /usr/bin/nologin runner
++ usermod -aG kvm runner
++ passwd -l runner
+passwd: password changed.
+ERROR: runner has sudo rights; refusing
+Connection to 172.16.3.205 closed.
+EXIT=1 at 2026-11-23T19:14:10Z
+# mint stderr:
+# cause (read-only on box): sudo -l -U runner lists only '(ALL) !/usr/bin/asdcontrol' from /etc/sudoers.d/50-asdcontrol (package asdcontrol 1:0.6.0-2, Omarchy: 'ALL ALL=(ALL) !/usr/bin/asdcontrol'); sudo -l -U runner /usr/bin/true rc=1, /usr/bin/asdcontrol rc=1 => runner has NO effective sudo right; provision.sh step_user check (grep 'may run') is a false positive on this deny-only rule

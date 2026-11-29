@@ -1,0 +1,13 @@
+credit counter, chg-2026-11-17-011 (tsk-2026-11-17-005), read-only, counts only
+measured: 2026-11-25T08:02Z (go-live G4 2026-11-24T06:55:12Z)
+DEFINITION: the cloud-spend ledger /cloud-spend/month.json (PVC hermes-cloud-spend-shared), written by the hermes plugin per cloud call;
+ read by golive-go ("ledger readable and usd <= 98"), family-cloud-lock (trips cloud-off), family-cloud-alert and family-cloud-digest-snapshot CronJobs.
+ Caps: ledger budget_usd 99 (p3 settings, G3); console org limit USD 200 (G1, accepted by Argus, argus-g1-usd200-*).
+METHOD: kubectl -n family-ai exec hermes-profiel-3-* -c app -- python3 -I -B (prints month totals and numeric sums only; person keys not printed)
+NUMBERS (month 2026-11, all profiles, cumulative):
+ usd 0.2526 of 99 cap (0.26 pct); input_tokens 22534; output_tokens 276; cache_read 0; cache_write 0
+ person_usd: 3 entries, sum 0.2524 (no names printed)
+ canary evidence 24-11 06:40Z: month usd 0.2526 -> unchanged since the G4 canary (ledger at 21-11 prep 0.2367)
+ cloud-calls-while-off n=0; cloud-transitions.jsonl 10 lines; cloud-off.json absent
+ per-day request count: NOT defined by the ledger (month totals only); egress-proxy log has 0 provider-matching lines in 26h (not a counter)
+ASSESSMENT: nothing off; usage is at canary level, i.e. profile 3 has had no real cloud use since go-live.

@@ -1,0 +1,11 @@
+chg-2026-11-22-010 / wq-091  bartafel plug flap diagnosis  (read-only, 20261125T113434Z)
+Plug: Shelly 1PM Mini Gen3 fw 2.0.0, 172.16.4.29, MAC 34:b7:da:90:9a:14, IOT-VLAN, SSID VDHIOT ch6 (2.4GHz)
+DEVICE: sys uptime 11367560 s (131 d) unbroken, reset_reason 3, ram_free 121764/273792, fs_free 434176/917504, temp 60.6C, restart_required=true (pending config only). NOT a reboot.
+WIFI (device): rssi -69, bssid 82:8a:20:8d:56:e5 (AP05 Meterkast VAP). roam cfg rssi_thr -80 interval 60. sta1/ap disabled (single path).
+UNIFI stat/sta: ap AP05 Meterkast (78:8a:20:8c:56:e5), signal -72, noise -110, rssi 24, assoc_time 2026-09-09 (no roam since; association unbroken 77 d), tx_retries 171295 vs tx_packets 133681 (retry ratio >1), tx_rate 72 Mbps, rx_rate 26 Mbps, satisfaction 100.
+CONTROL sonos_keuken 172.16.4.21: rssi -54 (UniFi -59), AP06 Keuken, uptime 2917090 s, tx_retries 10922 / 132950 pkts (0.08).
+HA flaps last 30h (logbook 'unavailable'): bartafel 25, sonos_keuken 25, sonos_sub 25, sonos_eetkamer 2. So bartafel is NOT unique.
+Some flaps are simultaneous across plugs: 00:56:23Z hits bartafel+keuken+sub (same second); 20:48:51/52Z hits bartafel+sub.
+HA log 48h: aioshelly wsrpc 'Invalid Message ... Received message error' 3-5x on EVERY IOT plug (172.16.4.20-.29), e.g. .29 at 03:05, 03:11, 03:22 (24-11) and 01:56:23 (25-11); no per-device reboot signature.
+2.4GHz ch6 channel use (cu_total): AP01 50, AP05 49, AP03 47, AP06 46, AP04 41, AP02 30 = all six APs on ch6.
+CONCLUSION: not a device reboot, not roaming. Fleet-wide HA<->plug websocket (local_push, HA opens outbound WS TCP/80) drops, amplified on bartafel by a weak, heavily-retrying link (-72 dBm, retries >100%).

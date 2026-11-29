@@ -1,0 +1,890 @@
+script sha256 2deb042e83ee9fab94edd7c77a60504c4c455fd6a77381996ac90ffdb998273c; diag tree: 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7 dirty=1
+holder running
+
+=== [09:41:33Z] 0 context
+commit 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7, uncommitted paths 1, host Darwin arm64
+10.0.115
+
+=== [09:41:33Z] 1 tool restore
+Tool 'cyclonedx' (version '6.3.1') was restored. Available commands: dotnet-CycloneDX
+
+Restore was successful.
+
+=== [09:41:33Z] 1b GitHub Actions workflow files parse (ci/workflow-check.py)
+workflow-check: 2 file(s), 0 problem(s)
+
+=== [09:41:33Z] 1b2 the .NET SDK archive hashes pin global.json (ci/dotnet-sdk-check.sh --hashes)
+dotnet-sdk-check: ci/dotnet-sdk.sha512 pins sdk.version 10.0.115 for linux-x64 and linux-arm64
+
+=== [09:41:33Z] 1c prose style: no en or em dash, no double hyphen as a dash (ci/prose-check.py)
+prose: 0 finding(s)
+
+=== [09:41:33Z] 1d advisory exception validation (offline, maximum 30 days)
+{"exceptions":0,"maximumDays":30}
+
+=== [09:41:33Z] 2 restore (locked mode, NuGetAudit as errors)
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+
+=== [09:41:34Z] 3 format --verify-no-changes
+
+=== [09:41:51Z] 4 build Release, warnings as errors
+  PasskeyPoint.Core -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/bin/Release/net10.0/PasskeyPoint.Core.dll
+  PasskeyPoint.Tap -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/bin/Release/net10.0/PasskeyPoint.Tap.dll
+  PasskeyPoint.Storage -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/bin/Release/net10.0/PasskeyPoint.Storage.dll
+  PasskeyPoint.Siem -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/bin/Release/net10.0/PasskeyPoint.Siem.dll
+  PasskeyPoint.Graph -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/bin/Release/net10.0/PasskeyPoint.Graph.dll
+  PasskeyPoint.TapSim -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.TapSim/bin/Release/net10.0/PasskeyPoint.TapSim.dll
+  PasskeyPoint.Web -> <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Web/bin/Release/net10.0/PasskeyPoint.Web.dll
+  PasskeyPoint.Tests -> <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.79
+
+=== [09:41:52Z] 5 test (unit, architecture, platform, hosting)
+Running tests from <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+[+93/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(1s)
+
+[+216/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(4s)
+
+[+362/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(7s)
+
+[+395/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(10s)
+
+[+404/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(13s)
+
+<scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (16s 096ms)
+
+  In process file artifacts produced:
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/tests.trx
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/main.cobertura.xml
+
+Test run summary: Passed!
+  total: 432
+  failed: 0
+  succeeded: 432
+  skipped: 0
+  duration: 17s 222ms
+tests total=432 passed=432 failed=0 not-passed-other=0
+
+=== [09:42:09Z] 5b storage provider matrix
+--- provider mssql
+DIAG-ONLY: mssql server job skipped (no amd64 runtime on vdhmini01)
+--- provider postgres
+migrate: applied V001__init.sql
+migrate: applied V002__spent_touches.sql
+migrate: applied V003__issue_locks.sql
+migrate: applied V004__portal_and_deputies.sql
+migrate: applied V005__manager_relation.sql
+migrate: applied V006__manager_relation_papi.sql
+migrate: applied V007__tap_requests.sql
+migrate: applied V008__drop_roster_role.sql
+migrate: applied V009__drop_empty_v09_tables.sql
+migrate: applied V010__tap_request_id_seq.sql
+migrate: applied V011__roster_rights_check.sql
+migrate: applied V012__id_check_type.sql
+migrate: schema at version 12; this build needs 12
+Running tests from <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+<scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (1s 335ms)
+
+  In process file artifacts produced:
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/storage-postgres.trx
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/storage-postgres.cobertura.xml
+
+Test run summary: Passed!
+  total: 22
+  failed: 0
+  succeeded: 22
+  skipped: 0
+  duration: 2s 254ms
+tests total=22 passed=22 failed=0 not-passed-other=0
+--- provider sqlite
+Running tests from <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+<scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (424ms)
+
+  In process file artifacts produced:
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/storage-sqlite.trx
+    - <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/test/storage-sqlite.cobertura.xml
+
+Test run summary: Passed!
+  total: 17
+  failed: 0
+  succeeded: 17
+  skipped: 0
+  duration: 1s 440ms
+tests total=17 passed=17 failed=0 not-passed-other=0
+
+=== [09:42:16Z] 5c guard coverage (every configuration guard executed by a test)
+guards=128 exercised=128 not-exercised=0
+
+=== [09:42:16Z] 5d traceability (requirements, source references and this run's TRX)
+test_REQ_INF_SC_09_A_F48_non_production_exception_scope_and_versions (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_A_F48_non_production_exception_scope_and_versions) ... ok
+test_REQ_INF_SC_09_aspnetcore_without_dotnet_runtime_fails (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_aspnetcore_without_dotnet_runtime_fails) ... ok
+test_REQ_INF_SC_09_base_movement_is_report_only (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_base_movement_is_report_only) ... ok
+test_REQ_INF_SC_09_candidate_runtime (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_candidate_runtime) ... ok
+test_REQ_INF_SC_09_damaged_ledger_and_empty_sbom_exit_two (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_damaged_ledger_and_empty_sbom_exit_two) ... ok
+test_REQ_INF_SC_09_earliest_ledger_line_wins_and_state_seeds_ledger (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_earliest_ledger_line_wins_and_state_seeds_ledger) ... ok
+test_REQ_INF_SC_09_exception_cap (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_exception_cap) ... ok
+test_REQ_INF_SC_09_exceptions_expiry_severity_and_until_fix (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_exceptions_expiry_severity_and_until_fix) ... ok
+test_REQ_INF_SC_09_exit_codes_and_blocking_policy (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_exit_codes_and_blocking_policy) ... ok
+test_REQ_INF_SC_09_incomplete_evaluation_keeps_observed_previous_unchanged (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_incomplete_evaluation_keeps_observed_previous_unchanged) ... ok
+test_REQ_INF_SC_09_incomplete_runtime_preserves_previous_findings (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_incomplete_runtime_preserves_previous_findings) ... ok
+test_REQ_INF_SC_09_invalid_exceptions_fail_even_without_findings (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_invalid_exceptions_fail_even_without_findings) ... ok
+test_REQ_INF_SC_09_later_scan_failure_preserves_sightings_without_resolving (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_later_scan_failure_preserves_sightings_without_resolving) ... ok
+test_REQ_INF_SC_09_new_finding_deadline_and_fresh_database (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_new_finding_deadline_and_fresh_database) ... ok
+test_REQ_INF_SC_09_released_image_scanned_and_unreachable_reported (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_released_image_scanned_and_unreachable_reported) ... ok
+test_REQ_INF_SC_09_repo_base_tags (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_repo_base_tags) ... ok
+test_REQ_INF_SC_09_returned_and_wiped_state_keep_clock (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_returned_and_wiped_state_keep_clock) ... ok
+test_REQ_INF_SC_09_runtime_security_release_end_to_end (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_runtime_security_release_end_to_end) ... ok
+test_REQ_INF_SC_09_unreachable_image_preserves_previous_findings (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_unreachable_image_preserves_previous_findings) ... ok
+test_REQ_INF_SC_09_until_fix_starts_clock_when_fix_appears (test_advisory_check.AdvisoryTests.test_REQ_INF_SC_09_until_fix_starts_clock_when_fix_appears) ... ok
+test_docs_drift_and_determinism (test_docs.Docs.test_docs_drift_and_determinism) ... ok
+test_missing_adr_reference_anywhere_fails (test_docs.Docs.test_missing_adr_reference_anywhere_fails) ... ok
+test_piam_split_is_a_separate_generated_row (test_docs.Docs.test_piam_split_is_a_separate_generated_row) ... ok
+test_absent_malformed_and_unknown_fail_with_reason (test_generator_checks.GeneratorChecks.test_absent_malformed_and_unknown_fail_with_reason) ... ok
+test_check_only_can_verify_but_failed_check_cannot_hide_behind_test_or_plan (test_generator_checks.GeneratorChecks.test_check_only_can_verify_but_failed_check_cannot_hide_behind_test_or_plan) ... ok
+test_ci_gate_commands_and_failure_clauses_are_required (test_generator_checks.GeneratorChecks.test_ci_gate_commands_and_failure_clauses_are_required) ... ok
+test_container_pin_and_every_runtime_user (test_generator_checks.GeneratorChecks.test_container_pin_and_every_runtime_user) ... ok
+test_contains_all_files_and_unknown_gate (test_generator_checks.GeneratorChecks.test_contains_all_files_and_unknown_gate) ... ok
+test_head_is_used_not_working_copy (test_generator_checks.GeneratorChecks.test_head_is_used_not_working_copy) ... ok
+test_linked_test_must_exist_and_its_result_must_match_exactly (test_generator_checks.GeneratorChecks.test_linked_test_must_exist_and_its_result_must_match_exactly) ... ok
+test_malformed_workload_returns_a_failure_reason (test_generator_checks.GeneratorChecks.test_malformed_workload_returns_a_failure_reason) ... ok
+test_nuget_exact_versions_refuse_ranges_missing_and_empty (test_generator_checks.GeneratorChecks.test_nuget_exact_versions_refuse_ranges_missing_and_empty) ... ok
+test_policy_exact_value_and_type (test_generator_checks.GeneratorChecks.test_policy_exact_value_and_type) ... ok
+test_workloads_check_every_container_and_reject_empty_inventory (test_generator_checks.GeneratorChecks.test_workloads_check_every_container_and_reject_empty_inventory) ... ok
+test_artifacts_default_off_true_on_and_refusal (test_handover.HandoverTests.test_artifacts_default_off_true_on_and_refusal) ... ok
+test_defaults_reported_and_pins_preserved (test_handover.HandoverTests.test_defaults_reported_and_pins_preserved) ... ok
+test_dotnet_setup_default_choice_and_refusal (test_handover.HandoverTests.test_dotnet_setup_default_choice_and_refusal) ... ok
+test_image_gate_refuses_critical_high_fixed_and_damaged_report (test_handover.HandoverTests.test_image_gate_refuses_critical_high_fixed_and_damaged_report) ... ok
+test_invalid_registry_or_multiline_setting_fails (test_handover.HandoverTests.test_invalid_registry_or_multiline_setting_fails) ... ok
+test_mirrors_keep_digests_and_generate_xml (test_handover.HandoverTests.test_mirrors_keep_digests_and_generate_xml) ... ok
+test_proxy_env_keeps_loopback_direct_and_forwards_the_proxy (test_handover.HandoverTests.test_proxy_env_keeps_loopback_direct_and_forwards_the_proxy) ... ok
+test_container_extraction_errors_fail_before_dotnet (test_linux_job.LinuxJob.test_container_extraction_errors_fail_before_dotnet) ... ok
+test_git_snapshot_is_relocatable_without_source_checkout (test_linux_job.LinuxJob.test_git_snapshot_is_relocatable_without_source_checkout) ... ok
+test_host_snapshot_excludes_outputs_and_allows_container_writes (test_linux_job.LinuxJob.test_host_snapshot_excludes_outputs_and_allows_container_writes) ... ok
+test_sbom_licence_and_nuspec_fallback_and_drift (test_notices.Notices.test_sbom_licence_and_nuspec_fallback_and_drift) ... ok
+test_clean_tree_passes (test_prose_check.ProseTests.test_clean_tree_passes) ... ok
+test_em_and_en_dash_fail_in_any_tracked_file (test_prose_check.ProseTests.test_em_and_en_dash_fail_in_any_tracked_file) ... ok
+test_spaced_double_hyphen_in_markdown_prose_fails (test_prose_check.ProseTests.test_spaced_double_hyphen_in_markdown_prose_fails) ... ok
+test_third_party_notices_are_verbatim_and_exempt (test_prose_check.ProseTests.test_third_party_notices_are_verbatim_and_exempt) ... ok
+test_configured_signing_key_requires_public_key (test_publish.Publish.test_configured_signing_key_requires_public_key) ... ok
+test_podman_auth_is_under_runner_temp (test_publish.Publish.test_podman_auth_is_under_runner_temp) ... ok
+test_scanned_identity_checked_before_login_or_push (test_publish.Publish.test_scanned_identity_checked_before_login_or_push) ... ok
+test_workflow_auth_and_always_cleanup (test_publish.Publish.test_workflow_auth_and_always_cleanup) ... ok
+test_postgres_requires_container_and_host_tcp_readiness (test_storage_images.StorageImages.test_postgres_requires_container_and_host_tcp_readiness) ... ok
+test_unpinned_database_refused_before_engine_use (test_storage_images.StorageImages.test_unpinned_database_refused_before_engine_use) ... ok
+test_REQ_INF_SC_09_python_check_executes_and_fails_closed (test_traceability.Gates.test_REQ_INF_SC_09_python_check_executes_and_fails_closed) ... ok
+test_REQ_INF_SC_09_schedule_checks_require_cron_and_executable_command (test_traceability.Gates.test_REQ_INF_SC_09_schedule_checks_require_cron_and_executable_command) ... ok
+test_REQ_INF_SC_09_schedule_rejects_ineligible_jobs_steps_and_missing_rebuild (test_traceability.Gates.test_REQ_INF_SC_09_schedule_rejects_ineligible_jobs_steps_and_missing_rebuild) ... ok
+test_REQ_SEC_01_1_sec_items_cli_report_and_unmapped_exit (test_traceability.Gates.test_REQ_SEC_01_1_sec_items_cli_report_and_unmapped_exit) ... ok
+test_REQ_SEC_01_1_sec_items_count_and_unmapped_failure (test_traceability.Gates.test_REQ_SEC_01_1_sec_items_count_and_unmapped_failure) ... ok
+test_built_untested (test_traceability.Gates.test_built_untested) ... ok
+test_cli_writes_reports_and_returns_failure_on_drift (test_traceability.Gates.test_cli_writes_reports_and_returns_failure_on_drift) ... ok
+test_drift_in_impl_and_design (test_traceability.Gates.test_drift_in_impl_and_design) ... ok
+test_duplicate_ids (test_traceability.Gates.test_duplicate_ids) ... ok
+test_exact_security_set_names_each_missing_or_extra_id (test_traceability.Gates.test_exact_security_set_names_each_missing_or_extra_id) ... ok
+test_external_cannot_mask_failed_supporting_test (test_traceability.Gates.test_external_cannot_mask_failed_supporting_test) ... ok
+test_external_gap_fails_on_all_branches (test_traceability.Gates.test_external_gap_fails_on_all_branches) ... ok
+test_external_requires_complete_evidence (test_traceability.Gates.test_external_requires_complete_evidence) ... ok
+test_failed_and_skipped_are_never_passing (test_traceability.Gates.test_failed_and_skipped_are_never_passing) ... ok
+test_missing_reports (test_traceability.Gates.test_missing_reports) ... ok
+test_partial_cannot_hide_behind_plan (test_traceability.Gates.test_partial_cannot_hide_behind_plan) ... ok
+test_path_escape_is_rejected (test_traceability.Gates.test_path_escape_is_rejected) ... ok
+test_piam_split_loads_and_never_inherits_app_test (test_traceability.Gates.test_piam_split_loads_and_never_inherits_app_test) ... ok
+test_plan_cannot_mask_failed_verification (test_traceability.Gates.test_plan_cannot_mask_failed_verification) ... ok
+test_plan_must_name_step_and_part (test_traceability.Gates.test_plan_must_name_step_and_part) ... ok
+test_planned_on_main_branch_and_detached (test_traceability.Gates.test_planned_on_main_branch_and_detached) ... ok
+test_reference_must_resolve_at_head (test_traceability.Gates.test_reference_must_resolve_at_head) ... ok
+test_removed_release_check_kind_fails_closed (test_traceability.Gates.test_removed_release_check_kind_fails_closed) ... ok
+test_resolve_ok (test_traceability.Gates.test_resolve_ok) ... ok
+test_statuses_and_external (test_traceability.Gates.test_statuses_and_external) ... ok
+test_supply_chain_inventory_has_measured_claims (test_traceability.Gates.test_supply_chain_inventory_has_measured_claims) ... ok
+test_tag_conventions (test_traceability.Gates.test_tag_conventions) ... ok
+test_undeclared_security_references_in_every_tree_and_generated_docs (test_traceability.Gates.test_undeclared_security_references_in_every_tree_and_generated_docs) ... ok
+test_unknown_result_id (test_traceability.Gates.test_unknown_result_id) ... ok
+test_unknown_source_id (test_traceability.Gates.test_unknown_source_id) ... ok
+test_REQ_INF_SC_09_workflow_gate_checks_both_schedules (test_workflow_check.WorkflowTests.test_REQ_INF_SC_09_workflow_gate_checks_both_schedules) ... ok
+test_alternate_secret_syntax_and_inline_run_refused (test_workflow_check.WorkflowTests.test_alternate_secret_syntax_and_inline_run_refused) ... ok
+test_artifact_steps_require_pp_artifacts (test_workflow_check.WorkflowTests.test_artifact_steps_require_pp_artifacts) ... ok
+test_checkout_persist_credentials_refused (test_workflow_check.WorkflowTests.test_checkout_persist_credentials_refused) ... ok
+test_checkout_requires_explicit_false (test_workflow_check.WorkflowTests.test_checkout_requires_explicit_false) ... ok
+test_dotnet_use_requires_exact_setup_dotnet_from_global_json (test_workflow_check.WorkflowTests.test_dotnet_use_requires_exact_setup_dotnet_from_global_json) ... ok
+test_install_dotnet_sdk_refuses_an_archive_with_the_wrong_hash (test_workflow_check.WorkflowTests.test_install_dotnet_sdk_refuses_an_archive_with_the_wrong_hash) ... ok
+test_requirements_must_be_hash_pinned (test_workflow_check.WorkflowTests.test_requirements_must_be_hash_pinned) ... ok
+test_sdk_check_requires_exact_global_json_version (test_workflow_check.WorkflowTests.test_sdk_check_requires_exact_global_json_version) ... ok
+test_sdk_download_step_is_exactly_the_hash_checked_installer (test_workflow_check.WorkflowTests.test_sdk_download_step_is_exactly_the_hash_checked_installer) ... ok
+test_sdk_hash_pin_matches_global_json (test_workflow_check.WorkflowTests.test_sdk_hash_pin_matches_global_json) ... ok
+test_secret_env_scope (test_workflow_check.WorkflowTests.test_secret_env_scope) ... ok
+test_secret_job_must_exclude_each_pr_trigger (test_workflow_check.WorkflowTests.test_secret_job_must_exclude_each_pr_trigger) ... ok
+test_secret_job_requires_environment_with_non_pr_step_exception (test_workflow_check.WorkflowTests.test_secret_job_requires_environment_with_non_pr_step_exception) ... ok
+test_venv_guard_recognises_the_commands_not_the_words (test_workflow_check.WorkflowTests.test_venv_guard_recognises_the_commands_not_the_words) ... ok
+test_yaml_scripts_require_hash_pinned_venv (test_workflow_check.WorkflowTests.test_yaml_scripts_require_hash_pinned_venv) ... ok
+
+----------------------------------------------------------------------
+Ran 101 tests in 6.120s
+
+OK
+sec items: 30/30 traced (built+tested 26, external 4)
+traceability: built+tested=72, built-untested=0, designed-only=0, missing=0, partial=0, planned=0, external=28, drift=0, failing=0; failures=0
+
+=== [09:42:28Z] 5e reference docs (configuration, HTTP routes and requirement matrix)
+docs: 3 reference files, 0 difference(s)
+
+=== [09:42:28Z] 6 SBOM (CycloneDX JSON, test project excluded)
+
+Found the following local nuget package cache locations:
+    ~/.nuget/packages/
+Scanning at <scratch>/gate-v13c-20261126/app-diag-nomssql/PasskeyPoint.slnx
+
+» Solution: <scratch>/gate-v13c-20261126/app-diag-nomssql/PasskeyPoint.slnx
+  Getting projects
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/PasskeyPoint.Tests.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Getting project references
+  No project references found
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj
+  Getting project references
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj
+  Getting project references
+  8 project(s) found
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Core/obj/project.assets.json
+  No packages found
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Graph/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Siem/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Storage/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Tap/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.TapSim/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj
+  Attempting to restore packages
+  Packages restored
+  Found Assetsfile under <scratch>/gate-v13c-20261126/app-diag-nomssql/src/PasskeyPoint.Web/obj/project.assets.json
+
+
+» Analyzing: <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/PasskeyPoint.Tests.csproj
+Skipping: <scratch>/gate-v13c-20261126/app-diag-nomssql/tests/PasskeyPoint.Tests/PasskeyPoint.Tests.csproj
+Found 54 packages
+
+Creating CycloneDX BOM
+Writing to: <scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/sbom/passkey-point-dotnet.cdx.json
+sbom bomFormat=CycloneDX specVersion=1.7 components=49
+
+=== [09:42:31Z] 6a third-party notices match shipped SBOM
+notices: unchanged
+
+=== [09:42:32Z] 6b Linux publish (linux-x64, linux-arm64): no Windows binaries
+publish dirs=4 files=243 managed=114 elf=3 problems=0
+
+=== [09:42:53Z] 7 NuGet vulnerabilities (direct and transitive)
+projects=8 vulnerable=0 problems=0
+
+=== [09:42:59Z] 8 grype on the SBOM
+Application:         grype
+Version:             0.121.0
+grype matches=0 db_built=2026-11-26T06:22:34Z
+
+=== [09:43:03Z] 9 Linux (registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92)
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+uid=65532(65532) gid=0(root) groups=0(root)
+Linux 192316c677a7 7.1.10-200.fc44.aarch64 #1 SMP PREEMPT_DYNAMIC Sun Aug 23 16:21:29 UTC 2026 aarch64 GNU/Linux
+10.0.115
+  Determining projects to restore...
+  Restored /tmp/home/work/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj (in 3.7 sec).
+  Restored /tmp/home/work/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj (in 3.7 sec).
+  Restored /tmp/home/work/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj (in 3.7 sec).
+  Restored /tmp/home/work/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj (in 7 ms).
+  Restored /tmp/home/work/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj (in 8 ms).
+  Restored /tmp/home/work/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj (in 3.74 sec).
+  Restored /tmp/home/work/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj (in 801 ms).
+  Restored /tmp/home/work/tests/PasskeyPoint.Tests/PasskeyPoint.Tests.csproj (in 1.18 sec).
+  PasskeyPoint.Core -> /tmp/home/work/src/PasskeyPoint.Core/bin/Release/net10.0/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> /tmp/home/work/src/PasskeyPoint.Graph/bin/Release/net10.0/PasskeyPoint.Graph.dll
+  PasskeyPoint.Storage -> /tmp/home/work/src/PasskeyPoint.Storage/bin/Release/net10.0/PasskeyPoint.Storage.dll
+  PasskeyPoint.Siem -> /tmp/home/work/src/PasskeyPoint.Siem/bin/Release/net10.0/PasskeyPoint.Siem.dll
+  PasskeyPoint.Tap -> /tmp/home/work/src/PasskeyPoint.Tap/bin/Release/net10.0/PasskeyPoint.Tap.dll
+  PasskeyPoint.TapSim -> /tmp/home/work/src/PasskeyPoint.TapSim/bin/Release/net10.0/PasskeyPoint.TapSim.dll
+  PasskeyPoint.Web -> /tmp/home/work/src/PasskeyPoint.Web/bin/Release/net10.0/PasskeyPoint.Web.dll
+  PasskeyPoint.Tests -> /tmp/home/work/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:24.75
+Running tests from /tmp/home/work/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+[+283/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(2s)
+
+[+416/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(5s)
+
+[+432/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(8s)
+
+/tmp/home/work/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (8s 930ms)
+
+  In process file artifacts produced:
+    - /out/tests.trx
+
+Test run summary: Passed!
+  total: 432
+  failed: 0
+  succeeded: 432
+  skipped: 0
+  duration: 9s 048ms
+Running tests from /tmp/home/work/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+/tmp/home/work/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (391ms)
+
+  In process file artifacts produced:
+    - /out/storage-sqlite.trx
+
+Test run summary: Passed!
+  total: 17
+  failed: 0
+  succeeded: 17
+  skipped: 0
+  duration: 506ms
+linux: PASSED
+
+=== [09:43:49Z] 10 image (Red Hat Hardened) and its vulnerability gate
+image base: registry.access.redhat.com/hi/aspnet-runtime@sha256:7efd2bb3433d68d6fde5b26ee7a4975a7967e253bc94da07a520e76a63312de4
+image user: 65532
+image sbom components=2877 format=CycloneDX spec=1.7
+{"candidateSbom":"<scratch>/gate-v13c-20261126/out-diag-20261126T094130Z/sbom/image-desk.cdx.json","runtimeReleases":[{"url":"https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json","channel":"10.0","package":"dotnet-runtime-10.0","installedVersion":"10.0.15-1.hum1","latestPatch":"10.0.15"}],"incomplete":false,"findings":0,"open":[],"channel":"non-production"}
+image matches=32 blocking=2
+  High CVE-2026-124709 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=fixed
+  High CVE-2026-124709 openssl-libs 1:3.5.9-0.4.hum1 fix=fixed
+  High CVE-2026-107494 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=
+  High CVE-2026-107494 openssl-libs 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-84786 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-84786 openssl-libs 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-121482 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-121482 openssl-libs 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-121758 glibc 2.43-9.3.hum1 fix=fixed
+  Medium CVE-2026-121758 glibc-common 2.43-9.3.hum1 fix=fixed
+  Medium CVE-2026-107496 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=fixed
+  Medium CVE-2026-107496 openssl-libs 1:3.5.9-0.4.hum1 fix=fixed
+  Medium CVE-2026-95690 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-95690 openssl-libs 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-84785 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-84785 openssl-libs 1:3.5.9-0.4.hum1 fix=
+  Medium CVE-2026-115819 glibc 2.43-9.3.hum1 fix=
+  Medium CVE-2026-115819 glibc-common 2.43-9.3.hum1 fix=
+  Medium CVE-2026-115819 glibc-minimal-langpack 2.43-9.3.hum1 fix=
+  Low CVE-2026-126765 filesystem 3.18-59.1.hum1 fix=
+  Low CVE-2026-126765 glibc 2.43-9.3.hum1 fix=
+  Low CVE-2026-126765 glibc-common 2.43-9.3.hum1 fix=
+  Low CVE-2026-126765 glibc-minimal-langpack 2.43-9.3.hum1 fix=
+  Medium CVE-2026-95691 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=fixed
+  Medium CVE-2026-95691 openssl-libs 1:3.5.9-0.4.hum1 fix=fixed
+  Medium CVE-2026-35190 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=fixed
+  Medium CVE-2026-35190 openssl-libs 1:3.5.9-0.4.hum1 fix=fixed
+  Low CVE-2026-100290 glibc 2.43-9.3.hum1 fix=
+  Low CVE-2026-100290 glibc-common 2.43-9.3.hum1 fix=
+  Low CVE-2026-100290 glibc-minimal-langpack 2.43-9.3.hum1 fix=
+  Low CVE-2026-107493 openssl-fips-provider-upstream 1:3.5.9-0.4.hum1 fix=fixed
+  Low CVE-2026-107493 openssl-libs 1:3.5.9-0.4.hum1 fix=fixed
+
+ci: FAILED: image vulnerabilities (Critical, or High with a fix)
+RESULT diag-nomssql rc=1
+holder stopped
+/dev/disk3s5   228Gi   176Gi    27Gi    87%    3.5M  278M    1%   /System/Volumes/Data

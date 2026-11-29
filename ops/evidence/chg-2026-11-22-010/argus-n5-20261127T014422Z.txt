@@ -1,0 +1,39 @@
+Argus delta review chg-2026-11-22-010 night 5 (wq-091): Shelly.Reboot of rechtsachter, then b4 v5 live for rechtsachter only.
+Measured 20261127T014422Z. Read-only. Regime AGR-109. Decision basis: Larry 070706 (requested 2026-11-25T06:07:27Z) + rule 051909 (2026-11-26T04:19:29Z).
+
+READ-ONLY EVIDENCE (GET on 172.16.4.22, 2026-11-27 ~01:43Z):
+- Shelly.GetDeviceInfo: model S3SW-001P8EU gen 3, ver 2.0.0, fw_id 20260710-101127/2.0.0-g87fbfa4, auth_en false.
+- Sys.GetStatus: restart_required true, uptime 10381797 s (120 d), cfg_rev 24, available_updates.stable 2.1.1, reset_reason 3.
+- Switch.GetConfig id0: in_mode "follow", initial_state "match_input", auto_on false, auto_off false.
+- Switch.GetStatus id0: output true, source "init", apower 2.0 W, counts.switch_on 0.
+- Input.GetStatus id0: state false. Input.GetConfig id0: type switch, enable true, invert false.
+
+F1 HIGH (blocking unless handled): POWER WILL DROP. With initial_state=match_input and the input state false, the output comes
+  up OFF after Shelly.Reboot. The Sonos rechtsachter loses power until the output is switched on again. The output stays on now
+  only because it was never re-initialised since boot ("source":"init"). The OTA reboot has the same effect. fw_one restores the
+  switch for the OTA. A bare Shelly.Reboot has no restore.
+F2 RULES: the CLAUDE.md Shelly section forbids an UNASKED device reboot. This one is asked: a team decision recorded as a
+  requested line, one device, inside 01:00-06:00, and not one of the three owner-only categories. The button rule does not apply,
+  so it does not count toward the 2 per 24 h cap. Log it as a device restart under 070706, not as a herstarten press. PASS.
+F3 AUTH: auth_en false. No token or password is involved, so nothing secret can be printed. LOW, logged rather than fixed now:
+  the device accepts unauthenticated Reboot/Update/SetConfig from anything that can reach the IoT VLAN. Keep this as an open item.
+F4 DRY-RUN GATE: with only the bartafel skip, the v5 C2 gate is NO LONGER VALID. Night 4 stopped at the sub, so the sub, eetkamer, keuken
+  and arc_ultra would also be offered, which breaks rule 051909 (one device per night). I accept Atlas's proposal: --skip for bartafel, sub,
+  eetkamer, keuken and arc_ultra. The v5 --skip only removes entities from the loop and is array-based, so 5 skips is the same code path as 2.
+
+VERDICT: GO WITH CONDITIONS
+N1 Before the reboot, read back and log: Sys.GetStatus (uptime, restart_required, cfg_rev), Switch.GetStatus output, Input.GetStatus,
+   the HA switch state and the update entity. Expected: output true, input false.
+N2 Shelly.Reboot exactly once. No SetConfig, no Update, no button. Do not change initial_state tonight.
+N3 Within 2 min of being reachable again, Hestia reads Switch.GetStatus. If output is false, restore the logged pre-state with
+   ONE switch.turn_on of switch.sonos_surround_rechtsachter, then read back output true and the HA switch on. Treat this as part of the
+   restart, not as a new change. If it is not back on within 10 min: stop, safe state, report, no b4.
+N4 Readback after the reboot, required before b4: uptime < 900 s, restart_required false, ver still 2.0.0, auth_en still false, HA update
+   entity available with installed 2.0.0, latest 2.1.1 and in_progress false. If restart_required is still true: no b4, report.
+N5 Dry run of v5 (sha 2f85e8c7...6419 in the log) within 15 min before live, with the SAME args: --skip bartafel, sub, eetkamer, keuken
+   and arc_ultra. It must show FWSELFTEST 14/14, SKIPSELFTEST PASS, exactly ONE would-install (rechtsachter 2.0.0->2.1.1, in_progress false,
+   pre-state on) and RESULT dry-run=PASS listing exactly those 5 skips. Any other would-install or deviation means no live.
+N6 Live with the identical args, b4 only, alone, under a new write-once filename. Afterwards read back all 10 installed_version and switch
+   states, plus Shelly.GetDeviceInfo fw_id 2.1.1 and Switch output true on .22. A second failure on rechtsachter means report, no repeat (051909).
+N7 Silence: no notification and no sound. All 5 skipped devices must be unchanged in the readback.
+— Argus

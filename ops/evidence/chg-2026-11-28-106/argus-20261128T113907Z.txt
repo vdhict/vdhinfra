@@ -1,0 +1,95 @@
+Argus (security-engineer) design review - chg-2026-11-28-106 (k8s.devtools.forge-pg, medium):
+forge-pg backup encryption (MinIO SSE-S3 static key) + barman-cloud plugin migration before CNPG 1.31/1.32.
+written: 20261128T113907Z (date -u). Read-only: repo + origin/main only; no cluster, MinIO, 1Password access.
+inputs: 01-design-20261128T113612Z.md; chg-2026-11-28-104/01 (row a), argus-20261128T061717Z, argus-posthoc-20261128T074709Z;
+origin/main hack/minio-iam/policies/*.json; kubernetes/main/apps/storage/minio/app/loadbalancer.yaml;
+kubernetes/main/apps/security/external-secrets/stores/onepassword-connect.yaml. AGR-109: tests are the gate.
+
+VERDICT: GO WITH CONDITIONS (C1-C12). Design A+B is the right choice; 0 high, 4 medium, 5 low.
+
+1. Option choice (A+B SSE-S3 static key, per-request AES256 header)
+- Covers T1 (disk/RMA, NAS copy, NFS mount of /volume1/minio from the /23): objects and, after the key, IAM on disk become
+  ciphertext. B makes it fail-loud: a missing KMS returns KMS-not-configured and archiving stops (alertable, step 8) instead
+  of silently landing plaintext. Bucket default (step 4) is the second layer. Agreed.
+- Leaves open, accepted as stated: T2-root (MinIO decrypts for any authorised GET), T2 forge-pg cred, T3 devtools. Also open
+  and NOT in the design: (M1) the forge-pg identity holds s3:DeleteObject (forge-backups-rw.json, origin/main), so T2/T3 can
+  destroy the encrypted chain; encryption does not help integrity. (M2) MinIO is on the LAN as LoadBalancer 172.16.2.245
+  :9000 + console :9001, plain HTTP (loadbalancer.yaml): a console login sends the root/user password in clear on the /23 -
+  this is the cheapest path to T2-root and makes SSE-S3 moot for that attacker.
+- C (SSE-C) correctly deferred: needs MinIO-served TLS = high-risk flip for all ~20 clients. D cannot cover WAL. Agreed.
+- Image RELEASE.2024-09-09 has not been CVE-scanned for this review; MinIO had auth-path fixes in 2025. (L1)
+
+2. Key custody
+- Vault: the only vault the ClusterSecretStore reads is home-infra (stores/onepassword-connect.yaml: vaults home-infra:1),
+  and mypka-agents reads+edits all of home-infra (inc-2026-10-25-002). Putting the key in home-infra = myPKA can read AND
+  replace/delete it (deletion of the 1P item while the cluster Secret survives is silent until the next rebuild). (M3)
+  Required: a separate vault (e.g. home-infra-kms) that mypka-agents has no access to, granted to the Connect server, plus a
+  separate ClusterSecretStore (or a namespaced SecretStore in storage) limited to that vault. Granting a vault to Connect and
+  adding a store are shared-resource/approval-machinery changes: own line, and the vault/grant is owner work in 1Password.
+- Second copy: "1Password plus its emergency kit" is ONE copy; the emergency kit restores account access, not the key. (M4)
+  Required: an independent offline copy outside cluster, NAS and 1Password (e.g. paper or an age-encrypted file to an
+  owner-held recipient kept off the NAS), proven equal by comparing SHA-256 of both copies in a pipe (hash only, never value).
+- Irreversibility: correct in the design - once MinIO writes IAM encrypted, the key can never be removed. Losing it loses all
+  SSE objects and IAM (IAM re-creatable via hack/minio-iam; root comes from env so recovery is possible). This is a
+  server-wide, permanent dependency for every MinIO tenant (postgres16, 17 VolSync RS, forge-volsync, family-ai, off-site
+  mirror). The owner must accept that explicitly as part of the key yes.
+
+3. Failure modes
+- Lost key = encrypted forge-pg chain lost: mitigated only by C3/C4. Fail-loud path: B + bucket default; good.
+- Missing Secret: mount must be non-optional (fail loud), but then a deleted Secret = MinIO cannot start = outage for every
+  tenant. Hence C5 (deletionPolicy Retain).
+- Step-3 rollback "safe until the first IAM write": IAM writes are not only ours - console logins/STS and service-account
+  ops persist to IAM. Hence C6.
+- Other tenants: bucket default only on forge-backups; postgres16/volsync objects stay as today. The off-site mirror uses
+  root, so if forge-backups is ever added to the mirror the data leaves decrypted (design 3.4 notes it for cnpg-backups). (L2)
+
+4. Canary, restore, rollback, order, deadline
+- Canary (step 6) is good: header check via mc stat + base.tar SSE + on-demand plugin backup.
+- Disk proof: on single-drive MinIO the part files can carry interleaved bitrot hashes and small objects can be inlined in
+  xl.meta, so "starts with 1f8b" may fail on the plaintext control too. The control must pass for the proof to count. (L3)
+- Restore proof (step 7) with RO identity, scratch ns, isolation and teardown re-used from chg-104: accepted.
+- Rollback (revert to in-tree + immediate backup, only while operator < 1.32): accepted.
+- Order 30-11 RO users -> 01-12 key -> 02-12 switch: accepted. RO users written plaintext for one day add no exposure (the
+  buckets are plaintext too), but all scoped identities must be re-written after step 3, not only forge-pg (C9).
+- Deadline: binding is C3.4 "before any 1.31 PR is touched"; renovate automerge off for cloudnative-pg. The dates hold.
+
+5. Retention not deleting since 2026-09-23 (firstRecoverabilityPoint 2026-09-23 vs 14d policy)
+- Not a permissions gap: forge-backups-rw.json grants s3:DeleteObject. So retention is silently broken in CNPG/barman.
+- Meaning: (a) 66 days of plaintext base backups+WAL sit on the share, incl. every repo, token and secret ever pushed and
+  later deleted - the T1 exposure is ~5x what a 14d policy implies; (b) nothing alerts on a broken retention; (c) the new
+  chain uses the same retention mechanism, so "it will prune after day 15" is an assumption until proven. (C10)
+
+6. Purge of the old plaintext chain (16-12)
+- Irreversible deletion of every recovery point 2026-09-23..switch of owner data -> category 4 -> owner yes, not an AGR.
+- Before: step 7 PASS on the encrypted chain, a second restore from the encrypted chain at >=14 days, dry-run listing with
+  object count/bytes, prefix exactly s3://forge-backups/forge-pg/forge-pg/ (never the enc1 prefix).
+- A MinIO delete does not reach Synology snapshots / Hyper Backup / clusterbackup copies of /volume1/minio. T1 stays open
+  until those are enumerated and aged out. Report row a as GREEN only after that. (C11)
+
+CONDITIONS
+C1  Owner yes BEFORE: step 1 (2 RO users + 2 1P items), step 2 (KMS key + 1P item), the new 1P vault + Connect grant + store,
+    the offline second copy, the post-step-3 secret rotations (C9), and the 16-12 purge. None of these is covered by an AGR.
+C2  Key in a vault mypka-agents cannot read; new store scoped to that vault only; verify mypka-agents gets 403/not-found on
+    the item (measured, not asserted) before step 3.
+C3  Independent offline second copy; hash-equality proof recorded (hash prefix only) before step 3.
+C4  DR runbook: asset "minio-kms" + "key before MinIO start" in the rebuild order, committed before step 3.
+C5  ExternalSecret minio-kms: deletionPolicy Retain, refresh does not delete on 1P miss; Secret mount optional=false.
+C6  Before step 3: snapshot of .minio.sys (Synology snapshot of /volume1/minio, not a copy into another location), console
+    logins/IAM ops frozen from step 3 until its post-check; post-check confirms MinIO did not rewrite config/IAM on start
+    (mtimes via the read-only pod) or the rollback note is changed to "not reversible".
+C7  Read-only disk-proof pod: storage ns, readOnly mount, no egress (netpol), prints only magic bytes/xl.meta key names, deleted
+    after; positive plaintext control must pass (L3).
+C8  Step 8 alert must include "no new WAL under forge-pg-enc1 for >15 min" and plugin sidecar errors with KMS in the message.
+C9  After step 3 rotate EVERY scoped MinIO identity (forge-pg, forge-pg-ro, forge-volsync(-ro), family-ai, volsync, postgres16)
+    so no plaintext secret remains on the share; verify each consumer after rotation.
+C10 Find the in-tree retention cause before 02-12; add an alert on firstRecoverabilityPoint older than policy+2d for both
+    clusters; prove one real prune on enc1.
+C11 Purge per section 6; row a stays "partly closed" until NAS snapshot/backup copies of the plaintext chain are listed and
+    aged out or removed.
+C12 Own follow-up tickets (not blockers): M1 object-lock/versioning or delete-less writer; M2 drop console :9001 from the LB or
+    restrict it, rotate root after; L1 trivy scan of the MinIO image; L2 never mirror forge-backups via root without re-encryption.
+
+Steps needing owner yes: 1, 2, vault/Connect grant, offline copy, C9 rotations, 16-12 purge. Steps 0, 3-8 run under
+AGR-109 once C2-C7 are met (step 3 is shared MinIO: Argus gate satisfied by this review).
+Client data: this file names no client, person or repo. No secret values.
+-- Argus

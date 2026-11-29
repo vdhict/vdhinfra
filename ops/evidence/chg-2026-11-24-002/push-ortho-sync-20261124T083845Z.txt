@@ -1,0 +1,1 @@
+local mini/2026-11-24-fix-soupsieve-4-2026-11-19 is 116cf3ca0ec49b03cd4a6c82a6c2d7efe4aa4212, expected 116cf3ca0ec49b03cd4a6c82a6c2d7efe4aa4212 mini/2026-11-24-main=116cf3ca0ec49b03cd4a6c82a6c2d7efe4aa4212 ; refusing

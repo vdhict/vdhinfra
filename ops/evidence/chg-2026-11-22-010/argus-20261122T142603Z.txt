@@ -1,0 +1,73 @@
+ARGUS security review - chg-2026-11-22-010 (medium) - HA update batches b1 b2 b3 b4 b5 skip remove
+VERDICT: GO-with-conditions
+Reviewed:
+  hack/ops/chg-2026-11-22-010-ha-updates.sh      sha256 1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667 (1086 lines, untracked)
+  hack/kiosk-verify/kiosk_verify/__main__.py     sha256 3dbc58740a570b43d8ec3f34962802fe06b69050358558d5127ad7babcb5cb69 (+195/-1 uncommitted)
+  dry-run evidence 11..17 (all print script sha 1c8df3e1...6667, bash=3.2.57, RESULT <batch> dry-run=PASS)
+Method: full read of the script and the kiosk-verify diff; read-only kubectl get/exec/logs; empirical bash 3.2 trap test; git ls-remote. No HA API call, no service call, no write.
+
+CONDITIONS (binding for the live run)
+C1 Backup collision. restart_guard only looks 15 min ahead (l.275) and the worst-case b1 path takes about 50 min: snapshot <=300s, then restart+RUNNING gate <=600s, then entity gate <=900s, then the rollback restart+gate <=600s+600s.
+   Measured next automatic backup: 2026-11-23T04:25:33Z (05:25 local, ev 13).
+   Start b1 and a non-deferred remove no later than 04:20 local. Also confirm the "backup manager state=idle next automatic backup=<ISO timestamp>" log line shows a real timestamp:
+   an unparsable value makes nxt_e=0 and the guard passes open (l.274-275).
+C2 Detached execution. A live b1 can run more than 30 min, b4 up to 50 min and b5 up to 40 min. Never run them as a foreground agent Bash call (10-min cap) or in a shell that can hang up.
+   If the shell is killed, the tee process-substitution (l.135) dies too and the rollback's own log writes hit SIGPIPE; SIGKILL skips the EXIT trap entirely. Run in tmux/nohup or run_in_background.
+C3 Run exactly these two shas. Any edit to either file needs a delta review before the live run. FORCE_WINDOW stays unset tonight.
+C4 No git push/commit of anything until after the Monday 07:40 go-live of chg-2026-11-17-011.
+   Measured: origin/main == remote refs/heads/main == d13241eaeaa0e45432385ac171a6179c0deae025. The script contains no git command (grep l.395-396 = gh api tag lookups only).
+
+FINDINGS
+F1 medium - see C1 (restart_guard look-ahead shorter than the worst-case restart path; fails open on an unparsable sensor).
+F2 medium - see C2 (no INT/TERM/HUP handling; the tee/SIGPIPE path can kill the rollback mid-way).
+F3 medium, follow-up, not blocking:
+   - the OWNER token goes over plain HTTP to HA_BASE=http://172.16.2.237:8123 (l.35), which is LoadBalancer svc home-assistant 8123/TCP;
+   - the LAN is the shared 172.16.2.0/23 that client devices also sit on.
+   Follow-up: use the TLS endpoint (envoy-internal) for owner-token calls. This change does not create the exposure, but it uses the token about 100 times tonight.
+F4 low - UPS refusal is_ups() (l.153) is an exact, case-sensitive entity-id string compare.
+   - HA's entity_id validator lowercases its input, so an upper-case id would slip past is_ups and still act on the UPS plug.
+   - Not exploitable in this sha: every update.install target is a constant (B4 list l.81-83, after a platform==shelly check; B5_ENTITY l.85, checked at l.165 and l.933).
+   - No MQTT publish or z2m ota_update topic anywhere (grep). No FORCE flag reaches install. ws_write only sends update.skip.
+   - The self-tests in ev 15 show both UPS ids and *_herstarten REFUSED.
+   Hardening: lowercase-compare, and bind B5 by registry unique_id / IEEE.
+F5 low - the comment "every HA service call goes here" (l.154) is false. The update.skip WS call (l.972), homeassistant.restart (l.296) and the lovelace WS writes bypass svc() guards. Constant targets only, so acceptable; route skip through a guard later.
+F6 low - b3 sets LV_SAVED only after the save succeeded (l.859-860). If the WS connection drops after HA persisted the config, the rollback skips that dashboard.
+   Rollback material exists in PRIV and on the PVC (l.856). Set LV_SAVED before the save.
+F7 low - window_guard checks the window only at start. b4/b5 tails can pass 06:00 local. These are not network/wifi interruptions, so this is not an AGR-082 breach; informational.
+F8 info - mass_queue 0.11.0 requires ['music-assistant-client','aiocache'] unpinned (ev 13). That resolution sits outside the pins.
+   Old and new manifests and the `from aiocache import cached` import (utils.py:10) are identical, so the update adds no new PyPI exposure.
+F9 info - the dry-run canary runs the downloaded (pinned) card JS in headless Chromium on the Mini with a real keuken-kiosk session. This is the same exposure the tablet gets after go-live; accepted.
+   The serve-local handler resolves the path and refuses anything outside root (root not in target.parents -> 404), so traversal from the page is blocked.
+F10 low - `remove --rollback <dir>` does not check that dir is under /config/.trash-chg-2026-11-22-010/. It is operator input only.
+
+VERIFIED OK (with evidence)
+- Supply chain:
+  - A tag move is detected: tag_commit is pinned per entry (l.458, l.484).
+  - An asset swap is detected:
+    - zips: sha256 plus the GitHub asset digest (l.467-468);
+    - cards: all assets are hashed locally, compared to the API digests, then checked against the pinned set sha256 and the asset count (l.486-491);
+    - tarballs: a byte drift only WARNs, but the component tree hash binds (l.463, l.472). Ev 13: all 5 tree hashes OK and all 3 tarball shas OK.
+  - Extraction refuses absolute paths, '..', backslashes, escape outside dest, and symlink/hardlink entries; it writes with mode 'x'.
+  - Downloaded content is never executed outside HA: it is only hashed, gzip'd, and json-parsed with python -I. The browser canary is the one exception (F9).
+- Token handling:
+  - The token is never on argv: curl reads the header via -H @<(printf ...), and printf is a builtin (l.122, l.282).
+  - The WS token goes via stdin into the pod (l.187).
+  - No `set -x` anywhere.
+  - Evidence 01..17 leak scan for JWT/bearer/password/secret/api_key/person./device_tracker./email/card:/console: = 0 hits.
+- Private dir ~/Code/homelab-migration/backups/chg-2026-11-22-010: mode drwx------, outside the repo, and the parent is not a git repo.
+- No rm/unlink/find -delete: the grep hits are comments plus the HA resource-delete API. Every removal is a reversible mv to /config/.trash-<chg>/<run>, with a manifest.
+- Reversibility of HA writes:
+  - b1 dir swap + pre-copies (tree-hash-verified). The rollback stops and prints the snapshot restore if .storage or config-entry versions moved (runbook rule).
+  - b2/b3: resource URLs and dirs restored; lovelace before-config kept.
+  - skip: reversible with update.clear_skipped (not scripted).
+  - remove: resources recreated from recorded type+url, dirs moved back.
+  - Firmware (b4/b5) is the only irreversible part: canary device first, stop on first failure, the relay restored to its pre-state only.
+- Only allowed button: svc() refuses every button except button.pixel_tablet_start_url_laden, and any *herstart* in any domain (l.156-157). The press happens only after LIVE_OK=1 (l.871-877).
+- Trap regime (precedent chg-005 classes):
+  - bash 3.2.57 test: the ERR handler sees BASH_SUBSHELL=1/2 inside pipeline elements and inside $(...), so the main-shell rollback runs only for a bare failing pipeline.
+  - noclobber: all rewrites use >|. The single `: > "$EVF"` follows an existence check (l.133-134).
+  - b1 gate tolerance: 5% with a minimum of 1, plus a synthetic 10% drop self-test (ev 13: PASS/FAIL as required).
+- Night window 02:30-05:45 local (b5 05:15) on all live batches except skip and remove --rollback. VolSync for HA runs hourly at :00 and is snapshot-based, so it does not conflict with a restart.
+- Runbook home-assistant-upgrade.md: /api/config 200+RUNNING with a 600 s give-up (GATE_SECONDS); .storage versions recorded (72 files, ev 13); snapshot restore printed when versions moved.
+
+- Argus (security-engineer), 2026-11-22

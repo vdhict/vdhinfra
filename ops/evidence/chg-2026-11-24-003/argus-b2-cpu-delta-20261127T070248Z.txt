@@ -1,0 +1,47 @@
+Argus delta review: chg-2026-11-24-003 B2 (wq-154, v13c) Job CPU request 4000m -> 3500m
+Baseline: argus-node02-runner-20261126T114540Z.txt (C1-C7). Stop: 114-stop-rollback-node03-20261127T070110Z.txt.
+Measured 20261127T070248Z on vdhmini01, read-only (git show 4e440040, kubectl GETs). AGR-109: tests are the gate. No secret, no client term.
+
+VERDICT: GO WITH CONDITIONS (qa_passed) for the one-line request change below, ONE run on vdhclu01node03.
+
+MEASURED
+- The request is NOT in a separate driver: it is gates.sh (hack/ops/chg-2026-10-22-006-pp-ci-gates.sh:89 at 4e440040)
+  'requests: {cpu: "4", memory: 12Gi, ephemeral-storage: 40Gi}'. gates.sh sha256 at 4e440040 = befca58f22d7... = the C1 pin.
+  So the edit changes the C1-pinned hash: it is within C4/C1 scope and needs this review (now done). Runner untouched, so
+  ConfigMap pp-ci-runner-3a12dacc51 stays the same name.
+- There is NO CPU limit on the Job: 'limits: {memory: 24Gi, ephemeral-storage: 120Gi}'. "CPU limit unchanged" = still none.
+- 114: node03 allocatable 7950m, requested 4391m after C3 -> free 3559m. 3500m fits with only 59m margin.
+- Now (untainted, pods back): node03 requests 4511m (56%), limits 1700m. rook-ceph on node03: 11 pods, none has a CPU limit;
+  osd-2 600m, mon-c 150m, mgr-b (active) 250m, mds-a 100m, csi ctrlplugins 650m+400m, nodeplugins 300m+300m.
+- CephCluster .status.ceph.health = HEALTH_OK.
+
+ANSWERS
+Q1 Acceptable. Weakens no C-condition: privileged, pin/affinity/toleration, activeDeadline 14400, memory, inputs, runner
+   3a12dacc, probes (C5) all unchanged. Contention: CPU request only sets CFS weight and scheduling; with no CPU limit the
+   Job can burst to all idle CPU either way. Lowering 4000->3500 LOWERS the Job's weight, so Ceph daemons get relatively MORE
+   share under contention, not less. The Ceph risk (OSD/mon starved by an unlimited privileged build) existed at 4000m too;
+   mitigation is the readback in Q3, not the request. Also: the Job stays BestEffort-on-CPU vs. no limit; acceptable for one run.
+Q2 Yes, worse. Moving csi ctrlplugins/mgr-b means touching the storage control plane (cat 3), forcing an active-mgr failover
+   and CSI provisioner leader moves for a CI run. The isolation gain is marginal: B2-F1 already accepts node-root reach to the
+   OSD disk and the mon keyring on node03; nodeplugins/osd/mon are host-bound and stay anyway. Do not move rook-ceph.
+Q3 Yes, see C9/C10.
+Q4 C3a: today's backups (postgres16-daily-20261127023000, postgres16-ppci-20261127t064203z) satisfy "from today" if the rerun
+   is on 2026-11-27 UTC; a new one is only needed on a later day. C3b becomes a readback ONLY IF currentPrimary=targetPrimary=
+   postgres16-2, not on node03, 3/3 "Cluster in healthy state", replicas streaming. If the primary is on node03 again: full C3b.
+   C3c/C3d run in full again (postgres16-1 replica and dragonfly-2 are back on node03).
+
+CONDITIONS (add to C1-C7)
+C8 One-line diff only: gates.sh:89 cpu "4" -> "3500m". Merge to main; run from a clean main checkout. Record the NEW
+   gates.sh sha256 in the C3a evidence; it replaces befca58f for C1. Runner sha must still be 3a12dacc5175...; any other
+   diff in hack/ops or kubernetes/main/apps/pp-ci = unreviewed, no run.
+C9 Before creating the Job (after C3c/d): readback node03 allocatable minus requested >= 3500m; if short, STOP (no further
+   eviction outside C3, no further request cut without review).
+C10 During the run, every 15 min, read via the API (CephCluster .status.ceph.health, not by exec on node03) plus
+   'kubectl get pods -n rook-ceph --field-selector spec.nodeName=vdhclu01node03' and node03 conditions. STOP rule (= C7
+   rollback: delete Job, untaint): HEALTH_ERR; or HEALTH_WARN naming OSD_DOWN, MON_DOWN, SLOW_OPS or MGR failover; or any
+   rook-ceph pod on node03 not Ready/restarted; or node03 MemoryPressure/DiskPressure/PIDPressure. Log the readbacks in -driver.txt.
+
+FINDING B2-F6 low: the Job has no CPU limit while privileged on a Ceph host. Next runner change: set a CPU limit (e.g. 6)
+   so the build cannot starve osd-2/mon-c. Not a blocker for this run given C10.
+
+-- Argus

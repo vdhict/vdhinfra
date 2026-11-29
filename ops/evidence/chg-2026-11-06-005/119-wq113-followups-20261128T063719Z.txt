@@ -1,0 +1,30 @@
+wq-113 follow-ups, read-only, measured 2026-11-28T06:37:19Z by k8s-engineer (Heph). Box boot 3bfd7541 (team boot 07:06 CET). No writes on the box, no power action.
+
+1. Dispatcher exit 143
+Cause: src/vm-dispatch.sh line 69 'trap exit 143 TERM INT'. systemctl stop/restart sends SIGTERM, the script exits 143 = 128+15 deliberately, and the unit has no SuccessExitStatus, so systemd logs "Main process exited, code=exited, status=143" and "Failed with result 'exit-code'".
+Seen on every stop: boot 0 at 07:16:31 and 07:16:43 (two restarts, provision), boot -1 05:28:30 (idle-poweroff -> poweroff), boot -2 01:13:01, 01:13:12, 02:13:24. 12 hits since 20-11. Journal shows "qemu terminating on signal 15 from pid 1" and "Terminated forgejo-runner one-job" right before: the clean stop path (cleanup_vm ran).
+Current state: Result=success NRestarts=0 ExecMainStatus=0, active since 07:16:43, one job running.
+Verdict: harmless (cosmetic "failed" state in the journal, and a possible false alert on a unit-failed rule). Not a bug in cleanup.
+Proposed fix: add 'SuccessExitStatus=143' to src/forgejo-runner-vm.service (one line) and re-provision with the next provision run. Alternative: trap exits 0. Prefer the unit line (keeps the script's truthful rc).
+
+2. F3 pidfile
+F3 = Argus finding F3 (low) in argus-nodaemonize-20261124T084850Z.txt: qemu writes -pidfile early, so qemu_started proves "got past the sandbox", not "VM booted"; a later qemu exit (e.g. KVM open) shows as an ssh timeout without qemu's rc. (Not the nft-guard "F3" of chg-2026-10-05-031, same letter, other finding.)
+Box now: /run/forgejo-runner/qemu.pid = 12500 = the running qemu-system-x86_64 (vdh-job-vm), matches. vm-dispatch on the box is the no -daemonize version (backgrounded from bash, -pidfile, qemu_started requires pidfile == $!). Foreign/stale pid is rejected (test c in 84-c40-run-all).
+Open: the ssh wait loops still lack 'kill -0 $vpid || { wait; log rc + console tail; exit 1; }' (Argus F3 fix-next-touch), and F4 /proc/$pid/comm check before kill.
+Proposed fix: both in one small vm-dispatch + vm-golden-build edit with the next touch; test with a fixture where qemu exits after writing the pidfile.
+
+3. /dev/vsock in the verify output (for Argus)
+Where: golden build pass 2 prints 'ls /dev/vsock || echo no-vsock' via ssh INSIDE the guest (vm-golden-build.sh:113, provision.sh:467; evidence 54-...GREEN log line 72). It is the guest kernel's vsock misc node (core vsock module/udev creates it even without a vsock device). The same probe in the same output shows 3 virtio devices (blk, net, rng), so there is no virtio-vsock device.
+Checked now on the host: running qemu cmdline has no vsock device (grep count 0); host /dev/vsock absent; host has /dev/vhost-vsock (crw-rw-rw- root:kvm, created 07:06 this boot, i.e. host vhost_vsock module loaded) but runner unit has DevicePolicy=closed with only /dev/kvm allowed, and qemu has no vhost-vsock device, so the runner cannot reach it.
+Verdict: expected, not a leak; but the probe is weak: "ls /dev/vsock" tests the node, not the device. Proposed: change the probe to count virtio devices with device id 0x0013 (vsock) in /sys/bus/virtio/devices/*/device, expect 0, and optionally ask the host not to load vhost_vsock (modprobe blacklist; separate change, root on the box).
+
+4. Forge "tokens id 3 and 5"
+access_token table (forge-pg-2, read-only session): ids 3 and 5 do NOT exist (existing ids: 4,6,8,15,29,32,42,52; none to disable under that numbering).
+deploy_key table has id 3 and 5, both exist, mode 1 (read-only):
+  id 5 repo cluster-wires, "flux-ro", created 2026-10-04, updated_unix 2026-11-28T06:07Z (in use today: Flux pull).
+  id 3 repo vault-tasks, "vikunja-sync cluster (read)", created 2026-10-03, updated_unix 2026-11-28T06:35Z (in use today).
+Both are in active use; disabling either breaks Flux sync (5) or the vikunja sync (3). No key material printed. If Atlas meant API tokens, give the owner/name: candidates by age are 4 (mypka-bot cluster-wires-pull, read:package, last 20-11) and 6 (admforgejo podman-images, write:package, last 13-10) and 8 (lab-registry-pull, last 06-10), all-repos scope.
+
+5. Waker and the web rerun
+Waker (mini/vdhwslin01-waker.py, launchd, every 120 s): reads waiting/running jobs for org VDHICT via read-only SQL on the forge-pg primary (action_run_job status 5/6) with no forge credential; wakes only if box off and jobs wait; never touches a running box; cap 4/day. Log: wake at 2026-11-26T11:35:55Z and 2026-11-28T02:24:23Z (matches boot dcebbf2b 03:25 CET), 0 queue failures; since 06:06Z box=up so action=none. It works.
+Web rerun: "401-405" matches run ids 401..405 in 65-rerun-results (repos 23,8,50,33,49, all attempt 2, failures at checkout/docs/compliance steps, runner 34). If instead HTTP codes: I could not reproduce without a session; from code, the waker has no web/API route (SQL only), and Forgejo's rerun is a web route needing a login session + CSRF, so a token call gets 401 and the API has no rerun (405/404). Marked inference, not measured. Proposed: for the E2E use workflow_dispatch via API with a mypka-bot token, not rerun.

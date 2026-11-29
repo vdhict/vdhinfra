@@ -1,0 +1,26 @@
+Argus delta review chg-2026-11-22-010 v3 (123c88a6...f831) -> v4 (89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923)
+Read-only. Evidence: shasum -a 256 on both files matches the brief; diff -u v3 v4 = 110 lines, byte-identical to 42-v4-diff-20261124T061946Z.diff; bash -n v4 OK.
+
+Q3 scope: 5 hunks, all b4/b5 - B4_TARGET comment block (target unchanged 2.1.1), new fw_read/fw_verdict/fw_selftest, fw_one (allow_newer arg, newer=latest early-return, poll via fw_verdict), run_b4 (dry selftest, newer=0), run_b5 (dry selftest, newer=1). Nothing else changed. PASS.
+
+Q1 success check: PASS - strict, fails closed.
+- Poll PASS needs in_progress=="false" (literal) AND installed==target AND switch==pre-state. null/absent/true/percent/{} -> WAIT -> NOT OK at timeout. The pre-check already refuses when installed==target is not the starting point (early return) or latest!=target, so a PASS needs installed to move to the target.
+- b4 newer path: newer=0 hard-coded in run_b4, so a device on 2.2.1 never reads PASS (selftest case 'b4 newer (strict)' -> FAIL). If HA's latest flips to 2.2.1 between pre-check and install, the result is FAIL+STOP, not PASS.
+- b5 newer path: needs numeric installed > target AND installed==latest AND in_progress false. Night 1 put 423900805 there (35-b5-live l.13), so "nothing to do" (41-b5-dry l.28) is correct. A partial or never-run OTA leaves installed < target -> FAIL.
+- L1 (low, pre-existing): the "already on target - nothing to do" early return does not check in_progress. It cannot hide a failure, because installed already equals target.
+- Selftest 14/14 PASS on this sha (40-b4-dry l.20, 41-b5-dry l.26). The v3 regression line shows '?' vs 'false'.
+
+Q2 guards: unchanged and outside the diff. svc() l.165 herstarten/herstart, l.168 is_ups, l.169 *_beta_*; the dry self-test refuses all three (41-b5-dry).
+- F4 (low) still OPEN: is_ups (l.162) is an exact, case-sensitive compare. It cannot be reached in b4, which uses a hard-coded lower-case 10-entity list plus a platform==shelly check. Harden it in a later version (lowercase compare, bind by IEEE).
+
+Q4 300 s: reasonable. Night 1 canary went 2.0.0 -> 2.1.1 within 300 s (34-b4-live l.7, installed=2.1.1 at 300 s; v3 failed only on the '?' bug).
+- A slower device fails closed: STOP, the switch is restored to its pre-state, no further devices.
+- The 2.2.x repartition risk does not apply to a 2.1.1 target.
+- Operational note: an OTA reboots a relay that powers a Sonos, so the speakers lose power briefly. That is acceptable in the window.
+
+Q5 verdict for live b4 tonight 02:30-05:45, detached, alone, sha 89e928f0: GO WITH CONDITIONS
+C1 Install v4 at hack/ops/chg-2026-11-22-010-ha-updates.sh. The live log's "script sha256=" line must read 89e928f0...0a923, otherwise abort.
+C2 Within 15 min before live, run a b4 dry-run on the same sha. It needs FWSELFTEST PASS 14/14, the canary "nothing to do", and all 9 with latest=2.1.1 and in_progress=false. Any deviation = no live.
+C3 b4 only. No b5 or other batch runs at the same time (b5 is already done).
+C4 Write the live log write-once with a new filename, then do a readback of all 10 installed_version and switch states afterwards.
+— Argus

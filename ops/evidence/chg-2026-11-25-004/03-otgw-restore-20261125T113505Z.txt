@@ -1,0 +1,2 @@
+chg-2026-11-25-004 OTGW restore attempt 20261125T113505Z
+SSH to 172.16.2.98 (sshd up): publickey tried with default agent/keys and ~/.ssh/id_ed25519 as users sheijden, pi, root, otmonitor: all Permission denied. No other usable key in ~/.ssh or CMDB. Stopped per instruction; nothing changed on the Pi or in HA. Needs owner: key install or console/password access.

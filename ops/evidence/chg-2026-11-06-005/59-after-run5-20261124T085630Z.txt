@@ -1,0 +1,28 @@
+# measured 2026-11-24T08:56:19Z on forge-pg-2 (read-only)
+# action_runner (id | name | owner | repo | labels | version | last_online | deleted)
+1 | forgejo-runner-vdhict | vdhict | - | null |  | never | 2026-11-03T13:48:16Z
+34 | vdhwslin01 | vdhict | - | ["docker","x86-linux"] | v13.2.1 | 2026-11-24T08:55:02Z | -
+# action_runner_token (id | owner | repo_id | active)
+1 | vdhict |  | f
+2 | - | 27 | f
+3 | - | 27 | f
+4 | vdhict |  | f
+5 | - | 27 | t
+6 | vdhict |  | f
+7 | vdhict |  | f
+8 | vdhict |  | f
+41 | vdhict |  | f
+42 | vdhict |  | f
+43 | vdhict |  | t
+# action_run status=5 (waiting) per repo (repo | count)
+# action_run status=6 (running) per repo
+# waiting runs detail (run id | repo | index | trigger_user | workflow | created)
+# waiting jobs runs_on (repo | runs_on | count)
+# runs 401-406 + 439 + waiting
+401 | vdhict/passkey-point-docs | 71 | 3 | docs.yml
+402 | vdhict/passkey-point | 276 | 3 | compliance.yml
+403 | vdhict/print3d-mini | 6 | 3 | ci.yml
+404 | vdhict/print3d | 9 | 3 | ci.yml
+405 | vdhict/doc-extract-local | 4 | 3 | ci.yml
+406 | vdhict/gezin-dashboard | 5 | 2 | ci.yml
+439 | vdhict/passkey-point-docs | 72 | 2 | docs.yml

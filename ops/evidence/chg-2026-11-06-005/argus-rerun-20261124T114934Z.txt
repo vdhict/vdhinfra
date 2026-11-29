@@ -1,0 +1,61 @@
+Argus review: chg-2026-11-06-005 rerun script (hack/ops/chg-2026-11-06-005-rerun.sh, branch heph/2026-11-24-rerun, commit 53bf8e1a, unpushed)
+Written 20261124T114934Z. Read-only: Forgejo v15.0.9 source from codeberg tag + SELECTs under default_transaction_read_only on forge-pg-2. No writes.
+AGR-109: tests are the gate.
+
+VERDICT: GO WITH CONDITIONS
+
+1. FIDELITY to v15.0.9 services/actions/rerun.go RerunAllJobs (called from routers/web/repo/actions/view.go Rerun, no job index)
+ - Matches: IsValid (pre_execution_error_code=0, pre_execution_error=''), run Status.IsDone, IsWorkflowDisabled, SetArtifactsOfRunDeleted
+   (status=5 on all run artifacts), previous_duration += calculateDuration (started=0 -> 0; done -> stopped-started), run status=5,
+   started=0, stopped=0; per job PrepareNextAttempt (attempt+1, started/stopped/task_id=0, new uuid handle, 5 if no needs else 7);
+   IncreaseTaskVersion scopes (0,0)/(owner,0)/(0,repo) with insert-if-absent; updated=now (xorm 'updated' tag) on run and jobs.
+ - Concurrency: Rerun does not touch concurrency_group/concurrency_type; neither does the script. Correct. Measured: 343-351 type 2
+   (CancelInProgress, never blocks picking), 401 type 1 (QueueBehind), 402-405 type 2; 0 other pending/running runs in any of the 9 groups;
+   the four repo-34 runs are each in a different group/ref.
+ - Run attempt: Forgejo 15 has no run-attempt table; attempt lives on action_run_job/action_task. Covered.
+ - needs ordering: blocked jobs are released by EmitJobsIfReady on the runner's final UpdateTask (routers/api/actions/runner/runner.go:319).
+   Script asserts >=1 waiting job per run. Repo 34 run 351: needs 'null' for 5 jobs, supply-chain ["backend","android"] -> 5x waiting, 1x blocked.
+ - Artifacts: 0 rows for all 9 runs (measured), so moot.
+ - Run index / ActionRunIndex untouched (correct; rerun allocates no index).
+ - Divergences (all benign, accepted): (a) Forgejo recomputes run status after EACH job; for 6-job runs that passes through cancelled,
+   stamps run.stopped=now and may fire ActionRunNowDone; script ends with stopped=0 and no notification (the documented intent; equal to
+   the 1-job case). (b) version/tasks_version bump counts differ; only inequality is read. (c) CreateCommitStatus and
+   clearRepoRunCountCache not mirrored: status stays cancelled until the task starts; UI counter lag. (d) artifact updated_unix not bumped.
+ - No state-corrupting omission found.
+
+2. GUARDS
+ - Allowlist exact (id,repo,index), args integer-validated and may only narrow; org check; FOR UPDATE on run+jobs; guard re-run inside the
+   tx; version optimistic check; row-count checks. Sufficient to confine writes to these 9 runs.
+ - GAP: the run guard accepts status 1-4 and jobs 0-4; the brief says only when cancelled. Measured now: all 9 runs status 3, all jobs 3,
+   need_approval false.
+ - Primary resolution (coordinator question): DYNAMIC, label cnpg.io/instanceRole=primary. Measured: CNPG currentPrimary=forge-pg-2,
+   label selects forge-pg-2, pg_is_in_recovery()=false. Resolved once at start; if a failover lands mid-run the UPDATE fails read-only on the
+   replica and the tx rolls back (fail-safe), but there is no explicit assertion.
+
+3. BACKUP / RESTORE
+ - 0600 file in 0700 dir, noclobber, section+line check, sha256 printed, outside the repo; covers every changed column.
+ - No scripted restore. Acceptable: the practical undo of a rerun is cancel (UI) or the 24h sweep; tasks_version must NOT be restored
+   (monotonic). Backup is taken before the tx, not inside it; the in-tx guard covers that gap.
+ - Partial completion: later runs untouched; a re-invocation with no args will fail preflight on the already-rerun runs (status 5), so the
+   resume must pass only the untouched ids.
+
+4. SECURITY
+ - kubectl exec + psql -U postgres over the pod's local socket: no password, no PGPASSWORD, nothing secret on argv or stdout. Prints pod and
+   context names only. handle column is backed up (0600) but never printed. SQL inputs are hard-coded integers + a constant org name.
+ - FINDING (low, public-repo leak risk): plan_sql selects p.lower_name AS repo, so --dry-run and --execute stdout contain the repo-34 name.
+   Any tee into ops/evidence would publish it.
+
+5. CONDITIONS (all before/around --execute today)
+ C1 Tighten guard to cancelled only: r.status = 3 and every job status = 3; re-run the throwaway-PG negatives for that case.
+ C2 Remove p.lower_name from plan_sql (refer by repo id), or keep stdout out of the repo; evidence by repo id only. Grep + lines before commit.
+ C3 Immediately before --execute: fresh --dry-run, 9/9 ok, and confirm the selected pod has pg_is_in_recovery()=false (recommended: add
+    that assertion to exec_sql). vdhwslin01 OFF and the single vdhict runner offline during execute, so the readback is not raced.
+ C4 Run --execute with NO arguments, so the order is allowlist order: 343, 344, 348, 351 (repo 34 #1-#4) first, then 401-405. On a stop,
+    do not retry the full set; resume with only the untouched ids after reading the failure.
+ C5 Wake vdhwslin01 right after the last readback PASS (team boot, AGR-114). Post-check within 30 min: every one of the 9 runs has a job
+    with task_id>0 or status 6/1-4; repo-34 supply-chain moves 7->5 after its needs finish. If not picked up before ~20h, report rather than
+    let CancelAbandonedJobs cancel silently.
+ Note: run 440 (repo 30), not in this change, is already waiting since 2026-11-24 11:44Z; the wake will run it too, and it falls to the same
+ 24h sweep.
+ Not verified by me: Heph's 7/7 throwaway-PG results and his 9/9 prod dry-run (no evidence file found, only changes.jsonl line 6266).
+— Argus

@@ -1,0 +1,10 @@
+# 46 read-back maak_document, measured 2026-11-28T14:03:11Z, pod open-webui-7b99cb79d5-v76bk, sqlite mode=ro, python3 -I -B stdin, ids/flags/sha256 only
+FN gezin_voortgang type filter active 1 global 0 sha256 c90d5ea13d15ddd1 updated_at 1794914876
+FN maak_document type action active 1 global 0 sha256 8617d45deb7fd28e updated_at 1795332271
+MODEL gezin base household-chat active 1 actionIds None filterIds None toolIds None DOCUMENTEN False blk_sha - capabilities {} updated_at 1790493838
+MODEL hermes-agent-profiel-1 base None active 1 actionIds ['maak_document'] filterIds ['gezin_voortgang'] toolIds None DOCUMENTEN True blk_sha e23629ae7292 capabilities {'vision': True, 'file_upload': True} updated_at 1795332271
+MODEL hermes-agent-profiel-2 base None active 1 actionIds ['maak_document'] filterIds ['gezin_voortgang'] toolIds None DOCUMENTEN True blk_sha 1bf1db4614fb capabilities {'vision': True, 'file_upload': True} updated_at 1795425810
+MODEL hermes-agent-profiel-3 base None active 1 actionIds ['maak_document'] filterIds ['gezin_voortgang'] toolIds None DOCUMENTEN True blk_sha 92697a70cbf4 capabilities {'vision': True, 'file_upload': True} updated_at 1795503562
+MODEL hermes-agent-profiel-4 base None active 1 actionIds None filterIds ['gezin_voortgang'] toolIds None DOCUMENTEN False blk_sha - capabilities {'vision': True, 'file_upload': True} updated_at 1794570054
+expected source sha256 8617d45deb7fd28e (owui/maak_document.py @ d49d5d2) -> MATCH on stored function
+result: maak_document type=action active=1 global=0; per-model actionIds on hermes-agent-profiel-1/-2/-3 (updated 1795332271=2026-11-22T07:24Z, 1795425810=2026-11-23T09:23Z, 1795503562=2026-11-24T06:59Z); not on profiel-4 or gezin. profiel-3 present -> no canary redo.

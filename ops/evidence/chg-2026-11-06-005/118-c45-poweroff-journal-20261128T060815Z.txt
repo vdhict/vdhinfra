@@ -1,0 +1,441 @@
+measured 2026-11-28T06:08:15Z on vdhmini01 by k8s-engineer (Heph), wq-173. Current boot read first; the POWEROFF of 01:13:24Z is in boot -2 (6ace3283), because a later team boot dcebbf2b (03:20Z-04:28Z) is boot -1.
+== box now
+2026-11-28T06:08:15Z
+113.97 2218.73
+started_by=team
+boot_id=3bfd7541-f403-4070-8d89-65597b0a19af
+via=initramfs-ssh-unlock
+uptime_at_unlock=34.99
+== list-boots (last 3)
+ -2 6ace3283f95544d2914ae81aaf4d01ef Thu 2026-11-26 12:36:54 CET  Sat 2026-11-28 02:13:25 CET
+ -1 dcebbf2b094a41a3bddc0e57fff96ea9 Sat 2026-11-28 03:25:23 CET  Sat 2026-11-28 05:28:31 CET
+  0 3bfd7541f40340708d8965597b0a19af Sat 2026-11-28 07:06:56 CET  Sat 2026-11-28 07:08:15 CET
+== brief command: journalctl -b -1 -u idle-poweroff.service | tail -20
+2026-11-28T05:07:41+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T05:07:41+01:00 vdhwslin01 idle-poweroff[23839]: idle-poweroff: KEEP: uptime 6165s < 7200s
+2026-11-28T05:07:41+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T05:07:41+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T05:12:55+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T05:12:55+01:00 vdhwslin01 idle-poweroff[24900]: idle-poweroff: KEEP: uptime 6480s < 7200s
+2026-11-28T05:12:55+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T05:12:55+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T05:18:13+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T05:18:13+01:00 vdhwslin01 idle-poweroff[25828]: idle-poweroff: KEEP: uptime 6797s < 7200s
+2026-11-28T05:18:13+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T05:18:13+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T05:23:28+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T05:23:28+01:00 vdhwslin01 idle-poweroff[26753]: idle-poweroff: KEEP: uptime 7113s < 7200s
+2026-11-28T05:23:28+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T05:23:28+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T05:28:30+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T05:28:30+01:00 vdhwslin01 idle-poweroff[27836]: idle-poweroff: POWEROFF: started_by=team boot_id=dcebbf2b-094a-41a3-bddc-0e57fff96ea9 uptime=7415s input_quiet=7386s runner_idle=7238
+2026-11-28T05:28:30+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T05:28:30+01:00 vdhwslin01 systemd[1]: Stopped Power off an idle team-started boot (never a boot Sander started).
+== journalctl -b -2 -u idle-poweroff.service | tail -12 (boot 6ace3283)
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T02:03:22+01:00 vdhwslin01 idle-poweroff[378103]: idle-poweroff: KEEP: local input 3011s ago < 3600s (AGR-114)
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T02:08:23+01:00 vdhwslin01 idle-poweroff[379300]: idle-poweroff: KEEP: local input 3312s ago < 3600s (AGR-114)
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T02:13:24+01:00 vdhwslin01 idle-poweroff[380293]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=135418s input_quiet=3613s runner_idle=none-this-boot
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd[1]: Stopped Power off an idle team-started boot (never a boot Sander started).
+== -b -2 POWEROFF/refused lines (all)
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=48914s input_quiet=3635s runner_idle=none-this-boot
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:16:51+01:00 vdhwslin01 idle-poweroff[69551]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=49225s input_quiet=3946s runner_idle=none-this-boot
+2026-11-27T02:16:51+01:00 vdhwslin01 idle-poweroff[69551]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:21:52+01:00 vdhwslin01 idle-poweroff[70523]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=49526s input_quiet=4247s runner_idle=none-this-boot
+2026-11-27T02:21:52+01:00 vdhwslin01 idle-poweroff[70523]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:26:53+01:00 vdhwslin01 idle-poweroff[71590]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=49827s input_quiet=4548s runner_idle=none-this-boot
+2026-11-27T02:26:53+01:00 vdhwslin01 idle-poweroff[71590]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:31:54+01:00 vdhwslin01 idle-poweroff[72536]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=50128s input_quiet=4849s runner_idle=none-this-boot
+2026-11-27T02:31:54+01:00 vdhwslin01 idle-poweroff[72536]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:36:55+01:00 vdhwslin01 idle-poweroff[73483]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=50428s input_quiet=5149s runner_idle=none-this-boot
+2026-11-27T02:36:55+01:00 vdhwslin01 idle-poweroff[73483]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:41:56+01:00 vdhwslin01 idle-poweroff[74660]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=50730s input_quiet=5451s runner_idle=none-this-boot
+2026-11-27T02:41:56+01:00 vdhwslin01 idle-poweroff[74660]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:46:57+01:00 vdhwslin01 idle-poweroff[75585]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=51031s input_quiet=5752s runner_idle=none-this-boot
+2026-11-27T02:46:57+01:00 vdhwslin01 idle-poweroff[75585]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:51:58+01:00 vdhwslin01 idle-poweroff[76655]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=51332s input_quiet=6053s runner_idle=none-this-boot
+2026-11-27T02:51:58+01:00 vdhwslin01 idle-poweroff[76655]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:57:00+01:00 vdhwslin01 idle-poweroff[77700]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=51633s input_quiet=6354s runner_idle=none-this-boot
+2026-11-27T02:57:00+01:00 vdhwslin01 idle-poweroff[77700]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T03:02:00+01:00 vdhwslin01 idle-poweroff[78627]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=51934s input_quiet=6655s runner_idle=none-this-boot
+2026-11-27T03:02:00+01:00 vdhwslin01 idle-poweroff[78627]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T03:07:01+01:00 vdhwslin01 idle-poweroff[79776]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=52234s input_quiet=6955s runner_idle=none-this-boot
+2026-11-27T03:07:01+01:00 vdhwslin01 idle-poweroff[79776]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T03:12:03+01:00 vdhwslin01 idle-poweroff[80733]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=52536s input_quiet=7257s runner_idle=none-this-boot
+2026-11-27T03:12:03+01:00 vdhwslin01 idle-poweroff[80733]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T03:17:04+01:00 vdhwslin01 idle-poweroff[81687]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=52837s input_quiet=7558s runner_idle=none-this-boot
+2026-11-27T03:17:04+01:00 vdhwslin01 idle-poweroff[81687]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T03:22:04+01:00 vdhwslin01 idle-poweroff[82746]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=53137s input_quiet=7858s runner_idle=none-this-boot
+2026-11-27T03:22:04+01:00 vdhwslin01 idle-poweroff[82746]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:27:35+01:00 vdhwslin01 idle-poweroff[95669]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=57069s input_quiet=11790s runner_idle=3805
+2026-11-27T04:27:36+01:00 vdhwslin01 idle-poweroff[95669]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:32:40+01:00 vdhwslin01 idle-poweroff[96629]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=57374s input_quiet=12095s runner_idle=4110
+2026-11-27T04:32:40+01:00 vdhwslin01 idle-poweroff[96629]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:37:50+01:00 vdhwslin01 idle-poweroff[97792]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=57684s input_quiet=12405s runner_idle=4420
+2026-11-27T04:37:50+01:00 vdhwslin01 idle-poweroff[97792]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:42:55+01:00 vdhwslin01 idle-poweroff[98756]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=57989s input_quiet=12710s runner_idle=4725
+2026-11-27T04:42:55+01:00 vdhwslin01 idle-poweroff[98756]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:48:00+01:00 vdhwslin01 idle-poweroff[99710]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=58294s input_quiet=13015s runner_idle=5030
+2026-11-27T04:48:00+01:00 vdhwslin01 idle-poweroff[99710]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:53:04+01:00 vdhwslin01 idle-poweroff[100892]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=58598s input_quiet=13319s runner_idle=5334
+2026-11-27T04:53:04+01:00 vdhwslin01 idle-poweroff[100892]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T04:58:05+01:00 vdhwslin01 idle-poweroff[101818]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=58899s input_quiet=13620s runner_idle=5635
+2026-11-27T04:58:05+01:00 vdhwslin01 idle-poweroff[101818]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:03:30+01:00 vdhwslin01 idle-poweroff[102834]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=59224s input_quiet=13945s runner_idle=5960
+2026-11-27T05:03:30+01:00 vdhwslin01 idle-poweroff[102834]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:08:40+01:00 vdhwslin01 idle-poweroff[104020]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=59534s input_quiet=14255s runner_idle=6270
+2026-11-27T05:08:40+01:00 vdhwslin01 idle-poweroff[104020]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:14:00+01:00 vdhwslin01 idle-poweroff[105018]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=59854s input_quiet=14575s runner_idle=6590
+2026-11-27T05:14:00+01:00 vdhwslin01 idle-poweroff[105018]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:19:20+01:00 vdhwslin01 idle-poweroff[106016]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=60174s input_quiet=14895s runner_idle=6910
+2026-11-27T05:19:20+01:00 vdhwslin01 idle-poweroff[106016]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:24:38+01:00 vdhwslin01 idle-poweroff[107152]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=60492s input_quiet=15213s runner_idle=7228
+2026-11-27T05:24:38+01:00 vdhwslin01 idle-poweroff[107152]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:29:50+01:00 vdhwslin01 idle-poweroff[108140]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=60804s input_quiet=15525s runner_idle=7540
+2026-11-27T05:29:50+01:00 vdhwslin01 idle-poweroff[108140]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:35:00+01:00 vdhwslin01 idle-poweroff[109111]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=61114s input_quiet=15835s runner_idle=7850
+2026-11-27T05:35:00+01:00 vdhwslin01 idle-poweroff[109111]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:40:20+01:00 vdhwslin01 idle-poweroff[110325]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=61434s input_quiet=16155s runner_idle=8170
+2026-11-27T05:40:20+01:00 vdhwslin01 idle-poweroff[110325]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:45:38+01:00 vdhwslin01 idle-poweroff[111314]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=61751s input_quiet=16472s runner_idle=8488
+2026-11-27T05:45:38+01:00 vdhwslin01 idle-poweroff[111314]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:50:38+01:00 vdhwslin01 idle-poweroff[112327]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=62051s input_quiet=16772s runner_idle=8788
+2026-11-27T05:50:38+01:00 vdhwslin01 idle-poweroff[112327]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T05:56:00+01:00 vdhwslin01 idle-poweroff[113463]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=62374s input_quiet=17095s runner_idle=9110
+2026-11-27T05:56:00+01:00 vdhwslin01 idle-poweroff[113463]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:01:20+01:00 vdhwslin01 idle-poweroff[114463]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=62694s input_quiet=17415s runner_idle=9430
+2026-11-27T06:01:20+01:00 vdhwslin01 idle-poweroff[114463]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:06:40+01:00 vdhwslin01 idle-poweroff[115476]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=63014s input_quiet=17735s runner_idle=9750
+2026-11-27T06:06:40+01:00 vdhwslin01 idle-poweroff[115476]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:11:50+01:00 vdhwslin01 idle-poweroff[116658]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=63324s input_quiet=18045s runner_idle=10060
+2026-11-27T06:11:50+01:00 vdhwslin01 idle-poweroff[116658]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:17:00+01:00 vdhwslin01 idle-poweroff[117634]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=63634s input_quiet=18355s runner_idle=10370
+2026-11-27T06:17:00+01:00 vdhwslin01 idle-poweroff[117634]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:22:10+01:00 vdhwslin01 idle-poweroff[118745]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=63944s input_quiet=18665s runner_idle=10680
+2026-11-27T06:22:10+01:00 vdhwslin01 idle-poweroff[118745]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:27:40+01:00 vdhwslin01 idle-poweroff[119776]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=64274s input_quiet=18995s runner_idle=11010
+2026-11-27T06:27:40+01:00 vdhwslin01 idle-poweroff[119776]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:33:00+01:00 vdhwslin01 idle-poweroff[120767]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=64594s input_quiet=19315s runner_idle=11330
+2026-11-27T06:33:00+01:00 vdhwslin01 idle-poweroff[120767]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:38:03+01:00 vdhwslin01 idle-poweroff[121975]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=64896s input_quiet=19617s runner_idle=11633
+2026-11-27T06:38:03+01:00 vdhwslin01 idle-poweroff[121975]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:43:04+01:00 vdhwslin01 idle-poweroff[122934]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=65197s input_quiet=19918s runner_idle=11934
+2026-11-27T06:43:04+01:00 vdhwslin01 idle-poweroff[122934]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:48:05+01:00 vdhwslin01 idle-poweroff[123866]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=65499s input_quiet=20220s runner_idle=12235
+2026-11-27T06:48:05+01:00 vdhwslin01 idle-poweroff[123866]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:53:06+01:00 vdhwslin01 idle-poweroff[125033]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=65800s input_quiet=20521s runner_idle=12536
+2026-11-27T06:53:06+01:00 vdhwslin01 idle-poweroff[125033]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T06:58:07+01:00 vdhwslin01 idle-poweroff[125988]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=66101s input_quiet=20822s runner_idle=12837
+2026-11-27T06:58:07+01:00 vdhwslin01 idle-poweroff[125988]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:03:08+01:00 vdhwslin01 idle-poweroff[126916]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=66402s input_quiet=21123s runner_idle=13138
+2026-11-27T07:03:08+01:00 vdhwslin01 idle-poweroff[126916]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:08:09+01:00 vdhwslin01 idle-poweroff[128074]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=66703s input_quiet=21424s runner_idle=13439
+2026-11-27T07:08:09+01:00 vdhwslin01 idle-poweroff[128074]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:13:10+01:00 vdhwslin01 idle-poweroff[129028]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=67004s input_quiet=21725s runner_idle=13740
+2026-11-27T07:13:10+01:00 vdhwslin01 idle-poweroff[129028]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:18:11+01:00 vdhwslin01 idle-poweroff[129990]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=67305s input_quiet=22026s runner_idle=14041
+2026-11-27T07:18:11+01:00 vdhwslin01 idle-poweroff[129990]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:23:12+01:00 vdhwslin01 idle-poweroff[131062]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=67606s input_quiet=22327s runner_idle=14342
+2026-11-27T07:23:12+01:00 vdhwslin01 idle-poweroff[131062]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:28:14+01:00 vdhwslin01 idle-poweroff[132012]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=67907s input_quiet=22628s runner_idle=14643
+2026-11-27T07:28:14+01:00 vdhwslin01 idle-poweroff[132012]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:33:14+01:00 vdhwslin01 idle-poweroff[132958]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=68207s input_quiet=22928s runner_idle=14944
+2026-11-27T07:33:14+01:00 vdhwslin01 idle-poweroff[132958]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:38:16+01:00 vdhwslin01 idle-poweroff[134105]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=68509s input_quiet=23230s runner_idle=15246
+2026-11-27T07:38:16+01:00 vdhwslin01 idle-poweroff[134105]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:43:17+01:00 vdhwslin01 idle-poweroff[135052]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=68810s input_quiet=23531s runner_idle=15547
+2026-11-27T07:43:17+01:00 vdhwslin01 idle-poweroff[135052]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:48:18+01:00 vdhwslin01 idle-poweroff[136006]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=69111s input_quiet=23832s runner_idle=15848
+2026-11-27T07:48:18+01:00 vdhwslin01 idle-poweroff[136006]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:53:19+01:00 vdhwslin01 idle-poweroff[137159]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=69412s input_quiet=24133s runner_idle=16149
+2026-11-27T07:53:19+01:00 vdhwslin01 idle-poweroff[137159]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T07:58:20+01:00 vdhwslin01 idle-poweroff[138114]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=69713s input_quiet=24434s runner_idle=16450
+2026-11-27T07:58:20+01:00 vdhwslin01 idle-poweroff[138114]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:03:21+01:00 vdhwslin01 idle-poweroff[139061]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=70014s input_quiet=24735s runner_idle=16751
+2026-11-27T08:03:21+01:00 vdhwslin01 idle-poweroff[139061]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:08:22+01:00 vdhwslin01 idle-poweroff[140200]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=70315s input_quiet=25036s runner_idle=17052
+2026-11-27T08:08:22+01:00 vdhwslin01 idle-poweroff[140200]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:13:23+01:00 vdhwslin01 idle-poweroff[141147]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=70616s input_quiet=25337s runner_idle=17353
+2026-11-27T08:13:23+01:00 vdhwslin01 idle-poweroff[141147]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:18:24+01:00 vdhwslin01 idle-poweroff[142099]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=70918s input_quiet=25639s runner_idle=17654
+2026-11-27T08:18:24+01:00 vdhwslin01 idle-poweroff[142099]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:23:25+01:00 vdhwslin01 idle-poweroff[143169]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=71219s input_quiet=25940s runner_idle=17955
+2026-11-27T08:23:25+01:00 vdhwslin01 idle-poweroff[143169]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:28:26+01:00 vdhwslin01 idle-poweroff[144119]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=71520s input_quiet=26241s runner_idle=18256
+2026-11-27T08:28:26+01:00 vdhwslin01 idle-poweroff[144119]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:33:27+01:00 vdhwslin01 idle-poweroff[145072]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=71821s input_quiet=26542s runner_idle=18557
+2026-11-27T08:33:27+01:00 vdhwslin01 idle-poweroff[145072]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:38:28+01:00 vdhwslin01 idle-poweroff[146232]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=72122s input_quiet=26843s runner_idle=18858
+2026-11-27T08:38:28+01:00 vdhwslin01 idle-poweroff[146232]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:43:29+01:00 vdhwslin01 idle-poweroff[147161]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=72423s input_quiet=27144s runner_idle=19159
+2026-11-27T08:43:29+01:00 vdhwslin01 idle-poweroff[147161]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:48:30+01:00 vdhwslin01 idle-poweroff[148116]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=72724s input_quiet=27445s runner_idle=19460
+2026-11-27T08:48:30+01:00 vdhwslin01 idle-poweroff[148116]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:53:41+01:00 vdhwslin01 idle-poweroff[149313]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=73035s input_quiet=27756s runner_idle=19771
+2026-11-27T08:53:41+01:00 vdhwslin01 idle-poweroff[149313]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T08:58:45+01:00 vdhwslin01 idle-poweroff[150250]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=73339s input_quiet=28060s runner_idle=20075
+2026-11-27T08:58:45+01:00 vdhwslin01 idle-poweroff[150250]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:03:55+01:00 vdhwslin01 idle-poweroff[151225]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=73649s input_quiet=28370s runner_idle=20385
+2026-11-27T09:03:55+01:00 vdhwslin01 idle-poweroff[151225]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:09:00+01:00 vdhwslin01 idle-poweroff[152399]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=73954s input_quiet=28675s runner_idle=20690
+2026-11-27T09:09:00+01:00 vdhwslin01 idle-poweroff[152399]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:14:25+01:00 vdhwslin01 idle-poweroff[153413]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=74279s input_quiet=29000s runner_idle=21015
+2026-11-27T09:14:25+01:00 vdhwslin01 idle-poweroff[153413]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:19:30+01:00 vdhwslin01 idle-poweroff[154375]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=74584s input_quiet=29305s runner_idle=21320
+2026-11-27T09:19:30+01:00 vdhwslin01 idle-poweroff[154375]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:24:32+01:00 vdhwslin01 idle-poweroff[155466]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=74885s input_quiet=29606s runner_idle=21622
+2026-11-27T09:24:32+01:00 vdhwslin01 idle-poweroff[155466]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:29:47+01:00 vdhwslin01 idle-poweroff[156433]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=75201s input_quiet=29922s runner_idle=21937
+2026-11-27T09:29:47+01:00 vdhwslin01 idle-poweroff[156433]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:35:00+01:00 vdhwslin01 idle-poweroff[157419]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=75514s input_quiet=30235s runner_idle=22250
+2026-11-27T09:35:00+01:00 vdhwslin01 idle-poweroff[157419]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:40:19+01:00 vdhwslin01 idle-poweroff[158620]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=75832s input_quiet=30553s runner_idle=22569
+2026-11-27T09:40:19+01:00 vdhwslin01 idle-poweroff[158620]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:45:34+01:00 vdhwslin01 idle-poweroff[159612]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=76148s input_quiet=30869s runner_idle=22884
+2026-11-27T09:45:34+01:00 vdhwslin01 idle-poweroff[159612]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T09:50:38+01:00 vdhwslin01 idle-poweroff[160670]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=76451s input_quiet=31172s runner_idle=23188
+2026-11-27T09:50:38+01:00 vdhwslin01 idle-poweroff[160670]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T10:57:30+01:00 vdhwslin01 idle-poweroff[173649]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=80464s input_quiet=35185s runner_idle=3697
+2026-11-27T10:57:30+01:00 vdhwslin01 idle-poweroff[173649]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:02:40+01:00 vdhwslin01 idle-poweroff[174630]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=80774s input_quiet=35495s runner_idle=4007
+2026-11-27T11:02:40+01:00 vdhwslin01 idle-poweroff[174630]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:08:00+01:00 vdhwslin01 idle-poweroff[175827]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=81094s input_quiet=35815s runner_idle=4327
+2026-11-27T11:08:00+01:00 vdhwslin01 idle-poweroff[175827]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:13:20+01:00 vdhwslin01 idle-poweroff[176821]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=81414s input_quiet=36135s runner_idle=4647
+2026-11-27T11:13:20+01:00 vdhwslin01 idle-poweroff[176821]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:18:30+01:00 vdhwslin01 idle-poweroff[177788]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=81724s input_quiet=36445s runner_idle=4957
+2026-11-27T11:18:30+01:00 vdhwslin01 idle-poweroff[177788]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:24:00+01:00 vdhwslin01 idle-poweroff[178966]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=82054s input_quiet=36775s runner_idle=5287
+2026-11-27T11:24:00+01:00 vdhwslin01 idle-poweroff[178966]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:29:04+01:00 vdhwslin01 idle-poweroff[179917]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=82358s input_quiet=37079s runner_idle=5591
+2026-11-27T11:29:04+01:00 vdhwslin01 idle-poweroff[179917]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:34:05+01:00 vdhwslin01 idle-poweroff[180865]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=82659s input_quiet=37380s runner_idle=5892
+2026-11-27T11:34:05+01:00 vdhwslin01 idle-poweroff[180865]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:39:06+01:00 vdhwslin01 idle-poweroff[182022]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=82960s input_quiet=37681s runner_idle=6193
+2026-11-27T11:39:06+01:00 vdhwslin01 idle-poweroff[182022]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:44:07+01:00 vdhwslin01 idle-poweroff[182947]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=83261s input_quiet=37982s runner_idle=6494
+2026-11-27T11:44:07+01:00 vdhwslin01 idle-poweroff[182947]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:49:08+01:00 vdhwslin01 idle-poweroff[183893]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=83562s input_quiet=38283s runner_idle=6795
+2026-11-27T11:49:08+01:00 vdhwslin01 idle-poweroff[183893]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:54:09+01:00 vdhwslin01 idle-poweroff[185057]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=83863s input_quiet=38584s runner_idle=7096
+2026-11-27T11:54:09+01:00 vdhwslin01 idle-poweroff[185057]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T11:59:11+01:00 vdhwslin01 idle-poweroff[185984]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=84164s input_quiet=38885s runner_idle=7397
+2026-11-27T11:59:11+01:00 vdhwslin01 idle-poweroff[185984]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:04:12+01:00 vdhwslin01 idle-poweroff[186941]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=84465s input_quiet=39186s runner_idle=7699
+2026-11-27T12:04:12+01:00 vdhwslin01 idle-poweroff[186941]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:09:13+01:00 vdhwslin01 idle-poweroff[188114]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=84766s input_quiet=39487s runner_idle=8000
+2026-11-27T12:09:13+01:00 vdhwslin01 idle-poweroff[188114]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:14:14+01:00 vdhwslin01 idle-poweroff[189043]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=85067s input_quiet=39788s runner_idle=8301
+2026-11-27T12:14:14+01:00 vdhwslin01 idle-poweroff[189043]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:19:15+01:00 vdhwslin01 idle-poweroff[189993]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=85368s input_quiet=40089s runner_idle=8602
+2026-11-27T12:19:15+01:00 vdhwslin01 idle-poweroff[189993]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:24:15+01:00 vdhwslin01 idle-poweroff[191074]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=85669s input_quiet=40390s runner_idle=8902
+2026-11-27T12:24:15+01:00 vdhwslin01 idle-poweroff[191074]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:29:17+01:00 vdhwslin01 idle-poweroff[192004]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=85970s input_quiet=40691s runner_idle=9204
+2026-11-27T12:29:17+01:00 vdhwslin01 idle-poweroff[192004]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:34:18+01:00 vdhwslin01 idle-poweroff[192950]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=86271s input_quiet=40992s runner_idle=9505
+2026-11-27T12:34:18+01:00 vdhwslin01 idle-poweroff[192950]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T12:39:19+01:00 vdhwslin01 idle-poweroff[194160]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=86572s input_quiet=41293s runner_idle=9806
+2026-11-27T12:39:19+01:00 vdhwslin01 idle-poweroff[194160]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T13:44:57+01:00 vdhwslin01 idle-poweroff[206972]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=90510s input_quiet=45231s runner_idle=3679
+2026-11-27T13:44:57+01:00 vdhwslin01 idle-poweroff[206972]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T13:49:58+01:00 vdhwslin01 idle-poweroff[207919]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=90811s input_quiet=45532s runner_idle=3980
+2026-11-27T13:49:58+01:00 vdhwslin01 idle-poweroff[207919]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T13:54:59+01:00 vdhwslin01 idle-poweroff[209092]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=91112s input_quiet=45833s runner_idle=4281
+2026-11-27T13:54:59+01:00 vdhwslin01 idle-poweroff[209092]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:00:00+01:00 vdhwslin01 idle-poweroff[210021]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=91413s input_quiet=46134s runner_idle=4582
+2026-11-27T14:00:00+01:00 vdhwslin01 idle-poweroff[210021]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:05:00+01:00 vdhwslin01 idle-poweroff[210970]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=91714s input_quiet=46435s runner_idle=4882
+2026-11-27T14:05:00+01:00 vdhwslin01 idle-poweroff[210970]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:10:02+01:00 vdhwslin01 idle-poweroff[212130]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=92016s input_quiet=46737s runner_idle=5184
+2026-11-27T14:10:02+01:00 vdhwslin01 idle-poweroff[212130]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:15:03+01:00 vdhwslin01 idle-poweroff[213067]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=92317s input_quiet=47038s runner_idle=5485
+2026-11-27T14:15:03+01:00 vdhwslin01 idle-poweroff[213067]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:20:04+01:00 vdhwslin01 idle-poweroff[214026]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=92618s input_quiet=47339s runner_idle=5786
+2026-11-27T14:20:04+01:00 vdhwslin01 idle-poweroff[214026]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:25:05+01:00 vdhwslin01 idle-poweroff[215125]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=92919s input_quiet=47640s runner_idle=6087
+2026-11-27T14:25:05+01:00 vdhwslin01 idle-poweroff[215125]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:30:06+01:00 vdhwslin01 idle-poweroff[216058]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=93220s input_quiet=47941s runner_idle=6388
+2026-11-27T14:30:06+01:00 vdhwslin01 idle-poweroff[216058]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:35:07+01:00 vdhwslin01 idle-poweroff[216999]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=93520s input_quiet=48241s runner_idle=6689
+2026-11-27T14:35:07+01:00 vdhwslin01 idle-poweroff[216999]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:40:08+01:00 vdhwslin01 idle-poweroff[218168]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=93822s input_quiet=48543s runner_idle=6990
+2026-11-27T14:40:08+01:00 vdhwslin01 idle-poweroff[218168]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:45:09+01:00 vdhwslin01 idle-poweroff[219116]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=94123s input_quiet=48844s runner_idle=7291
+2026-11-27T14:45:09+01:00 vdhwslin01 idle-poweroff[219116]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:50:11+01:00 vdhwslin01 idle-poweroff[220055]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=94424s input_quiet=49145s runner_idle=7592
+2026-11-27T14:50:11+01:00 vdhwslin01 idle-poweroff[220055]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T14:55:12+01:00 vdhwslin01 idle-poweroff[221225]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=94725s input_quiet=49446s runner_idle=7894
+2026-11-27T14:55:12+01:00 vdhwslin01 idle-poweroff[221225]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:00:13+01:00 vdhwslin01 idle-poweroff[222180]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=95026s input_quiet=49747s runner_idle=8195
+2026-11-27T15:00:13+01:00 vdhwslin01 idle-poweroff[222180]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:05:14+01:00 vdhwslin01 idle-poweroff[223131]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=95327s input_quiet=50048s runner_idle=8496
+2026-11-27T15:05:14+01:00 vdhwslin01 idle-poweroff[223131]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:10:15+01:00 vdhwslin01 idle-poweroff[224277]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=95628s input_quiet=50349s runner_idle=8797
+2026-11-27T15:10:15+01:00 vdhwslin01 idle-poweroff[224277]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:15:16+01:00 vdhwslin01 idle-poweroff[225230]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=95929s input_quiet=50650s runner_idle=9098
+2026-11-27T15:15:16+01:00 vdhwslin01 idle-poweroff[225230]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:20:17+01:00 vdhwslin01 idle-poweroff[226180]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=96230s input_quiet=50951s runner_idle=9399
+2026-11-27T15:20:17+01:00 vdhwslin01 idle-poweroff[226180]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:25:18+01:00 vdhwslin01 idle-poweroff[227259]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=96531s input_quiet=51252s runner_idle=9700
+2026-11-27T15:25:18+01:00 vdhwslin01 idle-poweroff[227259]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:30:19+01:00 vdhwslin01 idle-poweroff[228211]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=96832s input_quiet=51553s runner_idle=10001
+2026-11-27T15:30:19+01:00 vdhwslin01 idle-poweroff[228211]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T15:35:20+01:00 vdhwslin01 idle-poweroff[229162]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=97133s input_quiet=51854s runner_idle=10302
+2026-11-27T15:35:20+01:00 vdhwslin01 idle-poweroff[229162]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:21:25+01:00 vdhwslin01 idle-poweroff[251610]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=103499s input_quiet=3705s runner_idle=5716
+2026-11-27T17:21:25+01:00 vdhwslin01 idle-poweroff[251610]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:26:26+01:00 vdhwslin01 idle-poweroff[252729]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=103800s input_quiet=4006s runner_idle=6017
+2026-11-27T17:26:26+01:00 vdhwslin01 idle-poweroff[252729]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:31:27+01:00 vdhwslin01 idle-poweroff[253710]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=104101s input_quiet=4307s runner_idle=6318
+2026-11-27T17:31:27+01:00 vdhwslin01 idle-poweroff[253710]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:36:28+01:00 vdhwslin01 idle-poweroff[254667]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=104402s input_quiet=4608s runner_idle=6619
+2026-11-27T17:36:28+01:00 vdhwslin01 idle-poweroff[254667]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:41:29+01:00 vdhwslin01 idle-poweroff[255864]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=104703s input_quiet=4909s runner_idle=6920
+2026-11-27T17:41:29+01:00 vdhwslin01 idle-poweroff[255864]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:46:30+01:00 vdhwslin01 idle-poweroff[256852]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=105004s input_quiet=5210s runner_idle=7221
+2026-11-27T17:46:30+01:00 vdhwslin01 idle-poweroff[256852]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:51:35+01:00 vdhwslin01 idle-poweroff[257910]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=105309s input_quiet=5515s runner_idle=7526
+2026-11-27T17:51:35+01:00 vdhwslin01 idle-poweroff[257910]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T17:56:39+01:00 vdhwslin01 idle-poweroff[259043]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=105613s input_quiet=5819s runner_idle=7830
+2026-11-27T17:56:39+01:00 vdhwslin01 idle-poweroff[259043]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:01:55+01:00 vdhwslin01 idle-poweroff[260066]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=105929s input_quiet=6135s runner_idle=8146
+2026-11-27T18:01:55+01:00 vdhwslin01 idle-poweroff[260066]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:06:58+01:00 vdhwslin01 idle-poweroff[261097]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=106232s input_quiet=6438s runner_idle=8449
+2026-11-27T18:06:58+01:00 vdhwslin01 idle-poweroff[261097]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:12:00+01:00 vdhwslin01 idle-poweroff[262220]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=106534s input_quiet=6740s runner_idle=8751
+2026-11-27T18:12:00+01:00 vdhwslin01 idle-poweroff[262220]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:17:08+01:00 vdhwslin01 idle-poweroff[263225]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=106841s input_quiet=7047s runner_idle=9059
+2026-11-27T18:17:08+01:00 vdhwslin01 idle-poweroff[263225]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:22:14+01:00 vdhwslin01 idle-poweroff[264353]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=107147s input_quiet=7353s runner_idle=9365
+2026-11-27T18:22:14+01:00 vdhwslin01 idle-poweroff[264353]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:27:30+01:00 vdhwslin01 idle-poweroff[265387]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=107463s input_quiet=7669s runner_idle=9681
+2026-11-27T18:27:30+01:00 vdhwslin01 idle-poweroff[265387]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:32:45+01:00 vdhwslin01 idle-poweroff[266401]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=107779s input_quiet=7985s runner_idle=9996
+2026-11-27T18:32:45+01:00 vdhwslin01 idle-poweroff[266401]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T18:38:00+01:00 vdhwslin01 idle-poweroff[267673]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=108094s input_quiet=8300s runner_idle=10311
+2026-11-27T18:38:00+01:00 vdhwslin01 idle-poweroff[267673]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T19:45:38+01:00 vdhwslin01 idle-poweroff[281862]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=112151s input_quiet=12357s runner_idle=3625
+2026-11-27T19:45:38+01:00 vdhwslin01 idle-poweroff[281862]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T19:50:58+01:00 vdhwslin01 idle-poweroff[282885]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=112472s input_quiet=12678s runner_idle=3945
+2026-11-27T19:50:58+01:00 vdhwslin01 idle-poweroff[282885]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T19:56:00+01:00 vdhwslin01 idle-poweroff[284093]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=112774s input_quiet=12980s runner_idle=4247
+2026-11-27T19:56:00+01:00 vdhwslin01 idle-poweroff[284093]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:01:29+01:00 vdhwslin01 idle-poweroff[285142]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=113103s input_quiet=13309s runner_idle=4576
+2026-11-27T20:01:29+01:00 vdhwslin01 idle-poweroff[285142]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:06:40+01:00 vdhwslin01 idle-poweroff[286143]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=113414s input_quiet=13620s runner_idle=4887
+2026-11-27T20:06:40+01:00 vdhwslin01 idle-poweroff[286143]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:12:00+01:00 vdhwslin01 idle-poweroff[287394]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=113734s input_quiet=13940s runner_idle=5207
+2026-11-27T20:12:00+01:00 vdhwslin01 idle-poweroff[287394]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:17:10+01:00 vdhwslin01 idle-poweroff[288393]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=114044s input_quiet=14250s runner_idle=5517
+2026-11-27T20:17:10+01:00 vdhwslin01 idle-poweroff[288393]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:22:33+01:00 vdhwslin01 idle-poweroff[289571]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=114367s input_quiet=14573s runner_idle=5840
+2026-11-27T20:22:33+01:00 vdhwslin01 idle-poweroff[289571]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:27:40+01:00 vdhwslin01 idle-poweroff[290566]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=114674s input_quiet=14880s runner_idle=6147
+2026-11-27T20:27:40+01:00 vdhwslin01 idle-poweroff[290566]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:32:45+01:00 vdhwslin01 idle-poweroff[291531]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=114979s input_quiet=15185s runner_idle=6452
+2026-11-27T20:32:45+01:00 vdhwslin01 idle-poweroff[291531]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:38:00+01:00 vdhwslin01 idle-poweroff[292755]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=115294s input_quiet=15500s runner_idle=6767
+2026-11-27T20:38:00+01:00 vdhwslin01 idle-poweroff[292755]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:43:30+01:00 vdhwslin01 idle-poweroff[293807]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=115624s input_quiet=15830s runner_idle=7097
+2026-11-27T20:43:30+01:00 vdhwslin01 idle-poweroff[293807]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:48:40+01:00 vdhwslin01 idle-poweroff[294815]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=115934s input_quiet=16140s runner_idle=7407
+2026-11-27T20:48:40+01:00 vdhwslin01 idle-poweroff[294815]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:54:00+01:00 vdhwslin01 idle-poweroff[296067]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=116254s input_quiet=16460s runner_idle=7727
+2026-11-27T20:54:00+01:00 vdhwslin01 idle-poweroff[296067]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T20:59:10+01:00 vdhwslin01 idle-poweroff[297059]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=116564s input_quiet=16770s runner_idle=8037
+2026-11-27T20:59:10+01:00 vdhwslin01 idle-poweroff[297059]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:04:40+01:00 vdhwslin01 idle-poweroff[298116]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=116893s input_quiet=17099s runner_idle=8367
+2026-11-27T21:04:40+01:00 vdhwslin01 idle-poweroff[298116]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:09:40+01:00 vdhwslin01 idle-poweroff[299293]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=117194s input_quiet=17400s runner_idle=8667
+2026-11-27T21:09:40+01:00 vdhwslin01 idle-poweroff[299293]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:15:00+01:00 vdhwslin01 idle-poweroff[300322]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=117514s input_quiet=17720s runner_idle=8987
+2026-11-27T21:15:00+01:00 vdhwslin01 idle-poweroff[300322]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:20:10+01:00 vdhwslin01 idle-poweroff[301333]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=117824s input_quiet=18030s runner_idle=9297
+2026-11-27T21:20:10+01:00 vdhwslin01 idle-poweroff[301333]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:25:40+01:00 vdhwslin01 idle-poweroff[302532]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=118154s input_quiet=18360s runner_idle=9627
+2026-11-27T21:25:40+01:00 vdhwslin01 idle-poweroff[302532]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T21:30:54+01:00 vdhwslin01 idle-poweroff[303553]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=118468s input_quiet=18674s runner_idle=9941
+2026-11-27T21:30:54+01:00 vdhwslin01 idle-poweroff[303553]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T22:42:54+01:00 vdhwslin01 idle-poweroff[318052]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=122788s input_quiet=22994s runner_idle=3753
+2026-11-27T22:42:54+01:00 vdhwslin01 idle-poweroff[318052]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T22:48:00+01:00 vdhwslin01 idle-poweroff[319026]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=123094s input_quiet=23300s runner_idle=4059
+2026-11-27T22:48:00+01:00 vdhwslin01 idle-poweroff[319026]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T22:53:20+01:00 vdhwslin01 idle-poweroff[320266]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=123414s input_quiet=23620s runner_idle=4379
+2026-11-27T22:53:20+01:00 vdhwslin01 idle-poweroff[320266]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T22:58:33+01:00 vdhwslin01 idle-poweroff[321278]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=123727s input_quiet=23933s runner_idle=4692
+2026-11-27T22:58:33+01:00 vdhwslin01 idle-poweroff[321278]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:03:54+01:00 vdhwslin01 idle-poweroff[322306]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=124048s input_quiet=24254s runner_idle=5013
+2026-11-27T23:03:54+01:00 vdhwslin01 idle-poweroff[322306]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:09:00+01:00 vdhwslin01 idle-poweroff[323524]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=124354s input_quiet=24560s runner_idle=5319
+2026-11-27T23:09:00+01:00 vdhwslin01 idle-poweroff[323524]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:14:24+01:00 vdhwslin01 idle-poweroff[324567]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=124678s input_quiet=24884s runner_idle=5643
+2026-11-27T23:14:24+01:00 vdhwslin01 idle-poweroff[324567]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:19:50+01:00 vdhwslin01 idle-poweroff[325609]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=125004s input_quiet=25210s runner_idle=5969
+2026-11-27T23:19:50+01:00 vdhwslin01 idle-poweroff[325609]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:24:54+01:00 vdhwslin01 idle-poweroff[326733]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=125308s input_quiet=25514s runner_idle=6273
+2026-11-27T23:24:54+01:00 vdhwslin01 idle-poweroff[326733]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:30:00+01:00 vdhwslin01 idle-poweroff[327717]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=125614s input_quiet=25820s runner_idle=6579
+2026-11-27T23:30:00+01:00 vdhwslin01 idle-poweroff[327717]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:35:03+01:00 vdhwslin01 idle-poweroff[328681]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=125916s input_quiet=26122s runner_idle=6882
+2026-11-27T23:35:03+01:00 vdhwslin01 idle-poweroff[328681]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:40:10+01:00 vdhwslin01 idle-poweroff[329883]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=126224s input_quiet=26430s runner_idle=7189
+2026-11-27T23:40:10+01:00 vdhwslin01 idle-poweroff[329883]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:45:35+01:00 vdhwslin01 idle-poweroff[330929]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=126548s input_quiet=26754s runner_idle=7514
+2026-11-27T23:45:35+01:00 vdhwslin01 idle-poweroff[330929]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:50:38+01:00 vdhwslin01 idle-poweroff[331911]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=126851s input_quiet=27057s runner_idle=7817
+2026-11-27T23:50:38+01:00 vdhwslin01 idle-poweroff[331911]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T23:56:00+01:00 vdhwslin01 idle-poweroff[333171]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=127174s input_quiet=27380s runner_idle=8139
+2026-11-27T23:56:00+01:00 vdhwslin01 idle-poweroff[333171]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:01:10+01:00 vdhwslin01 idle-poweroff[334174]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=127484s input_quiet=27690s runner_idle=8449
+2026-11-28T00:01:10+01:00 vdhwslin01 idle-poweroff[334174]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:06:10+01:00 vdhwslin01 idle-poweroff[335133]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=127784s input_quiet=27990s runner_idle=8749
+2026-11-28T00:06:10+01:00 vdhwslin01 idle-poweroff[335133]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:11:24+01:00 vdhwslin01 idle-poweroff[336353]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=128098s input_quiet=28304s runner_idle=9063
+2026-11-28T00:11:24+01:00 vdhwslin01 idle-poweroff[336353]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:16:25+01:00 vdhwslin01 idle-poweroff[337330]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=128398s input_quiet=28604s runner_idle=9364
+2026-11-28T00:16:25+01:00 vdhwslin01 idle-poweroff[337330]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:21:36+01:00 vdhwslin01 idle-poweroff[338339]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=128709s input_quiet=28915s runner_idle=9675
+2026-11-28T00:21:36+01:00 vdhwslin01 idle-poweroff[338339]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:26:50+01:00 vdhwslin01 idle-poweroff[339498]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=129024s input_quiet=29230s runner_idle=9989
+2026-11-28T00:26:50+01:00 vdhwslin01 idle-poweroff[339498]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:31:59+01:00 vdhwslin01 idle-poweroff[340485]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=129333s input_quiet=29539s runner_idle=10298
+2026-11-28T00:31:59+01:00 vdhwslin01 idle-poweroff[340485]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:37:00+01:00 vdhwslin01 idle-poweroff[341687]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=129634s input_quiet=29840s runner_idle=10599
+2026-11-28T00:37:00+01:00 vdhwslin01 idle-poweroff[341687]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:42:08+01:00 vdhwslin01 idle-poweroff[342725]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=129941s input_quiet=30147s runner_idle=10907
+2026-11-28T00:42:08+01:00 vdhwslin01 idle-poweroff[342725]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:47:14+01:00 vdhwslin01 idle-poweroff[343716]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=130248s input_quiet=30454s runner_idle=11213
+2026-11-28T00:47:14+01:00 vdhwslin01 idle-poweroff[343716]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:52:30+01:00 vdhwslin01 idle-poweroff[344955]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=130563s input_quiet=30769s runner_idle=11529
+2026-11-28T00:52:30+01:00 vdhwslin01 idle-poweroff[344955]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T00:57:46+01:00 vdhwslin01 idle-poweroff[345983]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=130879s input_quiet=31085s runner_idle=11845
+2026-11-28T00:57:46+01:00 vdhwslin01 idle-poweroff[345983]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T01:02:47+01:00 vdhwslin01 idle-poweroff[346948]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=131181s input_quiet=31387s runner_idle=12146
+2026-11-28T01:02:47+01:00 vdhwslin01 idle-poweroff[346948]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T01:07:47+01:00 vdhwslin01 idle-poweroff[348142]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=131481s input_quiet=31687s runner_idle=12446
+2026-11-28T01:07:47+01:00 vdhwslin01 idle-poweroff[348142]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T01:12:48+01:00 vdhwslin01 idle-poweroff[349787]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=131781s input_quiet=31987s runner_idle=12747
+2026-11-28T01:12:48+01:00 vdhwslin01 idle-poweroff[349787]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T02:13:24+01:00 vdhwslin01 idle-poweroff[380293]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=135418s input_quiet=3613s runner_idle=none-this-boot
+== -b -2 refused after 02:13:24+01:00 (count)
+0
+== -b -2 shutdown trigger
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd-logind[1437]: poweroff requested from client PID 380379 ('systemctl') (unit idle-poweroff.service)...
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd-logind[1437]: System is powering down.
+2026-11-28T02:13:24+01:00 vdhwslin01 systemd-logind[1437]: The system will power off now!
+== -b -2 last line
+2026-11-28T02:13:25+01:00 vdhwslin01 systemd[1]: Unmounted /var/cache/pacman/pkg.
+== -b -1 shutdown trigger (boot dcebbf2b)
+2026-11-28T05:28:30+01:00 vdhwslin01 systemd-logind[1444]: poweroff requested from client PID 27929 ('systemctl') (unit idle-poweroff.service)...
+2026-11-28T05:28:30+01:00 vdhwslin01 systemd-logind[1444]: System is powering down.
+== verdict
+POWEROFF line at 2026-11-28T02:13:24+01:00 (= 01:13:24Z) present in boot 6ace3283, logind poweroff requested by unit idle-poweroff.service, no refused after it. The two refused lines at 00:07:47Z/00:12:48Z precede the 00:13:00Z provision (old guard 70a10650, W1 inhibitor issue). C4.5 POWEROFF-line criterion: PASS.

@@ -1,0 +1,15 @@
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/revoke16.py:15: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  P("start", datetime.datetime.utcnow().isoformat()+"Z", "primary", f.pg_primary())
+start 2026-11-26T07:04:04.868277Z primary forge-pg-2
+rows before:
+15|devtenant-build-pull-2026-10-11|read:package
+16|devtenant-ops-pull-2026-10-11|read:package
+devtenant-ops secret (token 16 value) HTTP before: 403
+devtenant-build secret (token 15 value) HTTP before: 403
+delete output (expect 1 then COMMIT): 1
+rows id16/name: 0
+rows after:
+15|devtenant-build-pull-2026-10-11|read:package
+palamedes token rows: 1
+token 16 value HTTP after: 401
+token 15 value HTTP after: 403

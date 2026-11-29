@@ -1,0 +1,10 @@
+# chg-2026-11-24-003 B2 C3b, k8s-engineer, measured 20261127T065813Z (date -u)
+pre: primary postgres16-1 (node03); pg_stat_replication postgres16-2 streaming replay_lag 0 B, postgres16-3 streaming 0 B
+method: CNPG promote = status subresource patch targetPrimary=postgres16-2 at 2026-11-27T06:57:44Z (kubectl-cnpg plugin not installed; same fields it writes). No eviction.
+watch: 06:57:46Z postgres16-1 3 Switchover in progress | 06:57:57Z postgres16-2 2 Switchover in progress | 06:58:07Z postgres16-2 3 Cluster in healthy state
+readback: currentPrimary=postgres16-2 targetPrimary=postgres16-2 ready=3/3 phase=Cluster in healthy state
+  postgres16-1 vdhclu01node03 replica ready=true
+  postgres16-2 vdhclu01node01 primary ready=true
+  postgres16-3 vdhclu01node02 replica ready=true
+repl postgres16-1 streaming lag=0
+repl postgres16-3 streaming lag=0

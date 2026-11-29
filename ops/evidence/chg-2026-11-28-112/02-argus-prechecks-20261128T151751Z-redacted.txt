@@ -1,0 +1,49 @@
+# chg-2026-11-28-112 (tsk-2026-11-28-202) 02: Argus pre-checks C2-C5, READ-ONLY, measured 2026-11-28T15:00Z..15:17Z (date -u).
+# Sources as in 01. Prompt texts were NOT copied or printed: C5 counted lines in-pod by pattern (flags/counts only); the two
+# temporary prompt copies made in the Open WebUI pod's memory-backed /tmp were truncated to 0 bytes right after (no rm).
+
+C2 Live task/title model (DB, not the deployment)
+- DB: task.model.external = "household-chat" (Studio model via connection 3, api.bluejungle.net; also the base of model "gezin"),
+  task.model.default = "", task.title.enable = false (env says true; DB wins), tags/follow-up/autocomplete/query generation false.
+- Code (utils/task.py get_task_model_id): the external task model is used only if it is in the model registry; otherwise the task
+  falls back to the CHAT model itself. Hermes p2/p3 routers do record owui_task turns (ev 47: 14 and 15), so that fallback (or a
+  task type not covered by the switches) reaches Hermes today.
+- For test chats this is safe by construction: the fallback is the selected model, i.e. the test model, never Hermes 1-3. The
+  check script asserts from the DB that no task model is a hermes-agent-profiel-* (owui-in-pod.py, C2 line).
+
+C3 Can a plain owui-profiel user enumerate users / see channels, shared items, all-users grants?
+- FAIL today: GET /api/v1/users/search (routers/users.py:137) and GET /api/v1/users/{id}/info (:814) need only a verified user and
+  return id, name, email, role, groups of EVERY account. Not blocked on either route (envoy-internal or envoy-gezin).
+  /api/v1/users/ and /users/all are admin-only (OK). GET /api/v1/groups/ is scoped to the caller's own groups (OK).
+- Channels: channels.enable = false globally (router check_channels_access refuses) although features.channels = true in the
+  group perms. Notes on (own notes only; sharing.notes false). Sharing: every sharing.* = false in user.permissions and in all
+  groups; chat.share = false. access_grant rows: 5, all group-scoped, 0 with principal '*'. 0 rows in shared_chat, channel,
+  knowledge, tool, prompt, skill. direct.enable = false, tool_server.connections = [].
+- Note: access_grants.allow_users/allow_groups = true in the perms, but workspace.* and sharing.* are false, so no resource to
+  grant exists for a plain user.
+- Prepared fix (branch, not applied): HTTPRouteFilter open-webui-user-directory-403 on BOTH chat routes for /api/v1/users/search
+  and ^/api/v1/users/[^/]+/info/?$. Behavioural assertion in check-session.py.
+
+C4 kennisdienst: scoping a token so it excludes /prive
+- Code (kennisdienst.py collectie_mappen/lees_units): access is per COLLECTION only; /prive/<name> is merged into the collection
+  of the same name when the index is built. No per-source or per-path filter exists. So a token cannot exclude /prive inside a
+  collection without code.
+- Measured: a family member = 2756 units, 1520 of them from /prive (base dir 320 md files, /prive 164); lesstof-profiel-3 = 1537 units,
+  ALL from /prive (no base dir at all: 57 md files only on /prive).
+- Config-only route (no code, prepared on the branch): mount the public a family member Secret a second time as collection
+  "a family member-openbaar"; /prive has no dir of that name, so it is public-only (check asserts extra == 0 and that "a family member" itself
+  answers 403 to the test token). Cost: ~1236 more indexed units; memory.peak measured 2,666,086,400 B -> limit 3Gi -> 3584Mi.
+- lesstof-profiel-3 has no public part: the child test gets only the 1-unit placeholder. A lesstof test needs a /prive-free
+  test collection (owner/Mack) or code for Mack (a per-token "basis only" index).
+
+C5 Personal facts in the SOUL/system prompts of profiles 1 and 3 (counts only; nothing quoted)
+- Profile 3 SOUL (167 lines): yes, 19 to 30 lines with personal facts (relationship 11, school 4, place 3, age 1 by pattern;
+  up to 30 when lines with probable proper names are included).
+- Profile 1 SOUL (213 lines): no relationship/age/school/place/contact/health pattern; 28 lines carry capitalised tokens that may
+  be names (not resolved by pattern). Treat as "unproven, needs Mack's line-by-line check", not as "no".
+- Open WebUI system prompts: profile 1 (1029 chars) 8 lines, profile 3 (1374 chars) 10 lines with probable proper names; no other
+  pattern.
+- Consequence: no copy of either SOUL or system prompt goes to a test profile as is. The branch references Mack's neutralised
+  bundles/prompts (sha-pinned in the OWUI spec); without them the overlays stay unwired.
+
+-- Heph

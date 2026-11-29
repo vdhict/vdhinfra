@@ -1,0 +1,44 @@
+# tsk-2026-10-21-009 runner image Node 22.23.5 build, Mini podman 6.1.3, measured 20261123T081247Z
+## refs
+forge/main=73c860ad758651c29efd63eb69a8dbbdb9654667
+e8e04a0 on forge/main: no; parent 4a41b68 (carries Mini-only f3b2394, af53cb3)
+scratch branch heph/2026-11-23-runner-node-22.23.5 (local only):
+65dde25 runner image: apt pins ca-certificates 20250419+deb13u1 and tzdata 2026f-0+deb13u1 (old pins no longer in trixie; measured in node:22.23.5-trixie-slim arm64 2026-11-23; tsk-2026-10-21-009)
+cdf91ea runner image: node base 22.23.3 to 22.23.5-trixie-slim (October Node security release, 22.23.4+; tsk-2026-10-21-009, AGR-029)
+## live (kubectl)
+runner/2026-11-05-fence-v4@sha1:73c860ad758651c29efd63eb69a8dbbdb9654667
+mypka-runner       true    forge.bluejungle.net/vdhict/mypka-runner@sha256:7bff7529f48875c528e0910c7f95f09f0059aed503b0972dbf841132fad67b58
+ortho              false   forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+school             false   forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+tennis             false   forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+travel-vdh         true    forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+trip-autopilot     true    forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+voetbal            true    forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+voetbal-gate       true    forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+voetbal-saturday   true    forge.bluejungle.net/wires-publisher/cluster-wires@sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+## apt pins in node:22.23.5-trixie-slim@68c76cfa (arm64)
+E: Version '20250419' for 'ca-certificates' was not found
+E: Version '2026c-0+deb13u1' for 'tzdata' was not found
+fix: ca-certificates=20250419+deb13u1 tzdata=2026f-0+deb13u1 (apt-cache candidates); git/openssh-client/python3 pins resolve unchanged
+## test target arm64
+new base 22.23.5:
+test_deployed_mirror_is_a_subdirectory_of_the_pvc_mount  ... ERROR
+test_mirror_owned_by_someone_else_syncs  ... ERROR
+Ran 56 tests in 3.330s
+FAILED (errors=2)
+baseline 22.23.3 (same tree, BASE overridden):
+test_deployed_mirror_is_a_subdirectory_of_the_pvc_mount  ... ERROR
+test_mirror_owned_by_someone_else_syncs  ... ERROR
+Ran 56 tests in 3.315s
+FAILED (errors=2)
+## runtime arm64 image id 6cc29e536478131978ca4f32b3f5c607cd11e731c1a893e34262d72c5ecca350
+v22.23.5
+2.1.289 (Claude Code)
+git version 2.47.3
+Python 3.13.5
+ca-certificates	20250419+deb13u1
+openssh-client	1:10.0p1-7+deb13u4
+tzdata	2026f-0+deb13u1
+## runtime amd64 (qemu on Mini)
+Error: building at STEP "RUN set -eux;     npm ci --omit=dev --no-audit --no-fund;     npm cache clean --force;     ln -s /opt/mypka-runner/npm/node_modules/.bin/claude /usr/local/bin/claude;     claude --version": while running runtime: exit status 134
+rc=134

@@ -1,0 +1,21 @@
+retry 2026-11-28T11:35:25Z: first DELETE rolled back on FK access_token_resource_repo (token 32 is repo-scoped, resource_all_repos=f); child row saved to rollback dir, then one transaction
+BEGIN
+32
+DELETE 1
+6 | podman-images
+32 | docs-push-2026-10-13
+DELETE 2
+COMMIT
+== readback access_token
+4 | cluster-wires-pull-1791097190 | 2026-11-20 07:40:37
+8 | lab-registry-pull | 2026-10-06 19:42:16
+15 | devtenant-build-pull-2026-10-11 | 2026-11-26 07:04:06
+29 | larry-2026-10-13-rot | 2026-11-26 11:43:48
+42 | cluster-pull-v8-20261022 | 2026-11-26 20:53:08
+52 | cursus-pull | 2026-10-29 06:35:52
+5 | f
+46 | t
+== canary: live pull secrets still map to a token row
+       9
+runner34_last_online|2026-11-28 08:07:03
+deploy_keys_updated_today|7

@@ -1,0 +1,9 @@
+powercalc entries whose source entity exists but is unavailable (read-only, HA states 2026-11-22; HA started ~07:12:40Z per sensor.uptime)
+Count: 5 (all other unavailable powercalc entries have a missing source and are the 22 orphans, excluded). Note last_changed for all = the 07:12-07:13Z restart, so it dates the restart not the outage, except none are flagged restored except Zolder.
+Source entity | platform / device | state, last_changed | source config entry | likely cause
+media_player.eetkamer_2 | music_assistant / Buitenkeuken Play:1 (RINCON_000E58C1322C01400) | unavailable 07:12:41Z, restored=no | Music Assistant loaded (a 2nd MA entry is not_loaded); sonos loaded | Sonos speaker offline (media_player.eetkamer + switches also unavailable since 07:13Z); powercalc is bound to the MA player copy
+media_player.stube_4 | music_assistant / Stube Chromecast | unavailable 07:12:41Z, restored=no | Music Assistant loaded | Stube Sonos entities (stube/_2/_3/_5) also unavailable: speaker/Chromecast offline or MA copy stale
+media_player.zolder | sonos / Zolder Play:3 (RINCON_B8E93732B78201400) | unavailable 07:13:08Z, restored=TRUE | Sonos loaded | never reconnected since restart: speaker off/unplugged or not reachable; zolder_2, switches also unavailable
+light.lamp_buitenkeuken | hue / Lamp Buitenkeuken (Hue Discover outdoor wall) | unavailable 07:12:41Z, restored=no | Hue Bridge 0017882397a0 loaded | bulb unreachable (outdoor wall light unpowered/wall switch off); sibling lichtstrip_buitenkeuken also unavailable, bridge itself fine
+light.voortuin_spot_links | hue / Voortuin - Spot Links (Hue outdoor spot) | unavailable 07:12:41Z, restored=no | Hue Bridge loaded | spot unreachable (unpowered/out of Zigbee range); spot_rechts is fine (off)
+None of the 5 source config entries is in setup_error; no renamed-entity sign. Not verified: physical state of devices.

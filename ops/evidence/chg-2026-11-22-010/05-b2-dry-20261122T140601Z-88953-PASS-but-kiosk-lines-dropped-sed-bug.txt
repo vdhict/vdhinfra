@@ -1,0 +1,67 @@
+[14:06:01Z] chg=chg-2026-11-22-010 batch=b2 mode=dry run=20261122T140601Z-88953 main_pid=88953 bash=3.2.57(1)-release
+[14:06:01Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/05-b2-dry-20261122T140601Z-88953.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953 pod-work=/tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.lzoOyc
+[14:06:01Z] script sha256=523ba0843f5fce3a4cec0dbbbe4f0de8ad0c51d86e148bf1d5198bc85d78445c
+[14:06:01Z] HA version 2026.11.2 state RUNNING
+[14:06:01Z] [NemesisRE/kiosk-mode] v16.0.0 published 2026-11-11T14:25:00Z (10 d old), not prerelease/draft
+[14:06:04Z] [kiosk-mode] v16.0.0 2 assets, asset-set sha256 OK 99039e607606a8ae85f869d5c67aac12b32bbf92a6911f8f2004f9f3a73920b1, GitHub digests match
+[14:06:04Z] [kiosk-mode] staged tree (assets + .js.gz) 1653468ebeae77f736071218e24462439abc81a97804df4d92f5cdd3aee507ce (4 files)
+[14:06:04Z] [alexpfau/calendar-card-pro] v5.3.0 published 2026-11-16T20:33:13Z (5 d old), not prerelease/draft
+[14:06:06Z] [calendar-card-pro] v5.3.0 2 assets, asset-set sha256 OK 59cb945c4812558f757e1e8592bf16fad29dd575a20fecc278d6378f66276c54, GitHub digests match
+[14:06:06Z] [calendar-card-pro] staged tree (assets + .js.gz) 8d68bad1639ed19501da7b7bc5faab7c30b55ee358efc831c8aaa8308abe7b8e (4 files)
+[14:06:06Z] [piitaya/lovelace-mushroom] v5.3.0 published 2026-11-12T13:38:56Z (10 d old), not prerelease/draft
+[14:06:09Z] [lovelace-mushroom] v5.3.0 1 assets, asset-set sha256 OK 3b8826231d545a3287574f18b239f5d135fb9b756459fd0b789ba8ab5b057b45, GitHub digests match
+[14:06:09Z] [lovelace-mushroom] staged tree (assets + .js.gz) a10a7c989e69c312b3f3e48d60c8c57db72a474359f034a5545920676c653bbd (2 files)
+[14:06:09Z] [Clooos/Bubble-Card] v3.4.3 published 2026-10-31T13:37:46Z (22 d old), not prerelease/draft
+[14:06:15Z] [Bubble-Card] v3.4.3 66 assets, asset-set sha256 OK 79819b8c7929f8515dad0debae6c29335441d41c166e00c08c74930a6436f04d, GitHub digests match
+[14:06:15Z] [Bubble-Card] staged tree (assets + .js.gz) d1eb6c36285b93a080b2de598d95ff599c78cf06ae9df2286835e37490b4741f (68 files)
+[14:06:15Z] [agoberg85/home-assistant-simple-tabs] v1.6.0 published 2026-11-17T13:29:48Z (5 d old), not prerelease/draft
+[14:06:17Z] [home-assistant-simple-tabs] v1.6.0 1 assets, asset-set sha256 OK b553db120fdcf82802e192b72158cbc949dacb05b7e637c3a8ce54a6393579b8, GitHub digests match
+[14:06:17Z] [home-assistant-simple-tabs] staged tree (assets + .js.gz) 323d97ec7f274bdffd297b000326be5f39ec769d3997521347bebbced37db7a2 (2 files)
+[14:06:17Z] [punxaphil/custom-sonos-card] v10.10.3 published 2026-11-18T21:52:47Z (3 d old), not prerelease/draft
+[14:06:19Z] [custom-sonos-card] v10.10.3 1 assets, asset-set sha256 OK db7edd734db6ff48dbc46ee547c82e5d35dd0940a576d9bdf77945a61c0d80d6, GitHub digests match
+[14:06:19Z] [custom-sonos-card] staged tree (assets + .js.gz) 26cc971dbe30dc3b1aad1fcd7338c85313191433d4d65a44867f2eaa0ad83802 (2 files)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 'k'
+[14:06:30Z] [kiosk base dashboard-keuken/keuken] screenshot sha256 6fc1266cb8481199365f1354baa1ec59e389b5ebff83a92adcfbc7fa1339114a (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-base-dashboard-keuken_keuken.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 's'
+[14:06:41Z] [kiosk base dashboard-keuken/schoolrooster] screenshot sha256 ffed57cc406083b80f35474031031b215d8aad015490f027bfc472b8f56623bf (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-base-dashboard-keuken_schoolrooster.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 'n'
+[14:06:52Z] [kiosk base dashboard-keuken/netwerk] screenshot sha256 e0248cf92140f2852d868f492c90db0c1893f621bc8636327d9c16b1861c0229 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-base-dashboard-keuken_netwerk.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 't'
+[14:07:03Z] [kiosk base dashboard-tsv/tsv_kantoor] screenshot sha256 85ff914db50784d66b4bcfcec158de7e02f167388a33141bd67d7cd76c23ca19 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-base-dashboard-tsv_tsv_kantoor.png)
+[14:07:03Z] [kiosk-mode] resource 9edfecbd62d1413fa174e44254a339ac url=/local/community/kiosk-mode/kiosk-mode.js?v=4973191281421 (old main js kiosk-mode.js sha256 c0a6f2cb19dbf400)
+[14:07:04Z] pre-copy /config/www/community/kiosk-mode -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/kiosk-mode verified (4e0f361c2c5960da36cc4df7a5c26ab2ed0547227e5264c84e8451b18b5da39d 4)
+[14:07:05Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/kiosk-mode (1653468ebeae77f736071218e24462439abc81a97804df4d92f5cdd3aee507ce 4)
+[14:07:05Z] [calendar-card-pro] resource 063f31dd8e574618998c1187ae9b743a url=/local/community/calendar-card-pro/calendar-card-pro.js?v=939311749420 (old main js calendar-card-pro.js sha256 6445865d7169ba37)
+[14:07:06Z] pre-copy /config/www/community/calendar-card-pro -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/calendar-card-pro verified (812caee7da74c5b8e54955925e562d6c2cd7c0a1311f4268109d83286ff7c94d 4)
+[14:07:07Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/calendar-card-pro (8d68bad1639ed19501da7b7bc5faab7c30b55ee358efc831c8aaa8308abe7b8e 4)
+[14:07:08Z] [lovelace-mushroom] resource 856cd77c6b25453dbf43fc11e819eebc url=/local/community/lovelace-mushroom/mushroom.js?v=444350375523 (old main js mushroom.js sha256 631668268e474d53)
+[14:07:09Z] pre-copy /config/www/community/lovelace-mushroom -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/lovelace-mushroom verified (acb0a6795d304cc7b1f441fb651646b3448667bafd266b87a6df52be3d120a21 2)
+[14:07:09Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/lovelace-mushroom (a10a7c989e69c312b3f3e48d60c8c57db72a474359f034a5545920676c653bbd 2)
+[14:07:10Z] [Bubble-Card] resource 38f29e2537e84674984ea4a2a26c91db url=/local/community/Bubble-Card/bubble-card.js?v=680112919341 (old main js bubble-card.js sha256 b96ef3c279a574c1)
+[14:07:11Z] pre-copy /config/www/community/Bubble-Card -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/Bubble-Card verified (7630fcd04d62018a1641483158d010aa51136283480e68a89d5a3d484adfd5e9 68)
+[14:07:12Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/Bubble-Card (d1eb6c36285b93a080b2de598d95ff599c78cf06ae9df2286835e37490b4741f 68)
+[14:07:12Z] [home-assistant-simple-tabs] resource e948150755c142ee91e0dfd1df71087e url=/local/community/home-assistant-simple-tabs/simple-tabs.js?v=1063326199150 (old main js simple-tabs.js sha256 f896b3bb6b1799bc)
+[14:07:13Z] pre-copy /config/www/community/home-assistant-simple-tabs -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/home-assistant-simple-tabs verified (46a563708e06e6c01050730c03579079397e84815f9bb9cbd023c2a1daafab51 2)
+[14:07:14Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/home-assistant-simple-tabs (323d97ec7f274bdffd297b000326be5f39ec769d3997521347bebbced37db7a2 2)
+[14:07:14Z] [custom-sonos-card] resource 09ac1600dd9043ee93198f8f95c69cc4 url=/local/community/custom-sonos-card/custom-sonos-card.js?v=4494168161085 (old main js custom-sonos-card.js sha256 89d77dc0d4c8df0b)
+[14:07:15Z] pre-copy /config/www/community/custom-sonos-card -> /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/precopy/custom-sonos-card verified (e8b7bde5ac9a45e59bde7327e07d9b156de0dc9280f5686f0ea7da0be4ba907e 2)
+[14:07:16Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261122T140601Z-88953/stage/custom-sonos-card (26cc971dbe30dc3b1aad1fcd7338c85313191433d4d65a44867f2eaa0ad83802 2)
+[14:07:16Z] canary: NEW card files served to a headless browser only (server untouched)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 'k'
+[14:07:31Z] [kiosk canary dashboard-keuken/keuken] screenshot sha256 90fe087fc316b47c8ced6b563377d917258276b98fb85cb891e16f9996d30359 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-canary-dashboard-keuken_keuken.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 's'
+[14:07:46Z] [kiosk canary dashboard-keuken/schoolrooster] screenshot sha256 f06fcfdf7637ff128a389e562bca9dbd738ef2e49d6863583e3372aaa763ab18 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-canary-dashboard-keuken_schoolrooster.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 'n'
+[14:08:00Z] [kiosk canary dashboard-keuken/netwerk] screenshot sha256 d99ef62e6c22faea8196de70d990530f3635a4073f68662aaa2aabb716354fc4 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-canary-dashboard-keuken_netwerk.png)
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 't'
+[14:08:15Z] [kiosk canary dashboard-tsv/tsv_kantoor] screenshot sha256 eb464413c87a69ba4b986af8fcda0a15c6e26902b8de0636676f0f139acdb3cd (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-canary-dashboard-tsv_tsv_kantoor.png)
+[14:08:15Z] negative self-test: block the mushroom bundle -> the gate must FAIL
+sed: 1: "s/serving .* from local ...": bad flag in substitute command: 'k'
+[14:08:26Z] [kiosk negative dashboard-keuken/keuken] screenshot sha256 6899c47fc3aa067b69554842cad26930831b66aaaa1e0f549616d79585c3a04b (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T140601Z-88953/kv-negative-dashboard-keuken_keuken.png)
+[14:08:26Z] negative self-test FAIL as required
+[14:08:26Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[14:08:26Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[14:08:26Z] SELFTEST >| rewrite under noclobber OK
+[14:08:26Z] DRY-RUN b2 complete: no PVC write, no resource change
+[14:08:26Z] RESULT b2 dry-run=PASS
+[14:08:26Z] done (20261122T140826Z)

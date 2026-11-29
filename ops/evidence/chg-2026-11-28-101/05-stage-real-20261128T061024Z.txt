@@ -1,0 +1,7 @@
+start 2026-11-28T06:10:24Z; REPO=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/prov101/wt (clean worktree at origin/main 2e8667d7)
+commit 0432e42ac5576eedd99d668c5b20a15bed778b2b: provision.sh 47c270a22abe69cdabd91f70d590e4d417e4c15ab69be0f3e4225576efcb7143, wrapper 75d097634b7984a8b26179ed5f5b1264cfecaa0677a0c6d825ebebf09c293355
+root:root 755 /usr/local/sbin/vdh-provision.sh
+root:root 755 /usr/local/sbin/vdh-provision-tonight
+staged and installed from 0432e42ac5576eedd99d668c5b20a15bed778b2b; next: expect sudo-window/larry/provision-expect.exp dry
+EXIT 0
+end 2026-11-28T06:10:26Z

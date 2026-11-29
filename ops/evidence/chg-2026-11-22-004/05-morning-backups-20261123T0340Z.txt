@@ -1,0 +1,6 @@
+chg-2026-11-22-004 - morning backups after DSM Update 6 (measured 2026-11-23T03:40:26Z)
+- Mini claude-backup last-success 2026-11-23T02:01:50Z (03:01 local run, to MinIO on the NAS).
+- CNPG base backups: postgres16 2026-11-23T02:41:51Z, forge-pg 2026-11-23T03:10:07Z.
+- Offsite mirror (MinIO -> Azure) last success 2026-11-23T03:31:02Z (04:30 local run).
+- VolSync 17/17 Successful.
+Readback F complete: all backup paths that run through the NAS succeeded after the reboot.

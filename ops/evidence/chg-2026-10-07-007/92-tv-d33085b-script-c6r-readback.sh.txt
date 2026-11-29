@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh d33085b: READ-ONLY hash readback of the four private data files on PVC travel-vdh-data.
+# One helper Job from cronjob/travel-vdh (same SA/securityContext/uid/data mount; secrets volume DROPPED) whose command only
+# hashes <state>/data/* and prints sha256 prefix 16, mode, uid, size. Nothing written. Compared with the tv-0e4 payload hashes.
+# usage: c6r-readback.sh <index-digest> dry|run
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-d33
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+D=${1:?digest}; MODE=${2:?dry|run}; NS=mypka; P=$W/../tv-0e4/private/payload
+IMG=forge.bluejungle.net/wires-publisher/cluster-wires@$D; PY=/opt/venvs/pka-travel-vdh/bin/python
+STAMP=$(date -u +%Y%m%d%H%M); JOB=travel-vdh-readback-d33085b-$STAMP
+FILES="known-exceptions.json stay-corrections.json sender-deny.json legacy-origins.json"
+echo "== c6r readback $MODE k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) job $JOB image $IMG"
+S0=$(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}'); echo "cronjob suspend before: $S0"; [ "$S0" = true ] || { echo "STOP cronjob not suspended"; exit 1; }
+A=$(kubectl -n $NS get pods -o json | jq '[.items[]|select(.status.phase=="Running" or .status.phase=="Pending")|select(any(.spec.volumes[]?; .persistentVolumeClaim.claimName=="travel-vdh-data"))]|length'); echo "running pods on travel-vdh-data: $A"; [ "$A" = 0 ] || { echo "STOP PVC in use"; exit 1; }
+PROG='import hashlib, os, stat, sys
+sys.path.insert(0, "/opt/wires/pka-travel-vdh")
+from pka_travel_vdh import paths
+d = paths.state_dir().resolve() / "data"
+print("state data dir", d, "on PVC", str(d).startswith("/var/lib/wire/"), "exists", d.is_dir())
+for n in sys.argv[1:]:
+    p = d / n
+    if not p.exists(): print(n, "MISSING"); continue
+    st = p.stat(); print(n, "sha256", hashlib.sha256(p.read_bytes()).hexdigest()[:16], "mode", oct(stat.S_IMODE(st.st_mode)), "uid", st.st_uid, "size", st.st_size)
+print("entries", len(os.listdir(d)) if d.is_dir() else 0)'
+kubectl -n $NS create job --from=cronjob/travel-vdh $JOB --dry-run=client -o json \
+ | jq --arg img "$IMG" --arg py "$PY" --arg prog "$PROG" --arg files "$FILES" '
+     .spec.template.spec.containers |= map(if .name=="wire" then (.image=$img | .command=([$py,"-I","-c",$prog]+($files|split(" "))) | del(.args) | del(.envFrom)
+        | .volumeMounts=(.volumeMounts|map(select(.name!="secrets")))) else . end)
+   | .spec.template.spec.volumes |= map(select(.name!="secrets"))
+   | .spec.backoffLimit=0 | .spec.activeDeadlineSeconds=300
+   | .metadata.labels=((.metadata.labels//{})+{"app.kubernetes.io/name":"travel-vdh-readback","app.kubernetes.io/part-of":"cluster-wires"})
+   | .spec.template.metadata.labels=((.spec.template.metadata.labels//{})+{"app.kubernetes.io/name":"travel-vdh-readback"})
+   | .metadata.annotations=((.metadata.annotations//{})+{"vdhinfra/chg":"chg-2026-10-07-007","vdhinfra/tsk":"tsk-2026-10-07-005"})' > $W/job-$JOB.json
+echo "  helper: volumes $(jq -c '[.spec.template.spec.volumes[].name]' $W/job-$JOB.json), mounts $(jq -c '[.spec.template.spec.containers[0].volumeMounts[]|.name+":"+.mountPath]' $W/job-$JOB.json), envFrom dropped, sa $(jq -r .spec.template.spec.serviceAccountName $W/job-$JOB.json)"
+echo "-- server dry run"; kubectl create --dry-run=server -f $W/job-$JOB.json 2>&1 | sed 's/^/  /'
+[ "$MODE" = run ] || { echo "== dry only"; exit 0; }
+kubectl create -f $W/job-$JOB.json | sed 's/^/  /'
+kubectl -n $NS wait --for=condition=complete --timeout=300s job/$JOB > /dev/null 2>&1 || echo "  job not complete"
+POD=$(kubectl -n $NS get pods -l job-name=$JOB -o jsonpath='{.items[0].metadata.name}')
+kubectl -n $NS logs $POD > $W/ev/readback.tmp 2>&1; sed 's/^/  /' $W/ev/readback.tmp
+OK=1; for f in $FILES; do s=$(shasum -a 256 $P/$f | cut -c1-16); grep -q "^$f sha256 $s mode 0o600 uid 10001 " $W/ev/readback.tmp && echo "  $f: PVC hash == placed source ($s), 0600 OK" || { echo "  $f: MISMATCH or MISSING"; OK=0; }; done
+mv $W/ev/readback.tmp $W/ev/readback-$JOB.txt
+kubectl -n $NS get job $JOB -o json | jq -r '"  job succeeded=\(.status.succeeded//0) failed=\(.status.failed//0) start \(.status.startTime) end \(.status.completionTime)"'
+echo "cronjob suspend after: $(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}')"
+echo "READBACK_OK=$OK"; echo "== c6r done $(date -u +%Y%m%dT%H%M%SZ)"; [ $OK = 1 ]

@@ -1,0 +1,8 @@
+commit 704fd3909fd0a9fa20f56d6a1e996df872e46610: provision.sh c22e828852085819e899d2137b2b8a2bdb2ffd006694548a4baadfa6795a88de, wrapper 8a96b6870f4e27238a9948688de8b7c39a2639278e579eda6c1c3dedc18ec061
+root:root 755 /usr/local/sbin/vdh-provision.sh
+root:root 755 /usr/local/sbin/vdh-provision-tonight
+staged and installed from 704fd3909fd0a9fa20f56d6a1e996df872e46610; next: expect sudo-window/larry/provision-expect.exp dry
+rc=0
+c22e828852085819e899d2137b2b8a2bdb2ffd006694548a4baadfa6795a88de  /usr/local/sbin/vdh-provision.sh
+8a96b6870f4e27238a9948688de8b7c39a2639278e579eda6c1c3dedc18ec061  /usr/local/sbin/vdh-provision-tonight
+install-window.sh at 704fd390: 72f8881e1cd4605427a4d4ff396099c1e7465e2979a696bc78c7b53f03b2b0b2 (retired; not on the box)

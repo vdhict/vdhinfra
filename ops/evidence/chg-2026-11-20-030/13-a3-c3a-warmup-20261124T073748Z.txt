@@ -1,0 +1,7 @@
+attempt 3 C3(a) warm-up owui-profiel-1 2026-11-24T07:37:48Z (synthetic, open-webui -> hermes-agent-profiel-1; agent.log mark 21439)
+TURNSTART 1795505869
+PASS W0 neutral warm-up answered: 200, 1047 chars, 23s
+PASS W1 warm-up has no Appraisal: label
+TURNEND 1795505891
+PASS synthetic account deleted
+RESULT warmup GREEN

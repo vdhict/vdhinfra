@@ -1,0 +1,63 @@
+== chg-2026-11-24-003 e2e demo-video image (tsk-2026-11-24-961, dce1f1e = 8e24b22 + Mack v2 tooling + Node 24.22.3 base) sign, started 2026-11-25T12:40:57Z by k8s-engineer (Heph) for Atlas
+source https://forge.bluejungle.net/VDHICT/passkey-point commit dce1f1e2fff3301eed0213c92be16474c965e6d6 (git archive, clean tree)
+host vdhmini01; podman machine podman-machine-default applehv
+tools: podman client 6.1.3 server 6.1.3; cosign v3.1.3
+AGR-109: tests are the gate (Passkey dev tenant, AGR-087/098); no deploy, no git push
+-- C2 pattern self-check (stdin only, no file): sigstore/cosign/encrypted forms must match, OPENSSH must not
+   pattern self-check OK
+== grype 0.120.0 re-gate amd64 on recorded sbom-e2e-dce1f1e-amd64.cdx.json (sign run, before key fetch and push)
+-- grype gate hits sign-amd64 (Critical, or High with a fix), all listed; exception ar-015 = CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3 wont-fix
+  GATE Critical CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3 fix=wont-fix
+   gate hits outside ar-015: 0; excepted: CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3
+grype gate sign-amd64 PASS
+== grype 0.120.0 re-gate arm64 on recorded sbom-e2e-dce1f1e-arm64.cdx.json (sign run, before key fetch and push)
+-- grype gate hits sign-arm64 (Critical, or High with a fix), all listed; exception ar-015 = CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3 wont-fix
+  GATE Critical CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3 fix=wont-fix
+   gate hits outside ar-015: 0; excepted: CVE-2026-6653 libxml2@2.12.7+dfsg+really2.9.14-2.1+deb13u3
+grype gate sign-arm64 PASS
+local list localhost/passkey-point-e2e:e2e-dce1f1e children amd64 f33882502d07d8c03a68d65989db9416f50def231af8f2b70b6f5f5bfe832522 arm64 cfb659695a62d30395954122d957bb92ccd650ebab1624875708578adef0a982 = build record ops/evidence/chg-2026-11-24-003/run2-20261125T1236Z/BUILD-e2e-dce1f1e.txt; built on this host/machine
+-- C2 key-header scan (before-key-fetch) 2026-11-25T12:41:03Z: grep -rIlE -- '-----BEGIN [A-Z ]*(SIGSTORE|COSIGN) PRIVATE KEY-----' /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/, then rule v2 per file
+   grep rc=2 candidate files=19 real-hit files=0 synthetic blocks=19 unreadable/vanished-path messages=208 (paths only, never content)
+   synthetic (logged, not a fail): /Users/sheijden/Code/pka-wires/passkey-point-ts-ref/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-tap-adapter/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-app/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-3ccfbab/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-clientpkg/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-ef59c24-palamedes/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-pk2/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-8e24b22/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-aee4e84/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-ac1358d/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-displayname/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-combined/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-base-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-1f-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-bootstrap/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-e2e-build.aXQIT0/src/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-demo-src/test/review-sc-scripts.test.ts synthetic=1
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-y_dft3n_/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-pr-xg4lri64/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-lock-drill-f39bzkm6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-drill-dnrt2i5g/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-gsnsqvi6/cloud-transitions.jsonl: Permission denied
+   C2 scan (before-key-fetch) done 2026-11-25T12:43:31Z: real=0 synthetic=19, PASS
+== registry auth (palamedes, token from ~/.config/pka/mack-dev-forge-package, not printed)
+Getting image list signatures
+Copying 2 images generated from 2 images in list
+Copying image sha256:9b6de30a5413d6e99fadfcb544fd9b37d54827d289ae93c0db89fbf110ec08fd (1/2)
+Getting image source signatures
+Copying blob sha256:afe1dab025abca68fff974daa5063143d97a5d0f5da5f20f7bcf8e833d547c09
+Copying blob sha256:47e0608b55636a3e229d19616eb77047b1bbb19480abb25f5e785ed40f2c7450
+Copying blob sha256:dcb483fbc18eaa55cd88bbb5e7b92e0ccc066ae83cf9af5a68232fdebf0fd69d
+Copying blob sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698
+Copying blob sha256:3119db0cdefbd56cbf863c25fd7a942890482f7c27d06e24f815939529b9c7cb
+Copying blob sha256:ee7780a88678e9564a5be2d6351d4813eaf9b9c5f8715b1588e38c210c0a8b68
+Copying blob sha256:a941fb852c574217aa2dab54d9cb1cb1bb94704a439ce163871d268fce012371
+Copying blob sha256:ce5646ee099f3b18bcc2d737a251c1c54bf8101a6ffd874eef7815ddb9f9aa72
+Copying blob sha256:3fde4c7e2adb4a0a1a99a4429230f934fc467b62a93e2bc0b697d98723777108
+Copying blob sha256:c6281d65c85698a657e5783bdf97ea34bc51302a3772202b95026c5bffa0cd6e
+Error: pushing manifest list localhost/passkey-point-e2e:e2e-dce1f1e: copying image 1/2 from manifest list: trying to reuse blob sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698 at destination: unable to retrieve auth token: invalid username/password: unauthorized
+auth file reset: {"auths":{}}
+EXIT 125 2026-11-25T12:43:33Z

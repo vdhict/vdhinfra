@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh 0560ded shadow run: PVC snapshot, then ONE Job from cronjob/travel-vdh (as 21-11) with only the image
+# (staging digest) and WIRE_IMAGE label changed. Server dry run first. CronJob stays suspended. Log saved privately (scratch, 0600).
+# usage: c5-shadow.sh <index-digest> dry|run
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-056
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+D=${1:?digest}; MODE=${2:?dry|run}; NS=mypka
+IMG=forge.bluejungle.net/wires-publisher/cluster-wires@$D
+STAMP=$(date -u +%Y%m%d%H%M); JOB=travel-vdh-stage-0560ded-$STAMP; SNAP=travel-vdh-data-pre-$JOB
+echo "== c5 $MODE k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) job $JOB image $IMG"
+S0=$(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}'); echo "cronjob suspend before: $S0"; [ "$S0" = true ] || { echo "STOP cronjob not suspended"; exit 1; }
+A=$(kubectl -n $NS get jobs -l app.kubernetes.io/name=travel-vdh -o json | jq '[.items[]|select((.status.active//0)>0)]|length'); echo "active travel-vdh jobs: $A"; [ "$A" = 0 ] || { echo "STOP a travel-vdh job is active"; exit 1; }
+kubectl -n $NS create job --from=cronjob/travel-vdh $JOB --dry-run=client -o json \
+ | jq --arg img "$IMG" '.spec.template.spec.containers |= map(if .name=="wire" then (.image=$img | .env=((.env//[])+[{"name":"WIRE_IMAGE","value":"stage-travel-0560ded"}])) else . end)
+   | .metadata.labels=((.metadata.labels//{})+{"app.kubernetes.io/name":"travel-vdh","app.kubernetes.io/part-of":"cluster-wires"})
+   | .metadata.annotations=((.metadata.annotations//{})+{"vdhinfra/chg":"chg-2026-10-07-007","vdhinfra/tsk":"tsk-2026-10-07-005"})' > $W/job-$JOB.json
+REF=$W/../tv-c83/job-travel-vdh-stage-c8383dd-202611261750.json
+echo "-- job spec vs the c8383dd job spec (saved; == noon 0e4a7d4 == 21-11 job), template excl. generated fields"
+norm() { jq -S '.spec.template.spec | del(.containers[0].image) | .containers[0].env=((.containers[0].env//[])|map(select(.name!="WIRE_IMAGE")))' ; }
+diff <(norm < $REF) <(norm < $W/job-$JOB.json) > /dev/null && echo "  pod template == c8383dd job (== noon == 21-11) except image + WIRE_IMAGE env" || { echo "  pod template differs from 21-11 beyond image:"; diff <(norm < $REF) <(norm < $W/job-$JOB.json) | head -20; }
+echo "  image: $(jq -r '.spec.template.spec.containers[0].image' $W/job-$JOB.json); envFrom: $(jq -c '.spec.template.spec.containers[0].envFrom' $W/job-$JOB.json); WIRE_MODE in configmap: $(kubectl -n $NS get cm $(jq -r '.spec.template.spec.containers[0].envFrom[0].configMapRef.name' $W/job-$JOB.json) -o jsonpath='{.data.WIRE_MODE}')"
+cat > $W/snap-$JOB.yaml <<Y
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: $SNAP
+  namespace: $NS
+  labels: {app.kubernetes.io/name: travel-vdh}
+  annotations: {vdhinfra/chg: chg-2026-10-07-007, vdhinfra/tsk: tsk-2026-10-07-005}
+spec:
+  volumeSnapshotClassName: csi-ceph-blockpool
+  source: {persistentVolumeClaimName: travel-vdh-data}
+Y
+echo "-- server dry run"
+kubectl create --dry-run=server -f $W/snap-$JOB.yaml 2>&1 | sed 's/^/  /'
+kubectl create --dry-run=server -f $W/job-$JOB.json 2>&1 | sed 's/^/  /'
+[ "$MODE" = run ] || { echo "== dry only"; exit 0; }
+echo "-- snapshot"
+kubectl create -f $W/snap-$JOB.yaml | sed 's/^/  /'
+for i in $(seq 1 60); do R=$(kubectl -n $NS get volumesnapshot $SNAP -o jsonpath='{.status.readyToUse}' 2>/dev/null); [ "$R" = true ] && break; sleep 2; done
+echo "  $SNAP readyToUse=$R size=$(kubectl -n $NS get volumesnapshot $SNAP -o jsonpath='{.status.restoreSize}')"; [ "$R" = true ] || { echo "STOP snapshot not ready, no run"; exit 1; }
+echo "-- job"
+kubectl create -f $W/job-$JOB.json | sed 's/^/  /'
+kubectl -n $NS wait --for=condition=complete --timeout=600s job/$JOB > /dev/null 2>&1; W1=$?
+kubectl -n $NS wait --for=condition=failed --timeout=1s job/$JOB > /dev/null 2>&1 && echo "  job FAILED"
+P=$(kubectl -n $NS get pods -l job-name=$JOB -o jsonpath='{.items[0].metadata.name}')
+kubectl -n $NS get job $JOB -o json | jq -r '"  job succeeded=\(.status.succeeded//0) failed=\(.status.failed//0) start \(.status.startTime) end \(.status.completionTime)"'
+kubectl -n $NS get pod $P -o json | jq -r '"  pod \(.metadata.name) phase \(.status.phase) node \(.spec.nodeName) imageID \(.status.containerStatuses[0].imageID) exitCode \(.status.containerStatuses[0].state.terminated.exitCode)"'
+umask 077; mkdir -p $W/private; kubectl -n $NS logs $P > $W/private/run-$JOB.log 2>&1; echo "  log saved privately ($(wc -l < $W/private/run-$JOB.log | tr -d ' ') lines, scratch 0600, not in repo)"
+S1=$(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}'); echo "cronjob suspend after: $S1"
+echo "JOB=$JOB"; echo "== c5 done $(date -u +%Y%m%dT%H%M%SZ)"

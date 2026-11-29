@@ -1,0 +1,52 @@
+Argus delta review chg-2026-11-22-010 v4 (89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923) -> v5 (2f85e8c7e360c92871f71f4eeb2d7ac5714224a92f6ebadbd162c3ba6e9c6419)
+Read-only. Regime: AGR-109, tests are the gate.
+Evidence: shasum -a 256 on the installed v4 and the staged v5 both match the brief. bash -n v5 OK. diff -u v4 v5 is identical to the diff in 47-v5-skip-20261125T060313Z.txt (scripted compare, no output).
+
+SCOPE: PASS. There are 2 hunks.
+- Hunk 1, args (l.110-119): adds B4_SKIP=(), b4_member, b4_skipped and the --skip case.
+- Hunk 2, run_b4 (l.984-994): adds the dry-only SKIPSELFTEST, the skip branch in the loop and "skipped:" on all 3 RESULT lines.
+- Nothing else changed: no other batch, no svc(), fw_one, fw_verdict, B4_TARGET or B4_ENTITIES.
+
+GUARDS: PASS. Nothing is weakened.
+- Every pre-loop guard still runs before the loop: window_guard, ha_preflight, and the platform==shelly check over all 10 entities, skipped ones included.
+- fw_one is unchanged:
+  - strict-equal target 2.1.1, newer=0;
+  - refuses when in_progress is set or the switch is not on/off;
+  - wait budget unchanged;
+  - restores the switch.
+- STOP-on-first-fail and exit 1 are unchanged. T1 shows it still refuses: bartafel was unavailable, so "latest_version null != 2.1.1 - refusing", STOP, RESULT FAIL.
+- The svc() guards for *_herstarten/herstart, is_ups and *_beta_* are outside the diff.
+- The UPS_FEED entities are not in B4_ENTITIES, so they cannot be named with --skip or selected by it.
+
+--skip ABUSE / INJECTION: PASS.
+- The value is used only in a [ "$x" = "$1" ] string compare against the hard-coded 10-entity list. It is never passed to svc, jq, kubectl, eval or a path.
+- Rejected values: unknown (T2: exit 2, "FATAL ... not a member"), empty or missing (${2:?}), and an option word (not a member).
+- Skipping can only REMOVE an entity from the install loop. It cannot add one, change the target or bypass a guard, because guards are not entities.
+- Bash 3.2 with set -u: the ${B4_SKIP[@]+"${B4_SKIP[@]}"} idiom is correct for an empty array (T3 PASS with 2 skips, previous dry runs without --skip).
+
+TESTS:
+- T1 (one skip): SKIPSELFTEST PASS; the skipped entity is logged; the fail-closed path on unavailable is intact.
+- T2: an unknown entity is refused.
+- T3 (48-b4-dry l.21/30/35/43): FWSELFTEST 14/14, SKIPSELFTEST PASS. Both skips are logged. Exactly sub, eetkamer, keuken and arc_ultra would install (installed=2.0.0 latest=2.1.1 in_progress=false pre-state=on). The 4 done devices say "nothing to do". RESULT dry-run=PASS lists both skips.
+
+EVIDENCE LEAK: PASS.
+- A grep for token|bearer|eyJ|password|secret|Authorization|api_key over 47-v5-skip, 47-b4-dry and 48-b4-dry finds nothing.
+- The content is entity ids, versions and local paths, the same pattern as the already-accepted 44-b4-dry. No client names, no family names.
+- The evidence dir is untracked: grep the + lines before any push, as usual.
+
+LOW (not blocking):
+- L2: --skip is accepted with any batch, but has no effect outside b4. Refuse it outside b4 in a later version.
+- L3: SKIPSELFTEST tests b4_member only, not the parser or b4_skipped. T2 and T3 cover both end to end, so this is acceptable.
+- F4 (from v4, still open): is_ups uses an exact compare. It cannot be reached in b4.
+
+VERDICT for live b4, night 26-11 02:30-05:45 local, detached, alone: GO WITH CONDITIONS
+C1 Install v5 at hack/ops/chg-2026-11-22-010-ha-updates.sh. The live log's "script sha256=" must read 2f85e8c7...6419, otherwise abort.
+C2 Within 15 min before live, do a dry run with the SAME args (--skip update.sonos_surround_rechtsachter_firmware --skip update.sonos_bartafel_firmware). It must show:
+  - FWSELFTEST 14/14 and SKIPSELFTEST PASS;
+  - the 4 targets with installed=2.0.0 latest=2.1.1 in_progress=false;
+  - RESULT dry-run=PASS listing exactly those 2 skips.
+  Any deviation means no live.
+C3 Run b4 only, with exactly those 2 --skip values and no others. No other batch at the same time.
+C4 Write the live log write-once under a new filename. Afterwards read back all 10 installed_version values and switch states. Rechtsachter and bartafel must be unchanged by this run.
+C5 Rechtsachter (stale restart_required) and bartafel stay open items. They get their own later run, not an ad-hoc install.
+— Argus

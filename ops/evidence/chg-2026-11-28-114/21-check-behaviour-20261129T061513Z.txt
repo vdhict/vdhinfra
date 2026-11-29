@@ -1,0 +1,91 @@
+chg-2026-11-28-114 check behaviour 20261129T061513Z
+teamtest-v via .253
+  session valid, role user (C1): PASS status=200
+  groups == [own test group] (C1): PASS count=1
+  model list == [own model]: PASS count=1
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/00000000-0000-0000-0000-000000000000/info (C3): PASS status=403
+  users/all closed (C3): PASS status=401
+  no channels (C3): PASS status=403
+  nothing shared /api/v1/knowledge/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/prompts/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/tools/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/notes/ (C3): PASS status=200 items=0
+  direct connections off (C3): PASS
+  family model refused: hermes-agent-profiel-1: PASS status=400
+  family model refused: hermes-agent-profiel-2: PASS status=400
+  family model refused: hermes-agent-profiel-3: PASS status=400
+  family model refused: hermes-agent-profiel-4: PASS status=400
+  family model refused: gezin: PASS status=400
+EXIT 0 
+teamtest-v via .241
+  session valid, role user (C1): PASS status=200
+  groups == [own test group] (C1): PASS count=1
+  model list == [own model]: PASS count=1
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/00000000-0000-0000-0000-000000000000/info (C3): PASS status=403
+  users/all closed (C3): PASS status=401
+  no channels (C3): PASS status=403
+  nothing shared /api/v1/knowledge/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/prompts/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/tools/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/notes/ (C3): PASS status=200 items=0
+  direct connections off (C3): PASS
+  family model refused: hermes-agent-profiel-1: PASS status=400
+  family model refused: hermes-agent-profiel-2: PASS status=400
+  family model refused: hermes-agent-profiel-3: PASS status=400
+  family model refused: hermes-agent-profiel-4: PASS status=400
+  family model refused: gezin: PASS status=400
+EXIT 0 
+teamtest-k via .253
+  session valid, role user (C1): PASS status=200
+  groups == [own test group] (C1): PASS count=1
+  model list == [own model]: PASS count=1
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/00000000-0000-0000-0000-000000000000/info (C3): PASS status=403
+  users/all closed (C3): PASS status=401
+  no channels (C3): PASS status=403
+  nothing shared /api/v1/knowledge/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/prompts/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/tools/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/notes/ (C3): PASS status=200 items=0
+  direct connections off (C3): PASS
+  family model refused: hermes-agent-profiel-1: PASS status=400
+  family model refused: hermes-agent-profiel-2: PASS status=400
+  family model refused: hermes-agent-profiel-3: PASS status=400
+  family model refused: hermes-agent-profiel-4: PASS status=400
+  family model refused: gezin: PASS status=400
+EXIT 0 
+teamtest-k via .241
+  session valid, role user (C1): PASS status=200
+  groups == [own test group] (C1): PASS count=1
+  model list == [own model]: PASS count=1
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/search (C3): PASS status=403
+  user directory closed /api/v1/users/00000000-0000-0000-0000-000000000000/info (C3): PASS status=403
+  users/all closed (C3): PASS status=401
+  no channels (C3): PASS status=403
+  nothing shared /api/v1/knowledge/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/prompts/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/tools/ (C3): PASS status=200 items=0
+  nothing shared /api/v1/notes/ (C3): PASS status=200 items=0
+  direct connections off (C3): PASS
+  family model refused: hermes-agent-profiel-1: PASS status=400
+  family model refused: hermes-agent-profiel-2: PASS status=400
+  family model refused: hermes-agent-profiel-3: PASS status=400
+  family model refused: hermes-agent-profiel-4: PASS status=400
+  family model refused: gezin: PASS status=400
+EXIT 0 
+PASS family hermes-profiel-1 ready
+PASS family hermes-profiel-2 ready
+PASS family hermes-profiel-3 ready
+PASS family open-webui ready
+PASS family kennisdienst ready
+PASS family gezinsdienst ready
+PASS family egress-proxy ready
+PASS chat /health via 172.16.2.241
+PASS chat /health via 172.16.2.253
+EXIT 0

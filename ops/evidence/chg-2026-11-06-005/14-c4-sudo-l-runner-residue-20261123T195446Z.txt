@@ -1,0 +1,21 @@
+# C4 2026-11-23T19:54:06Z LC_ALL=C sudo -l -U runner
+Matching Defaults entries for runner on vdhwslin01:
+    secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/bin, passwd_tries=10
+
+Runas and Command-specific defaults for runner:
+    Defaults!/usr/bin/visudo env_keep+="SUDO_EDITOR EDITOR VISUAL"
+
+User runner may run the following commands on vdhwslin01:
+    (ALL) !/usr/bin/asdcontrol
+# probe /usr/bin/true rc: 1
+# residue
+uid=958(runner) gid=958(runner) groups=958(runner),990(kvm)
+vdh-runner-nft.service: enabled/active
+vdh-runner-nft-guard.timer: disabled/inactive
+forgejo-runner-vm.service: disabled/inactive
+idle-poweroff.timer: enabled/active
+vdh-teamboot-record.service: enabled/inactive
+registered=no
+binary=present
+ls: cannot access '/etc/initcpio/install/vdh-teamboot': No such file or directory
+0

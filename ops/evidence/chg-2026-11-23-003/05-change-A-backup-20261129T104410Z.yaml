@@ -1,0 +1,78 @@
+id: "1744728869124"
+alias: Vloerverwarmingspomp Beheer
+description: 'Pomp aan bij warmtevraag, uit 15 min na einde vraag. Dagelijkse anti-vastloop cyclus van 5 min via een TIJD-trigger. Stuurt sinds 2026-08-30 het STROOMBLOK-stopcontact ch6 aan (switch.stroomblok_6) i.p.v. de Innr-plug: het stroomblok schakelt en meet zelf, dus de Innr is overbodig en kan elders gebruikt worden. Verifieert dat de pomp echt stroom trekt.'
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.woonkamer_verwarmen
+    above: 0
+    id: demand_on
+  - trigger: numeric_state
+    entity_id: sensor.woonkamer_verwarmen
+    below: 1
+    for:
+      minutes: 15
+    id: demand_off
+  - trigger: time
+    at: 11:00:00
+    id: exercise
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: demand_on
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.stroomblok_6
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.vloerpomp_laatste_run
+            data:
+              datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - conditions:
+          - condition: trigger
+            id: demand_off
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.stroomblok_6
+      - conditions:
+          - condition: trigger
+            id: exercise
+          - condition: template
+            value_template: '{{ (now().timestamp() - state_attr(''input_datetime.vloerpomp_laatste_run'',''timestamp'')) > 86400 }}'
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.stroomblok_6
+          - delay:
+              seconds: 45
+          - if:
+              - condition: numeric_state
+                entity_id: sensor.stroomblok_electric_consumption_w_6
+                above: 10
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.vloerpomp_storing
+            else:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.vloerpomp_storing
+              - action: notify.mobile_app_galaxy_fold_8_ultra
+                data:
+                  title: Vloerverwarmingspomp
+                  message: Pomp aangestuurd maar trekt <10W. Mogelijk defect of stekker eruit.
+          - delay:
+              minutes: 5
+          - action: switch.turn_off
+            target:
+              entity_id: switch.stroomblok_6
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.vloerpomp_laatste_run
+            data:
+              datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+mode: queued
+max: 5

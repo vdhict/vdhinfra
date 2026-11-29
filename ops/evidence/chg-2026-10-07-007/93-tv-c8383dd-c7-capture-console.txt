@@ -1,0 +1,12 @@
+# c7 capture start 20261126T175031Z
+  vdhclu01node03 agent cilium-48n2l pid 84406
+  vdhclu01master01 agent cilium-g98vw pid 84407
+  vdhclu01master02 agent cilium-lv689 pid 84408
+  vdhclu01node02 agent cilium-pp9mt pid 84409
+  vdhclu01master03 agent cilium-x2zx7 pid 84410
+  vdhclu01node01 agent cilium-zqbd7 pid 84411
+# capture running; waiting
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 16: 84406 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 16: 84408 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 17: 84411 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+# c7 capture ended 20261126T175123Z

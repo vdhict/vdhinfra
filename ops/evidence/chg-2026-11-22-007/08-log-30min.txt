@@ -1,0 +1,2 @@
+[33m2026-11-22 08:13:14.735+01:00 WARNING (MainThread) [homeassistant.components.http.ban] Login attempt or request with invalid authentication from 172-16-2-8
+[31m2026-11-22 08:13:14.742+01:00 ERROR (MainThread) [homeassistant.components.http.forwarded] Received X-Forwarded-For header from an untrusted proxy 172.16.2

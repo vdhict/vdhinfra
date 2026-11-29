@@ -1,0 +1,8 @@
+chg-2026-11-22-010 night 2 (Tue 24-11): powercalc orphan removal (pcremove), Argus C1-C4 (argus-pcremove-*, argus-pcremove-delta-*).
+Prechecks 01:47:06Z: staged v3 sha256 123c88a6 ok; FORCE_WINDOW unset; HA RUNNING; backup manager idle; no other batch; night-1 validated (b4/b5 false REDs, devices updated fine).
+C1 01:47Z: repo script v1 (1c8df3e1) moved to the session scratchpad; v3 installed; sha256 123c88a6ef8318dd7386dcce478001aa38deeb6e0ae363cd214191673776f831.
+C2 01:47:26Z dry-run PASS: same 11 entry ids as evidence 19/20 (set equal), reference scan 0 hits, statistics 0 rows (hour + 5minute since 2026-01-01), baseline 64 of 74 numeric.
+C3 live alone in tmux n2-pcremove, 01:47:43Z-01:48:24Z: gate self-tests FAIL as required; snapshot ha-config-pre-chg010-pcremove-20261124t014743z readyToUse=true 01:47:52Z;
+   pod backup /config/.storage-backup-chg010-pc-20261124T014743Z-95556 (+ local sha list); 11 deletes 01:47:55Z-01:48:15Z, every reply {"require_restart":false}; RESULT PASS, exit 0.
+C4: not triggered (no require_restart, no FAIL).
+Independent readback 01:48:41Z: 0 of the 22 orphan entities in registry or states; 0 of the 11 entries present (powercalc entries now 53); baseline 64 of 74 numeric (unchanged); HA 2026.11.2 RUNNING.

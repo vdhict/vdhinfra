@@ -1,0 +1,4 @@
+CVE-2026-26007 cryptography 46.0.3 HIGH
+CVE-2026-69247 cryptography 46.0.3 HIGH
+CVE-2026-69249 cryptography 46.0.3 HIGH
+GHSA-537c-gmf6-5ccf cryptography 46.0.3 HIGH

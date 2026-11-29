@@ -1,0 +1,84 @@
+chg-2026-11-24-003 / wq-139 / tsk-2026-11-17-110: v13c gate preflight (offline rows) for tonight's wake. Written 20261126T094723Z (date -u) on vdhmini01 by k8s-engineer (Heph).
+No cluster write, nothing woken, nothing pushed, no tenant call. Cluster reads only (kubectl get). Registry: public vendor metadata/layers only; forge read refused (no credential).
+origin/main 955c3b0e25e05c5f46df9c76519134714efc2b0c. Supersedes the stop in 80-v13c-gate-preflight-stop-20261126T001033Z.txt: P1-P4 resolved; new blockers below.
+
+VERDICT: NOT READY for a green v13c gate at 01:07 tonight. 4 blockers (B0-B3). Waking for a gate that is red by construction only adds churn.
+
+B0 (hard, new) Gate row 10 is RED on 557e3a6 with today's grype DB (built 2026-11-26T06:22:34Z, grype 0.121.0): image matches=32 blocking=2:
+   High CVE-2026-124709 openssl-libs + openssl-fips-provider-upstream 1:3.5.9-0.4.hum1, fix 3.5.9-0.5.hum1, in runtime base hi/aspnet-runtime@sha256:7efd2bb3...312de4.
+   The signed desk-557e3a6 (c72abf6a) has the same base, so the repo's own image gate refuses it today. Its build scan at 06:22Z (older DB) said 31 matches / gate 0.
+   Remedy (measured, public): the vendor tag hi/aspnet-runtime:10.0 now = sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 (created 2026-11-24T12:59:21Z,
+   .NET 10.0.15, openssl 1:3.5.9-0.5.hum1, glibc 2.43-9.4.hum1); grype on its amd64 SBOM: 20 matches, blocking 0. Needs: an app commit that re-pins RUNTIME_IMAGE + both base labels (team/Mack),
+   a Themis/Argus delta (Themis C3 names base 7efd2bb3), a new desk build + sign (Heph, ~35 min, short-lived write:package token), and W2 with the new digest.
+B1 (hard) E2E pair red on E09 by construction: tp-contractor-new must be < PP_CONTRACTOR_TENURE_MINUTES=120 (loader max 1440) old; only devtenant-refresh-contractor-new recreates it;
+   last success 2026-11-20T01:11:57Z (kubectl readback) -> ~6.9 days old tonight -> desk says eligible -> E09 check fails, exit non-zero, both runs. Every earlier green pair (05-11)
+   had a refresh right before each run. Keeping the refresh suspended (Larry 051909) and a green pair are mutually exclusive; the refresh needs the build app's Graph regrant (no reviewed mode yet).
+B2 (hard) Row 5b mssql cannot run on vdhmini01: SQL Server 2022 is amd64-only; under qemu-x86_64 in podman-machine-default it segfaults in ~2 s (measured: "launch_sqlservr.sh: line 28: Segmentation fault").
+   Rosetta on Apple VZ was rejected by Argus (chg-2026-10-05-031 B1) and is not installed on the host. ci/run.sh stops at 5b. Routes: pp-ci node02 runner (needs SDK 10.0.115 + prepull 1932ed71 pins = Argus delta) or Themis accepts the author's 5b-mssql.
+B3 (small) cosign verify / crane config on forge images from the Mini needs a read credential: anonymous = UNAUTHORIZED (measured); pull Secret data not readable from this agent context.
+
+1. SDK 10.0.115 (task item 1): the gate runs dotnet ON THE HOST (ci/run.sh rows 0-8, 5b, 6b; the author's 17-11 gate ran on Darwin arm64 with host 10.0.115).
+   The app's installer ci/install-dotnet-sdk.sh is Linux-only ("unsupported platform Darwin arm64; use PP_DOTNET_SETUP=preinstalled") and pins only linux-x64/arm64 archives -> it cannot install on the Mini.
+   Done instead with the installer's own logic (sha512 before unpack, refuse on mismatch), trust anchor = the vendor releases.json the pin file cites:
+   releases.json 10.0 (sha256 482b9d79...a87c0, release 10.0.15 2026-11-10): linux-arm64 + linux-x64 hashes == app ci/dotnet-sdk.sha512 lines ("match" both) -> same anchor.
+   osx-arm64: https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.115/dotnet-sdk-10.0.115-osx-arm64.tar.gz, 230353234 bytes, sha512 a26e049329ca2e09...c9791e1d == releases.json -> unpacked to ~/.dotnet-sdk-10.0.115.
+   No sudo, not on any profile PATH (grep .zshrc/.zprofile 0). With DOTNET_ROOT/PATH set to that dir, in app 557e3a6: `dotnet --list-sdks` = "10.0.115 [~/.dotnet-sdk-10.0.115/sdk]" (exactly one);
+   `dotnet --version` = 10.0.115; ci/dotnet-sdk-check.sh -> "dotnet-sdk-check: .NET SDK 10.0.115 equals global.json 10.0.115". DEVIATION (logged): not the app installer itself (platform), same hash anchor.
+   Python: system python3 is 3.15.2 (Argus: no PyYAML 6.0.3 cp315 wheel) -> venv from python3.14 (3.14.7) with app ci/requirements.txt --require-hashes --only-binary: pip 26.3, PyYAML 6.0.3.
+   Node for row 11: mise node 24.22.1 (harness engines >=24.22.1; system node 22.23.5 too old). podman 6.1.3, grype 0.121.0, syft 1.55.0 (mise installs).
+
+2. Sources (clean detached clones in scratch gate-v13c-20261126/, the existing trees left untouched: ~/Code/pka-wires/passkey-point-dotnet work tree is on main a81471a, scratch pp-8f16166 has 236 staged deletions):
+   app   557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7 tree 46619e4a295fdd33bf771a6f9e13cb01525e7e34 dirty=0 (= Themis C1 tree)
+   infra 92eb87cde58d04e78e63419ea61715bf70d107eb tree 99df0280c7efc9af3845d6217d31dea6ea05aa91 dirty=0
+   e2e   8f16166bf290868d35d8ecf7da7a0787fdf83eeb tree 46945b76583821a6808bc6d64c5caa93acbe9985 dirty=0 (PP_E2E_REF; npm ci --ignore-scripts, chromium-headless-shell 156.0.8078.4 / playwright-core 1.64.0; tree still clean)
+
+3. Rows. Gate tooling = app ci/run.sh (rows 0-11, row 11 = ci/e2e-mock.sh: the harness in MOCK mode against the image on 127.0.0.1:3077). NO row 0-11 needs the LAB awake.
+   LAB-bound = the E2E pair (dev tenant 7m5b27gbc) + the readbacks of Argus C2 / Themis C3-C4 on the deployed desk. Runs: A = gate run 20261126T093221Z (`CI_OUT=<scratch> PP_E2E_REF=<e2e> bash ci/run.sh --require-clean`, clean tree, gate evidence);
+   D = diagnostic 20261126T094130Z (same, ci/run.sh edited in place on ONE line to skip the mssql job + final mssql TRX check; tree dirty=1; NOT gate evidence, only to reach rows past 5b); R11 = `CI_OUT=<scratch> bash ci/e2e-mock.sh <e2e> localhost/passkey-point-dotnet:ci-557e3a6` on D's image.
+   row | command (in app 557e3a6 unless noted) | LAB? | result
+   0   context: git rev-parse, dotnet --version                     | no | PASS A: "commit 557e3a6..., uncommitted paths 0, host Darwin arm64" / 10.0.115
+   1   dotnet tool restore                                          | no | PASS A
+   1b  python3 ci/workflow-check.py                                 | no | PASS A
+   1b2 bash ci/dotnet-sdk-check.sh --hashes                         | no | PASS A: "pins sdk.version 10.0.115 for linux-x64 and linux-arm64"
+   1c  python3 ci/prose-check.py .                                  | no | PASS A
+   1d  ci/advisory_check.py --validate-exceptions                   | no | PASS A: {"exceptions":0,"maximumDays":30} (Argus C1 "1d 0 exceptions")
+   2   dotnet restore PasskeyPoint.slnx --locked-mode               | no | PASS A (no NU1004 with 10.0.115)
+   3   dotnet format --verify-no-changes                            | no | PASS A
+   4   dotnet build -c Release -warnaserror                         | no | PASS A
+   5   dotnet test (non-storage)                                    | no | PASS A: tests total=432 passed=432 failed=0 not-passed-other=0
+   5b  storage matrix mssql (ci/storage-db.sh, mcr mssql cf8f0ab2 linux/amd64) | no | FAIL A: "storage-db: SQL Server did not come up" -> "ci: FAILED: storage database (mssql)" (B2)
+   5b  storage postgres (docker.io postgres 10a5c69a)               | no | PASS D: tests total=22 passed=22
+   5b  storage sqlite                                               | no | PASS D: tests total=17 passed=17
+   5c  python3 ci/guard-coverage.py                                 | no | PASS D: guards=128 exercised=128 not-exercised=0
+   5d  unittest ci/tests + ci/traceability.py                      | no | PASS D: built+tested=72 ... external=28, drift=0, failing=0; failures=0
+   5e  ci/docs.py --check                                           | no | PASS D (a first diag with an ADDED line failed 5e on line-number drift; the one-line edit keeps line numbers)
+   6   dotnet CycloneDX                                             | no | PASS D: sbom CycloneDX 1.7 components=49
+   6a  ci/notices.py --check                                        | no | PASS D
+   6b  dotnet publish linux-x64/arm64 + linux-publish-check         | no | PASS D
+   7   dotnet list package --vulnerable                             | no | PASS D: projects=8 vulnerable=0 problems=0
+   8   grype sbom                                                   | no | PASS D: grype matches=0 db_built=2026-11-26T06:22:34Z (Argus C1 DB >= 2026-11-19: yes)
+   9   Linux job in hi/dotnet-sdk@sha256:1932ed71 (podman, uid 65532) | no | PASS D: "linux: PASSED"
+   10  image build + user + syft + candidate advisories + grype image | no | FAIL D: base 7efd2bb3 (ok), user 65532 (ok), sbom components=2877, "image matches=32 blocking=2" -> "ci: FAILED: image vulnerabilities" (B0)
+   11  ci/e2e-mock.sh (mock harness vs image)                       | no | NOT RUN in A/D (stops earlier). R11 mechanics PASS: E01 E02 E04 E05 E06 E07 E09 E12 E19 pass; "e2e: pass 9, fail 0, exit 0" (image d8a41735 local diag build, base 7efd2bb3)
+   Infra 92eb87c (offline subset Themis ran; the infra tool installer is Linux-amd64-only, local kustomize 5.7.1 != locked 5.8.3, so validate.sh renders/kubeconform NOT run here):
+   i1  python3 ci/check_manifests.py                                | no | PASS rc=0
+   i2  python3 -m unittest discover -s ci/tests                     | no | PASS "Ran 81 tests ... OK"
+   i3  python3 ci/workflow-check.py                                 | no | PASS rc=0
+   i4  python3 ci/prose-check.py .                                  | no | PASS rc=0
+   i5  gitleaks dir . --redact                                      | no | PASS "no leaks found"
+   C3  Argus C3: env PP_ENVIRONMENT=production PP_MODE=dry-run PP_IMAGE_DIGEST=sha256:c72abf6a... python3 ci/deploy.py | no | PASS rc=1 "Production is blocked: ar-019 (re-pin RUNTIME_IMAGE to a Red Hat Hardened base with .NET 10.0.14 in the application repository)"; RUNNER_TEMP 0 entries, tree clean (first try without GITHUB_STEP_SUMMARY = harness KeyError, not counted)
+   E2E 8f16166 unit set: node --test --test-reporter=spec test/e2e-*.test.ts (Argus C3'/20-11 C2) | no | PASS "tests 56 / pass 56 / fail 0"
+   C4  Argus C4 proxy userinfo grep '://[^/ ]*:[^/ ]*@' over gate output | no | PASS: 0 real; 2 hits = one negative-test fixture name in tests.trx ("...S_BASE_URL"] = "http://u:p..."), no proxy env set (0)
+   Conditions status: Themis C1 (trees) met for the offline part; C2 (step 11 executed) only mechanics (R11), not in a passing gate; C3/C4 + Argus C2 need the deployed desk (LAB);
+   C5 ar-019 present (C3 line); C6 nothing left the dev tenant. Argus C1: 1b2 ok, 1d 0, base 7efd2bb3, user 65532, DB date ok, BUT step-10 blocking=2 (B0).
+
+4. Wake plan: 102-wake-plan-20261126T094723Z.md; prepared commits W1/W2/W2b: 103-wake-commits-20261126T094723Z.patch (scratch clone, not pushed).
+5. Host notes: the gate ran with a sleep holder container so disk-guard could not prune mid-run (stopped after). Disk now 27Gi free (87% used) = below disk-guard 15%: its next run prunes unused podman
+   images (pulled today: SDK 1932ed71, mssql, postgres, CI layers). Scratch outputs incl. 2x desk-image.tar stay in session scratch.
+
+## raw logs (scratch paths shortened), sha256
+b8aeadb78728c421cedb2d762694b65f604a68fdcedad971c352c9b3f6053552  101-raw-diag3-skipmssql-20261126T094130Z.log
+720a632f365be07e546aa015f9d39c8de1e5d710e03174ba3580a8ec76b6bd81  101-raw-gate-20261126T093221Z.log
+116a1300ecdbc25db77b2fd7ea334328b239f6f4d0cfff0d6efe83a4d2bd63ef  101-raw-row11-diag-20261126T094551Z.log
+script run-offline-gate.sh sha256 73ed641a79316e44985ba6c0026e90230e9412b92406e40e01290e63330df52a
+script run-diag-nomssql.sh sha256 2deb042e83ee9fab94edd7c77a60504c4c455fd6a77381996ac90ffdb998273c

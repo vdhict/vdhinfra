@@ -1,0 +1,71 @@
+real start 2026-11-24T08:33:51Z
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight real
+]3008;start=4c00c4d0a6924965931b5cab665ca98d;user=agent;hostname=vdhwslin01;machineid=c782899c77ec4689a8b61f93bec90bd0;bootid=1d6c1fdc5227493280431c972372c77e;pid=3742;pidfdid=41088;comm=sudo;targetuser=root;type=session\vdh-provision-tonight: mode=real log=/var/log/vdh-provision-real-20261124T083352Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (c22e828852085819e899d2137b2b8a2bdb2ffd006694548a4baadfa6795a88de)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: qemu-base
+    installed: libisoburn
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
+==> user runner
+    user runner exists
++ passwd -l runner
+passwd: password changed.
+    runner groups: runner kvm (exactly runner+kvm; no wheel/sudo/docker/libvirt)
+    exists: /var/lib/forgejo-runner/.ssh
+    exists: /var/lib/forgejo-runner/vm
++ install -d -o root -g root -m 0755 /var/lib/vdh-runner-golden /var/lib/vdh-runner-stage /etc/vdh-runner /usr/local/libexec/vdh-runner /usr/local/lib/vdh-runner
++ install -d -o root -g root -m 0700 /var/cache/vdh-runner
+==> forgejo-runner 13.2.1
+    already installed, sha256 ok
+==> scripts, units and config
+    unchanged: /usr/local/libexec/vdh-runner/vm-dispatch
+    wrote: /usr/local/libexec/vdh-runner/vm-golden-build
+    unchanged: /usr/local/libexec/vdh-runner/idle-poweroff
+    unchanged: /usr/local/libexec/vdh-runner/teamboot-record
+    unchanged: /usr/local/libexec/vdh-runner/nft-guard
+    unchanged: /usr/local/lib/vdh-runner/teamboot-shell
+    unchanged: /etc/systemd/system/forgejo-runner-vm.service
+    unchanged: /etc/systemd/system/idle-poweroff.service
+    unchanged: /etc/systemd/system/idle-poweroff.timer
+    unchanged: /etc/systemd/system/vdh-teamboot-record.service
+    unchanged: /etc/systemd/system/vdh-runner-nft.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.timer
+    unchanged: /etc/vdh-runner/hosts
+    unchanged: /etc/vdh-runner/nsswitch.conf
+    unchanged: /etc/vdh-runner/runner.yaml
++ systemctl daemon-reload
+==> host -> VM ssh key (private key stays on the host, 0600 runner)
+    exists
+==> nftables (table inet vdh_runner)
+    unchanged: /etc/vdh-runner/vdh-runner.nft
++ nft -c -f /etc/vdh-runner/vdh-runner.nft
++ systemctl enable vdh-runner-nft.service
++ systemctl restart vdh-runner-nft.service
+    post-check ok: runner -> 172.16.2.1:80 blocked
+    post-check ok: runner -> host 127.0.0.1:22 blocked
+    post-check ok: runner -> internet 443 allowed
+    post-check ok: runner -> envoy-forge 172.16.2.251:443
+==> golden VM image
+    base image cached, sha512 ok
++ install -o root -g root -m 0444 /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 /var/lib/vdh-runner-stage/base.qcow2
+    exists: /var/lib/forgejo-runner/golden-build
++ runuser -u runner -- /usr/local/libexec/vdh-runner/vm-golden-build /var/lib/vdh-runner-stage/base.qcow2 /var/lib/forgejo-runner/golden-build/golden.qcow2 /var/lib/forgejo-runner/golden-build/known_hosts
+xorriso 1.5.8.pl02 : RockRidge filesystem manipulator, libburnia project.
+
+vm-golden-build: host: 7.2.8-9-omarchy; 12th Gen Intel(R) Core(TM) i7-12700; QEMU emulator version 11.1.2
+vm-golden-build: pass 1: cloud-init install (up to 30 min)
+vm-golden-build: pass 1 console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 1295, power down line 1457
+vm-golden-build: pass 1 done (VM powered off)
+vm-golden-build: pass 2: verify without seed (-snapshot: this boot writes nothing to the image)
+]3008;end=4c00c4d0a6924965931b5cab665ca98d\Connection to 172.16.3.205 closed.
+EXIT=1 at 2026-11-24T08:35:23Z

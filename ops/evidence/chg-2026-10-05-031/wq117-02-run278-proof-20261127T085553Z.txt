@@ -1,0 +1,43 @@
+chg-2026-10-05-031 wq-117: compliance run triggered by the push of 34590bc. Source: forge DB (read-only) + task log 45 (step 3 lines only, timestamps stripped).
+run id 456, run number 278, ref refs/heads/mack/2026-11-27-podman-rootless, sha 34590bc, event push, created 2026-11-27T08:55:22Z, stopped 08:55:53Z, status failure
+runner v13.2.1 (runner_id 34), job compliance, task 45
+STEPS (index name status: 1 success, 2 failure, 4 skipped)
+  0 System packages the generator needs (git, unzip, cosign, podman, fuse-overlayfs, python3 for the semgrep venv) | 1
+  1 actions/checkout@11d5960a | 1
+  2 Install dependencies (lockfile, no install scripts) | 1
+  3 Hand the workspace to the build user and show the rootless evidence (Argus wq-117) | 2
+  4 Compliance report (images built here, not pushed; no registry login) | 4 (skipped: 0 targets built)
+  5 Keep the report and its evidence | 1
+PROOF LINES (step 3, verbatim)
+PROOF uid=1001 user=builder
+PROOF CapEff=0000000000000000 CapBnd=00000000a80425fb CapAmb=0000000000000000
+PROOF NoNewPrivs=0 Seccomp=2 (0 = unconfined as allowed)
+PROOF apparmor=docker-default (enforce)
+PROOF fuse device: ls: directory
+PROOF fuse-overlayfs: /usr/bin/fuse-overlayfs
+PROOF DOCKER_HOST absent
+PROOF CONTAINER_HOST absent
+PROOF FAIL docker socket present
+PROOF podman socket absent
+PROOF podman version: podman version 4.3.1
+PROOF podman rootless=time="2026-11-27T08:55:51Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+cannot clone: Operation not permitted
+Error: cannot re-exec process graphDriver=time="2026-11-27T08:55:51Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+cannot clone: Operation not permitted
+Error: cannot re-exec process seccompEnabled=time="2026-11-27T08:55:51Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+cannot clone: Operation not permitted
+Error: cannot re-exec process
+PROOF FAIL podman not rootless
+PROOF job token receive-pack probe http=200 (expect 401 or 403)
+PROOF FAIL token not refused
+PROOF result=FAIL
+⚙️ [runner]: exitcode '1': failure
+READING
+  container.options NOT applied: Seccomp=2 (filter) and apparmor docker-default (enforce) where unconfined was requested; /dev/fuse absent
+  ("fuse device: ls: directory" = awk-truncated "No such file or directory"). No runner line refuses the options; they were dropped silently.
+  -> per brief and verdict W6: stop. Making the options effective is runner config (provision.sh) = its own review.
+  uid non-root PASS (1001 builder); CapEff 0 / CapBnd 00000000a80425fb PASS (= docker default, erratum 06:46Z); DOCKER_HOST/CONTAINER_HOST absent PASS.
+  P3 socket fact: /var/run/docker.sock IS a socket in the job container (config :1370 + README confirmed by measurement).
+  podman rootless: not established (cannot clone: Operation not permitted, same error as run 402).
+  FINDING: job token on GET info/refs (service git-receive-pack) -> HTTP 200 (expected 401/403). The probe tests git push on the own repo,
+  not the registry /v2 push of C2 (03-11); either way the job token is not refused for receive-pack. Not probed further (no write attempted).

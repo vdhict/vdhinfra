@@ -1,0 +1,2 @@
+# chg-2026-10-07-007 Hubble egress of pod travel-vdh-stage-b98eae4-202611260853-v8bgz (node vdhclu01node03, agent cilium-48n2l), 20261126T085445Z; verdict destination port, counts only
+  reading: DNS, graph.microsoft.com (mail read), forgejo ssh 2222 (exchange report, as 21-11); no Google, HA, ntfy or other egress; 0 DROPPED

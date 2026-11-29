@@ -1,0 +1,92 @@
+# chg-2026-11-24-002 tsk-2026-11-08-101 Mack forge-ahead bundles 24-11. Measured 2026-11-24T08:39:48Z
+# SHA256SUMS: 14/14 OK; git bundle verify: 11/11 ok on scratch clones of forge state (read via git-upload-pack in pod)
+# client filter = boolean only; no match text recorded. Push run was denied by the permission system: NOTHING pushed (forge mini/2026-11-24-* branches = 0, chg tokens = 0)
+repo	branch	push_as	tip	status	reason
+cluster-wires	atlas/2026-11-12-teamregie-merge	mini/2026-11-24-atlas-2026-11-12-teamregie-merge	dc0b516caadd28442c619a27278281672b75ce81	skipped	client-term filter hit
+cluster-wires	atlas/2026-11-12-voetbal-venue-table	mini/2026-11-24-atlas-2026-11-12-voetbal-venue-table	71775cf6515685bf00be614491963c3ac9763610	skipped	client-term filter hit
+cluster-wires	heph/2026-11-23-runner-node-22.23.5	mini/2026-11-24-heph-2026-11-23-runner-node-22.23.5	54d7fd55eb422679d01649f941271f5f6a63b166	not pushed	prescan clean; push denied by permission system
+cluster-wires	mack/2026-10-31-suite-groen	mini/2026-11-24-mack-2026-10-31-suite-groen	af53cb38793f0d8b69de8692e053cc52bf3c6c92	not pushed	prescan clean; push denied by permission system
+cluster-wires	mack/2026-11-19-runner-node-22.23.5	mini/2026-11-24-mack-2026-11-19-runner-node-22.23.5	e8e04a0d6289c1714114dc0c5f5634ac84a47b32	skipped	client-term filter hit
+cluster-wires	mack/pka-chase-rebuild	mini/2026-11-24-mack-pka-chase-rebuild	913ef3fd9edab9133020680993ca5134896f51fb	skipped	client-term filter hit
+cluster-wires	mack/print3d-pin-d43769d9	mini/2026-11-24-mack-print3d-pin-d43769d9	cf15f35b330f50d9a8591ecc22bb4f3c30ef2358	skipped	client-term filter hit
+cluster-wires	mack/teamregie-group	mini/2026-11-24-mack-teamregie-group	a35e06df747072c179f232f0667c45e6183743a2	not pushed	prescan clean; push denied by permission system
+cluster-wires	mack/voetbal-venue-table-state	mini/2026-11-24-mack-voetbal-venue-table-state	8cbddbbcdcc23cc48b0b700f89380df62875339e	skipped	client-term filter hit
+cluster-wires	mack/wire-template-alert-env	mini/2026-11-24-mack-wire-template-alert-env	04dc31c3d74004d3e6d0963298edba36b4111c22	not pushed	prescan clean; push denied by permission system
+cluster-wires	main	mini/2026-11-24-main	4a41b68419039caa015449c651e677fc5cc69096	skipped	client-term filter hit
+cluster-wires	trip-autopilot/live-on-5379141	mini/2026-11-24-trip-autopilot-live-on-5379141	01db6c5874c78ba798033fecfe5f5277973cb938	not pushed	prescan clean; push denied by permission system
+cluster-wires	trip-autopilot/seed-prague-2026-11	mini/2026-11-24-trip-autopilot-seed-prague-2026-11	2bed931cec4a682f468961625bbe166bfc2d26ec	not pushed	prescan clean; push denied by permission system
+cluster-wires	trip-autopilot/shadow-on-dd461cb	mini/2026-11-24-trip-autopilot-shadow-on-dd461cb	6381704844da7607286e9aa5ff205e78e7820c9b	not pushed	prescan clean; push denied by permission system
+cluster-wires	weerbutler/v14-rebase-73c860a	mini/2026-11-24-weerbutler-v14-rebase-73c860a	1b7651285190e1f5cd6d3886b93717facc41652a	not pushed	prescan clean; push denied by permission system
+cycle	inbound-integrator	mini/2026-11-24-inbound-integrator	b48719b705d5d53dde267836eb7239c30e425997	not pushed	prescan clean; push denied by permission system
+cycle	mack/placement-docstring-neutral	mini/2026-11-24-mack-placement-docstring-neutral	fa1e02673eb4d0dfb55a509b02399c671951288b	not pushed	prescan clean; push denied by permission system
+gezin-dashboard	fence-main	mini/2026-11-24-fence-main	e6106318e2e957fc5249becf1af3d71381ba548e	skipped	client-term filter hit
+invoicing	feat/901-chain	mini/2026-11-24-feat-901-chain	c4e988d294c41829ca707fec3be8d5b0b331b767	skipped	client-term filter hit
+invoicing	feat/901-linux-batch	mini/2026-11-24-feat-901-linux-batch	9e43e9843287dd7b28cb8db8e31d5e03508a9118	skipped	client-term filter hit
+invoicing	feat/second-issuer-yubikey	mini/2026-11-24-feat-second-issuer-yubikey	a704b1d4b72ac48bf748b4304c1600b141d8251c	skipped	client-term filter hit
+invoicing	mack/2026-11-20-carry-camt-gsv	mini/2026-11-24-mack-2026-11-20-carry-camt-gsv	6d1474e69fe877031b5e5c8707a0fc4fb721555a	not pushed	prescan clean; push denied by permission system
+invoicing	main	mini/2026-11-24-main	6d1474e69fe877031b5e5c8707a0fc4fb721555a	not pushed	prescan clean; push denied by permission system
+ortho-sync	fix/soupsieve-4-2026-11-19	mini/2026-11-24-fix-soupsieve-4-2026-11-19	116cf3ca0ec49b03cd4a6c82a6c2d7efe4aa4212	not pushed	prescan clean; push denied by permission system
+ortho-sync	main	mini/2026-11-24-main	116cf3ca0ec49b03cd4a6c82a6c2d7efe4aa4212	not pushed	prescan clean; push denied by permission system
+passkey-point	devtenant-demo-2026-10-06	mini/2026-11-24-devtenant-demo-2026-10-06	b835d0ce8d30d7bceb7e2748275c9723a226b716	skipped	client-term filter hit
+passkey-point	devtenant-demo-2026-10-06-mack	mini/2026-11-24-devtenant-demo-2026-10-06-mack	b835d0ce8d30d7bceb7e2748275c9723a226b716	skipped	client-term filter hit
+passkey-point	mack/2026-11-03-ngws-sim-steps	mini/2026-11-24-mack-2026-11-03-ngws-sim-steps	2a80c5932f54d782a8f12efbed12bdd0061dd53e	not pushed	prescan clean; push denied by permission system
+passkey-point	sec-reqs-2026-10-01	mini/2026-11-24-sec-reqs-2026-10-01	b3ed3f6d2433478034e3eaaa43e6b98d3ec27d00	not pushed	prescan clean; push denied by permission system
+passkey-point-dotnet	mack/2026-10-31-runner-review-fixes	mini/2026-11-24-mack-2026-10-31-runner-review-fixes	a81471a3a026c552a678c83a5030bc30d764f7db	not pushed	prescan clean; push denied by permission system
+passkey-point-dotnet	mack/2026-10-31-tap-b4-b2-b12-runner	mini/2026-11-24-mack-2026-10-31-tap-b4-b2-b12-runner	9868c5f61ab1870dfa7ea59b1c9cf2ab260fc0f3	not pushed	prescan clean; push denied by permission system
+passkey-point-dotnet	mack/2026-11-05-callback-refusal	mini/2026-11-24-mack-2026-11-05-callback-refusal	6f70f2fec661abe8515054315c065c40f95c5252	not pushed	prescan clean; push denied by permission system
+passkey-point-dotnet	main	mini/2026-11-24-main	a81471a3a026c552a678c83a5030bc30d764f7db	not pushed	prescan clean; push denied by permission system
+prikbord	main	mini/2026-11-24-main	f1f7e145407bf18abf2d3d18bbc5679ecd4928e7	not pushed	prescan clean; push denied by permission system
+trip-autopilot	land-2026-10-28	mini/2026-11-24-land-2026-10-28	-	skipped	no forge repo
+trip-autopilot	mack/967-baseline	mini/2026-11-24-mack-967-baseline	-	skipped	no forge repo
+trip-autopilot	trip-autopilot/ha-zones	mini/2026-11-24-trip-autopilot-ha-zones	-	skipped	no forge repo
+trip-autopilot	trip-autopilot/train-default	mini/2026-11-24-trip-autopilot-train-default	-	skipped	no forge repo
+vdh-calendar	deploy/canary-rollback	mini/2026-11-24-deploy-canary-rollback	80ccc70ae28a290216f63741b1a19516893a178a	not pushed	prescan clean; push denied by permission system
+vdh-calendar	feat/tripit-inhoud-lokaal-model	mini/2026-11-24-feat-tripit-inhoud-lokaal-model	a0ffbad916787073e012e245ad16d2ed6a4d2eaf	skipped	client-term filter hit
+vdh-calendar	fix/pypdf-7.1.1-lock	mini/2026-11-24-fix-pypdf-7.1.1-lock	b3f908b34f7044f6110c3b824968b5be303870dc	skipped	client-term filter hit
+vdh-calendar	mack/attachment-pull-vault-path	mini/2026-11-24-mack-attachment-pull-vault-path	e95c1bd031515c32b0248d19bfb95b1523b54847	skipped	client-term filter hit
+vdh-calendar	main	mini/2026-11-24-main	b3f908b34f7044f6110c3b824968b5be303870dc	skipped	client-term filter hit
+pka-tennis-sync	fix/soupsieve-4-2026-11-19	mini/2026-11-24-fix-soupsieve-4-2026-11-19	314446995447dd209bf743ca71c9a22688742e44	not pushed	prescan clean; push denied by permission system
+pka-tennis-sync	main	mini/2026-11-24-main	314446995447dd209bf743ca71c9a22688742e44	not pushed	prescan clean; push denied by permission system
+pka-tennis-sync	sec/pyasn1-0.6.5	mini/2026-11-24-sec-pyasn1-0.6.5	4cbc0772fa85da9437c15940e715095ffeb04132	not pushed	prescan clean; push denied by permission system
+pka-voetbal-sync	fix/soupsieve-4-2026-11-19	mini/2026-11-24-fix-soupsieve-4-2026-11-19	95cbdfe7dbbec8159304ec5bb8ae20e48aaed279	not pushed	prescan clean; push denied by permission system
+pka-voetbal-sync	main	mini/2026-11-24-main	95cbdfe7dbbec8159304ec5bb8ae20e48aaed279	not pushed	prescan clean; push denied by permission system
+pka-voetbal-sync	sec/pyasn1-0.6.5	mini/2026-11-24-sec-pyasn1-0.6.5	29b50bce9aee7edbf050207d8d882183e63dc563	not pushed	prescan clean; push denied by permission system
+# 17-11 bundles vs forge (repo, branch, tip, status)
+cluster-wires	atlas/2026-11-12-teamregie-merge	dc0b516caadd	not-on-forge
+cluster-wires	atlas/2026-11-12-voetbal-venue-table	71775cf65156	not-on-forge
+cluster-wires	mack/2026-10-31-suite-groen	af53cb38793f	not-on-forge
+cluster-wires	mack/pka-chase-rebuild	913ef3fd9eda	not-on-forge
+cluster-wires	mack/teamregie-group	a35e06df7470	not-on-forge
+cluster-wires	mack/voetbal-venue-table-state	8cbddbbcdcc2	not-on-forge
+cluster-wires	mack/wire-template-alert-env	04dc31c3d740	not-on-forge
+cluster-wires	main	4a41b6841903	not-on-forge
+cluster-wires	trip-autopilot/live-on-5379141	01db6c5874c7	not-on-forge
+cluster-wires	trip-autopilot/seed-prague-2026-11	2bed931cec4a	not-on-forge
+cluster-wires	trip-autopilot/shadow-on-dd461cb	6381704844da	not-on-forge
+cluster-wires	weerbutler/v14-rebase-73c860a	1b7651285190	not-on-forge
+cycle	inbound-integrator	b48719b705d5	not-on-forge
+cycle	mack/placement-docstring-neutral	fa1e02673eb4	not-on-forge
+gezin-dashboard	fence-main	e6106318e2e9	not-on-forge
+invoicing	feat/901-chain	c4e988d294c4	not-on-forge
+invoicing	feat/901-linux-batch	9e43e9843287	not-on-forge
+invoicing	feat/reply-draft-multi	2bb84e419daf	on-forge (contained)
+invoicing	feat/second-issuer-yubikey	a704b1d4b72a	not-on-forge
+invoicing	main	57a3afaa078c	on-forge (contained)
+passkey-point	devtenant-demo-2026-10-06	b835d0ce8d30	not-on-forge
+passkey-point	devtenant-demo-2026-10-06-mack	b835d0ce8d30	not-on-forge
+passkey-point	mack/2026-11-03-ngws-sim-steps	2a80c5932f54	not-on-forge
+passkey-point	sec-reqs-2026-10-01	b3ed3f6d2433	not-on-forge
+passkey-point-dotnet	mack/2026-10-31-runner-review-fixes	a81471a3a026	not-on-forge
+passkey-point-dotnet	mack/2026-10-31-tap-b4-b2-b12-runner	9868c5f61ab1	not-on-forge
+passkey-point-dotnet	mack/2026-11-05-callback-refusal	6f70f2fec661	not-on-forge
+passkey-point-dotnet	main	a81471a3a026	not-on-forge
+prikbord	main	f1f7e145407b	not-on-forge
+vdh-calendar	deploy/canary-rollback	80ccc70ae28a	not-on-forge
+vdh-calendar	feat/tripit-inhoud-lokaal-model	a0ffbad91678	not-on-forge
+vdh-calendar	mack/attachment-pull-vault-path	e95c1bd03151	not-on-forge
+vdh-calendar	main	e95c1bd03151	not-on-forge
+tennis-sync	main	1ee712b88a97	on-forge (tip of main)
+tennis-sync	sec/pyasn1-0.6.5	4cbc0772fa85	on-forge (contained)
+voetbal-sync	mack/2026-11-14-afgelast-datumcel	616d6650e1c0	on-forge (tip of main)
+voetbal-sync	main	616d6650e1c0	on-forge (tip of main)
+voetbal-sync	sec/pyasn1-0.6.5	29b50bce9aee	on-forge (contained)

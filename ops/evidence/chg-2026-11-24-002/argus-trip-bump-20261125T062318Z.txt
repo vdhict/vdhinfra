@@ -1,0 +1,62 @@
+Argus security review: chg-2026-11-24-002 trip-autopilot d164dfc..a20f3a5 (cluster-wires 103ff9c on main 73c860a)
+Measured 20261125T062318Z on vdhmini01. Read-only: scratch clones of ~/Code/pka-wires/trip-autopilot and
+cluster-wires (branch fetched read-only from the forge). Nothing pushed, nothing deleted, no client term printed.
+
+VERDICT: GO with conditions, for "main fast-forwards to 103ff9c + source/pka-trip-autopilot to a20f3a5".
+
+EVIDENCE
+E1 Ancestry: 73c860a is ancestor of 103ff9c (FF_OK); d164dfc and 066dbb6 are ancestors of a20f3a5.
+   Bundle sha256 OK (b24e2fc2...d217), head a20f3a50d5a6..., prerequisite 066dbb6; equals the local a20f3a5.
+E2 cluster-wires diff 73c860a..103ff9c: image/sources.lock only, 3 comment lines + pin d164dfc -> a20f3a5.
+E3 Secrets: gitleaks 8.30.1 (mise) d164dfc..a20f3a5 (4 commits) "no leaks found"; 73c860a..103ff9c "no leaks found".
+   Vendored pka_trip_autopilot/ca/sectigo-...-r46.pem: self-signed Sectigo Public Server Authentication Root R46,
+   SHA-256 7BB647A6...5A06 = the same cert in /System/Library/Keychains/SystemRootCertificates.keychain. It is
+   ADDED to a default context (load_verify_locations); verification is never off.
+E4 Client filter v2 (chase client_filter.load_terms, 373 digests), boolean only:
+   + lines d164dfc..a20f3a5 (2753): hit=False. Commit messages: hit=False. cluster-wires +lines: n/a (4 lines, ids).
+   FULL TREE a20f3a5 (55 files, 5153 lines): hit=True, 1 line: SPEC.md:61. Same line was SPEC.md:60 in d164dfc,
+   so it is PRE-EXISTING (already on main since 5f3ba77 and in the current image), not introduced by this change.
+E5 Family/personal data in + lines: owner's own mailbox address as the /me rail constant (mailsnap.py EXPECTED);
+   one reservation number in a hotelcheck.py comment; fixtures carry no guest name (parse_stay never reads it),
+   names replaced by ExampleCo (over-replaced in one option label, harmless; 67 tests green per Heph).
+E6 Ref-guard deploy-to-mini.sh (tsk-2026-11-24-104), the TV section run with a fake ssh on PATH:
+   nonexistent TV_REPO / repo without the ref / TV_REF=no/such / TV_REF=<sha>^{tree} / TV_REF empty:
+   all exit=1, ssh calls=0, stderr "refusing". Control (valid commit ref): ssh reached (2 calls).
+   tests/test_deploy_script.py: OK. => FAILS CLOSED for a missing/invalid ref.
+E7 Cluster blast radius: deploy/wires/trip-autopilot/networkpolicy.yaml unchanged: egress = kube-dns, forgejo:2222,
+   api.transitous.org + router.project-osrm.org :443. Cron args unchanged ([trip-autopilot]). Shadow guard_probe
+   still runs on the trip venv at build. The new hotel/Gmail/M365 code cannot reach its hosts from a pod and has no
+   op token, profile or mail token there: inert on the cluster.
+E8 Mini (already live, not changed by this ff): ~/pka-trip-autopilot/DEPLOYED_REV = a20f3a5; launchd has
+   com.sander.pka-trip-{boarding,hotelcheck,calendar} loaded (user agents gui/501, no root, no sudo);
+   hotel-profile.env mode -rw-------. ~/pka-travel-vdh/DEPLOYED_REV holds the manual "blanked 2026-11-24" note.
+
+NEW CAPABILITY / EGRESS (Mini only)
+- hotelsite.py: HTTPS to www.abcapartments.eu only (scheme/host/port/userinfo checked, cross-host redirect refused,
+  3 tries, 2 MB cap). POSTs refused (PostRefused) unless --no-dry-run AND date >= 2026-12-05 (PRECHECKIN_FROM).
+  When live it POSTs owner name, address, phone, DOB, passport number (op read via SA token
+  ~/.config/op-sa/mypka-team.token, op://mypka-cluster/paspoort-sander/...) and a signature PNG to a third party.
+  Never 'Pay Balance'. Values only in POST bodies; no print path found.
+- mailsnap/mailfind: M365 Graph GET-only allow-list + /me rail; gmailsnap: travel-google read-only token, writes
+  0600 files in a 0700 dir; calendar-run applies travel-vdh gcal --apply (Google calendar writes; code is in
+  travel-vdh, not in this range). unreadable.py: pka-alert --info to the team, not the owner.
+
+FINDINGS
+F1 low, pre-existing: client-filter hit at trip-autopilot SPEC.md:61 (E4). Shipped in the image since 5f3ba77.
+F2 low: deploy-to-mini.sh remote chains use "unittest ... | tail -1": the pipeline status is tail's, so a red test
+   on the Mini does not stop the plist copy / venv; DEPLOYED_REV is written before install and tests; the TV guard
+   runs AFTER the trip tree + plists are deployed (partial deploy possible when the ref is missing).
+F3 medium (category 2, speaking for the owner): from 2026-12-05 the loaded hotelcheck job submits passport and
+   identity data plus a signature to an external site without a per-run human step. Code cites owner 23-11/24-11
+   and Larry 24-11; I found no owner-register line for it in this review.
+
+CONDITIONS (none block the fast-forward; the ff only records what the Mini already runs, E8)
+C1 Before 2026-12-05 07:15 Europe/Amsterdam (first live hotelcheck run): Atlas confirms the external pre-check-in
+   with Sander directly (AGR safeguard: an AGR or relay alone is not proof for speaking for the owner); otherwise
+   unload com.sander.pka-trip-hotelcheck or move PRECHECKIN_FROM.
+C2 Next trip-autopilot bump: neutralise SPEC.md:61 (F1) and re-run the filter over the FULL TREE, not only the range.
+C3 Next deploy-script change: set -o pipefail-equivalent for the remote test step (or check unittest's exit
+   explicitly), write DEPLOYED_REV after tests pass, run the TV ref-guard before the first ssh (F2).
+C4 The image pin commit (later, separate) gets the same E7 check: CNP and cron args unchanged.
+
+— Argus

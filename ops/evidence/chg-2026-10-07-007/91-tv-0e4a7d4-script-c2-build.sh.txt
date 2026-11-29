@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh 0e4a7d4 C2: test (arm64) + runtime (amd64+arm64) build of the staging tree, in-image checks,
+# loopback registry push + read-back re-hash, /opt/wires list == build/src. No forge, no credential. (v13 C2 method.)
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-0e4
+export PATH="$HOME/.local/opt/podman-6.1.3/bin:$PATH"
+CR=$HOME/.local/share/mise/installs/aqua-google-go-containerregistry/latest/crane
+TAG=stage-travel-0e4a7d4; LIST=localhost/cluster-wires:$TAG; TIMG=localhost/cluster-wires-test:$TAG
+B=$W/build; mkdir -p $B
+cd "$W/tree-stage" || exit 1
+fail() { echo "STOP $*"; exit 1; }
+echo "== C2 k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) host $(hostname -s) $(podman version --format 'podman {{.Client.Version}}/{{.Server.Version}}')"
+echo "tree cluster-wires $(git rev-parse HEAD); image/ delta vs 73c860a: $(git diff --name-only 73c860a HEAD -- image | tr '\n' ' ')"
+podman manifest exists "$LIST" && fail "local list $LIST exists"
+echo "-- test target linux/arm64"; s=$(date -u +%H:%M:%SZ)
+podman build --platform linux/arm64 --target test -t "$TIMG" -f image/Containerfile . > "$B/test-build.log" 2>&1; rc=$?
+echo "  rc $rc ($s-$(date -u +%H:%M:%SZ)), log sha256 $(shasum -a 256 "$B/test-build.log" | cut -c1-64)"
+[ $rc = 0 ] || { grep -E '^(Ran|OK|FAILED|ERROR|Error)' "$B/test-build.log" | tail -10; fail "test build"; }
+grep -E "^Ran [0-9]+ tests|^OK" "$B/test-build.log" | sed 's/^/  /'
+echo "-- travel-vdh suite in the built test image, own venv, --network none"
+podman run --rm --network none --workdir /opt/wires/pka-travel-vdh --entrypoint /opt/venvs/pka-travel-vdh/bin/python "$TIMG" -m unittest discover -s tests -t . > "$B/travel-in-image.log" 2>&1; rc=$?
+echo "  rc $rc, $(grep -E '^Ran ' "$B/travel-in-image.log") $(tail -1 "$B/travel-in-image.log")"; [ $rc = 0 ] || fail "travel suite in image"
+echo "-- tennis suite in the built test image (as v13)"
+podman run --rm --network none --workdir /opt/wires/pka-tennis-sync --entrypoint /opt/venvs/pka-tennis-sync/bin/python "$TIMG" -m pytest -p no:cacheprovider -o addopts= -q > "$B/tennis-pytest.log" 2>&1; rc=$?
+echo "  rc $rc, '$(tail -1 "$B/tennis-pytest.log")' (v13: 251 passed)"; [ $rc = 0 ] || fail "tennis pytest"
+echo "-- runtime target linux/amd64 + linux/arm64 -> $LIST"; s=$(date -u +%H:%M:%SZ)
+podman build --platform linux/amd64,linux/arm64 --target runtime --manifest "$LIST" -f image/Containerfile . > "$B/runtime-build.log" 2>&1; rc=$?
+echo "  rc $rc ($s-$(date -u +%H:%M:%SZ)), log sha256 $(shasum -a 256 "$B/runtime-build.log" | cut -c1-64)"
+[ $rc = 0 ] || { tail -20 "$B/runtime-build.log"; fail "runtime build"; }
+podman manifest inspect "$LIST" > "$B/list.json"; : > "$B/children.txt"
+for a in amd64 arm64; do
+  md=$(jq -r --arg a $a '.manifests[]|select(.platform.architecture==$a)|.digest' "$B/list.json")
+  id=$(podman images -a --digests --format json | jq -r --arg d "$md" '[.[]|select(.Digest==$d or ((.Digests//[])|index($d)))][0].Id')
+  echo "$a $md $id" >> "$B/children.txt"
+  echo "  $a child $md id $id: $(podman image inspect "$id" --format 'arch {{.Architecture}} user {{.Config.User}} entrypoint {{.Config.Entrypoint}}')"
+done
+echo "-- loopback registry (registry:2 in the podman VM, 127.0.0.1:5056), push, read-back"
+podman run -d --name tv-0e4-reg-$(date -u +%H%M) -p 127.0.0.1:5056:5000 docker.io/library/registry:2 > "$B/reg.id" || fail "registry start"
+sleep 3
+podman manifest push --all --tls-verify=false --digestfile "$B/digest" "$LIST" "docker://localhost:5056/cluster-wires:$TAG" > "$B/push.log" 2>&1 || { tail -5 "$B/push.log"; fail push; }
+IDX=$(cat "$B/digest"); echo "  pushed index $IDX"
+R=127.0.0.1:5056/cluster-wires
+"$CR" manifest --insecure "$R@$IDX" > "$B/rb-index.json" || fail "crane index"
+h="sha256:$(shasum -a 256 "$B/rb-index.json" | cut -c1-64)"; echo "  index read-back re-hash $h $([ "$h" = "$IDX" ] && echo OK || echo MISMATCH)"; [ "$h" = "$IDX" ] || fail rehash
+: > "$B/remote.txt"
+for a in amd64 arm64; do
+  d=$(jq -r --arg a $a '.manifests[]|select(.platform.architecture==$a)|.digest' "$B/rb-index.json")
+  "$CR" manifest --insecure "$R@$d" > "$B/rb-$a.json"
+  h="sha256:$(shasum -a 256 "$B/rb-$a.json" | cut -c1-64)"; cfg=$(jq -r .config.digest "$B/rb-$a.json"); id=$(awk -v a=$a '$1==a{print $3}' "$B/children.txt")
+  echo "  $a $d re-hash $([ "$h" = "$d" ] && echo OK || echo MISMATCH), config $cfg $([ "$cfg" = "sha256:$id" ] && echo '= built image id' || echo '!= built id')"
+  [ "$h" = "$d" ] && [ "$cfg" = "sha256:$id" ] || fail "$a read-back"
+  echo "$a $d $cfg" >> "$B/remote.txt"
+  "$CR" export --insecure "$R@$d" - | python3 -I "$W/tools/lister.py" "$B/optwires-$a.txt" || fail "export $a"
+  echo "  $a /opt/wires: files $(grep -c '^f ' "$B/optwires-$a.txt"), symlinks $(grep -c '^l ' "$B/optwires-$a.txt")"
+done
+cmp -s "$B/optwires-amd64.txt" "$B/optwires-arm64.txt" && echo "  amd64 list == arm64 list" || fail "arch lists differ"
+( cd build/src && find . -type f | sed 's|^\./||' | sort | while read -r f; do echo "f opt/wires/$f $(shasum -a 256 "$f" | cut -c1-64)"; done ) > "$B/src-files.txt"
+grep '^f ' "$B/optwires-arm64.txt" | sort > "$B/img-files.txt"
+if diff -q "$B/src-files.txt" "$B/img-files.txt" > /dev/null; then echo "  /opt/wires files ($(wc -l < "$B/img-files.txt" | tr -d ' ')) == build/src (path + sha256)"; else diff "$B/src-files.txt" "$B/img-files.txt" | awk '{print $1, $2, $3}' | head -10; fail "file list"; fi
+AMDID=$(awk '$1=="amd64"{print $3}' "$B/children.txt")
+echo "-- amd64 smoke (qemu, --network none --read-only): travel-vdh module imports in its venv"
+v=$(podman run --rm --network none --read-only --platform linux/amd64 --workdir /opt/wires/pka-travel-vdh --entrypoint /opt/venvs/pka-travel-vdh/bin/python "$AMDID" -c 'import pka_travel_vdh.sync, importlib.metadata as m; print("import ok cryptography", m.version("cryptography"))' 2>&1 | tail -1)
+echo "  $v"; case "$v" in "import ok"*) ;; *) fail "amd64 import";; esac
+echo "== C2 build done $(date -u +%Y%m%dT%H%M%SZ); WANT=$IDX"

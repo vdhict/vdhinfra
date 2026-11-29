@@ -1,0 +1,75 @@
+chg-2026-11-23-003 / tsk-2026-11-23-106  night-boost overlay: dry evaluation + readback  written 20261126T144523Z
+
+== Change (saved 2026-11-26T14:41:22Z via POST /api/config/automation/config/woonkamer_thuis_19; backup 02-backup-woonkamer_thuis_19-20261126T144049Z.json; in-pod /config/automations.yaml.bak-chg-2026-11-23-003-20261126T144049Z)
+{
+  "variables": {
+    "weg": "{{ is_state('binary_sensor.iemand_thuis', 'off') and (now() - states.binary_sensor.iemand_thuis.last_changed).total_seconds() > 3600 }}",
+    "buiten": "{{ states('sensor.thuis_buitentemperatuur') | float(99) }}",
+    "minuut_van_dag": "{{ now().hour * 60 + now().minute }}",
+    "doel": "{% if weg %}18{% elif buiten < 2 and 120 <= minuut_van_dag < 540 %}19.5{% else %}19{% endif %}"
+  }
+}
+
+Window choice: 02:00-09:00 local (not 03:00). 24-11: room peaked 19.22 at 02:10 local and slid from there while Tado demand fell 97%->41%; floor heating needs hours of lead before the daily ~06:20-07:00 local demand pause (see 01-*). End stays 09:00: room is back at ~19 by 09:15-09:50 local and overshoots to 19.9-20.5 by ~11:00 local, so a later end would feed the overshoot.
+No bare conditions added (variables only); the existing if/then is the only gate, so no condition fall-through path; no stop: needed.
+
+== Dry evaluation of the exact production 'doel' template (POST /api/template with variables), 48 cases
+weg=false buiten=1.9 local=01:59 -> doel=19
+weg=false buiten=1.9 local=02:00 -> doel=19.5
+weg=false buiten=1.9 local=02:59 -> doel=19.5
+weg=false buiten=1.9 local=03:00 -> doel=19.5
+weg=false buiten=1.9 local=08:59 -> doel=19.5
+weg=false buiten=1.9 local=09:00 -> doel=19
+weg=false buiten=2.0 local=01:59 -> doel=19
+weg=false buiten=2.0 local=02:00 -> doel=19
+weg=false buiten=2.0 local=02:59 -> doel=19
+weg=false buiten=2.0 local=03:00 -> doel=19
+weg=false buiten=2.0 local=08:59 -> doel=19
+weg=false buiten=2.0 local=09:00 -> doel=19
+weg=false buiten=2.1 local=01:59 -> doel=19
+weg=false buiten=2.1 local=02:00 -> doel=19
+weg=false buiten=2.1 local=02:59 -> doel=19
+weg=false buiten=2.1 local=03:00 -> doel=19
+weg=false buiten=2.1 local=08:59 -> doel=19
+weg=false buiten=2.1 local=09:00 -> doel=19
+weg=false buiten=99 local=01:59 -> doel=19
+weg=false buiten=99 local=02:00 -> doel=19
+weg=false buiten=99 local=02:59 -> doel=19
+weg=false buiten=99 local=03:00 -> doel=19
+weg=false buiten=99 local=08:59 -> doel=19
+weg=false buiten=99 local=09:00 -> doel=19
+weg=true buiten=1.9 local=01:59 -> doel=18
+weg=true buiten=1.9 local=02:00 -> doel=18
+weg=true buiten=1.9 local=02:59 -> doel=18
+weg=true buiten=1.9 local=03:00 -> doel=18
+weg=true buiten=1.9 local=08:59 -> doel=18
+weg=true buiten=1.9 local=09:00 -> doel=18
+weg=true buiten=2.0 local=01:59 -> doel=18
+weg=true buiten=2.0 local=02:00 -> doel=18
+weg=true buiten=2.0 local=02:59 -> doel=18
+weg=true buiten=2.0 local=03:00 -> doel=18
+weg=true buiten=2.0 local=08:59 -> doel=18
+weg=true buiten=2.0 local=09:00 -> doel=18
+weg=true buiten=2.1 local=01:59 -> doel=18
+weg=true buiten=2.1 local=02:00 -> doel=18
+weg=true buiten=2.1 local=02:59 -> doel=18
+weg=true buiten=2.1 local=03:00 -> doel=18
+weg=true buiten=2.1 local=08:59 -> doel=18
+weg=true buiten=2.1 local=09:00 -> doel=18
+weg=true buiten=99 local=01:59 -> doel=18
+weg=true buiten=99 local=02:00 -> doel=18
+weg=true buiten=99 local=02:59 -> doel=18
+weg=true buiten=99 local=03:00 -> doel=18
+weg=true buiten=99 local=08:59 -> doel=18
+weg=true buiten=99 local=09:00 -> doel=18
+float fallback check: 'unknown'|float(99)=99, 'unavailable'|float(99)=99 -> no boost when the outside sensor is down.
+
+== check_config after save: {"result":"valid","errors":null}
+== Readback GET /api/config/automation/config/woonkamer_thuis_19: identical to the intended JSON (sorted diff empty); /config/automations.yaml contains the new variables (grep 2 hits).
+== Live run as loaded by HA (trace run 65225260e0fe58135c1a36f95d1a1bed, 2026-11-26T14:45:00Z, time pattern, finished, error null):
+{"weg":false,"buiten":0.82,"minuut_van_dag":945,"doel":19}
+  -> 15:45 local, outside 0.82, outside the window -> doel 19; if-gate false (target 19.0 + overlay on) -> no Tado command.
+== climate.woonkamer after: temperature 19.0, current 18.8, hvac_action heating; binary_sensor.woonkamer_overlay on.
+
+NOT yet observed: the first real 19.5 send (next 15-min check at/after 02:00 local = 01:00Z on 27-11, if outside < 2). Readback due 27-11 ~01:25Z (Tado lag): climate.woonkamer temperature 19.5 + trace doel 19.5; and 09:00 local back to 19.0.
+Rollback: POST ops/evidence/chg-2026-11-23-003/02-backup-woonkamer_thuis_19-20261126T144049Z.json to /api/config/automation/config/woonkamer_thuis_19 (flat 19); next 15-min check resets the target.

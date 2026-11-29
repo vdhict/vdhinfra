@@ -1,0 +1,5 @@
+wq-065 mobile token readback chg-2026-11-22-001, measured 2026-11-22T09:10:26Z
+refresh tokens (in-pod read of /config/.storage/auth, counts only): mobile_app tokens 3; used after 00:44Z 0; latest last_used_at 2026-11-20T17:44:48 (before the upgrade)
+=> no mobile app has refreshed a token since the upgrade; the apps were not opened in the frontend since 20-11. Webhooks work. Not forceable without a household member opening the app.
+HA log last 4h: 1 auth warning, at 07:13:14Z from the cluster node (hubble-metrics name), = our own forged-XFF canary of chg-2026-11-22-007. invalid client id 0, invalid_grant 0.
+result: browser routes + kiosk PASS (06-...0605Z); mobile refresh INCONCLUSIVE, passive re-measure wq-081

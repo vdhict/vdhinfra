@@ -1,0 +1,91 @@
+# chg-2026-11-20-100 single switch v2 0a86b93 (09ac130b) -> profiel-1,2,3; canary p1,p2,p3; auto-rollback from d49d5d2 (8617d45d).
+admin JWT minted in-pod 2026-11-28T16:55:26Z for the existing admin user, expires +30 min, env only, length 247
+## pre state 2026-11-28T16:55:26Z
+function sha256 8617d45deb7fd28ee472bd89e98b79e1ad28042e038b7ee089b92743094d6984 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 e23629ae7292
+hermes-agent-profiel-2 carries_action True block_sha256 1bf1db4614fb
+hermes-agent-profiel-3 carries_action True block_sha256 92697a70cbf4
+hermes-agent-profiel-4 carries_action False block_sha256 None
+models_total 5 carriers_total 3
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+owui-document: 5 modellen gecontroleerd, 0 fouten
+apply exit=0 at 2026-11-28T16:55:26Z
+V2 LIVE 2026-11-28T16:55:26Z
+owui-document: 5 modellen gecontroleerd, 0 fouten
+verify exit=0
+## post-apply readback
+function sha256 09ac130b67fdada7910010c73a3ec0c8fb0f669f3d6916665f6633a4b1e27ac4 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 183fdb4111d6
+hermes-agent-profiel-2 carries_action True block_sha256 d508dae8a9dc
+hermes-agent-profiel-3 carries_action True block_sha256 9200c91f5fdc
+hermes-agent-profiel-4 carries_action False block_sha256 None
+models_total 5 carriers_total 3
+readback check exit=0
+## canary profiel 1 2026-11-28T16:55:27Z
+PASS A ziet de twee knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 1
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p1 exit=0
+## canary profiel 2 2026-11-28T16:55:28Z
+PASS A ziet de twee knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 2
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p2 exit=0
+## canary profiel 3 2026-11-28T16:55:30Z
+PASS A ziet de twee knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 3
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p3 exit=0
+## post-canary leftover counts
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+cleanup check: 0 temp accounts, 0 test chats, orphan files unchanged vs pre (no new)
+GREEN 2026-11-28T16:55:32Z
+runner exit=0

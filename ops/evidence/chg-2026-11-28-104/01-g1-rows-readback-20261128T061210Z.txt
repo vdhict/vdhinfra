@@ -1,0 +1,31 @@
+G1 Forgejo go-live gate - re-measure rows a, c, d/e, P6, h (+ k precondition)
+chg-2026-11-28-104 phase 1, read-only, by k8s-engineer (Heph)
+measured: 2026-11-28T06:07:42Z..06:12:10Z (date -u), from the Mini
+repo state: origin/main 2e8667d7 (fetched 06:07Z); live cluster via kubectl;
+Prometheus via kubectl exec observability/prometheus-kube-prometheus-stack-0 (promtool query instant / wget /api/v1/rules)
+previous verdicts: ops/evidence/g1-forgejo-gate-20261125T203804Z.txt (all RED)
+
+row | verdict | proof (command -> measured value)
+----|---------|----------------------------------
+a | RED | kubectl -n devtools get clusters.postgresql.cnpg.io forge-pg -o json | jq .spec.backup.barmanObjectStore -> data={compression:gzip,immediateCheckpoint:false,jobs:2}, wal={compression:gzip,maxParallel:4}; no encryption field (unchanged). git show origin/main:ops/accepted_risks.yaml | grep -iE 'sse|kms|encrypt|cnpg|forge-pg' -> 0 matches in any ar- entry; ar-002 (on main since 67d0525c) targets finding "no off-site backup" only. chg-2026-11-26-005 validated payload itself lists "G1 row a needs own ar- entry for CNPG S3 SSE gap". No change for row a in ops/changes.jsonl since. Proposed fix of 25-11 (ar- entry naming SSE/KMS gap + one Argus review) not done.
+c | GREEN (alert) | chg-2026-11-26-003 f4292aa7 on main. /api/v1/rules?type=alert -> ExternalSecretSyncError health=ok state=firing. ALERTS{alertname="ExternalSecretSyncError"} -> 2 firing, severity=warning: dispatcharr/dispatcharr-provider-server, observability/airmax-backup. count(externalsecret_status_condition{condition="Ready",status="False"}==1)=2 (same two). Residual, not part of the row criterion: both ES stay BLOCKED on owner action (1Password item/field absent, see chg-2026-11-26-003 executed payload); inc-2026-09-15-001 last event "mitigated" 2026-11-26T08:10:49Z in the local ops/incidents.jsonl, and still "investigated" 2026-09-15 on origin/main (ops log not pushed).
+d | GREEN | chg-2026-11-26-005, PR #94 merge 67d0525c. git show origin/main:ops/cmdb.yaml | grep -c: hw.mac.mini=1, hw.mac.studio=1, k8s.devtools.forgejo=1, k8s.devtools.forge-pg=2, k8s.ns.devtools=2. (k8s.devtools.forge-monitoring left out until P6 lands.)
+e | GREEN | git ls-tree -r --name-only origin/main docs/adr -> 0004-forge-no-offsite-backup-interim.md and 0009-forgejo-runner.md present (6 ADRs). Public-safe check recorded at merge: client-filter 373 terms 0 hits, gitleaks clean (chg-2026-11-26-005 validated).
+P6 | RED | kubectl get probes,servicemonitors,podmonitors,prometheusrules -A | grep -iE 'forge|devtools' -> only podmonitor devtools/forge-pg. promtool query probe_success{instance=~".*(forge|git\\.).*"} -> empty. count by(job)(up{namespace="devtools"}) -> only devtools/forge-pg = 2. Alert rules matching forge|volsync|cnpg|backup -> ForgeOidcLinksUnexpected only (plus unrelated BlackboxProbeFailure/StudiemateriaalProbeStale). No forge HTTPS/SSH probe, no Forgejo metrics (HelmRelease gitea.metrics.enabled=false), no VolSync lastSync / CNPG backup freshness alert, no induced-failure test. Data paths healthy: ReplicationSource devtools/forgejo lastSync 2026-11-28T05:16:54Z Successful (1m54s); forge-pg lastSuccessfulBackup 2026-11-28T03:10:08Z, backups 26/27/28-11 daily + chg-2026-11-26-004 completed; primary forge-pg-2, 2/2 ready, "Cluster in healthy state".
+h | GREEN | chg-2026-11-26-004 executed 08:11:33Z, validated, closed; inc-2026-09-15-002 "resolved" 2026-11-26T08:12:36Z (local log; not yet on origin/main). Re-measured now: /usr/bin/showmount -e 172.16.2.246 -> "/volume1/minio 172.16.2.0/23" (no "*" export left: cluster /23, clusterbackup 172.16.2.0/255.255.254.0, others /24). Controls: nc -z 172.16.2.246 2049 ok, 5001 ok.
+
+k precondition: row h is GREEN, so h does NOT block the drill.
+k itself: still RED (no drill run). kubectl get replicationdestinations -A -> none. Stale gauge volsync_volume_out_of_sync{obj_name="forgejo-restore-t6",obj_namespace="devtools",role="destination"} = 0 still exported by storage/volsync pod volsync-f54884c96-vx85h (running since 2026-06-28T08:14:16Z); no RD/PVC/VolumeSnapshot/Job with t6 or forgejo-restore exists in any namespace -> the series lives only in controller memory.
+
+Drill inputs measured (for 02-drill-plan):
+- forgejo-data PVC 50Gi rook-ceph-block, used 31.0G: packages 29.4G, git 1.5G, actions_artifacts 67M, rest < 3M. Repo dirs: 4 owner dirs, 45 bare repos (*.git at depth 2).
+- forge DB (read-only txn on forge-pg-2): repository=45 (mirror 0, fork 0; 44 in orgs, 1 user-owned), orgs=2, webhook=0, hook_task undelivered=0, push_mirror=0, action_runner (not deleted)=1, login_source=1, issue=0, package_version=1318, pg_database_size(forgejo)=52 MB.
+- Image code.forgejo.org/forgejo/forgejo:15.0.9-rootless@sha256:caf1bca3...; has git 2.52.0, curl, environment-to-ini; runs uid 1000.
+- CNPG operator 1.30.2 (database ns); forge-pg uses in-tree barmanObjectStore, firstRecoverabilityPoint 2026-09-23T10:50:05Z.
+- Workers allocatable 7950m / ~60Gi each; requested cpu/mem: node01 61%/56%, node02 71%/32%, node03 56%/27%. kubectl top: 7-8% cpu, 17-25% mem.
+- Ceph HEALTH_OK; ceph-blockpool MAX AVAIL 748 GiB (raw 14.68% used).
+- devtools quota used: requests.cpu 500m/4, requests.memory 2560Mi/8Gi, requests.storage 98Gi/400Gi.
+- hubble-relay present (kube-system) for isolation evidence.
+
+Repos are referred to by count/org only; no repo or org names in this file.
+No writes: no kubectl apply/patch/delete, no forge API write, no DSM call.

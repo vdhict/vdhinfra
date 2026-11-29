@@ -1,0 +1,58 @@
+chg-2026-11-28-108 inventory, read-only, measured 2026-11-28T11:34:59Z by k8s-engineer (Heph). All times UTC. No token values or hashes read into this file.
+Source: forge-pg-2 (replica) database forgejo, tables access_token, action_runner_token, action_runner. Columns selected exclude token/token_hash/token_salt/token_last_eight.
+last_used for access tokens = updated_unix (Forgejo bumps it on use; created==updated means never used). Registration tokens have no last_used: is_active=f means consumed/rotated, t means still mintable.
+
+== access_token: id | uid | owner | name | scope | all_repos | created | last_used
+4 | 3 | mypka-bot | cluster-wires-pull-1791097190 | read:package | t | 2026-10-04 06:59:50 | 2026-11-20 07:40:37
+6 | 1 | admforgejo | podman-images | write:package | t | 2026-10-05 09:57:14 | 2026-10-13 11:27:50
+8 | 1 | admforgejo | lab-registry-pull | read:package | t | 2026-10-06 12:26:02 | 2026-10-06 19:42:16
+15 | 5 | palamedes | devtenant-build-pull-2026-10-11 | read:package | t | 2026-10-11 14:03:36 | 2026-11-26 07:04:06
+29 | 3 | mypka-bot | larry-2026-10-13-rot | read:misc,write:organization,write:repository,write:user | t | 2026-10-13 11:13:28 | 2026-11-26 11:43:48
+32 | 6 | docs-bot | docs-push-2026-10-13 | write:repository | f | 2026-10-13 11:48:02 | 2026-10-13 11:48:02
+42 | 7 | wires-publisher | cluster-pull-v8-20261022 | read:package | t | 2026-10-22 03:25:08 | 2026-11-26 20:53:08
+52 | 8 | cursus-publisher | cursus-pull | read:package | t | 2026-10-29 06:29:26 | 2026-10-29 06:35:52
+
+== action_runner_token: id | owner_id | repo_id | is_active | created | updated
+1 | 2 |  | f | 2026-10-05 19:23:51 | 2026-11-28 06:17:20
+2 |  | 27 | f | 2026-10-14 12:40:27 | 2026-11-23 18:52:13
+3 |  | 27 | f | 2026-10-14 12:47:16 | 2026-11-23 18:52:13
+4 | 2 |  | f | 2026-11-03 13:48:54 | 2026-11-28 06:17:20
+5 |  | 27 | t | 2026-11-23 18:52:13 | 2026-11-23 18:52:13
+6 | 2 |  | f | 2026-11-23 19:13:54 | 2026-11-28 06:17:20
+7 | 2 |  | f | 2026-11-23 19:15:16 | 2026-11-28 06:17:20
+8 | 2 |  | f | 2026-11-23 19:54:09 | 2026-11-28 06:17:20
+41 | 2 |  | f | 2026-11-24 08:26:00 | 2026-11-28 06:17:20
+42 | 2 |  | f | 2026-11-24 08:36:29 | 2026-11-28 06:17:20
+43 | 2 |  | f | 2026-11-24 08:55:36 | 2026-11-28 06:17:20
+44 | 2 |  | f | 2026-11-27 00:12:13 | 2026-11-28 06:17:20
+45 | 2 |  | f | 2026-11-28 00:14:15 | 2026-11-28 06:17:20
+46 | 2 |  | t | 2026-11-28 06:17:20 | 2026-11-28 06:17:20
+
+== action_runner: id | name | owner_id | repo_id | last_online | last_active | created | deleted_unix
+1 | forgejo-runner-vdhict | 2 | 0 | 1970-01-01 00:00:00 | 1970-01-01 00:00:00 | 2026-10-05 19:24:17 | 1793713696
+34 | vdhwslin01 | 2 | 0 | 2026-11-28 08:07:03 | 2026-11-28 02:27:52 | 2026-11-24 08:52:42 | 
+
+== reference check (names/ids only)
+Method: (1) grep kubernetes/ hack/ .claude/ docs/ for token names: no hits for podman-images, lab-registry-pull, docs-push, cursus-pull. (2) every kubernetes.io/dockerconfigjson secret and every 40-44 char opaque secret value in the cluster was hashed locally (pbkdf2, same as Forgejo) and compared with access_token hashes; only the match table below is printed. (3) Mini ~/.config/containers/auth.json, .netrc, .git-credentials: no match for candidates. (4) ExternalSecret remote keys seen: forge-pull, passkey-point-lab, cluster-wires, forgejo (item names only).
+Live cluster secret -> token id:
+  cursus-gast/courseware-gast-pull -> 52 cursus-pull
+  devtenant-build/devtenant-pull, devtenant-ops (same), lab-passkey/passkey-point-palamedes-pull, lab-passkey-dotnet(-maxsession)/passkey-point-palamedes-pull, passkey-point-e2e/passkey-point-e2e-pull -> 15 devtenant-build-pull-2026-10-11
+  lab-passkey/passkey-point-lab-pull -> 8 lab-registry-pull
+  mypka/cluster-wires-pull-v8 -> 42 cluster-pull-v8-20261022
+  mypka/cluster-wires-registry -> 4 cluster-wires-pull-1791097190
+  (no secret matches ids 6, 29, 32; 29 larry-2026-10-13-rot is used 2026-11-26)
+Deploy keys (not tokens, listed for the do-not-touch check): flux-ro (id 5), vikunja-sync cluster read/write (ids 3,4) all still updated today; untouched.
+
+== decision (14 day cutoff = 2026-11-14)
+KEEP 4  cluster-wires-pull-...  used 2026-11-20, live secret
+KEEP 8  lab-registry-pull       last used 2026-10-06, but live secret lab-passkey/passkey-point-lab-pull holds it (Passkey asleep, wake runbook needs it)
+KEEP 15 devtenant-build-pull    used 2026-11-26, 6 live secrets
+KEEP 29 larry-2026-10-13-rot    used 2026-11-26
+KEEP 42 cluster-pull-v8         used 2026-11-26, live secret
+KEEP 52 cursus-pull             last used 2026-10-29, but live secret cursus-gast/courseware-gast-pull holds it
+KEEP runner_token 46            active, the runner's current token (owner 2); runner id 34 vdhwslin01 active
+DISABLE access_token 6  podman-images   last used 2026-10-13 (46 d), no reference found
+DISABLE access_token 32 docs-push-2026-10-13 never used (created==updated 2026-10-13), no reference found
+DISABLE runner_token 5  repo 27, active, created 2026-11-23 18:52, never consumed, no runner for repo 27 exists, no reference (same is_active=false mechanism as hack/ops/chg-2026-10-05-031-stop-vdhwslin01.py)
+Already inactive (consumed/rotated, nothing to do): runner_token 1,2,3,4,6,7,8,41,42,43,44,45. Runner id 1 forgejo-runner-vdhict is already soft-deleted.
+Note: Forgejo has no "disable" for access tokens, so 6 and 32 are DELETED. Rollback = re-mint (name+scope above); 6 and 32 have no live consumer. Runner token 5 rollback: UPDATE action_runner_token SET is_active=true WHERE id=5.

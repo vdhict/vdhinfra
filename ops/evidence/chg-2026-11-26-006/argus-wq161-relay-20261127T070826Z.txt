@@ -1,0 +1,59 @@
+Argus security review: wq-161 owner-alert-relay (tsk-2026-11-26-907, Larry 080145 option a)
+Reviewed: commit cae1d211 (branch ops/wq-161-owner-alert-relay)
+  hack/ops/owner-alert-relay.sh                sha256 a7773ae790dfbf00...
+  hack/ops/net.vdhict.owner-alert-relay.plist  sha256 99f4775c7c448e61...
+Logged under: chg-2026-11-26-006 (same card; that chg is closed, install should get its own chg line)
+Time: 2026-11-27T07:08:26Z
+VERDICT: GO WITH CONDITIONS. C1 and C2 are needed before the plist is installed. C3 applies after the test.
+
+Evidence
+E1 tests re-run: bash hack/ops/tests/test-owner-alert-relay.sh -> "1..34 failed=0".
+E2 throttle and loss (concern 1, confirmed defect):
+   relay lines 124-125 run "$PKA_ALERT" ... || true, then append the key to sent.tsv unconditionally.
+   pka-alert --for-sander: throttle key = sander-md5(title), THROTTLE_SECS default 21600.
+     A throttled send logs "throttled" and returns 0 (send(), around line 1027).
+     When landed=0 (delivery fail) it returns without a stamp.
+     A missing binary is swallowed by "|| true".
+   In all three cases the episode is recorded as SENT with ledger id "none" and never retried.
+   So a money alert can be lost silently.
+   Emitter: cloud_alert.py ALERT_HOURS=11 (endsAt now+11h), so a pending retry still fires after the 6 h throttle has expired.
+E3 guard refusal path: pka-alert line ~1464 sends a team "alert-routing" alert with "force", which bypasses the throttle.
+   A naive retry-on-no-id would push the team every 5 min for 11 h.
+E4 trust (concern 4, verified):
+   T/B come only from the case template(). AM data (fingerprint, startsAt) only reaches sent.tsv, via grep -F, and the log, @tsv-escaped.
+   There is no eval and no AM summary on the phone.
+   Anchors probe: jq test('^(..)$') on alertnames "x\nFamilyCloudMoneyReopen" and "FamilyCloudMoneyReopen\nzz" -> 0 lines (not multiline).
+   Residual: any in-cluster client that can POST to Alertmanager can trigger the fixed text (bounded to 1 per 6 h per title).
+E5 AM URL scheme = https. The URL is read only from AIOPS_AM_URL and never logged. The topic is never read (alert.env untouched).
+   Ledger fields = host,id,priority,quiet,title,ts,wire. Both the ntfy.sh and the selfhosted paths write the ledger.
+E6 install path (concern 2): the plist points at the main checkout. That checkout is on branch chore/ops-thanos-decom, not main.
+   So the code that runs changes with every branch switch.
+E7 Candidate (concern 5): cloud_alert.py emits FamilyCloudMoneyCandidate only when MONEY_TO_OWNER=false.
+   chg-2026-11-26-006 set it to true. Excluding it is correct.
+
+Conditions
+C1 Before install: append the key to sent.tsv ONLY when this call wrote a ledger id.
+   Match on the ledger "wire" field = sander-<md5 title>, not on the title suffix.
+   When there is no id, log PENDING and retry on the next run.
+   Exception: a guard refusal (pka-alert log "for-sander REFUSED" for this title) is terminal. Record it as REFUSED, never retry (E3).
+   Add tests for two cases:
+     - throttled stub: not recorded, sent on a later run;
+     - refused stub: recorded once, with no second call.
+C2 Before install: install a copy from origin/main to ~/.local/libexec/owner-alert-relay.sh and point the plist at it.
+   Record its sha256 in the change line, and have the post-check compare the sha.
+   Note: uid 501 is shared with myPKA, so this guards against drift, not against myPKA. Do not claim more than that.
+C3 After the live test: remove TestOwnerAlertRoute from ALLOW/template (a commit and a re-install with a new sha).
+   This stops the fixed test text from being re-triggered by anyone who can POST to Alertmanager.
+
+Answers
+Q3 Mini SPOF: a follow-up, not a go-live gate. Today the owner route reaches nobody, so the relay is strictly better.
+   Put the last-ok mtime wire in pka-wires on a card with a date, within 7 days.
+Q5 Excluding Candidate: OK (E7).
+Q6 Test plan: OK. One real daytime send (07:00-23:00) asks nothing of the owner, so AGR-074 is not touched.
+   POST TestOwnerAlertRoute with a short endsAt (<= 30 min).
+   Evidence for the test:
+     - the relay log line with a non-"none" ledger id;
+     - the ledger line (id + wire only);
+     - the --now night dry-run showing HELD.
+   Never quote the topic.
+-- Argus

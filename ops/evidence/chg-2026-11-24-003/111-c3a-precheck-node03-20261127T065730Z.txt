@@ -1,0 +1,19 @@
+# chg-2026-11-24-003 B2 C3a (Argus argus-node02-runner-20261126T114540Z), k8s-engineer, measured 20261127T065730Z (date -u) on vdhmini01
+## C1 (origin/main, clean worktree 4e440040; pp-ci paths unchanged since 62cc0054)
+runner sha256 3a12dacc51755031bd79bfd68b3c932b0b9b71e45e7a3c1ea1b44c44311c7848
+gates.sh sha256 befca58f22d7682a9973e8218bf3662645a192bb8df17ae821085db329a01ae1
+## C4 inputs
+app c3b9b596e467d235ab4082b9c82cf076523b5c30 tree 53e1ae7d41630bdac4e2e86007fd53b90ab4bf58 (checked on the Mini, dirty 0); vs 557e3a6 only Containerfile RUNTIME_IMAGE -> 407bc1e0; SDK_IMAGE 1932ed71, ci/run.sh LINUX_IMAGE 1932ed71, global.json 10.0.115 unchanged
+ref e2e 8f16166bf290868d35d8ecf7da7a0787fdf83eeb tree 46945b76583821a6808bc6d64c5caa93acbe9985
+bundles verify ok: app sha256 f957365215e586b417b42539f8bf72f75f5ac08962d4119372afdf98d6d7802d, ref sha256 f64d1c80038011af62e4fb8512efcefa04ccff585be4356ceecded2acfb9d5fd
+## C3a readback
+ceph health: HEALTH_OK
+postgres16 instances=3 ready=3 phase=Cluster in healthy state primary=postgres16-1
+  postgres16-1 vdhclu01node03 primary
+  postgres16-2 vdhclu01node01 replica
+  postgres16-3 vdhclu01node02 replica
+backup postgres16-daily-20261127023000 completed 2026-11-27T02:30:00Z -> 2026-11-27T02:46:14Z on postgres16-2
+backup postgres16-ppci-20261127t064203z completed 2026-11-27T06:42:04Z -> 2026-11-27T06:57:08Z on postgres16-2
+vdhclu01node01 taints=
+vdhclu01node02 taints=
+vdhclu01node03 taints=

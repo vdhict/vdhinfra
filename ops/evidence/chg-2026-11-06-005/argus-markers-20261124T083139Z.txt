@@ -1,0 +1,28 @@
+# Argus delta review chg-2026-11-06-005: golden pass 1 gated on console markers (commit 704fd390, base f97f41ba)
+# Read-only. No push, no box, no rm. AGR-109: tests are the gate.
+VERDICT: GO with conditions. New C1 = hack/forgejo-runner/vdhwslin01/provision.sh sha256 c22e828852085819e899d2137b2b8a2bdb2ffd006694548a4baadfa6795a88de (commit 704fd390), wrapper vdh-provision-tonight 8a96b6870f4e27238a9948688de8b7c39a2639278e579eda6c1c3dedc18ec061, install-window.sh 72f8881e1cd4605427a4d4ff396099c1e7465e2979a696bc78c7b53f03b2b0b2 (DROPIN_SHA256 unchanged 108c432d...). Supersedes d2f365af.../be4e259f.../e39772cf... (argus-smm-20261124T081242Z.txt).
+
+Evidence:
+- git ls-remote origin refs/heads/main = f97f41ba434b (= base); 704fd390 parent = f97f41ba.
+- git show 704fd390:<path> | shasum -a 256: provision.sh c22e8288...88de, vdh-provision-tonight 8a96b687...c061, install-window.sh 72f8881e...b0b2. Matches the pins in the diff.
+- git diff --name-only f97f41ba 704fd390: 14 files, all under hack/forgejo-runner/vdhwslin01/ (provision.sh, src/vm-golden-build.sh, sudo-window/{install-window.sh,vdh-provision-tonight}, tests/{run-all.sh,golden-console.test.sh}, tests/fixtures/{README.md, 7 logs}). provision.sh delta = the vm-golden-build.sh delta plus its embedded sha header. Nothing outside the stated scope.
+- Argus re-run: SHELLCHECK=mise shellcheck 0.11.0 bash tests/run-all.sh -> rc=0, "golden console tests: 10 passed, 0 failed", ALL GREEN.
+- Real run 3 console (25-golden-build-console-run3-20261124T082656Z.log, 1470 lines) through --check-console: "1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 1302, power down line 1470" rc=0.
+
+Q1 Can the markers be fooled? Yes in principle, not in a way that matters here. In pass 1 only our own seed (no runcmd echo of any marker) and Debian-signed package scripts write to ttyS0; a source that can print fake markers can already poison the golden itself, so this is a liveness gate, not a security boundary. Real failure shapes are all caught (probes in scratchpad argus-probe/): reset after a faked power down -> 2 GRUB, rc=1; truncated tail -> no power down, rc=1; reset loop / no kernel / hang (timeout 1800 rc 124 under set -e) -> RED. Note: cloud-init prints "finished" even when modules fail, so the marker does not prove docker pull succeeded; pass 2 checks ssh, cloud-init.disabled and dockerd only (F2).
+Q2 Order check: NOT what the comment/commit claims. Only power-down-after-finished (last occurrences) is enforced; GRUB < banner < finished is not. Probes: banner moved after finished -> rc=0; finished line spoofed at line 1 before GRUB/banner (real one removed) -> rc=0; "reboot: Restarting system" appended after Power down -> rc=0. Counts of exactly 1 GRUB/1 banner make these unreachable without spoofing, so non-blocking (F1).
+Q3 Fixture hygiene: clean. Grep of all 7 fixtures for PRIVATE KEY, ssh-ed25519/rsa, ecdsa-sha2, SHA256:<b64>, MD5:, randomart, ci-info, AAAA<b64>, MACs, 172.16./192.168., bluejungle, forge, family names, '@' -> only benign hits (systemd-ask-password unit names, getty@, debian-kernel@lists.debian.org). Host key lines kept are only "Your identification has been saved in /etc/ssh/..." (no key, no fingerprint). Remaining identifiers: Debian cloud image PARTUUID/root fs UUID, host CPU freq, "BIOS Arch Linux 1.17.0" (host distro): public/non-secret.
+Q4 Scope: none beyond the stated files and pins. Duration guard fully removed (test asserts no secs/t0/date +%s).
+
+Findings (non-blocking, fix before the next change to vm-golden-build.sh):
+F1 low  console_ok checks only pwr > fin. Make it a real order check on line numbers grub < kern < fin < pwr, require pwr to be the last kernel line (refuse "Restarting system"/"Kernel panic" after or anywhere), and add the three probe shapes above as fixtures.
+F2 low  (pre-existing) pass 2 does not prove cloud-init success or the job image. Add sshv 'cloud-init status --format json' with empty errors and sshv 'docker image inspect node:24-bookworm@sha256:e7add2a4...d413'.
+
+Conditions for today's team boot (before 17:00 local):
+C1  Stage provision.sh c22e8288...88de, wrapper 8a96b687...c061, install-window.sh 72f8881e...b0b2 (pins refuse other bytes). Anything pinned to d2f365af/be4e259f/e39772cf or older is void. Fast-forward push 704fd390 to main (base f97f41ba); right before the push re-check 'git diff --name-only origin/main 704fd390' and + lines. If main moved, stage by sha (git show 704fd390:path), never from the worktree.
+C2  Unchanged from 04-11.
+C3  Unchanged: nsswitch 'sudoers' absent or 'files' only, else stop.
+C4  Unchanged: post-run-checks + fresh 'LC_ALL=C sudo -l -U runner' readback into write-once evidence.
+C5  (now markers) Golden build log + build-console.log into evidence: the "pass 1 console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line N, power down line M" line with M > N, PLUS (covers F2 for today) the build console shows the node:24-bookworm@sha256:e7add2a4...d413 pull line and the verify boot is green. On FAIL (markers refused, pull line absent, or verify fails): stop, power off, no retry loop and no further qemu flag change (no OVMF, no dropping -sandbox, no accel change) without a new review.
+C6  Unchanged: first job VM after registration: vm-console.log shows 1 GRUB boot and a kernel banner; job.qcow2 absent after the job/power-off.
+— Argus

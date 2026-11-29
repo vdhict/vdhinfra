@@ -1,0 +1,38 @@
+# chg-2026-11-24-002 Larry 071300 trip-autopilot a20f3a5 staging, measured 20261125T061723Z (push) / 20261125T061744Z (file). STAGE ONLY: main and source/pka-trip-autopilot NOT moved.
+## practice (forge cluster-wires main 73c860a)
+- trees are NOT vendored on main; image/sources.lock pins each wire by full commit (repo | source | commit), image/fetch-sources.sh exports them at build; trip-autopilot = local:trip-autopilot, forge copy = orphan branch source/pka-trip-autopilot (no merge base with main).
+- earlier bumps: lock-only 'Image vN sources' commits (f230ac4, de869ba, 9cef3de, f1e841f), image pin in a later deploy commit (5379141); trip first locked in 5f3ba77 (d164dfc). 066dbb6 was never locked: lock was still d164dfc.
+- 'main contains a656a2f': not on forge main; a656a2f is a local commit in ~/Code/pka-wires/trip-autopilot (child of 066dbb6, on mack/boarding-heartbeat-on-hotelcheck / mack/2026-11-25-deploy-tv-ref-guard, never on the forge). Its tree differs from edfc47b in 9 files, 20 lines (fixture/name neutralisation); the a20f3a5 line supersedes it. No conflict on cluster-wires.
+## staged
+- local source/pka-trip-autopilot ff 066dbb6 -> a20f3a5 (ancestor check ok); NOT pushed (stage only).
+- atlas/2026-11-25-trip-a20f3a5-bump = 103ff9c5afe9f707811e207209ae0b46ba7eefa2, parent main 73c860a; diff stat vs main:
+   image/sources.lock | 5 ++++-
+   1 file changed, 4 insertions(+), 1 deletion(-)
+## checks
+- client filter v2 (count=373) range origin/main..103ff9c5afe9f707811e207209ae0b46ba7eefa2 plus_lines=4 hit=False
+- client filter v2 (count=373) range d164dfc..a20f3a5 plus_lines=2753 hit=False
+- names: the 4 lock + lines are commit ids, task ids and file names only (read by hand).
+- gitleaks (mise) origin/main..103ff9c: no leaks; trip d164dfc..a20f3a5: no leaks
+- cluster-wires tests on 103ff9c: Ran 156 tests OK (main: OK); trip-autopilot tests on git archive a20f3a5 (python 3.13.15): Ran 67 tests OK; lock: 8 rows, all 40-hex
+## push (forge-push-cli-token.py, one-repo token)
+  remote atlas/2026-11-25-trip-a20f3a5-bump before: absent
+  minted admforgejo token chg-2026-11-24-002-push-20261125061724 (write:repository), value not shown
+  restricted token id 195 to repo id 20: rows 1
+  control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+  git push exit 0
+    remote: 
+    remote: Create a new pull request for 'atlas/2026-11-25-trip-a20f3a5-bump':        
+    remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...atlas/2026-11-25-trip-a20f3a5-bump        
+    remote: 
+    To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     * [new branch]      atlas/2026-11-25-trip-a20f3a5-bump -> atlas/2026-11-25-trip-a20f3a5-bump
+  token rows left: 0; restriction rows left: 0
+  token after delete: GET /api/v1/user -> HTTP 401
+  remote atlas/2026-11-25-trip-a20f3a5-bump after: 103ff9c5afe9f707811e207209ae0b46ba7eefa2 (expected 103ff9c5afe9f707811e207209ae0b46ba7eefa2) MATCH
+  exit 0
+## readback ls-remote (forge-read)
+  103ff9c5afe9f707811e207209ae0b46ba7eefa2	refs/heads/atlas/2026-11-25-trip-a20f3a5-bump
+  73c860ad758651c29efd63eb69a8dbbdb9654667	refs/heads/main
+  066dbb667454bd98716f84fc6c5f3bc0c5d52e86	refs/heads/source/pka-trip-autopilot
+## travel-vdh ref hotelcheck/reservations
+- forge DB (forge-pg-2 primary, read-only): 0 branch rows named like reservation or hotelcheck* in ANY repo; no travel-vdh repo on the forge (only VDHICT/travel-google); ls-remote cluster-wires: 0; Mini ~/Code/pka-wires/travel-vdh: absent. Nothing fetched.

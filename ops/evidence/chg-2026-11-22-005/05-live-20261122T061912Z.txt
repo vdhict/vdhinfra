@@ -1,0 +1,51 @@
+[06:19:12Z] mode=LIVE chg=chg-2026-11-22-005 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-005.tEAdX2 run=20261122T0619Z
+[06:19:12Z] [powercalc] download bramstroker/homeassistant-powercalc v1.27.0 powercalc.zip
+[06:19:13Z] [powercalc] sha256 OK 6ed15a34e2eb4ab776a2ed5f48afdece1fa74a30badf54044e74e93b75376cb3
+[06:19:14Z] [powercalc] GitHub asset digest + tag commit ae00fbf404fac08fb7ec3e2083136d0be4517bc0 OK
+[powercalc] extracted 110 files; manifest domain=powercalc version=v1.27.0
+[powercalc] hacs.json homeassistant min = 2026.4 target 2026.11
+[06:19:15Z] [powercalc] manifest requirements: ['numpy>=1.21.1']
+[06:19:15Z] [powercalc] local tree hash 594c8cb8352a7c1fa9f2e022597b66081b5e8bde9882b9a696ff6e17737af13c (110 files)
+[06:19:15Z] [flightradar24] download AlexandrErohin/home-assistant-flightradar24 v2.6.0 flightradar24.zip
+[06:19:15Z] [flightradar24] sha256 OK c61f574052ac21f2f0129c50adc4dc969a737f74979efb938917767df1a86721
+[06:19:17Z] [flightradar24] GitHub asset digest + tag commit 8df82f5d4b35eaa4abb2dc769a221e6203c5226d OK
+[flightradar24] extracted 317 files; manifest domain=flightradar24 version=v2.6.0
+[flightradar24] hacs.json homeassistant min = 2025.1 target 2026.11
+[flightradar24] release-note: - False `arrived_gate` during post-landing taxi ADS-B gaps (then a spurious `left_gate`) — gate arrival now requires a sustained feed absence, longer while ground speed still looks like taxiing ([#317](https://github.com/AlexandrErohin/home-assistant-flightradar24/issues/317))
+[flightradar24] release-note: > **Important:** After updating the integration, **reload the Flightradar24 integration** (or restart Home Assistant), then **hard-refresh the browser** (or clear the frontend cache) so Lovelace loads the new `flightradar24-tracking-card.js` module. Without a page refresh the UI may keep the previous frontend bundle and the Tracking Card will not appear in **Add Card**.
+[06:19:18Z] [flightradar24] manifest requirements: ['FlightRadarAPI==1.6.1', 'pycountry>=24.6.1']
+[06:19:18Z] [flightradar24] local tree hash 454804b4a8cf37aa246eb3604651b0f2e7bf4dd2116a402fa0a94edbec255dda (317 files)
+[06:19:18Z] live HA version: 2026.11.2
+[06:19:18Z] baseline powercalc entries: Global Configuration:loaded Achtertuin:loaded Bartafel:loaded Bartafel:loaded Bartafel grond:loaded Apparatuur (greenwave GWPN1):not_loaded BackUPS (fibaro FGWP102):not_loaded Bed Links (fibaro FGWP102):not_loaded Bed Rechts (fibaro FGWP102):not_loaded Brother MFP (fibaro FGWP102):not_loaded Computer (fibaro FGWP102):not_loaded CV Ketel (fibaro FGWP102):not_loaded Eetkamer:loaded Hue play 1:loaded Hue Play 1:loaded Kantoor:loaded Kerstboom (osram LIGHTIFY Plug 01):not_loaded Keuken:loaded Lamp 1 Hal:loaded Lamp 2 Hal:loaded Lamp 3 Hal:loaded Lamp Buitenkeuken :loaded Lamp Plafond :loaded Ledstrip Keukenkastjes :loaded Lichtzuil - Linksvoor:loaded Lichtzuil - Middenvoor:loaded Lichtzuil - Rechtsmidden:loaded Lichtzuil - Rechtsvoor:loaded Lichtzuil - Vlondertrap:loaded Mechanische Ventilatie (fibaro FGWP102):not_loaded Netwerk (fibaro FGWP102):not_loaded Netwerk (fibaro FGWP102):not_loaded Oosterse Lamp Stube:loaded Plafond - Links:loaded Plafond - Rechts:loaded Plafond Gameroom :loaded Plafond lamp 1:loaded Plafond lamp 2:loaded Plafond lamp 3:loaded Slaapkamer:loaded Spot - Boom linksachter:loaded Spot - Boom Scheepje:loaded Spot Boom Rechtsachter:loaded Spot grond - Links:loaded Spot grond - Midden:loaded Spot grond - Rechts:loaded Spot Linksachter:loaded Spot Linksmidden:loaded Spot Linksvoor:loaded Spot Rechtsachter:loaded Spot Rechtsmidden:loaded Spot Rechtsvoor:loaded Stube:loaded Terras:loaded Uitbouw:loaded Vaatwasser (fibaro FGWP102):not_loaded Voordeur:loaded Voortuin - Spot Links:loaded Voortuin - Spot Rechts:loaded Wasdroger (fibaro FGWP102):not_loaded Wasmachine (fibaro FGWP102):not_loaded Wijnkoelkast Rood (fibaro FGWP102):not_loaded Wijnkoelkast Wit (fibaro FGWP102):not_loaded Zolder:loaded 
+[06:19:19Z] baseline flightradar24 entries: FlightRadar24:setup_error 
+[06:19:19Z] baseline powercalc entries loaded: 48
+[06:19:21Z] baseline powercalc entities: total=96 usable=0 unavailable_or_unknown=96
+[06:19:21Z] baseline ERROR lines (case-insensitive, powercalc|flightradar24) in current log: 96
+[C2 baseline by logger]   48 homeassistant.config_entries
+[C2 baseline by logger]   48 homeassistant.components.sensor
+[06:19:23Z] baseline loaded entry ids: powercalc=48 flightradar24=0; pre-existing not loaded powercalc entries: 16
+[06:19:24Z] baseline entity gate: bound=94 bound_unavailable=94 with_value=0 total=96
+[06:19:24Z] baseline HA start (sensor.uptime): 2026-11-22T00:43:59+00:00
+[06:19:25Z] installed now: powercalc v1.26.0, flightradar24 v2.3.0
+[backup] live powercalc tree: e681904d26fed5bf952cc5aaa41c1659df1ca178c95db9c93f5a4b532d502139 108
+[backup] live flightradar24 tree: 0e788fc86a9d1a9b0292ba58d708addf9957e75af4419ec21936315acbcccc2b 312
+[06:19:27Z] backup verified: /config/custom_components.bak-chg-2026-11-22-005/custom_components-20261122T0619Z.tar (420 files; extract hash == live hash for both)
+[06:19:28Z] [powercalc] staged + verified at /config/.cc-stage-chg-2026-11-22-005-20261122T0619Z/powercalc (594c8cb8352a7c1fa9f2e022597b66081b5e8bde9882b9a696ff6e17737af13c 110)
+[06:19:29Z] [flightradar24] staged + verified at /config/.cc-stage-chg-2026-11-22-005-20261122T0619Z/flightradar24 (454804b4a8cf37aa246eb3604651b0f2e7bf4dd2116a402fa0a94edbec255dda 317)
+command terminated with exit code 1
+command terminated with exit code 1
+[06:19:30Z] [powercalc] swapped (old kept as /config/custom_components.bak-chg-2026-11-22-005/powercalc.old-chg-2026-11-22-005)
+[06:19:31Z] [flightradar24] swapped (old kept as /config/custom_components.bak-chg-2026-11-22-005/flightradar24.old-chg-2026-11-22-005)
+[06:20:07Z] HA restarted: start stamp 2026-11-22T00:43:59+00:00 -> 2026-11-22T06:20:06+00:00
+[06:20:32Z] gate OK after 20s
+[06:20:32Z] C1 gate: polling every 30s up to 900s
+hack/ops/chg-2026-11-22-005-ha-custom-components.sh: line 167: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-005.tEAdX2/reg.json: cannot overwrite existing file
+[06:21:54Z] C1 t=82s bound=[06:20:35Z] bound_unavailable=ROLLBACK: with_value=restoring/previous component dirs entry_set_equal=1 fr24_loaded=1
+hack/ops/chg-2026-11-22-005-ha-custom-components.sh: line 303: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-005.tEAdX2/pc_loaded1.txt: cannot overwrite existing file
+[06:22:24Z] ROLLBACK: restoring previous component dirs
+command terminated with exit code 1
+command terminated with exit code 1
+[06:22:25Z] ROLLBACK: restored trees hash-identical to pre-change (both components)
+[06:23:39Z] HA restarted: start stamp 2026-11-22T06:21:25+00:00 -> 2026-11-22T06:23:38+00:00
+[06:24:00Z] gate OK after 16s
+[06:24:00Z] RESULT rolled-back

@@ -1,0 +1,40 @@
+chg-2026-11-28-104 step 9 teardown (C6) + VolSync restart (C10), written 20261128T064924Z (date -u)
+
+--- hack/ops/chg-2026-11-28-104-teardown.sh (own call) ---
+2026-11-28T06:39:44Z
+recorded PVs: 3
+deployment.apps/forgejo-drill scaled
+cluster.postgresql.cnpg.io "forge-drill-pg" deleted from forge-drill namespace
+replicationdestination.volsync.backube "forgejo-drill" deleted from forge-drill namespace
+pods left before ns delete: 0
+namespace "forge-drill" deleted
+PV pvc-ec50216b-adc0-4ca1-8a5d-426b1d6507e5 class=rook-ceph-block pv=gone rbd_ls=0 rbd_trash=0
+PV pvc-1a3c5d48-247f-4d07-a36c-5dec6213e3c5 class=rook-ceph-block pv=gone rbd_ls=0 rbd_trash=0
+PV pvc-28d6c857-4120-43bd-a39a-3afb3f51f44c class=openebs-hostpath pv=gone cleanup_pods_not_succeeded=0
+ns forge-drill gone
+TEARDOWN PASS
+rc=
+2026-11-28T06:44:28Z
+
+PV record (name class pool image/path):
+  pvc-ec50216b-adc0-4ca1-8a5d-426b1d6507e5 rook-ceph-block ceph-blockpool csi-vol-22e20324-8a19-486e-9ff3-9eb0894b53f8
+  pvc-1a3c5d48-247f-4d07-a36c-5dec6213e3c5 rook-ceph-block ceph-blockpool csi-vol-278e2833-6227-4b95-8c24-e3ef7eba2057
+  pvc-28d6c857-4120-43bd-a39a-3afb3f51f44c openebs-hostpath  /var/openebs/local/pvc-28d6c857-4120-43bd-a39a-3afb3f51f44c
+
+P9 final (hubble capture 2026-11-28T06:26:19Z .. 2026-11-28T06:44:41Z, 8561 flow lines, 6 cilium agents via exec, raw in session scratchpad):
+  forgejo-drill forwarded egress: forge-drill/5432 96, kube-system/53 286, nothing else
+  forge-drill-pg-1 (instance) forwarded egress: kube-apiserver 6443 only (no MinIO -> never archived)
+  non-probe drill pods forwarded egress outside {kube-dns, MinIO(mover+pg-recovery job), apiserver, own ns}: 0
+  ingress from outside ns: database(CNPG operator):8000 14, host(kubelet probes):8000 644, :3000 110
+
+--- hack/ops/chg-2026-11-28-104-volsync-restart.sh (own call, after plex :45 run finished 06:46:22Z Successful, 0 active jobs) ---
+pre: minute=47 active_jobs=0 pod=pod/volsync-f54884c96-vx85h
+deployment.apps/volsync restarted
+Waiting for deployment "volsync" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "volsync" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "volsync" rollout to finish: 1 old replicas are pending termination...
+deployment "volsync" successfully rolled out
+post: pod=pod/volsync-67c895f844-bf2tw
+pod/volsync-f54884c96-vx85h ready=1/1 restartedAt=2026-11-28T07:47:51+01:00
+post 06:49:03Z: new pod volsync-67c895f844-bf2tw 2/2 Running, deploy 1/1; up{job=volsync-metrics}=1 (new pod); count(volsync_volume_out_of_sync) from new pod = 17 (= 17 ReplicationSources); count(volsync_volume_out_of_sync{obj_name=~"forgejo-restore-t6|forgejo-drill"}) = 0 (stale series gone).
+HelmRelease storage/volsync spec.driftDetection unset -> restartedAt is not reverted; readback of the annotation after the next HR reconcile goes in 08.

@@ -1,0 +1,15 @@
+chg-2026-11-22-010 wq-091 read-only diagnosis after night-4 b4 FAIL (Atlas, measured ~02:10Z 2026-11-26)
+Method: HA template device_attr(...,'configuration_url') -> Shelly Gen3 /rpc/Shelly.GetStatus (GET, read-only). No writes, no reboots.
+
+device                       fw     uptime_d  restart_required  rssi
+sonos_sub (FAILED tonight)   2.0.0  128       true              -70
+sonos_eetkamer               2.0.0  131       true              -65
+sonos_arc_ultra              2.0.0  119       true              -67
+sonos_bartafel               2.0.0  132       true              -67
+sonos_surround_rechtsachter  2.0.0  119       true              -65   (failed 25-11, see 46-)
+sonos_keuken                 2.0.0  34        false             -54
+sonos_surround_linksachter   2.1.1  1         false             -62   (OK ref)
+sub: S3SW-001P8EU, fw_id 20260710-101127/2.0.0-g87fbfa4, available stable 2.1.1.
+
+Finding: every 2.0.0 device with restart_required=true and >100 d uptime does not flash on update.install (sub tonight, rechtsachter 25-11: no reboot, installed stays 2.0.0, in_progress false). Keuken (restart_required=false, 34 d) is the only 2.0.0 device without the flag.
+Inference (not proven): a pending restart blocks the OTA; the team decision for rechtsachter on 27-11 (one device restart before update) is the test of that.

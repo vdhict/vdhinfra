@@ -1,0 +1,15 @@
+# chg-2026-11-06-005 run 4 pass 2 (verify boot) failure, offline diagnosis 2026-11-24 (box off)
+symptom: provision log ends "vm-golden-build: pass 2: verify without seed ..." then EXIT=1 at 08:35:23Z;
+         no FAIL line, no verify-console.log in run-20261124T093401, no qemu process, no journal/kernel entry.
+cause (from QEMU source, system/vl.c qemu_init): qemu_process_early_options() (line ~3777) applies -sandbox
+  (parse_sandbox, seccomp) BEFORE qemu_maybe_daemonize() (line ~3780) -> os_daemonize() calls fork().
+  qemu-seccomp.c: spawn=deny maps fork/vfork/execve and clone-without-thread-flags to SCMP_ACT_ERRNO(EPERM).
+  os-posix.c os_daemonize(): "pid = fork(); ... else if (pid < 0) { exit(1); }" -> silent exit 1 before any
+  chardev (serial file) is created (qemu_create_early_backends comes later) -> matches every observation.
+  Under set -e, vm-golden-build stops silently on that exit 1.
+scope: vm-golden-build pass 2 AND vm-dispatch start_vm both use -daemonize with -sandbox ...,spawn=deny,
+  so every job VM would fail the same way. Never hit before: runs 2/3 never reached pass 2.
+source: gitlab.com/qemu-project/qemu master (os-posix.c, system/qemu-seccomp.c, system/vl.c), fetched 2026-11-24;
+  the box runs qemu 11.1.2 (not checked against the exact tag).
+proposed fix (needs Argus review): keep -sandbox spawn=deny; drop -daemonize; start qemu from bash in the
+  background (qemu ... & ; pid=$!) with -pidfile kept, in both scripts. No other qemu flag change.

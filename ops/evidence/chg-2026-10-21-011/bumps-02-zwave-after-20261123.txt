@@ -1,0 +1,7 @@
+2026-11-23T08:10:03Z
+commit 63d3ae47 on origin/main; flux ks zwave-js-ui applied main@sha1:63d3ae47; hr zwave-js-ui applied 3.7.3
+pod zwave-js-ui-0 Ready=true imageID ghcr.io/zwave-js/zwave-js-ui@sha256:0f3ad23ccf5ff2256ad8cc060ab0fc987b8f52a8427eac337f93b058fa628f35
+node --version in running pod: v24.22.1
+after: server 3.12.0 driver 15.32.3 success=true nodes=29 ready=28 notDead=28
+only non-ready node: 42 status=3 (Dead) interviewStage Complete; dead count unchanged (28 notDead before and after); a dead node cannot re-confirm readiness after a driver restart
+verdict: PASS (driver ready, node count 29 = 29)

@@ -1,0 +1,25 @@
+chg-2026-11-28-104 C10/C11 follow-up after the VolSync restart (06:47:51Z) and teardown, written 20261128T074601Z (date -u)
+
+next run of EVERY ReplicationSource after 06:48:04Z (kubectl get replicationsources -A, read 07:45:43Z):
+  devtools/forgejo 2026-11-28T07:16:58Z Successful pruned=null
+  dispatcharr/dispatcharr 2026-11-28T07:30:15Z Successful pruned=null
+  family-ai/hermes-profiel-1 2026-11-28T07:25:18Z Successful pruned=null
+  family-ai/hermes-profiel-2 2026-11-28T07:30:15Z Successful pruned=null
+  family-ai/hermes-profiel-3 2026-11-28T07:35:12Z Successful pruned=null
+  family-ai/open-webui 2026-11-28T07:20:12Z Successful pruned=null
+  home-automation/esphome 2026-11-28T07:00:31Z Successful pruned=null
+  home-automation/home-assistant 2026-11-28T07:00:48Z Successful pruned=null
+  home-automation/mealie 2026-11-28T07:00:33Z Successful pruned=null
+  home-automation/node-red 2026-11-28T07:00:31Z Successful pruned=null
+  home-automation/zigbee2mqtt 2026-11-28T07:00:31Z Successful pruned=null
+  home-automation/zwave-js-ui 2026-11-28T07:00:34Z Successful pruned=null
+  jellyfin/jellyfin 2026-11-28T07:20:12Z Successful pruned=null
+  media/plex 2026-11-28T07:45:41Z Successful pruned=null
+  media/radarr 2026-11-28T07:00:37Z Successful pruned=null
+  ntfy/ntfy 2026-11-28T06:50:15Z Successful pruned=null
+  vikunja/vikunja 2026-11-28T07:40:14Z Successful pruned=null
+  => 17/17 Successful (Argus counted 6; 17 exist). forgejo RS 07:16:58Z Successful (1m58s); lastPruned null on all (no prune due in the window).
+
+forge-pg backup chain (07:45:51Z): ready=2 ContinuousArchiving=True; pg_stat_archiver last_archived_wal ...3B000000D4 at 07:43:22Z (pre 06:23:20Z ...C4, step-8 06:38:20Z ...C7), failed_count 1 unchanged since pre-drill; ScheduledBackup forge-pg-daily suspend unset, last 2026-11-28T03:10:00Z, next 2026-11-29T03:10:00Z; lastSuccessfulBackup 2026-11-28T03:10:08Z.
+VolSync: deploy restartedAt=2026-11-28T07:47:51+01:00 still present; HelmRelease storage/volsync Ready=True, driftDetection unset, no reconcile reverted it (single restart, logged).
+Ceph HEALTH_OK; namespace forge-drill NotFound.

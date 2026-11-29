@@ -1,0 +1,66 @@
+tsk-2026-11-22-121 — Studio (vdhllmsrv01, M1 Max 64 GB) 64k context investigation. READ-ONLY: no config change, no restart.
+Written 20261122T211123Z (date -u). Measurements 2026-11-22T21:04:52Z..21:12Z. Benchmark text = synthetic lorem filler only.
+
+1. INSTANCES (launchd user agents, ~/Library/LaunchAgents)
+- household Ollama v0.34.0: label com.sander.pka-household-ollama, 127.0.0.1:11434, pid 1357.
+  env: OLLAMA_CONTEXT_LENGTH=32768 NUM_PARALLEL=2 MAX_LOADED_MODELS=2 KV_CACHE_TYPE=q8_0 FLASH_ATTENTION=1 KEEP_ALIVE=20m MAX_QUEUE=16
+  NUM_PARALLEL=2 has no measured effect: every llama-server start in its log is "-np 1" (all models, all loads).
+- local-bench Ollama v0.34.0: label com.sander.pka-local-bench-ollama, 127.0.0.1:11435, pid 1339.
+  env: no CONTEXT_LENGTH (Ollama default), NUM_PARALLEL=1 MAX_LOADED_MODELS=1 KEEP_ALIVE=5m, no KV_CACHE_TYPE (f16), no FLASH_ATTENTION.
+- household MTPLX (MLX) 2.12.0: label com.sander.pka-household-mtplx, 127.0.0.1:8765, pid 1353, served_id household-chat,
+  pin qwen36-35b-a3b-optimized-speed; config ~/household-ai/mtplx/config/household-mtplx.json context_window=65536,
+  max_active_requests=1, session_bank_max 8G. Footprint 20 GB (19 GB IOAccelerator).
+- No image-generation process running at measurement time.
+
+2. MODELS / CONTEXT
+- No Modelfile on 11434 sets num_ctx (ollama show --parameters, all 11 models). Effective ctx = request num_ctx, else server default.
+- 11434 qwen3.6:35b-a3b-mtp-q4_K_M: loaded, 22.6 GB all VRAM, ctx 32768 (OLLAMA_CONTEXT_LENGTH). runner: -c 32768 -np 1 --cache-type-k/v q8_0 --flash-attn on, MTP draft.
+- 11434 others (qwen3:30b-a3b, qwen3-vl:2b/4b/8b, qwen3.5:9b, qwen3.8:27b, gemma4:26b, glm-ocr): server default 32768 unless the request sets num_ctx.
+  Log: qwen3.8:27b has been loaded with -c 65536 three times (2026-09-16).
+- 11435: no models loaded; same model store (~/.ollama/models); default ctx (4096 for Ollama default unless request sets it).
+- 8765 MTPLX household-chat: 65536 already.
+
+3. KV MEMORY (computed from GGUF; checked against llama.cpp log lines)
+qwen35moe (35B-A3B): 40 blocks + 1 MTP; full_attention_interval 4 -> 10 attention layers (log: "10 layers"), kv_heads 2, head_dim 256.
+  + MTP layer: own KV, always f16. + recurrent SSM state ~63 MiB/sequence, constant. compute buffer ~250 MiB (32k 244.7, 64k 250.5 measured).
+  KV per token (10 layers): f16 20 KiB, q8_0 10.6 KiB, q4_0 5.6 KiB
+                 32k        64k
+  f16          640 MiB   1280 MiB
+  q8_0         340 MiB    680 MiB   (32k q8_0 = 340.00 MiB measured in log)
+  q4_0         180 MiB    360 MiB
+  MTP f16       64 MiB    128 MiB   (measured 64.00 MiB at 32k)
+  x NUM_PARALLEL n (only if Ollama ever starts -np n): multiply KV + SSM state by n. Today -np 1.
+qwen3.8:27b (qwen35 dense): 16 attention layers, kv 4x256: f16 2.0/4.0 GiB, q8_0 1.06/2.13 GiB (1088 MiB measured), q4_0 0.56/1.13 GiB; MTP f16 128/256 MiB
+qwen3:30b-a3b (qwen3moe, all 48 layers attention, kv 4x128): f16 3.0/6.0 GiB, q8_0 1.59/3.19 GiB, q4_0 0.84/1.69 GiB
+qwen3-vl:8b (36 layers): q8_0 2.39/4.78 GiB (2448 MiB at 32k measured)
+
+BUDGET. Metal working set (llama.cpp "free device memory") 52769 MiB = 51.5 GiB; physical 64 GiB; iogpu.wired_limit_mb 0.
+  Resident now: MTPLX ~20 GiB + household 35B 21.05 GiB = ~41 GiB -> ~10 GiB headroom.
+  35B at 64k q8_0: +0.34 GiB KV +0.06 GiB MTP -> ~21.5 GiB. Fits.
+  Risk that exists already at 32k: MAX_LOADED_MODELS=2 lets a 2nd household model load next to the 35B, and Ollama does not
+  see MTPLX's 20 GiB (log: "gpu memory available 51.3 GiB" while both were resident). 35B + qwen3:30b-a3b at 32k q8 ~ 21.1+17.3+1.6 = 40 GiB + MTPLX 20 = ~60 GiB;
+  at 64k ~ 61.6 GiB. Over the 51.5 GiB working set either way; 64k adds ~1.9 GiB to that worst case.
+
+4. BENCHMARK (local-bench :11435, qwen3.6:35b-a3b-mtp-q4_K_M, f16 KV, per-request num_ctx, think=false, num_predict 128, temperature 0)
+Gate before each run: kern.memorystatus_vm_pressure_level==1, household last POST >120 s, 0 established conns on 11434.
+  MEASURED num_ctx 32768:  1.9k tok: prefill 848 tok/s, gen 65.9 tok/s (first load 3.4 s)
+                           8.0k tok: prefill 808 tok/s, TTFT 9.9 s, gen 61.2 tok/s
+                          29.3k tok: prefill 614 tok/s, TTFT 47.8 s, gen 50.0 tok/s
+  MEASURED num_ctx 65536:  8.0k tok: prefill 743 tok/s, TTFT 10.7 s (+8.8 s runner reload), gen 61.2 tok/s
+  ABORTED at 21:09:36Z: pressure level 1 -> 2 (warning) right after the 64k reload. Cause: second resident copy of the 35B weights
+    in the bench runner (footprint 24 GB, wired 25.4 GB), NOT the KV (64k f16 delta ~0.7 GiB). Unloaded with keep_alive 0 at 21:09:47Z;
+    pressure back to 1 at 21:09:52Z; swap used 406.5 MB; household runner pid 67447 untouched (same expires_at); MTPLX logged
+    pressure_trim level 2, bank_entries_evicted 0 (57 trims in its log historically: the mailcontrole 4-hourly load on :11435 is the same pattern).
+  ESTIMATED (not measured): 30k @64k ~48-52 s TTFT, ~50 tok/s gen; 60k @64k ~125-180 s TTFT (avg prefill ~350-470 tok/s), ~38-42 tok/s gen.
+  Note: gen tok/s on lorem filler with MTP drafting is not representative of real text acceptance.
+  q8_0 KV cannot be set per request (server env OLLAMA_KV_CACHE_TYPE, needs flash attention); household already runs q8_0.
+
+5. CONSUMERS
+- Family chat (Open WebUI, cluster family-ai) -> api.<zone> -> Caddy (Studio) -> MTPLX :8765 household-chat, ctx 65536 already.
+  Open WebUI manifests not in vdhinfra (cmdb: family-ai bundle); pka-wires family-ai-cluster/bin/render-bundle sets context_length 65536 (Hermes).
+- Herdr agents on Studio (Codex /v1/responses, Claude-style /v1/messages) -> household :11434. OpenAI/Anthropic-compat endpoints cannot pass num_ctx,
+  so they get OLLAMA_CONTEXT_LENGTH=32768. Recent prompts 12-16k tokens (llama-server log). Active today until 21:00:25Z.
+- Local-first routing (estate pka-run "ollama run <model>" on the Studio): server default 32768. No separate router service found.
+- Client workload (pka-wires, config only, data not opened): household :11434, qwen3:30b-a3b + qwen3-vl:8b vision, no num_ctx -> 32768 default.
+- Other household :11434: plaud-drop pins 32768; beeper digest 16384; studiemateriaal 8192; ha-voice 8192; doc extraction default.
+- local-bench :11435: mailcontrole 16384 (35B, 4-hourly at :05 local); vdh-calendar 8192.

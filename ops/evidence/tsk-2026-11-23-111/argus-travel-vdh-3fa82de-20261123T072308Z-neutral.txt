@@ -1,0 +1,62 @@
+Argus review: pka-travel-vdh tripit-pro/trips-and-calendars head 3fa82dead27a against deployed pin b510f6a0516c
+(cluster-wires image/sources.lock line 26). tsk-2026-11-23-111. Measured 2026-11-23T07:23Z. Read-only; nothing pushed, no cluster writes.
+
+VERDICT: NO-GO for 3fa82de as it stands. It becomes GO once C1 is met and C2-C3 are handled (code itself is sound).
+
+1 Mail egress: PASS
+  - graph.py, senders.py, dedup.py unchanged since b510f6a (git diff empty). Read-only Graph GET allowlist unchanged.
+  - New modules (classes, stays, trips, project, replay): no urllib/requests/socket/subprocess; no model endpoint
+    of any kind. The only URLs are mail deep links (project.py:56,58), written into dry projection files only.
+  - Bodies go only to the local parsers. report() prints counts/keys/domains; graph.log only on failure.
+  - LOW L1: parse.py:203 "parse refused: %s" % e and sync.py:234 str(e)[:300] can echo short body-derived
+    fragments (dates, airport codes) into stdout and unparsed.json. Use fixed reason codes.
+2 Fixture hygiene: FAIL
+  - HIGH H1: tests/fixtures/subjects.txt lines 6, 11, 16 hold real-looking mail subjects: the owner's full name and
+    two booking references that do not follow the TEST pattern (hotel + airline). An airline booking code plus a
+    surname is enough to manage a booking. Present in commits 7f6c703, 0bd2af2, 4b6940f, 3fa82de. The Containerfile
+    copies the whole wire tree (incl. tests/fixtures) into the runtime image.
+    legs-sample.json flight numbers and dates match a plausible real itinerary.
+  - MEDIUM M1: a third party's (hotel contact) real full name and personal mail address. Already deployed in
+    senders.py at b510f6a; now spread to classes.py, SPEC/README, 4 fixture file names and the tests.
+  - The HTML fixtures themselves are synthetic (Testa Passagier, example.invalid, TEST refs, 000 phone numbers).
+  - VERIFY V1: the transavia-changed.html passenger first names and birthdate: one first name occurs in 57 files in
+    other house wires. Inconclusive; replace with obviously fictional names.
+3 Dependencies: PASS
+  - requirements.lock: same 3 packages (cffi 2.1.1, cryptography 46.0.3->50.0.2, pycparser 3.0); nothing new.
+  - All 59 cryptography sha256 hashes match the PyPI 50.0.2 release (comm: 0 missing).
+  - requirements-ci.lock (55 pkgs: pip-audit, cyclonedx and their dependencies) is CI-only. The Containerfile
+    installs only requirements.lock (--require-hashes --no-deps) and the test stage only requirements-dev.lock.
+  - LOW L2: ci.yml uses checkout@v4 and upload-artifact@v3 by tag, not SHA.
+4 Shadow guard: HOLDS
+  - Live cronjob mypka/travel-vdh SUSPEND=True. Live configmap travel-vdh-config-5fbh42tgf6 WIRE_MODE=shadow.
+  - The wire-run shadow path never passes --no-dry-run and loads shadow_guard (refuses Google/MS writes and push).
+  - The new code has no Google writer. --project-out and --no-dry-run are mutually exclusive (argparse error);
+    the runner passes neither. Dry run writes nothing (test_dry_run_writes_nothing...).
+  - No network change and no secret change in the diff (networkpolicy/externalsecret not in the wire repo).
+5 CI rerun in scratch (git archive 3fa82de; uv venv 3.13 from both hash locks; PY="python -I"):
+  - Ran 78 tests OK; traceability TV-01..12; SBOM 3 components; pip-audit "No known vulnerabilities found" x2;
+    "== ci green". Not run against real mail. The 72 -> <=14 gap claim is not verified (needs real mail).
+
+CONDITIONS
+  C1 (blocking): replace subjects.txt lines 6/11/16 with synthetic subjects, then land as ONE squashed commit on
+     b510f6a so that no intermediate commit carrying them reaches the forge or an image. Re-run the grep for the
+     two refs and the surname: it must return 0 in every reachable commit. Ask the owner whether the two real
+     bookings need their management codes treated as exposed (only local so far: the bare backup is still at b510f6a).
+  C2: tests and fixtures use a synthetic address (patch <the client> / senders.TRAVEL_ADDRESSES in the tests);
+     drop the third party's surname from comments/SPEC; prefer the address in config over code.
+  C3: fictional passenger names and birthdate in transavia-changed.html (V1); L1/L2 in the next round.
+
+CCNP CHECK (for Atlas): CONFIRMED
+  - mypka-tenant-egress-boundary (valid, selector namespace=mypka) egressDeny toCIDRSet includes 172.16.0.0/12,
+    plus host/remote-node entities. Cilium v1.19.8.
+  - Cilium docs: deny takes precedence over allow from any CNP, CCNP or K8s NetworkPolicy, independent of CIDR
+    specificity. Deny is evaluated in the datapath before L7/FQDN allows, so a toFQDNs name resolving into 172.16/12
+    is still dropped.
+  - Not absolute in general: (a) ClusterNetworkPolicy admin-tier/pass verdicts would change ordering, but that CRD is
+    not installed here; (b) hostNetwork pods bypass endpoint policy, but mypka is PSA enforce=restricted and no
+    mypka workload uses hostNetwork; (c) an old CIDR-precedence bug was fixed long before 1.19.
+  - So a mypka Job cannot reach the Studio at 172.16.2.200. Not probed live (read-only); a Hubble drop check from a
+    canary Job would be the empirical proof.
+— Argus
+
+[Atlas 2026-11-23: one client name in this file replaced by <the client>; original kept outside the repo]

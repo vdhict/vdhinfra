@@ -1,0 +1,12 @@
+wrapper chg-2026-11-24-003-palamedes-package-token-sign-v4-desk-c3b9b59.py sha256 30d5971714cfc4987f2f0dac3cf1cbd0ebd7fcdb2951f209e07c04736c1cf6e1
+TMPDIR /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF
+palamedes token rows before: 1 (ids 15)
+token file exists, 0 bytes, mode 600 (truncated by run4): reused in place
+minted palamedes token chg-2026-11-24-003-desk-c3b9b59-20261126114948, value not shown, length 40
+scope readback (forge DB): write:package
+token file written mode 600
+sign run exit 0 (log ops/evidence/chg-2026-11-24-003/107-desk-c3b9b59-20261126T114948Z-sign.log)
+token file truncated to 0 bytes
+token rows left with name chg-2026-11-24-003-desk-c3b9b59-20261126114948: 0
+palamedes token rows after: 1 ids 15 (before 1 ids 15): EQUAL
+token after delete: GET /api/v1/user -> HTTP 401

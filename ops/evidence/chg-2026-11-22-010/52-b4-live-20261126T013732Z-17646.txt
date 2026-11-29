@@ -1,0 +1,18 @@
+[01:37:32Z] chg=chg-2026-11-22-010 batch=b4 mode=live run=20261126T013732Z-17646 main_pid=17646 bash=3.2.57(1)-release
+[01:37:32Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/52-b4-live-20261126T013732Z-17646.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261126T013732Z-17646 pod-work=/config/.chg-2026-11-22-010/20261126T013732Z-17646 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.Whwve6
+[01:37:32Z] script sha256=2f85e8c7e360c92871f71f4eeb2d7ac5714224a92f6ebadbd162c3ba6e9c6419
+[01:37:32Z] window OK (local 02:37)
+[01:37:32Z] HA version 2026.11.2 state RUNNING
+[01:37:33Z] [update.verlichting_schuur_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.verlichting_schuur pre-state=off
+[01:37:33Z] [update.verlichting_schuur_firmware] already on 2.1.1 - nothing to do
+[01:37:34Z] [update.sonos_play_1_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_play_1 pre-state=on
+[01:37:34Z] [update.sonos_play_1_firmware] already on 2.1.1 - nothing to do
+[01:37:34Z] [update.sonos_achtertuin_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_achtertuin pre-state=on
+[01:37:34Z] [update.sonos_achtertuin_firmware] already on 2.1.1 - nothing to do
+[01:37:34Z] [update.sonos_surround_linksachter_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_surround_linksachter pre-state=on
+[01:37:34Z] [update.sonos_surround_linksachter_firmware] already on 2.1.1 - nothing to do
+[01:37:34Z] [update.sonos_surround_rechtsachter_firmware] SKIPPED by operator
+[01:37:34Z] [update.sonos_sub_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_sub pre-state=on
+[01:42:35Z] [update.sonos_sub_firmware] NOT OK after 300s: installed=2.0.0 in_progress=false switch=on (pre on)
+[01:42:35Z] STOP b4: update.sonos_sub_firmware failed - no further devices
+[01:42:35Z] RESULT b4 live=FAIL skipped: update.sonos_surround_rechtsachter_firmware

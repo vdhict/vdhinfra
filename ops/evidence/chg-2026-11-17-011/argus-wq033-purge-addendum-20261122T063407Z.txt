@@ -1,0 +1,9 @@
+Argus addendum to argus-wq033-purge-20261120T180838Z.txt, measured 20261122T063407Z on vdhmini01 (up 3 days, no reboot). Counts only.
+- The background worktree scan from the review finished: worktree-hits=0. This matches the GO.
+- The purge ran: changes.jsonl line 5933 records "OK 11 paths gone 2026-11-20T18:09:02Z" with family-ai-bundle files=5694 = baseline (I2 met).
+  Readback now: all 9 /private/tmp trees absent; appr030, p101 and the wt-wq033 worktree absent. Commit ecc06f1f still holds the script, sha256 b74afdce...1870.
+- New, separate from this script: ~/family-ai-bundle has 0 entries, mtime 2026-11-21T18:35:23 local, which is a day after the purge.
+  The contents are in ~/.team-trash/2026-11-21 (19 entries, 5935 files; e0eed8c-appraisal1 and 8d8d27a-web7m6-huiswerk1-lesstof4-f4 present), so they were moved, not deleted.
+  Larry 123700 (2026-11-21) announced only 9 superseded builds plus lesstof2 going to the trash, and listed the rest as staying.
+  Atlas 124154: no rollback depends on the folder. No change-log line covers the full emptying. For Atlas to confirm with Mack. Not a security finding.
+— Argus

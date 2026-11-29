@@ -1,0 +1,96 @@
+Argus delta review: chg-2026-11-06-005 / chg-2026-10-05-031, wq-119 vdhwslin01 idle-poweroff C1-C3 fix (Mack)
+Range 148ac5c4..7c3dd1a7965d732045b2d5f623a45338616cca04 (one commit). Measured 2026-11-26 11:43-11:45Z on vdhmini01,
+read-only; scratch clone argus-idle-c1c3-114327 (base ~/.team-work/2026-11-23-vdhinfra-b3, bundle fetched into it).
+Baseline: my 2026-11-24 verdict argus-idle-poweroff-20261124T193433Z.txt (C1-C3 blocking/same build, C4 on-box).
+AGR-109: tests are the gate. No secret value printed. No client term.
+
+VERDICT: GO (qa_passed). C1 and C2 closed; C3 closed on its core (non-root user, no RW /run). Some C3 extras are open as
+low, non-blocking findings. Atlas may re-pin provision.sh 8499cdd1... and roll out under C4 (restated below).
+
+MEASURED (provenance + scope)
+- Bundle sha256 040ecbad1ebffd4326571e1f77ed3c857f1db5e11c8c0cb6193730ef6aeca2af (matches). git bundle verify: requires
+  148ac5c4fe5c..., head 7c3dd1a7965d.... Parent of 7c3dd1a7 = 148ac5c4. Worktree mack-c1c3 HEAD = 7c3dd1a7, porcelain empty.
+- git diff --stat 148ac5c4 7c3dd1a7: 8 files, +207 -98, ALL under hack/forgejo-runner/vdhwslin01/ (0 files outside).
+  README, provision.in.sh, provision.sh (generated), src/idle-poweroff.sh, src/input-sampler.sh,
+  src/vdh-input-sampler.service, tests/idle-poweroff.test.sh, tests/input-sampler.test.sh.
+  + lines: 0 hits for token/passw/secret/BEGIN/ghp_/curl/wget/http.
+- provision.sh sha256 8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c (matches the brief).
+  ./build.sh --check: "provision.sh is in sync", rc 0. sudo-window/install-window.sh:13 and vdh-provision-tonight:20 still
+  pin 2deed799... (old), as intended.
+
+TESTS (on the Mini, from the clone at 7c3dd1a7)
+- tests/idle-poweroff.test.sh: "idle-poweroff tests: 43 passed, 0 failed" rc 0
+- tests/input-sampler.test.sh: "input-sampler tests: 10 passed, 0 failed" rc 0
+- tests/sudo-check.test.sh:    "RESULT: pass=14 fail=0" rc 0
+- tests/nft-guard.test.sh:     "nft-guard tests: 11 passed, 0 failed" rc 0
+- Mutations (my own, each a one-line change to src/idle-poweroff.sh in a copy; suite must go red):
+  INPUT_QUIET_MIN_S 3600->900            -> 42/1 red ("input 3599 s ago -> keep" got POWEROFF)
+  audio RUNNING keep removed            -> 41/2 red (both RUNNING cases)
+  unreadable-PCM keep removed           -> 42/1 red ("unreadable PCM status -> keep")
+  seat0 check removed                   -> 41/2 red (seat empty, seat1)
+  "at most one early session" removed   -> 42/1 red ("two early seat0 sessions -> keep")
+  class user* narrowed to == "user"     -> 41/2 red (user-incomplete, user-light)
+  So every C1/C2 guard is pinned by a test that fails without it.
+
+C1 (presence beyond USB): CLOSED.
+- idle-poweroff.sh 4b: for every /proc/asound/card*/pcm*/sub*/status, grep -Ex '(state:)?RUNNING' -> KEEP "audio is playing";
+  grep rc other than 1 (unreadable) -> KEEP "cannot read audio status". It covers capture streams too (stricter than asked).
+  No cards (nullglob) = no audio keep.
+- INPUT_QUIET_MIN_S=3600 (:40). Tests "input 3599 s ago -> keep", "input exactly 60 min ago -> poweroff".
+- Not done (was recommended, not required): seat warning + 5 min grace.
+- Residual (info): Bluetooth audio through PipeWire's bluez path and PAUSED streams are not ALSA RUNNING; the 60 min input
+  window is the remaining guard there.
+C2 (autologin exemption): CLOSED.
+- Class user* counts (:96); EXCLUDED_USERS agent/runner unchanged; Remote must be "no" (else KEEP); Seat must be "seat0"
+  (else KEEP, :101); start <= 180 s (else KEEP); a second early session -> KEEP "additional early seat0 session" (:106-107).
+- Not done: Name == configured autologin user. ACCEPTED: the autologin account is the owner's own account, so a name check
+  cannot tell the owner from the autologin; Seat0 + Remote=no + single + <= 180 s is the real bound. (info I1)
+- info I2: classes not starting with "user" are skipped (continue), so a future interactive class with another prefix
+  would fail open. Today's systemd classes are covered.
+C3 (sampler least privilege): CLOSED on the core, extras open (low L1).
+- Unit: User=vdh-sampler; RuntimeDirectory=vdh-input, Mode 0755, Preserve=restart (stop removes the dir -> no state ->
+  idle-poweroff KEEPs: fail-closed); ReadWritePaths=/run REMOVED; CapabilityBoundingSet= (empty); PrivateDevices=yes;
+  ProtectKernelModules, ProtectControlGroups, RestrictAddressFamilies=AF_UNIX, MemoryDenyWriteExecute, SystemCallFilter=
+  @system-service, LockPersonality, RestrictNamespaces; kept NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp.
+- provision.in.sh:341-342 useradd --system --no-create-home --shell /usr/bin/nologin vdh-sampler; uninstall userdel
+  vdh-sampler (:780); sampler installed 0755 root:root (:427) in a 0755 root dir (:365), so vdh-sampler can exec, not modify.
+- State moved to /run/vdh-input/state in sampler, idle-poweroff and uninstall consistently.
+- L1 open (non-blocking, next build): PrivateNetwork=yes, ProtectKernelTunables=yes, RestrictSUIDSGID=yes not set (largely
+  covered by AF_UNIX-only, no caps, NoNewPrivileges); idle-poweroff does not check the state file's owner uid/mode
+  (the file is under a vdh-sampler-owned dir in root-only /run, so this is defense in depth); no journal line when
+  last_input changes (passive measurement C4.6 falls back to the 5-min idle-poweroff lines).
+
+148ac5c PART (GO'd 24-11 with conditions): STILL HOLDS. Unchanged apart from the state path: marker + started_by=team +
+boot_id match (:53-58), uptime >= 7200 (:61-63), runner symlink refusal + job-active + last-job-end >= 3600 (:67-78),
+logind list/show failures KEEP, missing Name/Class KEEP, Remote unreadable KEEP, start time unreadable KEEP, state -f/!-L,
+single read, all keys present, boot_id match, heartbeat 0..30 s, quiet counted from max(since, last_input), future time
+KEEP (:121-141), poweroff --check-inhibitors=yes (:145). Sampler: no xhci row -> no state write (:55-59).
+
+C4 (ROLLOUT, stays open; restated precisely)
+C4.0 Re-pin: one commit that changes only PROV_SHA256 in sudo-window/install-window.sh and sudo-window/vdh-provision-tonight
+     to 8499cdd1... and the dependent WRAP_SHA256 / sudo-window/pin.sh value; nothing else. Re-run sudo-check (14/0) and
+     build --check after the re-pin; record. Provision only from that pinned commit on origin/main.
+C4.1 On the first team boot after provision: `grep xhci_hcd /proc/interrupts` shows >= 1 row; `systemctl is-active
+     vdh-input-sampler` = active; `systemctl show vdh-input-sampler -p User -p CapabilityBoundingSet -p
+     RestrictAddressFamilies -p PrivateDevices` = vdh-sampler / empty / AF_UNIX / yes; the MainPID runs as vdh-sampler;
+     record the `systemd-analyze security vdh-input-sampler.service` overall exposure line. The unit was never started
+     on real Arch: if it fails under the syscall filter or MemoryDenyWriteExecute, the box stays on (no state = KEEP);
+     record it, nothing is broken.
+C4.2 `stat -c '%U %a %n' /run/vdh-input /run/vdh-input/state` = vdh-sampler 755 / vdh-sampler, not group- or
+     world-writable; heartbeat advances across two reads >= 4 s apart; boot_id equals this boot.
+C4.3 `ls /proc/asound/card*/pcm*/sub*/status` as root: record the count. If 0, the audio guard covers nothing on this box:
+     record it, Atlas decides (not a stop).
+C4.4 One hour of idle-poweroff KEEP lines captured.
+C4.5 ONE supervised poweroff on a team boot, with the owner demonstrably absent: a 01:00-06:00 local slot or a moment agreed
+     with Sander. Precondition readbacks: loginctl shows exactly one user* session on seat0 started <= 180 s after boot
+     (plus agent/runner only); no PCM status RUNNING; last_input empty or >= 60 min old; runner idle >= 60 min. Atlas
+     watches the journal for the POWEROFF line, confirms the box is off (ssh port closed with a known-open control port
+     open, nc -z), then proves the waker/WoL still wakes it.
+C4.6 Passive sensitivity: on the next team boot the owner uses, compare the idle-poweroff "local input Ns ago" lines
+     (5 min granularity; the sampler logs nothing itself, L1) with what the owner did, incl. BT keyboard/mouse. Do not
+     ask the owner to run a test.
+Fail on C4.1-C4.3 = box stays on, record. Rollback: systemctl disable --now idle-poweroff.timer, or the provision
+--uninstall step. Until C4.5 passes, unattended waker boots (live since 11:21Z, unattended wake proven 11:35Z) keep
+needing a manual poweroff, as now.
+
+-- Argus

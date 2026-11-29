@@ -1,0 +1,45 @@
+# 51 owui-profiel-1/2/3 membership diagnosis, written 2026-11-28T14:11:06Z (k8s-engineer; read-only; AGR-109: tests are the gate)
+# ids: sha256(internal id)[:10] only; no names, emails or usernames; no chat content
+measured 2026-11-28T14:08-14:10Z (pod open-webui-7b99cb79d5-v76bk, started 2026-11-17T14:13:35Z; webui.db opened mode=ro)
+
+## mechanism (deploy/open-webui env, kustomization family-ai-open-webui, path kubernetes/main/apps/family-ai/open-webui/app)
+ENABLE_OAUTH_GROUP_MANAGEMENT=true  OAUTH_GROUP_CLAIM=groups  ENABLE_OAUTH_GROUP_CREATION=false
+ENABLE_OAUTH_ROLE_MANAGEMENT=true   OAUTH_ROLES_CLAIM=groups OAUTH_ALLOWED_ROLES=gezin,admins,owui-keuken  ENABLE_OAUTH_SIGNUP=true
+IdP: Authelia (OIDC client open-webui, claims_policy open-webui puts groups in id_token) <- LLDAP groups (cn, groups_filter member={dn})
+=> OWUI group membership is set ONLY by the IdP groups claim at each OIDC login: OWUI adds the user to every existing owui-* group named in the claim
+   and REMOVES groups the claim lacks. No manual assignment in the rollout. Membership = LLDAP group owui-profiel-N.
+   Proof the first-login path works: chg-2026-10-20-010 K7 20261030T093905Z GREEN (synthetic gezin+owui-profiel-2 first login -> OWUI groups [owui-profiel-2] only).
+
+## OWUI groups now (group_member counts)
+owui-profiel-1=1 owui-profiel-2=0 owui-profiel-3=1 owui-profiel-4=1 owui-keuken=0
+OWUI accounts total=4: local admin (no oauth) 1, oidc 3 (profiel-1, profiel-3, profiel-4 owner)
+
+## LLDAP groups now (read-only LDAP search, 2026-11-28T14:10Z)
+gezin=4 admins=2 owui-keuken=1 owui-profiel-1=1 owui-profiel-2=1 owui-profiel-3=1 owui-profiel-4=1
+profiel-1 lldap_uid_h=896c6008e5 -> owui 0a83a1d979 | lldap family groups [gezin, owui-profiel-1]
+profiel-2 lldap_uid_h=26c6a2a3ce -> owui account NONE | lldap family groups [gezin, owui-profiel-2]   (matches K7 S1 30-10: exactly gezin + owui-profiel-2)
+profiel-3 lldap_uid_h=3e2d7ad3c4 -> owui 9fbf0e8316 | lldap family groups [gezin, owui-profiel-3]
+profiel-4 lldap_uid_h=8814f81d12 -> owui f4051a02ed | lldap family groups [admins, gezin, owui-profiel-4]
+(LLDAP->OWUI match by sha256 of lowercased mail, in-process; no value printed)
+
+## profile-2 user
+OWUI account exists: NO (no OWUI user matches the LLDAP owui-profiel-2 member; no orphan oidc account; no account-deletion event in ops/changes.jsonl)
+last_active_at: n/a; logged in after rollout (2026-11-20): NO, never
+IdP claim contains owui-profiel-2: YES (LLDAP member; Authelia groups claim = LLDAP cn); gezin member -> passes the open-webui one_factor policy
+OWUI OIDC callbacks in pod log since 2026-11-17T14:13Z: 2, both HTTP 307 (no failed callback)
+
+## profile-3 user (owui 9fbf0e8316)
+OWUI account exists: YES, role user, created 2026-10-17T11:43:44Z
+groups now: [owui-profiel-3] (member since 2026-10-17T11:43:44Z, never removed)
+last_active_at 2026-11-19T15:08:05Z -> logged in/active after rollout 2026-11-20: NO
+IdP claim contains owui-profiel-3: YES -> the next login keeps the membership
+
+## cause
+owui-profiel-2 is empty because the profile-2 user has never completed an OIDC login to chat.bluejungle.net, so no OWUI account was ever created.
+Not a coupling fault: the LLDAP group, the Authelia claim and the OWUI group-sync config are correct and consistent.
+The first OIDC login will create the account (role user via gezin) and put it in owui-profiel-2 automatically (K7 proof).
+
+## action
+NOTHING CHANGED (brief: user has no account / never logged in -> change nothing). No manual DB insert: none is needed, and there is no user row to attach.
+To make the download action usable for profile 2: the profile-2 user logs in once at https://chat.bluejungle.net (button Gezin, LAN, one factor).
+Readback after that login: owui-profiel-2 member_count=1 and the new account in [owui-profiel-2] only.

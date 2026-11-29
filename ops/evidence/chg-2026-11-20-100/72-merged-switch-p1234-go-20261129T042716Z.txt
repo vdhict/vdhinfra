@@ -1,0 +1,263 @@
+# chg-2026-11-20-100 merged line b90ffbb (4b6dcee7) -> profiel-1..4; canary p4,p1,p2,p3 (reviewed script) + R3 extra (scratch copy sha256 77f99e7429dc, diff in 73); R4 log check; auto-rollback R2 (plain apply from 29708a7).
+admin JWT minted in-pod 2026-11-29T04:27:19Z for the existing admin user, expires +30 min, env only, length 247
+## pre state 2026-11-29T04:27:19Z
+function sha256 3ce89ee9b3c1fcac7593d0642426f1e68b3d7038fea452a64703b7f07ab3c8d3 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 183fdb4111d6
+hermes-agent-profiel-2 carries_action True block_sha256 d508dae8a9dc
+hermes-agent-profiel-3 carries_action True block_sha256 9200c91f5fdc
+hermes-agent-profiel-4 carries_action True block_sha256 eb6cdb055803
+models_total 5 carriers_total 4
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+owui-document: 5 modellen gecontroleerd, 0 fouten
+apply exit=0 at 2026-11-29T04:27:20Z
+MERGED LINE LIVE 2026-11-29T04:27:20Z
+owui-document: 5 modellen gecontroleerd, 0 fouten
+verify exit=0
+## R1 post-apply readback
+function sha256 4b6dcee7590c27ce8468175c06661346cae849bbf96b2573113a7885c15b5f41 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 31d9f1ec610d
+hermes-agent-profiel-2 carries_action True block_sha256 5487ad349338
+hermes-agent-profiel-3 carries_action True block_sha256 5f2dd4e76c58
+hermes-agent-profiel-4 carries_action True block_sha256 7fd8b598ebff
+models_total 5 carriers_total 4
+readback check exit=0
+## canary profiel 4 (reviewed acceptatie-document b90ffbb) 2026-11-29T04:27:20Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 4
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p4 exit=0
+## R3 extra profiel 4 (4 formats read back + account outside all groups) 2026-11-29T04:27:21Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 4
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS A drukt op excel: HTTP 200
+PASS A drukt op powerpoint: HTTP 200
+PASS vier linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS A downloadt het Excel-bestand met alleen de sessiecookie
+PASS B krijgt het Excel-bestand niet (404)
+PASS zonder token krijgt niemand het Excel-bestand (401)
+PASS A downloadt het PowerPoint-bestand met alleen de sessiecookie
+PASS B krijgt het PowerPoint-bestand niet (404)
+PASS zonder token krijgt niemand het PowerPoint-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS C (geen profielgroep) maakt een eigen testgesprek
+PASS C buiten de groepen: geweigerd, geen link, geen bestand (actie-HTTP 400)
+PASS opruimen: gesprek van C verwijderd
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 4 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+r3-extra p4 exit=0
+## canary profiel 1 (reviewed acceptatie-document b90ffbb) 2026-11-29T04:27:25Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 1
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p1 exit=0
+## R3 extra profiel 1 (4 formats read back + account outside all groups) 2026-11-29T04:27:26Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 1
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS A drukt op excel: HTTP 200
+PASS A drukt op powerpoint: HTTP 200
+PASS vier linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS A downloadt het Excel-bestand met alleen de sessiecookie
+PASS B krijgt het Excel-bestand niet (404)
+PASS zonder token krijgt niemand het Excel-bestand (401)
+PASS A downloadt het PowerPoint-bestand met alleen de sessiecookie
+PASS B krijgt het PowerPoint-bestand niet (404)
+PASS zonder token krijgt niemand het PowerPoint-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS C (geen profielgroep) maakt een eigen testgesprek
+PASS C buiten de groepen: geweigerd, geen link, geen bestand (actie-HTTP 400)
+PASS opruimen: gesprek van C verwijderd
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 4 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+r3-extra p1 exit=0
+## canary profiel 2 (reviewed acceptatie-document b90ffbb) 2026-11-29T04:27:29Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 2
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p2 exit=0
+## R3 extra profiel 2 (4 formats read back + account outside all groups) 2026-11-29T04:27:31Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 2
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS A drukt op excel: HTTP 200
+PASS A drukt op powerpoint: HTTP 200
+PASS vier linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS A downloadt het Excel-bestand met alleen de sessiecookie
+PASS B krijgt het Excel-bestand niet (404)
+PASS zonder token krijgt niemand het Excel-bestand (401)
+PASS A downloadt het PowerPoint-bestand met alleen de sessiecookie
+PASS B krijgt het PowerPoint-bestand niet (404)
+PASS zonder token krijgt niemand het PowerPoint-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS C (geen profielgroep) maakt een eigen testgesprek
+PASS C buiten de groepen: geweigerd, geen link, geen bestand (actie-HTTP 400)
+PASS opruimen: gesprek van C verwijderd
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 4 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+r3-extra p2 exit=0
+## canary profiel 3 (reviewed acceptatie-document b90ffbb) 2026-11-29T04:27:33Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 3
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie p3 exit=0
+## R3 extra profiel 3 (4 formats read back + account outside all groups) 2026-11-29T04:27:35Z
+PASS A ziet de vier knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 3
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS A drukt op excel: HTTP 200
+PASS A drukt op powerpoint: HTTP 200
+PASS vier linkregels in de getoonde tekst (output, wat de pagina toont)
+PASS opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS A downloadt het Excel-bestand met alleen de sessiecookie
+PASS B krijgt het Excel-bestand niet (404)
+PASS zonder token krijgt niemand het Excel-bestand (401)
+PASS A downloadt het PowerPoint-bestand met alleen de sessiecookie
+PASS B krijgt het PowerPoint-bestand niet (404)
+PASS zonder token krijgt niemand het PowerPoint-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS C (geen profielgroep) maakt een eigen testgesprek
+PASS C buiten de groepen: geweigerd, geen link, geen bestand (actie-HTTP 400)
+PASS opruimen: gesprek van C verwijderd
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 4 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+r3-extra p3 exit=0
+## post-canary leftover counts
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+cleanup check: 0 temp accounts, 0 test chats, orphan files unchanged vs pre (no new)
+## R4 log line check (app log since 2026-11-29T04:27:20Z)
+  build excel hermes-agent-profiel-1: 1
+  build excel hermes-agent-profiel-2: 1
+  build excel hermes-agent-profiel-3: 1
+  build excel hermes-agent-profiel-4: 1
+  build pdf hermes-agent-profiel-1: 2
+  build pdf hermes-agent-profiel-2: 2
+  build pdf hermes-agent-profiel-3: 2
+  build pdf hermes-agent-profiel-4: 2
+  build powerpoint hermes-agent-profiel-1: 1
+  build powerpoint hermes-agent-profiel-2: 1
+  build powerpoint hermes-agent-profiel-3: 1
+  build powerpoint hermes-agent-profiel-4: 1
+  build word hermes-agent-profiel-1: 2
+  build word hermes-agent-profiel-2: 2
+  build word hermes-agent-profiel-3: 2
+  build word hermes-agent-profiel-4: 2
+R4 builds_with_model=24 unexpected=0
+r4 exit=0
+GREEN 2026-11-29T04:27:38Z
+runner exit=0

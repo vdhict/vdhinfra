@@ -1,0 +1,10 @@
+chg-2026-11-25-004 / wq-128  opentherm_gw diagnosis  (read-only, 20261125T113434Z)
+Config entry 'otgw cv' (01JQ4W11ZF787BW8X9AH2TZVWG): state setup_retry, reason 'Could not connect to gateway at socket://172.16.2.98:2000'.
+Host 172.16.2.98 = hostname 'otmonitor', MAC b8:27:eb:6b:31:e7 (Raspberry Pi), WIRED on VDHMSW02 port 4, fixed DHCP reservation. Gateway (pyotgw) over TCP serial-bridge socket, port 2000.
+REACHABILITY now: ping 2/2 ok (~1 ms). nc: 22 open; 2000, 80, 23, 7686, 8080, 8000, 1883, 25, 443, 502 CLOSED (refused). Control ports open (172.16.2.84:50000, 172.16.2.1:443).
+HA log (48h, pyotgw.connection): 'Connect call failed (172.16.2.98, 2000) Errno 111 connection refused', every ~10 min, continuously from 2026-11-23 12:40 (start of window) to 2026-11-25 12:28; 283 lines total; no successful connect in the window. Also the 24-11 03:0x burst (extra retries, OSError) during the cluster blip.
+UniFi: client online, link uptime 37701 s (up since 2026-11-25 01:05Z, i.e. the Pi rebooted/relinked ~01:05Z) - and port 2000 still refused afterwards.
+HA entities: no opentherm_gw entities registered/loaded (entry never loads), so no 48h history to measure drops; the drop is not intermittent, it is a continuous refusal for >= 48 h.
+CONCLUSION: network OK, Pi OK (ssh up). The TCP service on :2000 (ser2net/otgw bridge) is not listening - device-side software on the Pi (service not running, config changed after reboot, or serial/USB OTGW gone). Not integration, not the cluster blip (that only added noise on 24-11).
+NOT done (by rule): no restart/press. Heating is not controlled via HA (gateway works standalone as thermostat gateway).
+Proposed: SSH-check the Pi (ss -ltnp; systemctl status ser2net/otmonitor; ls /dev/ttyUSB*, dmesg); restart only the bridge service, never the OTGW. otmonitor may hold the serial port.

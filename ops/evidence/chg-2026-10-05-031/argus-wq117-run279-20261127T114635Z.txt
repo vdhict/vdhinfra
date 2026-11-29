@@ -1,0 +1,43 @@
+Argus verdict wq-117 run 279 (id 457, sha 09467c0), chg-2026-10-05-031. Measured 2026-11-27T11:46:35Z (date -u). AGR-109: tests are the gate.
+Read-only. Writes = this file + one change line. Inputs: wq117-03..07, t1-rules-p2-run-20261127T113747Z.txt (passkey-point rules main id45 [sheijden],
+"**" id46 [sheijden, admforgejo], tag "*" id36 [sheijden], readback CLEAN 11:37, i.e. before the 11:40 push), Forgejo v15.0.9 source (codeberg raw tag):
+routers/private/hook_pre_receive.go, models/git/protected_branch.go; origin/main provision.sh:473 + vm-golden-build.sh:80 "local-hostname: vdh-job-vm".
+
+VERDICT: GO WITH CONDITIONS (R1-R6). Run 279 is security-PASS for S1-S5, T1-T3, C2; red only on non-security lines (test, grype fetch).
+
+Q1 REJECTION BY ERROR = ACCEPTED as T3 proof (source-proven, fail-closed).
+- hook_pre_receive.go:267-283: no rule -> allow. Rule found ("**" id46) -> continue. :363-372: non-deploy-key pusher -> GetUserByID(-2) -> error ->
+  HTTP 500 + return BEFORE canPush. Every error branch in preReceiveBranch (:268, :297, :317, :343, :367, :406) returns a 500 = hook non-zero = git refuses.
+  No error branch falls through to allow. Note loadPusherAndPermission (:598) special-cases ActionsUserID; preReceiveBranch :366 does not = upstream bug.
+- If upstream fixes :366 (uses ctx.user / NewActionsUser): CanUserPush (protected_branch.go) with EnableWhitelist=true -> ID -2 not in WhitelistUserIDs,
+  no teams -> false -> :409 403 "Not allowed to push to protected branch". Still refused.
+- Paths that WOULD flip to allow after such a fix (none today): (a) enable_push_whitelist=false -> HasAccessUnit write -> job token (write) passes;
+  (b) unprotected_file_patterns set and covering the diff (:390-403); (c) "**" removed, or a looser glob created EARLIER that matches the ref
+  (first match by CreatedUnix); (d) actions user / a team containing it whitelisted; (e) upstream adds an Actions-user push exception.
+  None of these is reachable from the job token itself (no admin on protections).
+R1 T3 stays a step in EVERY run (it is the regression test). Tighten its pass rule: PASS only if exit!=0 AND stderr has "pre-receive hook declined" or
+   "protected branch" AND ls-remote shows the probe ref absent; transport/auth/DNS errors = FAIL (today any non-zero exit passes = false-green risk).
+   Add a tag probe (refs/tags/probe-t3-<run>) under the same rule; tags take a different path (IsUserAllowedToControlTag, rule id36).
+R2 Posture scan (daily argus-posture-scan) + Renovate checklist for every forgejo chart/app bump: read back per Actions-enabled repo that "**" exists,
+   enable_push_whitelist=true, unprotected_file_patterns empty, no glob older than "**" matching probe/*, actions user absent; and after the bump,
+   the first CI run's T3 must be green under R1. Record whether the forge log shows 500 (GetUserByID) or 403 (whitelist) so the fix is noticed.
+
+Q2 S1: YES, positive match required. R3 S1 must assert docker info Name == "vdh-job-vm" exactly (the cloud-init local-hostname on main), keep the
+   empty/host denylist as a second check. A denylist fails open on any other daemon (renamed host, second runner, dev box). Fix before the next run.
+
+Q3 CI STOP: LIFTED for VDHICT/passkey-point on this workflow (compliance.yml at 09467c0 or descendants keeping S1-S4, T2, T3, C2 steps unchanged),
+   conditional on R1 + R3 landing in the next commit, reviewed per wq117-03 scope. Dev-tenant/team only; nothing leaves for the client without the
+   full review (AGR-100). Any change to those steps, the runner config, the VM boundary, or the "**"/main/tag rules = stop again until re-proved.
+   R4 Other 8 repos: stop stays, per repo T1 readback CLEAN + T2 + T3 (R1 form) shown in its own first run. mypka-bot/passkey-point-dotnet T1 was
+   rolled back (readback diff) -> no run there until T1 is clean.
+
+Q4 GRYPE DB: premise corrected - the nft guard has no FQDN allowlist; it accepts public 80/443 (wq117-07). A 443 grype host is not blocked by design;
+   the +16 drops are non-80/443 and the +3 RFC1918, cause unproven. No nft change. R5 Preference: pre-seed into the golden VM image (or a
+   sha256-pinned cache) the grype binary (pinned version + sha256) and a pinned DB archive (sha256 + build date recorded in the report);
+   run grype with auto-update off and a max-DB-age check that fails the gate when stale. Reproducible, no runtime egress. Refresh the DB via
+   Renovate-style bump with its own sha. R6 If attribution is wanted first: a rate-limited nft log on the two drop rules is a runner-config change
+   = one review + S5 readback; do not add any RFC1918 or non-443 accept.
+
+Residual (unchanged): socket = per-job VM dockerd (accepted run-278 S5); pinned actions still receive the runner token by design; admforgejo
+site-admin can edit rules until wq-140 retires that route.
+— Argus

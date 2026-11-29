@@ -1,0 +1,33 @@
+[06:19:36Z] chg=chg-2026-11-22-010 batch=b5 mode=dry run=20261124T061936Z-2013 main_pid=2013 bash=3.2.57(1)-release
+[06:19:36Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/41-b5-dry-20261124T061936Z-2013.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261124T061936Z-2013 pod-work=/tmp/chg-2026-11-22-010-dry-20261124T061936Z-2013 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.YOpCAz
+[06:19:36Z] script sha256=89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923
+[06:19:36Z] HA version 2026.11.2 state RUNNING
+[06:19:36Z] Z2M bridge connection: on
+[06:19:36Z] UPS-feed guard: update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65 are refused by svc(); self-test:
+[06:19:36Z]   install on update.0xa4c138909e11e8e9 REFUSED as required
+[06:19:36Z]   install on update.0xa4c138bdc1d57e65 REFUSED as required
+[06:19:36Z]   herstarten button REFUSED as required
+[06:19:36Z]   beta firmware entity REFUSED as required
+[06:19:36Z] FWSELFTEST ok: b4 in_progress false + target (installed=2.1.1 latest=2.1.1 in_progress=false target=2.1.1 newer=0) -> PASS (want PASS)
+[06:19:36Z] FWSELFTEST ok: b4 in_progress true (installed=2.0.0 latest=2.1.1 in_progress=true target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST ok: b4 in_progress null (installed=2.0.0 latest=2.1.1 in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST ok: b4 in_progress absent (installed=2.1.1 latest=2.1.1 in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST ok: b4 in_progress percent (installed=2.0.0 latest=2.1.1 in_progress=40 target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST ok: b4 older (installed=2.0.0 latest=2.1.1 in_progress=false target=2.1.1 newer=0) -> FAIL (want FAIL)
+[06:19:36Z] FWSELFTEST ok: b4 newer (strict) (installed=2.2.1 latest=2.2.1 in_progress=false target=2.1.1 newer=0) -> FAIL (want FAIL)
+[06:19:36Z] FWSELFTEST ok: b5 newer = latest (installed=423900805 latest=423900805 in_progress=false target=423114373 newer=1) -> PASS (want PASS)
+[06:19:36Z] FWSELFTEST ok: b5 newer != latest (installed=423900805 latest=424000000 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:36Z] FWSELFTEST ok: b5 older (installed=421410437 latest=423114373 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:36Z] FWSELFTEST ok: b5 target (installed=423114373 latest=423114373 in_progress=false target=423114373 newer=1) -> PASS (want PASS)
+[06:19:36Z] FWSELFTEST ok: b5 newer in progress (installed=423900805 latest=423900805 in_progress=true target=423114373 newer=1) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST ok: b5 non-numeric (installed=x9 latest=x9 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:36Z] FWSELFTEST ok: empty state {} (installed=? latest=? in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:36Z] FWSELFTEST v3 regression: old expr on in_progress=false gives '?', v4 gives 'false'
+[06:19:36Z] FWSELFTEST PASS: 14 of 14 cases
+[06:19:37Z] [update.0xa4c138935509f13a] installed=423900805 latest=423900805 in_progress=false switch=switch.0xa4c138935509f13a pre-state=off
+[06:19:37Z] [update.0xa4c138935509f13a] already on newer build 423900805 (= latest, > 423114373) - nothing to do
+[06:19:37Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[06:19:37Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[06:19:37Z] SELFTEST >| rewrite under noclobber OK
+[06:19:37Z] RESULT b5 dry-run=PASS
+[06:19:37Z] done (20261124T061937Z)

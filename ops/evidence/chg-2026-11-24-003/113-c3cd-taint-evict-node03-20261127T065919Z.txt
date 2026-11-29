@@ -1,0 +1,43 @@
+# chg-2026-11-24-003 B2 C3c+C3d, k8s-engineer, measured 20261127T065919Z (date -u)
+C3c 06:58:22Z taint vdhclu01node03 pp-ci=run:NoSchedule; readback taints: ["pp-ci=run:NoSchedule"]
+C3c 06:58:27-28Z Eviction API (PDB-respecting), all 7 accepted: database/dragonfly-2, database/postgres16-1 (replica after C3b), flux-system/weave-gitops, security/authelia, security/external-secrets, security/external-secrets-cert-controller, security/lldap
+C3d 06:58:32Z pod delete on node03: network/external-dns-cloudflare-external, network/external-dns-cloudflare-internal, network/external-dns-unifi (= Argus 'network/external-dns', UniFi), cursus-gast/cloudflared (1 of 2), observability/unifi-exporter
+all moved pods Ready elsewhere at 06:59:08Z
+## readback: sensitive-regex pods Running on node03 (gates.sh:26 regex)
+count=0
+## readback: C3d workloads (namespace/pod node ready)
+  cursus-gast/cloudflared-74c9565649-5zjrm vdhclu01node02 phase=Running ready=true
+  cursus-gast/cloudflared-74c9565649-k8wzq vdhclu01node01 phase=Running ready=true
+  network/external-dns-cloudflare-external-7f987f7d99-wshml vdhclu01node02 phase=Running ready=true
+  network/external-dns-cloudflare-internal-dd496d7d4-wzsth vdhclu01node02 phase=Running ready=true
+  network/external-dns-unifi-79dc45b76c-rh52c vdhclu01node02 phase=Running ready=true
+  observability/unifi-exporter-799794c886-vg9rh vdhclu01node01 phase=Running ready=true
+## readback: moved sensitive workloads
+  database/dragonfly-0 vdhclu01node01 ready=true
+  database/dragonfly-1 vdhclu01node02 ready=true
+  database/dragonfly-2 null ready=true
+  database/dragonfly-operator-5496d6b46-vg9rs vdhclu01node01 ready=true
+  database/postgres16-1 vdhclu01node02 ready=true
+  database/postgres16-2 vdhclu01node01 ready=true
+  database/postgres16-3 vdhclu01node02 ready=true
+  flux-system/weave-gitops-6566f87545-zgxl4 vdhclu01node02 ready=true
+  security/authelia-8487d6c864-856qf vdhclu01node01 ready=true
+  security/authelia-8487d6c864-k2cqj vdhclu01node02 ready=true
+  security/external-secrets-5f987485d9-288zs vdhclu01node02 ready=true
+  security/external-secrets-5f987485d9-8dlnl vdhclu01node02 ready=true
+  security/external-secrets-5f987485d9-swkfc vdhclu01node01 ready=true
+  security/external-secrets-cert-controller-659bb8cbd5-8jlxk vdhclu01node02 ready=true
+  security/external-secrets-webhook-577bf4bf64-dm6lg vdhclu01node01 ready=true
+  security/lldap-7dc757ff5-59jqv vdhclu01node01 ready=true
+  security/lldap-7dc757ff5-zx4pd vdhclu01node02 ready=true
+postgres16 primary=postgres16-2 ready=3/3 Cluster in healthy state
+## what remains on node03 (namespace: count of Running pods)
+  gpu-system: 2
+  home-automation: 2
+  kube-system: 6
+  network: 5
+  observability: 9
+  rook-ceph: 11
+  storage: 3
+  system: 2
+note 06:59:30Z: dragonfly-2 Pending (topology spread, node03 tainted) until untaint; dragonfly-0 master node01 + dragonfly-1 replica node02 Ready, CR phase Ready. Expected effect of the regex eviction, not a stop.

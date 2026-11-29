@@ -1,0 +1,7 @@
+# chg-2026-11-24-002 tsk-2026-11-24-101 item 2, measured 20261124T114548Z. Read-only, admin route: git show in the forgejo pod (repo root /data/git/gitea-repositories), filtered locally; only workflow structure recorded, no document content, no secret values.
+repo VDHICT/passkey-point-docs HEAD 79456f3; files under .forgejo/workflows/: docs.yml (only file)
+checkout steps: 1 (line 43) uses: https://code.forgejo.org/actions/checkout@v4
+  with keys: persist-credentials only; repository/token/ref ABSENT -> checks out VDHICT/passkey-point-docs itself with the default job token
+secret names referenced: CODE_TOKEN (line 51, env of a run step with CODE_REF=${{ github.event.inputs.code_ref }}, commands npm), DOCS_PUSH_TOKEN (line 61)
+the code repository is NOT named in the workflow (no URL/owner path); it is resolved by the npm step (not read: outside scope)
+item 1 Actions run: VDHICT/gezin-dashboard run id 440 index 6 push refs/heads/mack/2026-11-24-ci-test-cmd 13f2e5f job controle runs_on docker status 5 (waiting) at 11:45:48Z

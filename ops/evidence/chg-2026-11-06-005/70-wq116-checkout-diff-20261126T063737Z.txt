@@ -1,0 +1,25 @@
+chg-2026-11-06-005 wq-116: why actions/checkout@v4 fails in repos 50/33/49 (and repo 23) but works in repo 34
+Measured 20261126T063737Z. Read-only: forge-pg-2 SELECTs with default_transaction_read_only=on, explicit columns; the 4 action logs (tasks 26,27,28 and the reference 4/24) were
+copied out of the forgejo pod to the scratchpad and only the runner-side lines (image=, docker exec, OCI error) were read; no client source, file content, commit
+message or full log was read or quoted. Repos by id. Nothing rerun, runner VM not woken, no setting changed, no secret read.
+
+COMPARISON (repo | private | owner org id/visibility | repo_unit actions(10) | archived/mirror | task id | job image (runner log) | step 0/1 checkout status | failing step)
+34 | private | org 2 / private(2) | yes, config empty | f/f | 4,9 | golang:1.27-bookworm (pinned) | step 0 "Node for the checkout and artifact actions" OK, step 1 checkout OK | other jobs, not checkout
+23 | private | org 2 / private | yes | f/f | 24 | node (pinned digest) | checkout step OK (status 1) | "Fetch the application code at the ref" (NOT a checkout failure)
+50 | private | org 2 / private | yes | f/f | 26 | python:3.13.15-bookworm (pinned) | checkout FAILED (step 0, no node step before it) | checkout
+33 | private | org 2 / private | yes | f/f | 27 | python:3.13.15-bookworm | checkout FAILED | checkout
+49 | private | org 2 / private | yes | f/f | 28 | python:3.13.15-bookworm | checkout FAILED | checkout
+All five: same owner org 2 (type org, visibility private), same runner id 34 (vdhwslin01, v13.2.1, labels docker,x86-linux), same run trigger user -2 (actions)
+for 23/50/33/49, repo_unit set identical (1,2,3,4,5,8,9,10). Visibility, org, actions unit and runner are NOT the differentiator.
+Runner-side error line of the checkout step in 50, 33 and 49, identical:
+  OCI runtime exec failed: ... exec: "node": executable file not found in $PATH: unknown   (docker exec cmd=[node .../dist/index.js]; exitcode '126')
+It happens at docker exec of the action's JS entry, BEFORE any clone: ROOT_URL/clone URL, token permissions, LFS and submodules are never reached.
+Runner-registered label image is node:24-bookworm (53/54 logs), but these jobs run in their own container image (job image above), which has no node.
+Repo 34 passes because its workflow has a first step that installs node into its golang container before checkout.
+Not checked (not needed, would have meant reading the workflow): the checkout with: block; runner-to-forge reachability (repo 34 and 23 clone fine from the same runner).
+
+CAUSE: the jobs of 50, 33 and 49 run in a python:3.13 container without node; actions/checkout@v4 is a node20/24 JS action, so exec of "node" fails. Fix is workflow-side.
+FIX options: (a) in each of 3 repos add a first step like repo 34 (install node into the job container) - risk: package fetch from the lab, a client repo edit;
+(b) change the job container to an image with node and python (or the runner image node:24-bookworm plus python) - client repo edit; (c) runner-wide: no safe knob,
+the runner cannot inject node into a per-job container image. Either way = a commit in client repos 50/33/49 (client-visible, needs owner route, AGR-100).
+Repo 23 is a separate problem (its checkout works); its failing step "Fetch the application code at the ref" needs its own look (error line of that step only).

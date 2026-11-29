@@ -1,0 +1,13 @@
+# chg-2026-10-07-007 podman cleanup after the 0560ded run, 20261126T205550Z, k8s-engineer
+## podman ps -a
+(end; empty = no containers)
+## podman system df
+TYPE           TOTAL       ACTIVE      SIZE        RECLAIMABLE
+Images         0           0           0B          0B (0%)
+Containers     0           0           0B          0B (0%)
+Local Volumes  1           0           0B          0B (0%)
+## volumes
+lbdata
+## df -h /System/Volumes/Data
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   228Gi   164Gi    41Gi    80%    3.6M  435M    1%   /System/Volumes/Data

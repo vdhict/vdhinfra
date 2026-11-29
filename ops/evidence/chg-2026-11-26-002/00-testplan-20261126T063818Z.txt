@@ -1,0 +1,27 @@
+chg-2026-11-26-002 test plan, written 2026-11-26T06:38:18Z BEFORE any write (wq-122, tsk-2026-10-17-005; AGR-109: tests are the gate)
+Goal: live proof of the provider-failure Studio fallback (rule cloud_failed) for profiel-3. The cloud_off fallback
+(shared off state) was already proven live in chg-2026-11-17-011 G4 3b (2026-11-24T06:42Z, studio/cloud_off).
+
+Design read from the live p3 plugin (family-cloud/__init__.py 99fb4183, Router):
+  cloud call raises -> count_cloud_failure (one WARNING log line, no content) -> cloud_refusal(error):
+  connect error / timeout / 5xx -> None -> NO trip_cloud_off, NO off state, NO alert; rule cloud_failed -> _studio().
+  The reservation stays on the shared ledger (conservative, no real spend). No Loki/Prometheus rule on that log line.
+Provoke route (profiel-3 only, key untouched, other profiles untouched):
+  remove CNP hermes-profiel-3-cloud (the only rule that lets p3 reach api.anthropic.com:443) via a commit on main
+  that drops its line from kubernetes/main/apps/family-ai/network-policies/app/kustomization.yaml; Flux prune:true
+  removes it. p3 then still has the base hermes CNP (Studio /32), so the cloud call fails at DNS/connect.
+Steps:
+  0 baseline: pods p1-p4 (uid, restarts), CNP list + hermes-profiel-3-cloud yaml snapshot, p3 ledger state (g4-pod state),
+    ks family-ai-network-policies Ready at main. (No VolSync: the change is a stateless CNP; the ledger only gains a
+    retained reservation, recorded before/after.)
+  1 commit P (drop the CNP line) -> push main -> reconcile ks -> readback: CNP absent, all other CNPs unchanged.
+  2 canary 1: ONE synthetic turn via the reviewed helper hack/ops/chg-2026-11-17-011-owui-turn.py (temporary
+    account in group owui-profiel-3, fixed public question, answer never printed, account deleted), run with python3 -I -B.
+    Readback: route records of p3 in [TURNSTART-2, TURNEND+5] only (g4-pod routes: route+rule, no content).
+    Expect: [studio, cloud_failed], no cloud/cloud_ok, no cloud-off.json.
+  3 rollback: git revert P -> push main -> reconcile -> CNP hermes-profiel-3-cloud live spec == repo file.
+  4 canary 2: same helper. Expect [cloud, cloud_ok].
+Auto-rollback (step 3 immediately) if: any p1/p2/p4 pod uid/restart changes, any CNP other than hermes-profiel-3-cloud
+  changes, cloud-off.json appears, or canary 1 does not answer. If rollback readback fails: flux reconcile --force,
+  then re-apply the snapshot yaml, then stop + incident.
+Only canary-window route lines are read; no conversations, no other users' messages. No push/sound.

@@ -1,0 +1,17 @@
+[01:37:34Z] chg=chg-2026-11-22-010 batch=b4 mode=live run=20261125T013734Z-18855 main_pid=18855 bash=3.2.57(1)-release
+[01:37:34Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/45-b4-live-20261125T013734Z-18855.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261125T013734Z-18855 pod-work=/config/.chg-2026-11-22-010/20261125T013734Z-18855 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.gPaXOy
+[01:37:34Z] script sha256=89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923
+[01:37:34Z] window OK (local 02:37)
+[01:37:34Z] HA version 2026.11.2 state RUNNING
+[01:37:36Z] [update.verlichting_schuur_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.verlichting_schuur pre-state=off
+[01:37:36Z] [update.verlichting_schuur_firmware] already on 2.1.1 - nothing to do
+[01:37:36Z] [update.sonos_play_1_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_play_1 pre-state=on
+[01:38:51Z] [update.sonos_play_1_firmware] OK after 75s: installed=2.1.1 latest=2.1.1 switch=on
+[01:38:51Z] [update.sonos_achtertuin_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_achtertuin pre-state=on
+[01:39:52Z] [update.sonos_achtertuin_firmware] OK after 61s: installed=2.1.1 latest=2.1.1 switch=on
+[01:39:52Z] [update.sonos_surround_linksachter_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_surround_linksachter pre-state=on
+[01:40:52Z] [update.sonos_surround_linksachter_firmware] OK after 60s: installed=2.1.1 latest=2.1.1 switch=on
+[01:40:52Z] [update.sonos_surround_rechtsachter_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_surround_rechtsachter pre-state=on
+[01:45:54Z] [update.sonos_surround_rechtsachter_firmware] NOT OK after 300s: installed=? in_progress=? switch=unavailable (pre on)
+[01:45:54Z] STOP b4: update.sonos_surround_rechtsachter_firmware failed - no further devices
+[01:45:54Z] RESULT b4 live=FAIL

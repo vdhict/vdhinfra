@@ -1,0 +1,11 @@
+1: sheijden 1526 user tty1
+2: sheijden 1546 manager -
+4: agent 3332 manager -
+6: agent 3368 user -
+8: agent 3420 user -
+# C3 nsswitch sudoers:
+(no sudoers line => files default)
+sssd: inactive
+uptime_s=50
+7.2.8-9-omarchy
+model name	: 12th Gen Intel(R) Core(TM) i7-12700

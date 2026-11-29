@@ -1,0 +1,33 @@
+ARGUS delta review - chg-2026-11-22-010 pcremove, v2 57506b28 -> v3 123c88a6 (under C1 of argus-pcremove-20261122T174107Z)
+VERDICT: GO-with-conditions (the earlier C2-C4 carry over; C1 now pins the new sha)
+Reviewed:
+  previous  scratchpad/pc/v2-57506b28.sh  sha256 57506b2871310e95ec2386fc6f59503464271fd8d63cc988fe511859328e1a85 (stored copy found, re-hashed = match)
+  new       scratchpad/pc/chg-2026-11-22-010-ha-updates.v2.sh  sha256 123c88a6ef8318dd7386dcce478001aa38deeb6e0ae363cd214191673776f831
+  diff 57506b28 -> 123c88a6: all hunks within the pcremove block (l.1182-1338 new); +59/-11 confirmed.
+  diff base 1c8df3e1 -> 123c88a6: the same 4 hunks as before (usage l.17-19, case l.114, block after l.1081, dispatch).
+    b1-b5/skip/remove are untouched.
+  dry-run ev 20 (script sha 123c88a6, bash 3.2.57, RESULT pcremove dry-run=PASS); /bin/bash 3.2.57 -n = OK.
+F1 RESOLVED: the live path no longer writes core.* locally. It now:
+  - copies in the pod via python (exclusive create "xb", json-validated, re-read sha);
+  - re-checks with sha256sum and dies on a mismatch;
+  - keeps only the sha256 list (pod-backup-sha256.txt, umask 077) plus the powercalc-only pc-entries-*.json locally.
+  find backups/chg-2026-11-22-010 -name 'core.*' = 0 files (no earlier plaintext copies left behind).
+F4 RESOLVED: core.device_registry is in the pod backup and in the printed restore steps (mv aside + cp + sha check).
+F2 RESOLVED: pc_owner records OWNS/LIST/ENTRY lines (22 owned, 11 entries, sha 467d7fd4...). pc_recheck_owner re-reads
+  the registry and entries via ws1 AFTER the snapshot and the backup, and BEFORE ROLLBACK_FN/CHANGE_STARTED and the first
+  DELETE. cmp drift -> RED exit 1, nothing deleted, no false rollback print.
+  - Self-test: the synthetic changed ownership is detected (ev 20).
+  - Live-path order verified at l.1336-1340.
+  - Dry-run re-check: identical to the pre-check set.
+F3 open, covered operationally by C4.
+Ev 20: the 11 DRY DELETE ids are identical to ev 19 (diff = empty). Refscan 0 hits. 0 statistics rows.
+  Leak grep eyJ|bearer|password|secret|api_key|token|person.|device_tracker.|@ = 0.
+  No new token path (ws1/api only). No rm/unlink/find -delete. `>>` append under noclobber into a fresh per-run dir: OK.
+CONDITIONS
+C1 Install exactly sha 123c88a6...f831 at hack/ops/chg-2026-11-22-010-ha-updates.sh. The live evidence must print that sha.
+   Any further edit needs a new delta review. FORCE_WINDOW stays unset.
+C2-C4 from argus-pcremove-20261122T174107Z are unchanged:
+   - fresh dry run in the window with the same 11 ids and 0 refs/stat rows;
+   - run alone and detached, with the backup manager idle;
+   - require_restart:true or FAIL -> stop HA work that night and report in the morning summary.
+-- Argus

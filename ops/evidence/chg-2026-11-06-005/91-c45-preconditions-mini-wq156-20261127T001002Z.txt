@@ -1,0 +1,58 @@
+measured 2026-11-27T00:10:02Z (Mini); tooling from clean worktree /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wq119-8546cb67 at 8546cb67ebf623f01067b69b4ccf9804aefa60b6
+== pka-run --list
+name	power	owner	status/up	os_version	caps
+vdhmbp01	laptop	team	unmeasured/None		macos,arm64,big-mem,touch-id,yubikey,tmux,claude,codex
+vdhnblin01	laptop	team	unmeasured/None		linux,x86_64,yubikey,tmux,claude,codex
+vdhwslin01	on-demand	atlas	down/False		linux,x86_64,big-mem,tmux
+vdhmini01	always-on	atlas	up/True	macOS 26.7.3	macos,arm64,tmux,claude,codex
+vdhllmsrv01	always-on	atlas	up/True	macOS 27.2.1	macos,arm64,local-llm,gpu,big-mem,claude
+vdhclu01	always-on	atlas	up/True		linux,kubernetes
+forge	always-on	atlas	up/True		
+nas	always-on	atlas	up/True		
+snapmaker-u1	on-demand	atlas	up/True		moonraker,fluidd,camera
+facts measured_at: 2026-11-26T03:20:11Z
+== pka-run claims for vdhwslin01 (state dir ~/.local/state/pka-run)
+total 96
+drwxr-xr-x@ 15 sheijden  staff   480 Nov 26 12:20 .
+drwxr-xr-x  72 sheijden  staff  2304 Nov 25 08:04 ..
+drwxr-xr-x@  2 sheijden  staff    64 Nov 26 12:17 claims-vdhwslin01
+-rw-r--r--@  1 sheijden  staff  2803 Nov 26 12:20 log.jsonl
+-rw-r--r--@  1 sheijden  staff   115 Nov  6 21:14 woken-vdhwslin01.done-2026-11-06T201507Z
+-rw-r--r--@  1 sheijden  staff   115 Nov  6 21:19 woken-vdhwslin01.done-2026-11-06T201956Z
+-rw-r--r--@  1 sheijden  staff   426 Nov 13 12:11 woken-vdhwslin01.done-2026-11-13T145829Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 23 20:12 woken-vdhwslin01.done-2026-11-23T191538Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 23 20:22 woken-vdhwslin01.done-2026-11-23T195424Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 24 09:16 woken-vdhwslin01.done-2026-11-24T082612Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 24 09:33 woken-vdhwslin01.done-2026-11-24T083642Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 24 09:50 woken-vdhwslin01.done-2026-11-24T085551Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 24 12:53 woken-vdhwslin01.done-2026-11-24T122420Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 24 15:53 woken-vdhwslin01.done-2026-11-24T150559Z
+-rw-r--r--@  1 sheijden  staff   115 Nov 26 12:17 woken-vdhwslin01.done-2026-11-26T112019Z
+total 0
+drwxr-xr-x@  2 sheijden  staff   64 Nov 26 12:17 .
+drwxr-xr-x@ 15 sheijden  staff  480 Nov 26 12:20 ..
+== pka-run processes on the Mini
+none
+== other ssh to vdhwslin01 from the Mini
+none
+== waker dry (post-run-checks.sh waker)
+# installed: commit 955c3b0e25e05c5f46df9c76519134714efc2b0c sha256 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f at 2026-11-26T11:21:00Z
+# file sha256 now: 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f
+2026-11-27T00:10:03Z waker: box=up jobs=0 oldest=0s wakes_today=0 action=none: box is up (never touch a running box)
+# waker dry tick exit code: 0 (0 = self-check passed and a decision was printed; 3 = self-check refused)
+rc=0
+== forge scope (post-run-checks.sh scope)
+34 | vdhwslin01 | vdhict | 0 | ["docker","x86-linux"] | v13.2.1 | 2026-11-27 00:10:01+00
+1 | vdhict |  | f
+2 | - | 27 | f
+3 | - | 27 | f
+4 | vdhict |  | f
+5 | - | 27 | t
+6 | vdhict |  | f
+7 | vdhict |  | f
+8 | vdhict |  | f
+41 | vdhict |  | f
+42 | vdhict |  | f
+43 | vdhict |  | t
+expect: one runner 'vdhwslin01' owner=vdhict repo_id=0 labels docker,x86-linux; stale id 1 deleted; org token rotated (only the newest active)
+rc=0

@@ -1,0 +1,17 @@
+# chg-2026-11-24-002 Mack handoff 093424 (c015126 on e09b6ed), verify. Measured 20261125T083745Z on vdhmini01. Read-only on the trip-autopilot repo.
+## bundle
+  file ~/.team-work/trip-autopilot-c015126.bundle, 1114 bytes, sha256 13908183cd4b3f27d689237e31a3e88d5dbb6d1dff012251ae546f3071eb29c6 (computed here; Mack gave none)
+  git bundle verify: okay; requires e09b6ed470e0bce31d6bfbc9f97e83f150afe198; ref refs/heads/mack/2026-11-25-deploy-hardening = c015126878366b8e39485b5909118f149a1cc1de
+  local branch mack/2026-11-25-deploy-hardening (worktree ~/.team-work/trip-autopilot-hardening) = c015126878366b8e39485b5909118f149a1cc1de (same as bundle)
+## chain
+  rev-list e09b6ed..c015126: c015126878366b8e39485b5909118f149a1cc1de (1 commit); parent e09b6ed470e0bce31d6bfbc9f97e83f150afe198
+   tests/test_deploy_script.py | 12 +++++++++---  (1 file, 9+/3-): both deploy-script tests copy deploy-to-mini.sh into a private temp git repo and run that copy
+## suite (PATH /opt/homebrew/bin first, Python 3.15.2, python3 -m unittest discover -s tests -t .)
+  scratch git clone fetched from the bundle, detached at c015126 (.git present): Ran 68 tests in 0.349s / OK
+  git archive c015126 extract (no .git; git rev-parse there: not a git repository): Ran 68 tests in 0.337s / OK
+  => the e09b6ed archive failure (failures=2, test_deploy_script needs .git) is gone.
+## client filter v2 (chase client_filter.load_terms, boolean only)
+  terms=373 range=e09b6ed..c015126 plus_lines=9 plus_hit=False msg_hit=False tree_files=55 tree_lines=5180 tree_hit=False tree_hit_locations=none
+  control: terms=373 range=d164dfc..a20f3a5 plus_lines=2753 plus_hit=False msg_hit=False tree_files=55 tree_lines=5153 tree_hit=True tree_hit_locations=SPEC.md:61 (same as 07:08Z)
+## gitleaks
+  gitleaks 8.30.1 (mise) e09b6ed..c015126: 1 commits scanned; no leaks found

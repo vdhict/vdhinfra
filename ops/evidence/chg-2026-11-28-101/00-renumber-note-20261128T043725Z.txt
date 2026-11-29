@@ -1,0 +1,2 @@
+Renumbered 20261128T043725Z: chg-2026-11-28-001 -> chg-2026-11-28-101 (collision with posture scan chg-2026-11-28-001 on origin/main, Argus C1). Files in this folder written before 20261128T043725Z still name the old id; they are unchanged (write-once).
+— Atlas

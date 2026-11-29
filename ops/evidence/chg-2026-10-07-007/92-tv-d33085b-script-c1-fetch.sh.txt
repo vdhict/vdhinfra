@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh d33085b C1: fetch sources for the staging commit and (same method) for main 73c860a; diff trees.
+set -euo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-d33
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+cd "$W"
+echo "== C1 k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) host $(hostname -s)"
+git -C cw fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+STAGE=$(git -C cw rev-parse atlas/2026-11-26-travel-d33085b-bump); MAIN=73c860ad758651c29efd63eb69a8dbbdb9654667
+echo "stage $STAGE parent $(git -C cw rev-parse $STAGE^); files vs main: $(git -C cw diff --name-only $MAIN $STAGE | tr '\n' ' ')"
+[ -d tree-stage ] || git -C cw worktree add -q --detach "$W/tree-stage" $STAGE
+[ -d tree-main ] || git -C cw worktree add -q --detach "$W/tree-main" $MAIN
+mkdir -p clones bundles
+for r in pka-voetbal-sync pka-tennis-sync; do
+  [ -s "bundles/$r.bundle" ] || kubectl -n devtools exec deploy/forgejo -c forgejo -- git -C "/data/git/gitea-repositories/vdhict/$r.git" bundle create - --branches > "bundles/$r.bundle"
+  [ -d "clones/$r" ] || git clone -q --no-checkout "bundles/$r.bundle" "clones/$r"
+  ( cd "clones/$r" && git bundle verify "$W/bundles/$r.bundle" > /dev/null 2>&1 ) && v=OK || v=FAIL
+  echo "  $r bundle sha256 $(shasum -a 256 "bundles/$r.bundle" | cut -c1-64) verify $v fsck rc $(git -C "clones/$r" fsck --no-progress > /dev/null 2>&1; echo $?)"
+done
+mkdir -p home/Code/pka-wires
+for d in school-sync ortho-sync vlagschema-watch alert trip-autopilot; do ln -sfn "$W/cw" "home/Code/pka-wires/$d"; done
+ln -sfn "$W/src/travel-vdh" home/Code/pka-wires/travel-vdh
+echo "  travel-vdh source: clone of bundle mack-travel-vdh-d33085b (sha256 $(shasum -a 256 ~/mypka-handoff/2026-11-26/mack-travel-vdh-d33085b.bundle | cut -c1-64)), head $(git -C src/travel-vdh rev-parse HEAD)"
+for t in tree-stage tree-main; do
+  echo "-- fetch $t"
+  [ -d $t/build/src ] || ( cd $t && HOME="$W/home" FORGE_CLONES="$W/clones" sh image/fetch-sources.sh ) | sed 's/^/  /'
+done
+echo "-- diff -r main input vs stage per tree"
+for r in $(ls tree-stage/build/src); do
+  n=$(find "tree-stage/build/src/$r" -type f | wc -l | tr -d ' ')
+  if diff -rq "tree-main/build/src/$r" "tree-stage/build/src/$r" > /dev/null 2>&1; then echo "  $r: byte-identical ($n files)"; else echo "  $r: differs ($n files; main $(find tree-main/build/src/$r -type f | wc -l | tr -d ' '))"; fi
+done
+echo "-- b510f6a export (main input) vs the v13 tarball travel tree (the exception it replaces)"
+TAR=/Users/sheijden/mypka-handoff/2026-10-25/mack-tennis-61041/v10-tennis-61041-build-src.tar.gz
+if [ -f "$TAR" ]; then mkdir -p tarcheck; [ -d tarcheck/pka-travel-vdh ] || { mkdir -p tarcheck/pka-travel-vdh; tar -xzf "$TAR" -C tarcheck/pka-travel-vdh --strip-components 2 src/pka-travel-vdh; }
+  diff -rq tarcheck/pka-travel-vdh tree-main/build/src/pka-travel-vdh > /dev/null 2>&1 && echo "  b510f6a from the bundle == tarball tree (byte-identical)" || echo "  b510f6a from the bundle differs from the tarball tree: $(diff -rq tarcheck/pka-travel-vdh tree-main/build/src/pka-travel-vdh 2>&1 | wc -l | tr -d ' ') paths"
+else echo "  tarball absent"; fi
+echo "== C1 done $(date -u +%Y%m%dT%H%M%SZ)"

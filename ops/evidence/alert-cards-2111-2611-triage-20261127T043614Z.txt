@@ -1,0 +1,120 @@
+Alert cards 2026-11-21-901..909, 11-22-902..912, 11-23-901..903, 11-25-904, 11-26-908..912 (read-only triage, 25 cards, last line 'resolved')
+Written 2026-11-27T04:36:14Z. ALL TIMES UTC: card times are alertmanager UTC (card 21-901 created 06:44:35Z = update line 06:44); Prometheus is UTC too. No writes made.
+Source of card data: owner register (read only), tasks/open/<card>*.md labels + Updates lines. Measurements: promtool in prometheus-kube-prometheus-stack-0, kubectl get/logs, nc -z.
+
+=== A. HAConfigEntryNotLoaded (22-902 androidtv_remote, 903 flightradar24, 904 fully_kiosk, 905 ipp, 907 music_assistant, 908 powercalc, 909 twinkly; 25-904 opentherm_gw) ===
+head: illegal byte count -- 0
+rule smoothing fix f97347df live: ha-config-entry-exporter 1/1
+## Q: count by (domain,state)(ha_config_entry_state{state!~"loaded|setup_in_progress"}==1)
+{domain="ipp", state="setup_retry"} => 1 @[1795754175.22]
+{domain="homewizard", state="setup_retry"} => 2 @[1795754175.22]
+{domain="androidtv_remote", state="setup_retry"} => 3 @[1795754175.22]
+{domain="twinkly", state="setup_retry"} => 2 @[1795754175.22]
+{domain="mealie", state="setup_error"} => 1 @[1795754175.22]
+{domain="fully_kiosk", state="setup_retry"} => 1 @[1795754175.22]
+{domain="opentherm_gw", state="setup_retry"} => 1 @[1795754175.22]
+## Q: count by (domain)(ha_config_entry_state{state="loaded",domain=~"androidtv_remote|ipp|twinkly|music_assistant|flightradar24|powercalc"}==1)
+{domain="androidtv_remote"} => 2 @[1795754175.355]
+{domain="powercalc"} => 37 @[1795754175.355]
+{domain="ipp"} => 1 @[1795754175.355]
+{domain="music_assistant"} => 1 @[1795754175.355]
+{domain="flightradar24"} => 1 @[1795754175.355]
+## Q: avg_over_time((max by(domain)(ha_config_entry_state{state=~"setup_retry|setup_error|not_loaded"}))[4d:10m])
+{domain="androidtv_remote"} => 1 @[1795754175.547]
+{domain="fully_kiosk"} => 1 @[1795754175.547]
+{domain="homewizard"} => 1 @[1795754175.547]
+{domain="ipp"} => 1 @[1795754175.547]
+{domain="mealie"} => 1 @[1795754175.547]
+{domain="music_assistant"} => 1 @[1795754175.547]
+{domain="opentherm_gw"} => 1 @[1795754175.547]
+{domain="powercalc"} => 1 @[1795754175.547]
+{domain="twinkly"} => 1 @[1795754175.547]
+## Q: ALERTS{alertname="HAConfigEntryNotLoaded"}
+ALERTS{alertname="HAConfigEntryNotLoaded", alertstate="pending", domain="opentherm_gw", severity="warning", state="setup_retry"} => 1 @[1795754175.767]
+ALERTS{alertname="HAConfigEntryNotLoaded", alertstate="firing", domain="mealie", severity="warning", state="setup_error"} => 1 @[1795754175.767]
+ALERTS{alertname="HAConfigEntryNotLoaded", alertstate="pending", domain="fully_kiosk", severity="warning", state="setup_retry"} => 1 @[1795754175.767]
+Connection to 172.16.2.98 port 22 [tcp/ssh] succeeded!
+## opentherm bridge: :22 open; :2000 closed
+## card firing counts (alertmanager lines): androidtv 2, flightradar24 1, fully_kiosk 37 (hourly 2h-on/1h-off cycle 22-11 05:39 .. 27-11 03:54, still cycling), ipp 2, music_assistant 1 (resolved 22-11 11:39), powercalc 1 (22-11 05:39 .. 25-11 07:16), twinkly 2, opentherm_gw 4 (25-11 08:06, 19:17, 26-11 12:19; 3 resolves)
+## 22-11 05:39 first-firing of 7 domains together = one HA restart/blip
+
+=== B. KubeJobFailed ortho (21-901 ortho-29920705, 22-910 ortho-29922145, 23-902 ortho-29923585) ===
+## Q: kube_job_status_failed{namespace="mypka"}>0
+kube_job_status_failed{job_name="ortho-29925025", namespace="mypka", reason="BackoffLimitExceeded", service="kube-state-metrics"} => 1 @[1795754177.013]
+kube_job_status_failed{job_name="ortho-29926465", namespace="mypka", reason="BackoffLimitExceeded", service="kube-state-metrics"} => 1 @[1795754177.013]
+kube_job_status_failed{job_name="ortho-29927905", namespace="mypka", reason="BackoffLimitExceeded", service="kube-state-metrics"} => 1 @[1795754177.013]
+## Q: ALERTS{alertname=~"KubeJobFailed|MypkaJobFailed|MypkaWireStale|CronJobNoRecentSuccess",namespace="mypka",alertstate="firing"}
+ALERTS{alertname="MypkaJobFailed", alertstate="firing", component="mypka-wires", cronnamespace="mypka", severity="warning"} => 1 @[1795754177.172]
+ALERTS{alertname="MypkaWireStale", alertstate="firing", component="mypka-wires", cronnamespace="mypka", severity="warning", wire_set="wave1"} => 1 @[1795754177.172]
+ALERTS{alertname="CronJobNoRecentSuccess", alertstate="firing", cronnamespace="mypka", severity="warning"} => 1 @[1795754177.172]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29925025", namespace="mypka", severity="warning"} => 1 @[1795754177.172]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29926465", namespace="mypka", severity="warning"} => 1 @[1795754177.172]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29927905", namespace="mypka", severity="warning"} => 1 @[1795754177.172]
+## Q: time()-kube_cronjob_status_last_successful_time{cronjob="ortho"}
+{cronnamespace="mypka", service="kube-state-metrics"} => 771058.3299999237 @[1795754177.33]
+## last ortho success epoch 1794983119 = 2026-11-18T06:25:19Z
+## card resolve times (21-901 24-11 06:27, 22-910 25-11 06:26, 23-902 26-11 06:26) = job object pruned by history limit, not recovery; card 23-902 note: portal refuses both logins (tsk-2026-11-19-970)
+
+=== C. family-cloud (21-902 Off, 22-911 SameMonth200NotMoney, 22-912 On, 23-903 MoneyCandidate; 21-903/904/905 KubeJobFailed family-cloud-alert/lock) ===
+## card firings: Off 4x (21,22,23,24-11 ~07:05-18:05 daily), On 3x (22,23,24-11), MoneyCandidate 2x (23,24-11), SameMonth200 1x (22-11), alert/lock jobs 1x each 21-11 07:07-07:12
+## ALERTS now (FamilyCloud*, family-ai KubeJobFailed): 1 lines
+## Q: kube_job_status_failed{namespace="family-ai"}>0
+
+## lock job last: error: error from server (NotFound): jobs.batch "family-cloud-lock-29929234" not found in namespace "family-ai"
+## probe 26-11 : {"probe_exit": 0, "probe_run": {"day": "2026-11-26", "result": "not_off", "ts": 1795673110.865}}
+## alert job last: {"family_cloud_alert": {"mode": "prod", "money_to_owner": true, "notes": [], "pending_money": 0, "posted": 0}}
+cronjob family-cloud-alert suspend=* last=*
+cronjob family-cloud-digest-monthly suspend=1 last=*
+cronjob family-cloud-digest-snapshot suspend=* last=*
+cronjob family-cloud-lock suspend=* last=*
+cronjob family-cloud-probe suspend=* last=*
+## changes.jsonl: probe 25-11 06:05Z not_off, 26-11 06:05Z not_off; ledger 25-11 USD 0.2526 of 99 cap; chg-2026-11-26-006 MONEY_TO_OWNER=true (Mini live 11:39Z)
+
+=== D. KubePodNotReady hermes-profiel-3 (21-909) ===
+## deploy: hermes-profiel-3 1/1; pod hermes-profiel-3-65db987f96-kkz7l 1/1 Running 0 2d21h
+## Q: ALERTS{alertname="KubePodNotReady",namespace="family-ai"}
+
+
+=== E. LastFailedArchiveTime postgres16-2 (23-901) ===
+## Q: increase(cnpg_pg_stat_archiver_failed_count{namespace="database"}[7d])
+{namespace="database", pod="postgres16-1"} => 0 @[1795754178.49]
+{namespace="database", pod="postgres16-2"} => 0 @[1795754178.49]
+{namespace="database", pod="postgres16-2"} => 9.001678165206043 @[1795754178.49]
+## Q: increase(cnpg_pg_stat_archiver_failed_count{namespace="database"}[3d])
+{namespace="database", pod="postgres16-1"} => 0 @[1795754178.67]
+## Q: time()-cnpg_pg_stat_archiver_last_archived_time{namespace="database"}
+{namespace="database", pod="postgres16-1"} => 195.67827987670898 @[1795754178.869]
+## last_failed_time epoch 1795486182 = 2026-11-24T02:09:42Z (24-11 02:09Z = same blip window as 24-901..905)
+postgres16-1 1/1 Running restarts=06d19h
+postgres16-2 1/1 Running restarts=1(3d2hago)
+postgres16-3 1/1 Running restarts=06d19h
+## Q: ALERTS{alertname="LastFailedArchiveTime"}
+
+
+=== F. network/external-dns (26-908 TargetDown, 909/910 CrashLooping, 911/912 ReplicasMismatch) ===
+external-dns-cloudflare-internal 1/1
+external-dns-cloudflare-external 1/1
+## Q: increase(kube_pod_container_status_restarts_total{namespace="network",pod=~"external-dns-cloudflare.*"}[24h])
+{namespace="network", uid="a2f354c6-4f35-4f73-86b4-cf36f829668c"} => 11.007644197359276 @[1795754179.32]
+{namespace="network", uid="27a6fd76-d3ea-462b-bc71-8c7e9cbd5732"} => 11.007644197359276 @[1795754179.32]
+## Q: increase(kube_pod_container_status_restarts_total{namespace="network",pod=~"external-dns-cloudflare.*"}[1h])
+{namespace="network", uid="a2f354c6-4f35-4f73-86b4-cf36f829668c"} => 0 @[1795754179.469]
+{namespace="network", uid="27a6fd76-d3ea-462b-bc71-8c7e9cbd5732"} => 0 @[1795754179.469]
+## Q: up{namespace="network"}==0
+
+## external-dns-cloudflare-external-7f987f7d99-mk68d last termination: 2026-11-26T16:18:45Z
+time="2026-11-26T16:18:45Z" level=fatal msg="Failed to do run once: GET \"https://api.cloudflare.com/client/v4/zones/<id>/dns_records\": 503 Service Unavailable {\"success\":false,\"errors\":[{\"code\":10001,\"message\":\"Unable to 
+## external-dns-cloudflare-internal-dd496d7d4-d4kv2 last termination: 2026-11-26T16:19:45Z
+time="2026-11-26T16:19:45Z" level=fatal msg="Failed to do run once: GET \"https://api.cloudflare.com/client/v4/zones/<id>/dns_records\": 503 Service Unavailable {\"success\":false,\"errors\":[{\"code\":10001,\"message\":\"Unable to 
+
+=== G. Other firing now (not on these cards) ===
+## Q: ALERTS{alertstate="firing",alertname!~"Watchdog|InfoInhibitor|KubeQuotaFullyUsed|HAConfigEntryNotLoaded"}
+ALERTS{alertname="NtfyNoSubscribers", alertstate="firing", component="aiops-hosts", severity="critical"} => 1 @[1795754180.088]
+ALERTS{alertname="MypkaJobFailed", alertstate="firing", component="mypka-wires", cronnamespace="mypka", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="MypkaWireStale", alertstate="firing", component="mypka-wires", cronnamespace="mypka", severity="warning", wire_set="wave1"} => 1 @[1795754180.088]
+ALERTS{alertname="CronJobNoRecentSuccess", alertstate="firing", cronnamespace="mypka", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29925025", namespace="mypka", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29926465", namespace="mypka", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="KubeJobFailed", alertstate="firing", condition="true", job_name="ortho-29927905", namespace="mypka", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="ExternalSecretSyncError", alertstate="firing", exported_namespace="dispatcharr", name="dispatcharr-provider-server", severity="warning"} => 1 @[1795754180.088]
+ALERTS{alertname="ExternalSecretSyncError", alertstate="firing", exported_namespace="observability", name="airmax-backup", severity="warning"} => 1 @[1795754180.088]

@@ -1,0 +1,121 @@
+chg-2026-11-06-005 rerun script throwaway-PG test, script commit 9c14e176 (branch heph/2026-11-24-rerun), run 20261124T115052Z
+Postgres 16.9 CNPG image in a --rm pod (ns aiops-selftest, restricted, no SA token); real schema (pg_dump -s) of action_run/action_run_job/action_artifact/action_tasks_version; fixture rows runs 343 + 401 with payload/title/ref/sha blanked; repo/user/repo_unit minimal stand-ins. No forge-pg write.
+Earlier suite on 53bf8e1a: 7/7 (T0-T6). This suite: 10/10.
+
+ set_config 
+------------
+(1 row)
+ setval 
+--------
+   1000
+(1 row)
+== T0 readback missing run 999 (expect FAIL x2)
+      k       | id  | status | started | stopped | version | updated_age_s | verdict 
+--------------+-----+--------+---------+---------+---------+---------------+---------
+ readback run | 999 |        |         |         |         |               | FAIL
+(1 row)
+       k       | jobs | reset | waiting | blocked | verdict 
+---------------+------+-------+---------+---------+---------
+ readback jobs |    0 |     0 |       0 |       0 | FAIL
+(1 row)
+== T1 exec 343 (expect ok)
+psql:<stdin>:76: NOTICE:  rerun run 343 ok: 6 job(s) reset
+T1 rc=0
+      k       | id  | status | started | stopped | version | updated_age_s | verdict 
+--------------+-----+--------+---------+---------+---------+---------------+---------
+ readback run | 343 |      5 |       0 |       0 |      14 |             0 | PASS
+(1 row)
+       k       | jobs | reset | waiting | blocked | verdict 
+---------------+------+-------+---------+---------+---------
+ readback jobs |    6 |     6 |       5 |       1 | PASS
+(1 row)
+ id  |    job_id    | status | attempt | task_id | hl 
+-----+--------------+--------+---------+---------+----
+ 343 | backend      |      5 |       2 |       0 | 36
+ 344 | android      |      5 |       2 |       0 | 36
+ 345 | ios          |      5 |       2 |       0 | 36
+ 346 | supply-chain |      7 |       2 |       0 | 36
+ 347 | docs         |      5 |       2 |       0 | 36
+ 348 | traceability |      5 |       2 |       0 | 36
+(6 rows)
+ owner_id | repo_id | version 
+----------+---------+---------
+        0 |       0 |     403
+        0 |      34 |       5
+        2 |       0 |     383
+(3 rows)
+== T2 exec 343 again (expect guard: run not cancelled)
+psql:<stdin>:76: ERROR:  guard run 343: run not cancelled (status 5)
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T2 rc=3
+== T3 running job in 401 (expect guard: a job is not cancelled)
+psql:<stdin>:76: ERROR:  guard run 401: a job is not cancelled
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T3 rc=3
+== T4 disabled workflow (expect guard)
+psql:<stdin>:76: ERROR:  guard run 401: workflow disabled
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T4 rc=3
+ id  | status | version 
+-----+--------+---------
+ 401 |      3 |       2
+(1 row)
+ id  | status | attempt 
+-----+--------+---------
+ 421 |      3 |       1
+(1 row)
+== T7 run 401 status success (expect guard: run not cancelled)
+psql:<stdin>:76: ERROR:  guard run 401: run not cancelled (status 1)
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T7 rc=3
+== T8 job 421 status success in cancelled run (expect guard: a job is not cancelled)
+psql:<stdin>:76: ERROR:  guard run 401: a job is not cancelled
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T8 rc=3
+== T9 plan output (C2: no repo name column)
+== run 401 (repo 23, index 71)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 401 |      23 |    71 | docs.yml    |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+ id  | job_id | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 421 | docs   | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+       k       | owner_id | repo_id |    version_now     
+---------------+----------+---------+--------------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      23 | absent -> insert 1
+(3 rows)
+== T5 exec 401 (expect ok)
+psql:<stdin>:76: NOTICE:  rerun run 401 ok: 1 job(s) reset
+T5 rc=0
+      k       | id  | status | started | stopped | version | updated_age_s | verdict 
+--------------+-----+--------+---------+---------+---------+---------------+---------
+ readback run | 401 |      5 |       0 |       0 |       4 |             0 | PASS
+(1 row)
+       k       | jobs | reset | waiting | blocked | verdict 
+---------------+------+-------+---------+---------+---------
+ readback jobs |    1 |     1 |       1 |       0 | PASS
+(1 row)
+ owner_id | repo_id | version 
+----------+---------+---------
+        0 |       0 |     404
+        0 |      23 |       1
+        0 |      34 |       5
+        2 |       0 |     384
+(4 rows)
+== T6 wrong index for 343 (expect guard)
+psql:<stdin>:76: ERROR:  guard run 343: run id/repo/index do not match the allowlist
+CONTEXT:  PL/pgSQL function inline_code_block line 32 at RAISE
+T6 rc=3
+BUNDLE-END

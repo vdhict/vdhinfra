@@ -1,0 +1,20 @@
+== c5 run k8s-engineer 20261126T085304Z job travel-vdh-stage-b98eae4-202611260853 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343
+cronjob suspend before: true
+active travel-vdh jobs: 0
+-- job spec vs 21-11 job (template, excluding generated fields)
+  pod template == 21-11 except image + WIRE_IMAGE env
+  image: forge.bluejungle.net/wires-publisher/cluster-wires@sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343; envFrom: [{"configMapRef":{"name":"travel-vdh-config-5fbh42tgf6"}}]; WIRE_MODE in configmap: shadow
+-- server dry run
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-stage-b98eae4-202611260853 created (server dry run)
+  job.batch/travel-vdh-stage-b98eae4-202611260853 created (server dry run)
+-- snapshot
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-stage-b98eae4-202611260853 created
+  travel-vdh-data-pre-travel-vdh-stage-b98eae4-202611260853 readyToUse=true size=1Gi
+-- job
+  job.batch/travel-vdh-stage-b98eae4-202611260853 created
+  job succeeded=1 failed=0 start 2026-11-26T08:53:06Z end 2026-11-26T08:53:58Z
+  pod travel-vdh-stage-b98eae4-202611260853-v8bgz phase Succeeded node vdhclu01node03 imageID forge.bluejungle.net/wires-publisher/cluster-wires@sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343 exitCode 0
+  log saved privately (36 lines, scratch 0600, not in repo)
+cronjob suspend after: true
+JOB=travel-vdh-stage-b98eae4-202611260853
+== c5 done 20261126T085400Z

@@ -1,0 +1,9 @@
+recorded 2026-11-28T01:16:19Z by k8s-engineer (Heph). C4.5 verdict for the wq-119/wq-157 night re-run, boot_id 6ace3283 (team boot, not woken tonight).
+Guard under test: idle-poweroff 2c593c91 (provision 49392090, origin/main 3c161679), provisioned 00:13:00-00:13:44Z (111), sampler restarted 00:13:12Z (since=131805, 112).
+Watch (110): KEEP every ~5 min from 01:18:00+01:00 ("local input 289s ago") to 02:08:23+01:00 ("3312s ago"), then ssh "closed by remote host" at 01:13:24Z = the next tick (02:13:24+01:00), where quiet = 3613s >= 3600s.
+The POWEROFF line itself did NOT reach the watch before the connection dropped. No "refused" line was received either.
+Off readback 1 (114) 01:13:36Z: 22 closed, 2222 closed, control 172.16.2.84:50000 open.
+Off readback 2 (115) 01:15:52Z: 22 closed, 2222 closed, control open.
+HA counter.vdhwslin01_team_boots: 0 before (106) and 0 after (116), last_changed unchanged 2026-11-26T23:00:00Z. No WoL, no plug, no button, no ssh poweroff used.
+Verdict: off half PASS (box off on the guard's tick, twice confirmed, counter unchanged). POWEROFF-line criterion OPEN: the line is in the box's journal of boot 6ace3283;
+read it at the daytime 28-11 wake-proof boot: sudo -n journalctl -b -1 -u idle-poweroff.service -o short-iso | tail -5 (expect POWEROFF ... uptime~135417s input_quiet~3613s, no "refused" after it).

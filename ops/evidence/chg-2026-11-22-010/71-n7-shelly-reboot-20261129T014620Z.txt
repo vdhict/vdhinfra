@@ -1,0 +1,23 @@
+=== n7 step2 device restart under rule 051909 (Argus n7 M2-M4). ONE Shelly.Reboot via local RPC to 172.16.4.28. No button, no SetConfig, no Update, no toggle.
+M2 gate start 2026-11-29T01:46:20Z: HA switch.sonos_eetkamer must read on at every 5 s poll for >=60 s
+gate poll 1 01:46:20Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 2 01:46:25Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 3 01:46:30Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 4 01:46:35Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 5 01:46:40Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 6 01:46:45Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 7 01:46:50Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 8 01:46:55Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 9 01:47:00Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 10 01:47:05Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 11 01:47:10Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 12 01:47:16Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+gate poll 13 01:47:21Z state=on last_changed=2026-11-28T17:05:24.828363+00:00
+M2 gate PASS 2026-11-29T01:47:21Z: on continuously over 61 s, 13 polls, last_changed 2026-11-28T17:05:24.828363+00:00
+reboot sent 2026-11-29T01:47:21Z
+RPC reboot [Shelly.Reboot] response=null rc=0 (sent once, never retried)
+reachable again 2026-11-29T01:47:27Z RPC sys: {"uptime":4,"restart_required":false}
+RPC switch [Switch.GetStatus?id=0] 01:47:27Z try=1: {"output":true,"source":"init","apower":2.9}
+M4: output true after reboot -> switch.turn_on NOT needed, not called
+FAILS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/71-n7-shelly-reboot-20261129T014620Z.txt

@@ -1,0 +1,14 @@
+# chg-2026-11-20-100 tsk-2026-11-20-949 p1 preflight, READ-ONLY + dry run. Worktree 0a86b93 (diff d49d5d2..0a86b93 sha256 4f2e8ac3...84bf9).
+admin JWT minted in-pod 2026-11-28T16:35:49Z for the existing admin user, expires +15 min, env only, length 247
+new source owui/maak_document.py sha256 09ac130b67fdada7910010c73a3ec0c8fb0f669f3d6916665f6633a4b1e27ac4
+## live state
+function sha256 8617d45deb7fd28ee472bd89e98b79e1ad28042e038b7ee089b92743094d6984 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 e23629ae7292
+hermes-agent-profiel-2 carries_action True block_sha256 1bf1db4614fb
+hermes-agent-profiel-3 carries_action True block_sha256 92697a70cbf4
+hermes-agent-profiel-4 carries_action False block_sha256 None
+models_total 5 carriers_total 3
+## bin/owui-document --profielen profiel-1 --dry-run
+DRY POST /api/v1/functions/id/maak_document/update
+DRY POST /api/v1/models/model/update
+dry exit=0

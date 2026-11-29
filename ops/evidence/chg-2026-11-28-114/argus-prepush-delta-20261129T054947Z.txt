@@ -1,0 +1,29 @@
+# Argus pre-push DELTA review, chg-2026-11-28-114, addendum to argus-prepush-20261129T054106Z.txt. Stamp 20261129T054947Z (date -u).
+# Delta 863a3933..d9fe6477: hack/ops/chg-2026-11-28-114-push-canary.sh (+169) and runbook step 1. Evidence 04/04a read.
+# Read-only. AGR-109: tests are the gate.
+VERDICT: B10 CLOSED. GO to push, at or after 07:00 local (06:00Z), with conditions G1-G3.
+
+## Measured
+- bash -n OK; shellcheck -S warning: 0 findings. No rm/unlink/find -delete (grep); worktree cleanup via git worktree remove.
+- Tokens: KENNIS_TOKEN read from the pod env in-pod, never echoed; errors print exception class only; the probe prints
+  counts/status. 04 contains no token, no chat text.
+- Coverage vs B10: (a) attachment probe P1-P8 for owui-profiel-1..3, kubectl exit + no FAIL line required; (b) kennis
+  query per family token, 200 and >=1 fragment, on 5 collections; (c) squid 403 on 3131 and 3133 for an internal IP and
+  kennisdienst; (d) on red: per-commit revert in a fresh detached worktree, ONE push only after every revert succeeded
+  (no half state in Git), reconcile of the 4 family-facing Kustomizations, readback (overlay 0dcae50e, kennisdienst
+  without teamtest, family Ready). Flux not Ready on the pushed revision within 15 min = red. Dry run 04: all PASS.
+- Revert coverage: subject filter matches 9 of 9 commits in 1dc79915..d9fe6477 (counted). Rehearsal in 04: kubernetes/
+  and hack/family-ai equal base 1dc79915 afterwards. origin/main still 1dc79915 at review: the push is a fast-forward,
+  so the post-push SHAs are the reviewed ones.
+
+## Conditions
+- G1: between the push and the canary's EXIT 0, nothing else lands on main (in particular no evidence or changes.jsonl
+  commit whose subject names chg-2026-11-28-112/114: the subject filter would revert it too, and a conflict there turns
+  the auto-rollback into "ROLLBACK PREP FAILED", which is manual). Commit evidence AFTER green. The push must be a fast-forward.
+- G2 (low, fix on next touch): check A kennis counts is fail-open on empty/invalid /gezond output (json error prints no
+  FAIL line, so RED is not set; verified with empty input). Compensated today by "A family kennisdienst ready" and check 2,
+  which goes through the same service.
+- G3: run exactly as runbook step 1, with --apply-rollback, attended. A red that ends in "ROLLBACK PREP FAILED" or "R push
+  failed" = revert by hand at once, then C12 containment and an incident.
+- Still bind: B1 part 2 and the isolation gate before any session (B12, C1-C12).
+-- Argus

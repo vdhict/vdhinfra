@@ -1,0 +1,458 @@
+== chg-2026-11-24-003 .NET desk c3b9b59 BUILD + SCAN ONLY (B0 runtime re-pin, Argus GO-wc 2026-11-26T11:41:24Z), started 2026-11-26T11:46:44Z by k8s-engineer (Heph) for Atlas
+AGR-109: tests are the gate; no push, no key, no token, no signing; nothing leaves vdhmini01
+script hack/ops/chg-2026-11-24-003-desk-c3b9b59-build.sh sha256 ef1d4475c905ef0bc2e8763017d76f8e86f67773beea5233878e2f180f9fe2f1
+TMPDIR /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF (fresh dir under the scratch dir, Argus C4); PP_RUNTIME_IMAGE unset, PP_SDK_IMAGE unset (Argus B1)
+disk 2026-11-26T11:46:44Z start: 32Gi free of 228Gi (15% free)
+source https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet commit c3b9b596e467d235ab4082b9c82cf076523b5c30 tree 53e1ae7d41630bdac4e2e86007fd53b90ab4bf58 (worktree HEAD, clean; built from git archive)
+commit subject: re-pin runtime base hi/aspnet-runtime:10.0 to index 407bc1e0 (openssl 3.5.9-0.5.hum1, fixes CVE-2026-124709)
+base (as committed): sdk registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92 runtime registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+image base: registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+global.json: {"version":"10.0.115","rollForward":"latestPatch","allowPrerelease":false}
+podman client 6.1.3 server 6.1.3
+podman machine: podman-machine-default applehv
+sdk index children: arm64 sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0 amd64 sha256:1f1ba9b49e7444095978b8b753b879645e7f69f5a5ae030ea0e732b2065c9677
+runtime index children: arm64 sha256:fc8b8184cbac852f560f5b481510cfd2a733360ad4c19b72951741f9f76f6d8e amd64 sha256:36dff72e2f4d17556a8ceea1264df49d89669f4cdccefe3a8f58c3151ba25eb2
+== disk-guard holder: registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0 sleep (network none, --rm)
+92dff20f7d52491f65818dfe033f9847ffa81b2d08f8f5cd0e86070490f0bda3
+0d29eb27cc88595764990f0e50e826cabcdd4ee4bc7502a4cae4ebb412d10811
+SDK image registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0: dotnet --version (no global.json) 10.0.115
+== build desk linux/amd64 2026-11-26T11:47:12Z --build-arg SDK_IMAGE=registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0
+time="2026-11-26T12:47:12+01:00" level=warning msg="missing \"NUGET_SOURCE\" build argument. Try adding \"--build-arg NUGET_SOURCE=<VALUE>\" to the command line"
+[1/2] STEP 1/12: FROM registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0 AS build
+Trying to pull registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0...
+Getting image source signatures
+Checking if image destination supports signatures
+Copying blob sha256:9764eb22b09fd1d29d06ec1591c6124b2911bf521669521c1a19ec249a869e6c
+Copying blob sha256:cfe8cdce17dad52fc2f588e8579e2530b77a773b990ad750789f080d4b18b6af
+Copying blob sha256:3dfca502aeccdccaf01fb1225473c51c896adc4cf31b7f6bc8ad159ca0038c41
+Copying blob sha256:1982387472846f2d13097091ebec242c2ff66df28135a313aed4ab12540ecff9
+Copying blob sha256:5b9aa25bd90add25e37432ad00a821848763d990e90b2a1f1ea2e489df5721a9
+Copying blob sha256:9f81d8c1bfc16b2c4ddb1f462f3743e50f5f7003366f1cb19127cb70adac7d99
+Copying blob sha256:739adbf462c50938c53bdc91d1875420c59111b47126f1c3bb1e7e3277a95e4d
+Copying blob sha256:a150c21a9510f30ae07ae3ef95219bf9f7613f99ca6037efc769b10c27406c7f
+Copying blob sha256:332cea4c844197834432fb4a21ae073bee4b5a85c914aa73ebd86e0713229939
+Copying blob sha256:59fd156a5a2d510331552b3592e21377b30c5b621ac5c1b44d8c754e11bf9cb0
+Copying blob sha256:25c46a8689ba9b574293d68f65421873dca9648da92109199f64754288458c5e
+Copying blob sha256:4741c4d757d705c71d7d6ed2d104026fedd34e818aa48a41f2244ab72cfadf0e
+Copying blob sha256:ac1def1b28eaf8fdabfe8b3df913f2e114d3bd99489c6716bd1205072e41672e
+Copying blob sha256:fae976b3aa3f82c74488efc5e455572a29a8cd55c1b6c942134ce062a5c9131d
+Copying blob sha256:82a3773fdf108f5798a26c9eaf2f3f30cf14c1cc4eea83d644caeb3d6690cab8
+Copying blob sha256:3ce7cb8602fa7554d27a5d666be82869732bac89ce83c70a7d093326d13e28f9
+Copying blob sha256:d0b64a271aa74fe71932ba66a3551fb3a46182f08057d5c499b8ea869ce91486
+Copying blob sha256:43db469ee712a9c24e13ce81eb87b3e905cebfbc400fb4b1caa020fea3a05367
+Copying blob sha256:ef4beb2cef3be0c8d727b1a7e23ab31bfd31cb03cd788fbc6adde10589c8a616
+Copying blob sha256:742eb38416d7e5e8223e936a667e5c27857c15f1d701d5c9905eae36b46f8cd7
+Copying blob sha256:68329fc7692125d05d25d60b22cbcf9f0223d0888e447cf49a0a46690af59ad6
+Copying blob sha256:6bd3eb82e3698e8af8fa4b5fd589195f11c041902924c9f7691608743408abb3
+Copying blob sha256:737d4fde55fbcc021ec7c98a8a699af9d7ca7f6428a41a47ed68ed41f8b0f06b
+Copying blob sha256:3d9b8d0dab3676780cf94a3647f6bb5b3bcf00127cbd2dfeb69110afd1caf231
+Copying blob sha256:96241aeb62a6fa52620d407064faa4eec47a792887d99abf5f4e4eb80948e59d
+Copying blob sha256:c08914d5f55402f1477d11365071f26d5cc22de842b438897dbbb7eaf54b047a
+Copying blob sha256:e1d822a2d2c00bf8ebe60ac0c21372bfce366e377f2087898f5ccdff171b6c2f
+Copying blob sha256:104093be446029dd4d59f5f6fc6ef4227e9b64b95dedc1108f4ff1f10d159da8
+Copying blob sha256:f761fb250e4fe84ebd19c733deaeeeb98077da53a59f86d44307da636e96673f
+Copying blob sha256:8f50ce8f30e74f511ffbb37d312f5432878b6aa652904e00f9951c1daa38ab34
+Copying blob sha256:2b469b76baceaa9f6b3c98c00619f71ada52690688ea18ae558146033695a638
+Copying blob sha256:c0202f4bf55f051c229d0b2cda0af8682fddfd64cdf97b58250d1336f828424f
+Copying config sha256:92dff20f7d52491f65818dfe033f9847ffa81b2d08f8f5cd0e86070490f0bda3
+Writing manifest to image destination
+Storing signatures
+WARNING: image platform (linux/arm64) does not match the expected platform (linux/amd64)
+[1/2] STEP 2/12: ARG TARGETARCH
+--> 7aad234e43af
+[1/2] STEP 3/12: ARG NUGET_SOURCE
+--> f07f90a8f386
+[1/2] STEP 4/12: USER 0
+--> dce09183694d
+[1/2] STEP 5/12: WORKDIR /src
+--> 9257eaa1521f
+[1/2] STEP 6/12: ENV HOME=/root DOTNET_CLI_HOME=/root NUGET_PACKAGES=/root/.nuget/packages
+--> e7d2d56d6e69
+[1/2] STEP 7/12: ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+--> b6a582b9cf45
+[1/2] STEP 8/12: COPY .editorconfig global.json Directory.Build.props Directory.Packages.props PasskeyPoint.slnx ./
+--> 1509721bd283
+[1/2] STEP 9/12: COPY src/ src/
+--> b61ad01d7aca
+[1/2] STEP 10/12: COPY policy/ policy/
+--> ba6e330fb2e6
+[1/2] STEP 11/12: COPY migrations/ migrations/
+--> 2647628fc15e
+[1/2] STEP 12/12: RUN arch="${TARGETARCH:-$(uname -m)}"  && case "$arch" in x86_64|amd64) RID=linux-x64 ;; aarch64|arm64) RID=linux-arm64 ;; *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; esac  && dotnet restore src/PasskeyPoint.Web/PasskeyPoint.Web.csproj --locked-mode ${NUGET_SOURCE:+--source "$NUGET_SOURCE"}  && dotnet restore src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj --locked-mode ${NUGET_SOURCE:+--source "$NUGET_SOURCE"}  && dotnet publish src/PasskeyPoint.Web/PasskeyPoint.Web.csproj -c Release --no-restore -r "$RID" --self-contained false -p:UseAppHost=false -o /out/desk  && dotnet publish src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj -c Release --no-restore -r "$RID" --self-contained false -p:UseAppHost=false -o /out/tapsim  && find /out -name '*.pdb' -delete  && ! find /out \( -name '*.exe' -o -path '*/runtimes/*' \) | grep -q .
+  Determining projects to restore...
+  Restored /src/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj (in 2.82 sec).
+  Restored /src/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj (in 2.82 sec).
+  Restored /src/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj (in 2.82 sec).
+  Restored /src/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj (in 4 ms).
+  Restored /src/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj (in 3.39 sec).
+  Restored /src/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj (in 711 ms).
+  Determining projects to restore...
+  Restored /src/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj (in 132 ms).
+  2 of 3 projects are up-to-date for restore.
+  PasskeyPoint.Core -> /src/src/PasskeyPoint.Core/bin/Release/net10.0/linux-x64/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> /src/src/PasskeyPoint.Graph/bin/Release/net10.0/linux-x64/PasskeyPoint.Graph.dll
+  PasskeyPoint.Storage -> /src/src/PasskeyPoint.Storage/bin/Release/net10.0/linux-x64/PasskeyPoint.Storage.dll
+  PasskeyPoint.Tap -> /src/src/PasskeyPoint.Tap/bin/Release/net10.0/linux-x64/PasskeyPoint.Tap.dll
+  PasskeyPoint.Siem -> /src/src/PasskeyPoint.Siem/bin/Release/net10.0/linux-x64/PasskeyPoint.Siem.dll
+  PasskeyPoint.Web -> /src/src/PasskeyPoint.Web/bin/Release/net10.0/linux-x64/PasskeyPoint.Web.dll
+  PasskeyPoint.Web -> /out/desk/
+  PasskeyPoint.Core -> /src/src/PasskeyPoint.Core/bin/Release/net10.0/linux-x64/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> /src/src/PasskeyPoint.Graph/bin/Release/net10.0/linux-x64/PasskeyPoint.Graph.dll
+  PasskeyPoint.TapSim -> /src/src/PasskeyPoint.TapSim/bin/Release/net10.0/linux-x64/PasskeyPoint.TapSim.dll
+  PasskeyPoint.TapSim -> /out/tapsim/
+--> f28ae10d2a34
+[2/2] STEP 1/10: FROM registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 AS desk
+Trying to pull registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154...
+Getting image source signatures
+Checking if image destination supports signatures
+Copying blob sha256:89eaca21ae89cffb369702773308fd48af0797de38a551f608ba83a1e034772d
+Copying blob sha256:8703b34eccd7336d2e18f67cbead8932caabee453358485502ef3e27a0ed09fb
+Copying blob sha256:4350d5ed51c0d940fdb0fe8377708b6cf369e8dc58c29e04b0e1ec4e9f405ac4
+Copying blob sha256:8f58f9b52840398c11493b464116a7ec6e9bb261d68309e1681f0b539d73b28c
+Copying blob sha256:8601e5251640dc4f86894c6bd97d61ea82afee859b16994559c4f3f1d669bcb7
+Copying blob sha256:6f29fea2f54bd5ff663432ce477f2455a0fe8d4e0810f2f0ca3abeebd8c39ee0
+Copying blob sha256:af3155f24d6bafe9388a5fabc38c945f18b43cd674171c94b8162d7541330c82
+Copying blob sha256:4c3340fbb2cac12b0743a7ace40753fac091342fcd5dfc77de6f24fde0b35e4c
+Copying blob sha256:4c5b400b49755635c2eea082b0dbdff9a90c8d9042dedb041f7eaf444e4179ff
+Copying blob sha256:78d9857d2092de5c89ba546441626b2eb83a8ec06d5e6d4c89e238a22dd6a8f1
+Copying blob sha256:2bddc4e2a44eb968686960b4403e43a1e4ec0d389c5957266fbd013048101ce3
+Copying blob sha256:591a313ba5aeb91005e830d279a002823528c35642138c852442e66e19aa1f18
+Copying blob sha256:88bd33d6285ab1e5167b2281c1e084215944e44bccccfabc6597b7afebd4747b
+Copying blob sha256:3e7295e4d0e8cbaf17c75ef34106bda2072601314ffab8f566681d1c95f607eb
+Copying blob sha256:e6510052c44af10cdfd2b8847bc0404559049cb74392235ba03fc1db90442108
+Copying blob sha256:ebc8dd05a50fa6b7c704be0707913a16866e2f7653febd2a98f2dcaf2cf64148
+Copying blob sha256:faefeba66f8985319f8d43b349efad971ebde9e882e60efd67a1efb452f31d69
+Copying blob sha256:60244db82ab4b36c7c5dcf730a83a8d76a07bd8277ff0f9b2fb45556bc4ace3e
+Copying blob sha256:4a6fc15f038ea321238666aa3ffbd64a704c0560b0679edab1115fd88b044064
+Copying blob sha256:00ea97a99f2dd53267ddaee8e1272fe59aac657f04e0472c8ee5accdc21d167f
+Copying blob sha256:ff0ede2be4d6c8b3723650cd8098a2993260db55f2c1f3d0b721c36d387d7bf4
+Copying blob sha256:2ac58ecc786e3bd1d0aae0ce94a264525f1e0b8246fd9c5a21e5db3eb6bf830e
+Copying blob sha256:e0c0b24e6d695b600211edeae78ae74f10149dd161d4d438522afecdfc22b0f5
+Copying blob sha256:c5b9b04f52744254fbf82fb1afbcabc9b2c6e20579ab736b8a8c9dd0971eca71
+Copying blob sha256:ea5c8d812c198d416c2ab4e11da899ef4079951fea92ff9824cc1ee519a56481
+Copying blob sha256:55fb0cd156655c7215f72b6f1957d75731d94910218e4945a07977fd18084f74
+Copying blob sha256:1c482c30f458e2735a37b6501d7c6636641891038728d0d7dbf974d3eb2721ae
+Copying config sha256:dd8d785100af4f4519e4ac4b070de3c170e1802fd99a5f8f227991b6125f54ed
+Writing manifest to image destination
+Storing signatures
+[2/2] STEP 2/10: LABEL org.opencontainers.image.title="passkey-point-desk"       org.opencontainers.image.base.name="registry.access.redhat.com/hi/aspnet-runtime:10.0"       org.opencontainers.image.base.digest="sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154"
+--> 3adb91dedcd0
+[2/2] STEP 3/10: WORKDIR /app
+--> 17f4221bd7c8
+[2/2] STEP 4/10: COPY --from=build --chown=0:0 --chmod=0755 /out/desk/ /app/
+--> 13d94007dc7a
+[2/2] STEP 5/10: ENV HOST=0.0.0.0     PORT=8443     PP_DATA_DIR=/var/lib/passkey-point     DOTNET_EnableDiagnostics=0     DOTNET_gcServer=0
+--> 90e52bce0bb9
+[2/2] STEP 6/10: USER 65532
+--> 485ecba9b7a6
+[2/2] STEP 7/10: EXPOSE 8443
+--> 902569f5af10
+[2/2] STEP 8/10: ENTRYPOINT ["dotnet", "/app/PasskeyPoint.Web.dll"]
+--> 846f0e9589d3
+[2/2] STEP 9/10: CMD ["single"]
+--> 908df1755d50
+[2/2] STEP 10/10: LABEL "org.opencontainers.image.revision"="c3b9b596e467d235ab4082b9c82cf076523b5c30" "org.opencontainers.image.source"="https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet"
+[2/2] COMMIT localhost/passkey-point-dotnet:desk-c3b9b59-amd64
+--> c833b225122b
+Successfully tagged localhost/passkey-point-dotnet:desk-c3b9b59-amd64
+c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a
+== build-stage SDK readback linux/amd64 (--target build, cached layers; dotnet at /src with the repo global.json)
+--> f28ae10d2a34
+Successfully tagged localhost/passkey-point-dotnet:buildstage-c3b9b59-amd64
+f28ae10d2a347e4540c0fcafd1ac2e3b617cd08c1b5d887148ac2d0183e13fa0
+WARNING: image platform (linux/amd64) does not match the expected platform (linux/arm64)
+build stage amd64: dotnet --version = 10.0.115
+WARNING: image platform (linux/amd64) does not match the expected platform (linux/arm64)
+build stage amd64: dotnet --list-sdks = 10.0.115 [/usr/lib64/dotnet/sdk] 
+WARNING: image platform (linux/amd64) does not match the expected platform (linux/arm64)
+WARNING: image platform (linux/amd64) does not match the expected platform (linux/arm64)
+build stage amd64: uname -m = aarch64; /out/desk RID check: "name": ".NETCoreApp,Version=v10.0/linux-x64"
+disk 2026-11-26T11:48:15Z after build amd64: 20Gi free of 228Gi (10% free)
+== build desk linux/arm64 2026-11-26T11:48:15Z 
+time="2026-11-26T12:48:15+01:00" level=warning msg="missing \"NUGET_SOURCE\" build argument. Try adding \"--build-arg NUGET_SOURCE=<VALUE>\" to the command line"
+[1/2] STEP 1/12: FROM registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92 AS build
+Trying to pull registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92...
+Getting image source signatures
+Checking if image destination supports signatures
+Copying blob sha256:9764eb22b09fd1d29d06ec1591c6124b2911bf521669521c1a19ec249a869e6c
+Copying blob sha256:cfe8cdce17dad52fc2f588e8579e2530b77a773b990ad750789f080d4b18b6af
+Copying blob sha256:1982387472846f2d13097091ebec242c2ff66df28135a313aed4ab12540ecff9
+Copying blob sha256:9f81d8c1bfc16b2c4ddb1f462f3743e50f5f7003366f1cb19127cb70adac7d99
+Copying blob sha256:5b9aa25bd90add25e37432ad00a821848763d990e90b2a1f1ea2e489df5721a9
+Copying blob sha256:3dfca502aeccdccaf01fb1225473c51c896adc4cf31b7f6bc8ad159ca0038c41
+Copying blob sha256:739adbf462c50938c53bdc91d1875420c59111b47126f1c3bb1e7e3277a95e4d
+Copying blob sha256:59fd156a5a2d510331552b3592e21377b30c5b621ac5c1b44d8c754e11bf9cb0
+Copying blob sha256:a150c21a9510f30ae07ae3ef95219bf9f7613f99ca6037efc769b10c27406c7f
+Copying blob sha256:332cea4c844197834432fb4a21ae073bee4b5a85c914aa73ebd86e0713229939
+Copying blob sha256:25c46a8689ba9b574293d68f65421873dca9648da92109199f64754288458c5e
+Copying blob sha256:4741c4d757d705c71d7d6ed2d104026fedd34e818aa48a41f2244ab72cfadf0e
+Copying blob sha256:ac1def1b28eaf8fdabfe8b3df913f2e114d3bd99489c6716bd1205072e41672e
+Copying blob sha256:fae976b3aa3f82c74488efc5e455572a29a8cd55c1b6c942134ce062a5c9131d
+Copying blob sha256:82a3773fdf108f5798a26c9eaf2f3f30cf14c1cc4eea83d644caeb3d6690cab8
+Copying blob sha256:3ce7cb8602fa7554d27a5d666be82869732bac89ce83c70a7d093326d13e28f9
+Copying blob sha256:d0b64a271aa74fe71932ba66a3551fb3a46182f08057d5c499b8ea869ce91486
+Copying blob sha256:43db469ee712a9c24e13ce81eb87b3e905cebfbc400fb4b1caa020fea3a05367
+Copying blob sha256:ef4beb2cef3be0c8d727b1a7e23ab31bfd31cb03cd788fbc6adde10589c8a616
+Copying blob sha256:742eb38416d7e5e8223e936a667e5c27857c15f1d701d5c9905eae36b46f8cd7
+Copying blob sha256:68329fc7692125d05d25d60b22cbcf9f0223d0888e447cf49a0a46690af59ad6
+Copying blob sha256:6bd3eb82e3698e8af8fa4b5fd589195f11c041902924c9f7691608743408abb3
+Copying blob sha256:737d4fde55fbcc021ec7c98a8a699af9d7ca7f6428a41a47ed68ed41f8b0f06b
+Copying blob sha256:3d9b8d0dab3676780cf94a3647f6bb5b3bcf00127cbd2dfeb69110afd1caf231
+Copying blob sha256:96241aeb62a6fa52620d407064faa4eec47a792887d99abf5f4e4eb80948e59d
+Copying blob sha256:e1d822a2d2c00bf8ebe60ac0c21372bfce366e377f2087898f5ccdff171b6c2f
+Copying blob sha256:c08914d5f55402f1477d11365071f26d5cc22de842b438897dbbb7eaf54b047a
+Copying blob sha256:f761fb250e4fe84ebd19c733deaeeeb98077da53a59f86d44307da636e96673f
+Copying blob sha256:104093be446029dd4d59f5f6fc6ef4227e9b64b95dedc1108f4ff1f10d159da8
+Copying blob sha256:8f50ce8f30e74f511ffbb37d312f5432878b6aa652904e00f9951c1daa38ab34
+Copying blob sha256:2b469b76baceaa9f6b3c98c00619f71ada52690688ea18ae558146033695a638
+Copying blob sha256:c0202f4bf55f051c229d0b2cda0af8682fddfd64cdf97b58250d1336f828424f
+Copying config sha256:92dff20f7d52491f65818dfe033f9847ffa81b2d08f8f5cd0e86070490f0bda3
+Writing manifest to image destination
+Storing signatures
+[1/2] STEP 2/12: ARG TARGETARCH
+--> 33ec9356aa1c
+[1/2] STEP 3/12: ARG NUGET_SOURCE
+--> 6d027466a8c2
+[1/2] STEP 4/12: USER 0
+--> e39d637489a6
+[1/2] STEP 5/12: WORKDIR /src
+--> 5b178aad8d50
+[1/2] STEP 6/12: ENV HOME=/root DOTNET_CLI_HOME=/root NUGET_PACKAGES=/root/.nuget/packages
+--> 51db923b0498
+[1/2] STEP 7/12: ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+--> b91cf506b107
+[1/2] STEP 8/12: COPY .editorconfig global.json Directory.Build.props Directory.Packages.props PasskeyPoint.slnx ./
+--> d9e31689b813
+[1/2] STEP 9/12: COPY src/ src/
+--> e0cd4aeda040
+[1/2] STEP 10/12: COPY policy/ policy/
+--> 30d6b9f42ef5
+[1/2] STEP 11/12: COPY migrations/ migrations/
+--> 229b71857194
+[1/2] STEP 12/12: RUN arch="${TARGETARCH:-$(uname -m)}"  && case "$arch" in x86_64|amd64) RID=linux-x64 ;; aarch64|arm64) RID=linux-arm64 ;; *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; esac  && dotnet restore src/PasskeyPoint.Web/PasskeyPoint.Web.csproj --locked-mode ${NUGET_SOURCE:+--source "$NUGET_SOURCE"}  && dotnet restore src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj --locked-mode ${NUGET_SOURCE:+--source "$NUGET_SOURCE"}  && dotnet publish src/PasskeyPoint.Web/PasskeyPoint.Web.csproj -c Release --no-restore -r "$RID" --self-contained false -p:UseAppHost=false -o /out/desk  && dotnet publish src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj -c Release --no-restore -r "$RID" --self-contained false -p:UseAppHost=false -o /out/tapsim  && find /out -name '*.pdb' -delete  && ! find /out \( -name '*.exe' -o -path '*/runtimes/*' \) | grep -q .
+  Determining projects to restore...
+  Restored /src/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj (in 2.88 sec).
+  Restored /src/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj (in 2.88 sec).
+  Restored /src/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj (in 4 ms).
+  Restored /src/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj (in 2.91 sec).
+  Restored /src/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj (in 3.09 sec).
+  Restored /src/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj (in 496 ms).
+  Determining projects to restore...
+  Restored /src/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj (in 135 ms).
+  2 of 3 projects are up-to-date for restore.
+  PasskeyPoint.Core -> /src/src/PasskeyPoint.Core/bin/Release/net10.0/linux-arm64/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> /src/src/PasskeyPoint.Graph/bin/Release/net10.0/linux-arm64/PasskeyPoint.Graph.dll
+  PasskeyPoint.Siem -> /src/src/PasskeyPoint.Siem/bin/Release/net10.0/linux-arm64/PasskeyPoint.Siem.dll
+  PasskeyPoint.Storage -> /src/src/PasskeyPoint.Storage/bin/Release/net10.0/linux-arm64/PasskeyPoint.Storage.dll
+  PasskeyPoint.Tap -> /src/src/PasskeyPoint.Tap/bin/Release/net10.0/linux-arm64/PasskeyPoint.Tap.dll
+  PasskeyPoint.Web -> /src/src/PasskeyPoint.Web/bin/Release/net10.0/linux-arm64/PasskeyPoint.Web.dll
+  PasskeyPoint.Web -> /out/desk/
+  PasskeyPoint.Core -> /src/src/PasskeyPoint.Core/bin/Release/net10.0/linux-arm64/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> /src/src/PasskeyPoint.Graph/bin/Release/net10.0/linux-arm64/PasskeyPoint.Graph.dll
+  PasskeyPoint.TapSim -> /src/src/PasskeyPoint.TapSim/bin/Release/net10.0/linux-arm64/PasskeyPoint.TapSim.dll
+  PasskeyPoint.TapSim -> /out/tapsim/
+--> a8154f0b5676
+[2/2] STEP 1/10: FROM registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 AS desk
+Trying to pull registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154...
+Getting image source signatures
+Checking if image destination supports signatures
+Copying blob sha256:8703b34eccd7336d2e18f67cbead8932caabee453358485502ef3e27a0ed09fb
+Copying blob sha256:5cf378a1af66e36ac08f108be702afcebde8bef758fbd2fafef79cff449dabab
+Copying blob sha256:864a38d053ff8bd7b17b4b01fdd3ccfd56094838f1132aec4218c8e035c57575
+Copying blob sha256:642ab5c0f7efd7b4417e61f867bcd5795764ace1fd80bbbd78d29c2c21ab4900
+Copying blob sha256:d72d3616a672bedd83a6837c67aaa911e9e5c48d8995f67a4f43e59afc3a2ed2
+Copying blob sha256:6bd0d01b4f165ef06ada2ff0bd1f9ed0c7b9072826ae8554b34249ec0b1bee5a
+Copying blob sha256:0c1682d5823c6b70f99686bccdd09348ddbe77cdc2f349104d93c00d1836310e
+Copying blob sha256:86a260af0d84c1552bb7ee79a0c0652661bfbced700d717f2e2bb2cd922e3047
+Copying blob sha256:2e39c3bca787c519c548a21d50f5269145e69d987f4df416f6026a2767cf5844
+Copying blob sha256:a9b686f894499fcc981ae78f67c76ff795d3917f7f8bed7b914a85a20dd88e6a
+Copying blob sha256:3193ca16765527f9fd59b03a9ba9a12cb641d08d4b06684b3f7f1699bdc19e06
+Copying blob sha256:c0c582a637839ffb0fa986714205116ea18b9d60599ca98ceef44781a74e4318
+Copying blob sha256:530cf4c38821d71a0b9aab09784041e4d5ae152c7e34a20e2aeca78727585db8
+Copying blob sha256:54a9fbe744f18da0d90029c63a1e95f94b3e50ae644c15f8f9cb128ee0d8380b
+Copying blob sha256:71d368970b7c53a7108a404966364f0613f46709e325dcd8c4fe17f6ff3592a2
+Copying blob sha256:ebc8dd05a50fa6b7c704be0707913a16866e2f7653febd2a98f2dcaf2cf64148
+Copying blob sha256:faefeba66f8985319f8d43b349efad971ebde9e882e60efd67a1efb452f31d69
+Copying blob sha256:60244db82ab4b36c7c5dcf730a83a8d76a07bd8277ff0f9b2fb45556bc4ace3e
+Copying blob sha256:5eba38ccc17434868b29ce6cd9f65120e406c1db70551220d73edf29068c5d67
+Copying blob sha256:54b761bf035df0919b143b0c3481c09e1505d3496f87e7d1d0aca24344610fdb
+Copying blob sha256:fbf58a25367eef817f66a9fbfac90d5b0dedcc348986cd23876f0e858ad2681d
+Copying blob sha256:72fc97936ef3186445fba858b26d217267436521b53d664e160d3e5c197678b8
+Copying blob sha256:e0c0b24e6d695b600211edeae78ae74f10149dd161d4d438522afecdfc22b0f5
+Copying blob sha256:1652488b6b19c3753305e52f8230480d1795547589ac571d8a0e50df12b132f2
+Copying blob sha256:ee0368b0d4f8854ccecd9943b255c789a8cbf888b8062d1484084d3ce4028ea9
+Copying blob sha256:60a4971e7d09fb8db07c3d0208c660ae91c9c90667f2e79e8160ebbb1baeae35
+Copying blob sha256:f0b502b56eeb8a0ac6793d8d8df652c2a8982e77ed4d2c8c624f175d62a098d5
+Copying config sha256:2e243cec0cede28772b9eef19a73a424e0c907722a696cc05e9c36869ad75a9f
+Writing manifest to image destination
+Storing signatures
+[2/2] STEP 2/10: LABEL org.opencontainers.image.title="passkey-point-desk"       org.opencontainers.image.base.name="registry.access.redhat.com/hi/aspnet-runtime:10.0"       org.opencontainers.image.base.digest="sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154"
+--> 58fcff11de03
+[2/2] STEP 3/10: WORKDIR /app
+--> eb1610a8604a
+[2/2] STEP 4/10: COPY --from=build --chown=0:0 --chmod=0755 /out/desk/ /app/
+--> 4c0d7fb6655c
+[2/2] STEP 5/10: ENV HOST=0.0.0.0     PORT=8443     PP_DATA_DIR=/var/lib/passkey-point     DOTNET_EnableDiagnostics=0     DOTNET_gcServer=0
+--> e98495aa9260
+[2/2] STEP 6/10: USER 65532
+--> a4ea09b8f537
+[2/2] STEP 7/10: EXPOSE 8443
+--> 8f2781113b92
+[2/2] STEP 8/10: ENTRYPOINT ["dotnet", "/app/PasskeyPoint.Web.dll"]
+--> ef70cff2c5ec
+[2/2] STEP 9/10: CMD ["single"]
+--> 9842abc0caf5
+[2/2] STEP 10/10: LABEL "org.opencontainers.image.revision"="c3b9b596e467d235ab4082b9c82cf076523b5c30" "org.opencontainers.image.source"="https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet"
+[2/2] COMMIT localhost/passkey-point-dotnet:desk-c3b9b59-arm64
+--> 5486c04250cc
+Successfully tagged localhost/passkey-point-dotnet:desk-c3b9b59-arm64
+5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da
+== build-stage SDK readback linux/arm64 (--target build, cached layers; dotnet at /src with the repo global.json)
+--> a8154f0b5676
+Successfully tagged localhost/passkey-point-dotnet:buildstage-c3b9b59-arm64
+a8154f0b5676cfcd5e2033bfe3635676cf8488b191211b3cd5db7576884e7e31
+build stage arm64: dotnet --version = 10.0.115
+build stage arm64: dotnet --list-sdks = 10.0.115 [/usr/lib64/dotnet/sdk] 
+build stage arm64: uname -m = aarch64; /out/desk RID check: "name": ".NETCoreApp,Version=v10.0/linux-arm64"
+disk 2026-11-26T11:49:11Z after build arm64: 18Gi free of 228Gi (8% free)
+== local manifest list localhost/passkey-point-dotnet:desk-c3b9b59 (local only)
+883e90c4b5427350899acd4915783de2de34cfbfbfa3e854802af2eb2738df91
+883e90c4b5427350899acd4915783de2de34cfbfbfa3e854802af2eb2738df91
+883e90c4b5427350899acd4915783de2de34cfbfbfa3e854802af2eb2738df91
+application/vnd.oci.image.index.v1+json
+  linux/amd64 sha256:ddd5d710d5c863b0ec9b2109fd6ecef6597e87c1e7ab9d3392212476375b4145 application/vnd.oci.image.manifest.v1+json
+  linux/arm64 sha256:41060ffca90198c3c85d67219beaca9efce09c5053ee09d7aeb073e8233811a9 application/vnd.oci.image.manifest.v1+json
+list: local manifest JSON sha256 sha256:d760ca48647e553f9a0984497cafdbb0631e4423915bba151708c2967260b6ef (podman re-serialises; the registry list digest is fixed only at push)
+== inspect desk amd64 (image id c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a, list child sha256:ddd5d710d5c863b0ec9b2109fd6ecef6597e87c1e7ab9d3392212476375b4145)
+arch=amd64 os=linux user=65532 ports=map[8443/tcp:{}] entrypoint=[dotnet /app/PasskeyPoint.Web.dll] cmd=[single] workdir=/app
+env=[PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp DOTNET_RUNNING_IN_CONTAINER=true ASPNETCORE_HTTP_PORTS=8080 APP_UID=65532 ASPNET_VERSION=10.0.15 DOTNET_VERSION=10.0.15 HOST=0.0.0.0 PORT=8443 PP_DATA_DIR=/var/lib/passkey-point DOTNET_EnableDiagnostics=0 DOTNET_gcServer=0]
+labels=map[architecture:x86_64 build-date:2026-11-24T12:59:21Z com.redhat.component:hummingbird com.redhat.license_terms:https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI cpe:cpe:/a:redhat:hummingbird:1 description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. distribution-scope:public io.buildah.version:1.45.1 io.hummingbird-project.application-category:Programming Languages & Runtimes io.hummingbird-project.containerfile:generated/images/aspnet-runtime-10-0/hummingbird/default/Containerfile io.hummingbird-project.major-minor-version:10.0 io.hummingbird-project.major-version:10 io.hummingbird-project.repository:aspnet-runtime io.hummingbird-project.stream:10.0 io.hummingbird-project.variant:default io.hummingbird-project.variant.base:default io.hummingbird-project.variant.description:Standard production image io.k8s.description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. maintainer:Project Hummingbird / Red Hat name:hi/aspnet-runtime org.opencontainers.image.base.digest:sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 org.opencontainers.image.base.name:registry.access.redhat.com/hi/aspnet-runtime:10.0 org.opencontainers.image.created:2026-11-24T12:59:21Z org.opencontainers.image.description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. org.opencontainers.image.revision:c3b9b596e467d235ab4082b9c82cf076523b5c30 org.opencontainers.image.source:https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet org.opencontainers.image.title:passkey-point-desk org.opencontainers.image.url:https://dotnet.microsoft.com/apps/aspnet org.opencontainers.image.vendor:Red Hat org.opencontainers.image.version:10.0.15 release:1795525161 summary:Execution engine and libraries for hosting web applications url:https://dotnet.microsoft.com/apps/aspnet vcs-ref:1819ba442426e26be549afa2749dbf592725125e vcs-type:git vendor:Red Hat, Inc. version:10.0.15]
+local amd64: user 65532, org.opencontainers.image.base.digest sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+runtime readback amd64 (network none, read-only): Microsoft.AspNetCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App];Microsoft.NETCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+oci-archive manifest digest amd64 sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0
+== SBOM amd64 (syft 1.55.0, CycloneDX JSON)
+sbom components=2877 specVersion=1.7
+sbom dotnet runtime components: Microsoft.AspNetCore.App.Runtime.hummingbird.20251124-x64@10.0.15, Microsoft.NETCore.App.Runtime.hummingbird.20251124-x64@10.0.15, aspnetcore-runtime-10.0@10.0.15-1.hum1, dotnet-host@10.0.15-1.hum1, dotnet-hostfxr-10.0@10.0.15-1.hum1, dotnet-runtime-10.0@10.0.15-1.hum1
+sbom openssl components: openssl-fips-provider-upstream@1:3.5.9-0.5.hum1, openssl-libs@1:3.5.9-0.5.hum1
+sbom amd64: dotnet-runtime-10.0 10.0.15 and openssl-libs 1:3.5.9-0.5.hum1 present (B3, local)
+== grype 0.121.0 on the amd64 SBOM
+grype db: 2026-11-26T06:22:34Z schema v6.1.10
+grype db built 2026-11-26T06:22:34Z >= 2026-11-26T06:22:34Z (B2)
+B2 amd64: Critical or High other than CVE-2026-107494-without-fix: 0; Highs: CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=; CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+grype matches by severity: High=2 Low=7 Medium=11
+  High CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  High CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Low CVE-2026-100290 glibc-common@2.43-9.4.hum1 fix=
+  Low CVE-2026-100290 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Low CVE-2026-100290 glibc@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 filesystem@3.18-59.1.hum1 fix=
+  Low CVE-2026-126765 glibc-common@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 glibc@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc-common@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc@2.43-9.4.hum1 fix=
+  Medium CVE-2026-121482 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-121482 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84785 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84785 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84786 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84786 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-95690 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-95690 openssl-libs@1:3.5.9-0.5.hum1 fix=
+-- gate hits amd64 (Critical, or High with a fix), all listed
+gate hits amd64: 0; outside ar-015: 0 (desk gate has no exception)
+-- repo cross-check: python3 -I ci/image-gate.py (of c3b9b59)
+image matches=20 blocking=0
+repo image-gate amd64: pass
+disk 2026-11-26T11:49:19Z after scan amd64: 18Gi free of 228Gi (8% free)
+== inspect desk arm64 (image id 5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da, list child sha256:41060ffca90198c3c85d67219beaca9efce09c5053ee09d7aeb073e8233811a9)
+arch=arm64 os=linux user=65532 ports=map[8443/tcp:{}] entrypoint=[dotnet /app/PasskeyPoint.Web.dll] cmd=[single] workdir=/app
+env=[PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp DOTNET_RUNNING_IN_CONTAINER=true ASPNETCORE_HTTP_PORTS=8080 APP_UID=65532 ASPNET_VERSION=10.0.15 DOTNET_VERSION=10.0.15 HOST=0.0.0.0 PORT=8443 PP_DATA_DIR=/var/lib/passkey-point DOTNET_EnableDiagnostics=0 DOTNET_gcServer=0]
+labels=map[architecture:aarch64 build-date:2026-11-24T12:59:21Z com.redhat.component:hummingbird com.redhat.license_terms:https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI cpe:cpe:/a:redhat:hummingbird:1 description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. distribution-scope:public io.buildah.version:1.45.1 io.hummingbird-project.application-category:Programming Languages & Runtimes io.hummingbird-project.containerfile:generated/images/aspnet-runtime-10-0/hummingbird/default/Containerfile io.hummingbird-project.major-minor-version:10.0 io.hummingbird-project.major-version:10 io.hummingbird-project.repository:aspnet-runtime io.hummingbird-project.stream:10.0 io.hummingbird-project.variant:default io.hummingbird-project.variant.base:default io.hummingbird-project.variant.description:Standard production image io.k8s.description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. maintainer:Project Hummingbird / Red Hat name:hi/aspnet-runtime org.opencontainers.image.base.digest:sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 org.opencontainers.image.base.name:registry.access.redhat.com/hi/aspnet-runtime:10.0 org.opencontainers.image.created:2026-11-24T12:59:21Z org.opencontainers.image.description:The ASP.NET runtime environment provides the execution engine and libraries necessary to host applications in production. Optimized for efficiency and running apps without the SDK overhead. org.opencontainers.image.revision:c3b9b596e467d235ab4082b9c82cf076523b5c30 org.opencontainers.image.source:https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet org.opencontainers.image.title:passkey-point-desk org.opencontainers.image.url:https://dotnet.microsoft.com/apps/aspnet org.opencontainers.image.vendor:Red Hat org.opencontainers.image.version:10.0.15 release:1795525161 summary:Execution engine and libraries for hosting web applications url:https://dotnet.microsoft.com/apps/aspnet vcs-ref:1819ba442426e26be549afa2749dbf592725125e vcs-type:git vendor:Red Hat, Inc. version:10.0.15]
+local arm64: user 65532, org.opencontainers.image.base.digest sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+runtime readback arm64 (network none, read-only): Microsoft.AspNetCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App];Microsoft.NETCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+oci-archive manifest digest arm64 sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db
+== SBOM arm64 (syft 1.55.0, CycloneDX JSON)
+sbom components=2877 specVersion=1.7
+sbom dotnet runtime components: Microsoft.AspNetCore.App.Runtime.hummingbird.20251124-arm64@10.0.15, Microsoft.NETCore.App.Runtime.hummingbird.20251124-arm64@10.0.15, aspnetcore-runtime-10.0@10.0.15-1.hum1, dotnet-host@10.0.15-1.hum1, dotnet-hostfxr-10.0@10.0.15-1.hum1, dotnet-runtime-10.0@10.0.15-1.hum1
+sbom openssl components: openssl-fips-provider-upstream@1:3.5.9-0.5.hum1, openssl-libs@1:3.5.9-0.5.hum1
+sbom arm64: dotnet-runtime-10.0 10.0.15 and openssl-libs 1:3.5.9-0.5.hum1 present (B3, local)
+== grype 0.121.0 on the arm64 SBOM
+grype db: 2026-11-26T06:22:34Z schema v6.1.10
+grype db built 2026-11-26T06:22:34Z >= 2026-11-26T06:22:34Z (B2)
+B2 arm64: Critical or High other than CVE-2026-107494-without-fix: 0; Highs: CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=; CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+grype matches by severity: High=2 Low=7 Medium=11
+  High CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  High CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Low CVE-2026-100290 glibc-common@2.43-9.4.hum1 fix=
+  Low CVE-2026-100290 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Low CVE-2026-100290 glibc@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 filesystem@3.18-59.1.hum1 fix=
+  Low CVE-2026-126765 glibc-common@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Low CVE-2026-126765 glibc@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc-common@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc-minimal-langpack@2.43-9.4.hum1 fix=
+  Medium CVE-2026-115819 glibc@2.43-9.4.hum1 fix=
+  Medium CVE-2026-121482 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-121482 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84785 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84785 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84786 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-84786 openssl-libs@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-95690 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=
+  Medium CVE-2026-95690 openssl-libs@1:3.5.9-0.5.hum1 fix=
+-- gate hits arm64 (Critical, or High with a fix), all listed
+gate hits arm64: 0; outside ar-015: 0 (desk gate has no exception)
+-- repo cross-check: python3 -I ci/image-gate.py (of c3b9b59)
+image matches=20 blocking=0
+repo image-gate arm64: pass
+disk 2026-11-26T11:49:25Z after scan arm64: 18Gi free of 228Gi (8% free)
+== RESULT (build + scan only, unsigned, not pushed)
+commit=c3b9b596e467d235ab4082b9c82cf076523b5c30
+tree=53e1ae7d41630bdac4e2e86007fd53b90ab4bf58
+image_base=registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+build_script_sha256=ef1d4475c905ef0bc2e8763017d76f8e86f67773beea5233878e2f180f9fe2f1
+tmpdir=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF
+list_local=localhost/passkey-point-dotnet:desk-c3b9b59
+list_local_json_sha256=sha256:d760ca48647e553f9a0984497cafdbb0631e4423915bba151708c2967260b6ef
+image_id_amd64=c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a
+list_child_amd64=sha256:ddd5d710d5c863b0ec9b2109fd6ecef6597e87c1e7ab9d3392212476375b4145
+oci_manifest_digest_amd64=sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0
+grype_matches_amd64=20
+gate_hits_amd64=0
+gate_outside_ar015_amd64=0
+repo_image_gate_amd64=pass
+b2_other_high_or_critical_amd64=0
+grype_db_built_amd64=2026-11-26T06:22:34Z
+base_digest_label_amd64=sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+image_id_arm64=5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da
+list_child_arm64=sha256:41060ffca90198c3c85d67219beaca9efce09c5053ee09d7aeb073e8233811a9
+oci_manifest_digest_arm64=sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db
+grype_matches_arm64=20
+gate_hits_arm64=0
+gate_outside_ar015_arm64=0
+repo_image_gate_arm64=pass
+b2_other_high_or_critical_arm64=0
+grype_db_built_arm64=2026-11-26T06:22:34Z
+base_digest_label_arm64=sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+sdk_index=registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92
+sdk_used_amd64=registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0 (arm64 child, native, cross-publish linux-x64)
+sdk_used_arm64=registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92 (resolves to sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0)
+runtime_index=registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
+runtime_child_amd64=sha256:36dff72e2f4d17556a8ceea1264df49d89669f4cdccefe3a8f58c3151ba25eb2
+runtime_child_arm64=sha256:fc8b8184cbac852f560f5b481510cfd2a733360ad4c19b72951741f9f76f6d8e
+started=2026-11-26T11:46:44Z
+finished_build=2026-11-26T11:49:11Z
+builder=podman 6.1.3 on vdhmini01, machine podman-machine-default applehv
+syft=1.55.0 grype=0.121.0
+106-sbom-desk-c3b9b59-20261126T114644Z-amd64.cdx.json sha256 c83b40da251ee36a8b9297dfab129897bc544b7f91c3a55735fc20b0ad70a633
+106-sbom-desk-c3b9b59-20261126T114644Z-arm64.cdx.json sha256 ce059b9f5449d813a4fc6b3dc6a417da7dc0dbd17e4ce5b5d44a8dd5e69fbcb8
+106-grype-desk-c3b9b59-20261126T114644Z-amd64.json sha256 aa882dc12c4844e921d7f3e03fa71c1f787600534dac0e8de30e80665635c3fd
+106-grype-desk-c3b9b59-20261126T114644Z-arm64.json sha256 317b053ddd9ea5a6f3d7e16383a386ac86757bb63eb5c9191a52e7ec61e98d1c
+BUILD+SCAN OK (gate PASS both arches)
+holder container desk-c3b9b59-diskguard-hold stopped (--rm)
+disk 2026-11-26T11:49:27Z end: 18Gi free of 228Gi (8% free)
+work dir kept (scratchpad, nothing deleted): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-desk-c3b9b59-build.zjk14n
+EXIT 0 2026-11-26T11:49:27Z

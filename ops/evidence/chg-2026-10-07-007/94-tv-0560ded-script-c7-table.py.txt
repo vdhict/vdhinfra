@@ -1,0 +1,47 @@
+"""Per-destination egress table of one pod from the private Hubble capture. Counts, verdicts, destination (k8s ns/app label,
+or DNS name Hubble attached, else IP), port. No payloads, no DNS query names beyond destination_names, no source IPs.
+usage: c7-table.py <pod-name> <capture-dir>"""
+import collections, glob, json, os, sys
+pod, d = sys.argv[1], sys.argv[2]
+eg = collections.Counter(); other = collections.Counter(); l7 = collections.Counter(); times = []; nodes = collections.Counter(); bad = 0
+for f in sorted(glob.glob(os.path.join(d, "*.jsonl"))):
+    for line in open(f, errors="replace"):
+        try: o = json.loads(line)
+        except Exception: bad += 1; continue
+        fl = o.get("flow") or o
+        if "verdict" not in fl: continue
+        src = fl.get("source") or {}; dst = fl.get("destination") or {}
+        if src.get("pod_name") != pod:
+            if dst.get("pod_name") == pod: other["ingress/reply to the job pod %s" % fl.get("verdict")] += 1
+            else:
+                app = next((x.split("=", 1)[1] for x in (src.get("labels") or []) if x.startswith(("k8s:app.kubernetes.io/name=", "k8s:k8s-app="))), "?")
+                other["flows of other mypka workloads (src app %s) %s" % (app, fl.get("verdict"))] += 1
+            continue
+        nodes[os.path.basename(f)[:-6]] += 1; times.append(fl.get("time", ""))
+        if fl.get("is_reply") is True: other["job pod reply packets %s" % fl.get("verdict")] += 1; continue
+        if fl.get("l7"): l7["%s %s" % ((fl["l7"].get("type") or "?"), "dns" if fl["l7"].get("dns") else "other")] += 1; continue
+        if dst.get("namespace"):
+            app = next((x.split("=", 1)[1] for x in (dst.get("labels") or []) if x.startswith(("k8s:app.kubernetes.io/name=", "k8s:k8s-app="))), "?")
+            dest = "%s/%s" % (dst["namespace"], app)
+        else:
+            names = fl.get("destination_names") or []
+            ip = (fl.get("IP") or {}).get("destination", "?")
+            dest = "%s (%s)" % (names[0], ip) if names else "world %s" % ip
+        l4 = fl.get("l4") or {}; proto = "TCP" if "TCP" in l4 else ("UDP" if "UDP" in l4 else ("ICMP" if any(k.startswith("ICMP") for k in l4) else "-"))
+        port = (l4.get("TCP") or l4.get("UDP") or {}).get("destination_port", "-")
+        flags = (l4.get("TCP") or {}).get("flags") or {}
+        kind = "SYN" if flags.get("SYN") and not flags.get("ACK") else ("pkt" if proto != "TCP" else "seg")
+        eg[(dest, "%s/%s" % (proto, port), fl.get("verdict"), kind)] += 1
+times = sorted(t for t in times if t)
+print("job pod %s: flows %d on %s, first %s last %s, unparsable lines %d" % (pod, len(times), dict(nodes), times[0] if times else "-", times[-1] if times else "-", bad))
+print("egress (non-reply) per destination | proto/port | verdict | kind -> count")
+for k, v in sorted(eg.items(), key=lambda x: (-x[1], x[0])): print("  %s | %s | %s | %s -> %d" % (k[0], k[1], k[2], k[3], v))
+print("egress SYN per destination:port (= new connections):")
+syn = collections.Counter(); verd = collections.defaultdict(set)
+for k, v in eg.items():
+    if k[3] in ("SYN", "pkt"): syn[(k[0], k[1])] += v
+    verd[(k[0], k[1])].add(k[2])
+for k, v in sorted(syn.items(), key=lambda x: -x[1]): print("  %s:%s -> %d (verdicts %s)" % (k[0], k[1], v, ",".join(sorted(verd[k]))))
+print("L7 records from the job pod: %s" % (dict(l7) or 0))
+print("other: %s" % dict(other))
+print("verdicts on job-pod egress: %s" % dict(collections.Counter(k[2] for k in eg.elements())))

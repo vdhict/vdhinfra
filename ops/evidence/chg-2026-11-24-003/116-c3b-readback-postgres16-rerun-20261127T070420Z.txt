@@ -1,0 +1,7 @@
+# chg-2026-11-24-003 B2 rerun C3b = readback only (Argus delta Q4), k8s-engineer, measured 20261127T070420Z (date -u)
+currentPrimary=postgres16-2 targetPrimary=postgres16-2 ready=3/3 phase=Cluster in healthy state
+  postgres16-1 vdhclu01node02 replica ready=true
+  postgres16-2 vdhclu01node01 primary ready=true (restarts=1, last 2026-11-24T02:09:38Z, not today)
+  postgres16-3 vdhclu01node02 replica ready=true
+primary not on node03 -> no switchover
+repl postgres16-1 streaming lag=0 B; postgres16-3 streaming lag=0 B

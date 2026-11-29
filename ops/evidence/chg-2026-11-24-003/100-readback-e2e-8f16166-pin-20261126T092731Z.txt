@@ -1,0 +1,64 @@
+chg-2026-11-24-003 e2e-8f16166 pin readback (Argus C1), k8s-engineer, measured 2026-11-26T09:27:31Z (date -u)
+origin/main = 955c3b0e25e05c5f46df9c76519134714efc2b0c
+## git cat-file -p origin/main:<file> | grep image:
+kubernetes/main/apps/devtenant/base/app/e2e-nightly-cronjob.yaml
+54:              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+  old c8f0f6c1 count: 0
+kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml
+88:              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+171:              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+  old c8f0f6c1 count: 0
+## desk component on origin/main (unchanged by design)
+    digest: sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+## live CronJobs ns passkey-point-e2e
+NAME                       SUSPEND   ACTIVE   LASTSCHED
+passkey-point-e2e          true      <none>   2026-11-20T01:40:00Z
+passkey-point-e2e-dotnet   true      <none>   2026-11-20T02:50:00Z
+passkey-point-e2e init= main=forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+passkey-point-e2e-dotnet init=forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7 docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246 main=forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+## other suspended CronJob
+NAME                               SUSPEND
+devtenant-refresh-contractor-new   true
+## jobs + non-Succeeded pods ns passkey-point-e2e (baseline: 7 report-read pods Succeeded, created 05-11..08-11)
+No resources found
+pods total: 7; pods created after 2026-11-26T09:00Z: 0
+## lab deployments (replicas/ready) + pods
+lab-passkey passkey-point-api replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point@sha256:3ecb605f1c7bdd2811346aa014640911d6f2d078d6d4fd67c05b047711864564
+lab-passkey passkey-point-portal replicas=0 ready= image=forge.bluejungle.net/vdhict/passkey-point:roster-d3f4de5@sha256:b9b22fcbb1fb94ec6a6137a943cadda0aed4e6fbe9bcda14b7dcb406e50d2f0b
+lab-passkey passkey-point-roster replicas=0 ready= image=forge.bluejungle.net/vdhict/passkey-point:roster-d3f4de5@sha256:b9b22fcbb1fb94ec6a6137a943cadda0aed4e6fbe9bcda14b7dcb406e50d2f0b
+lab-passkey passkey-point-web replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point@sha256:2ca6d1e409bd494bb3213c5518283ac5b5d8b58367fa3502aacd015c128fe895
+lab-passkey pods (excl. Succeeded): 0
+lab-passkey-dotnet passkey-point-api replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+lab-passkey-dotnet passkey-point-web replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+lab-passkey-dotnet pods (excl. Succeeded): 0
+lab-passkey-dotnet-maxsession passkey-point-api replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+lab-passkey-dotnet-maxsession passkey-point-web replicas=0 ready= image=forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
+lab-passkey-dotnet-maxsession pods (excl. Succeeded): 0
+## migrate/grants Jobs (must be the same, not re-created)
+lab-passkey-dotnet passkey-point-grants-234141e    1     2026-10-20T00:29:45Z
+lab-passkey-dotnet passkey-point-migrate-abfa7f2   1     2026-11-07T21:00:18Z
+lab-passkey-dotnet-maxsession passkey-point-grants-234141e    1     2026-11-05T09:10:56Z
+lab-passkey-dotnet-maxsession passkey-point-migrate-abfa7f2   1     2026-11-07T21:00:26Z
+## CNPG hibernation
+lab-passkey-dotnet pp-dotnet-pg hibernation=on instances=1 readyInstances=
+lab-passkey-dotnet-maxsession pp-dotnet-pg hibernation=on instances=1 readyInstances=
+## Flux Kustomizations passkey/devtenant
+devtenant-admission                              True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+devtenant-base                                   True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+devtenant-e2e-dotnet                             True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+devtenant-network-policies                       True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+external-secrets-stores-devtenant                True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-app                                  True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-base                          True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-db                            True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-desk                          True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-grants                        True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-base               True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-db                 True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-desk               True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-grants             True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-migrate            True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-maxsession-network-policies   True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-migrate                       True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-dotnet-network-policies              True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c
+lab-passkey-network-policies                     True    refs/heads/main@sha1:955c3b0e25e05c5f46df9c76519134714efc2b0c

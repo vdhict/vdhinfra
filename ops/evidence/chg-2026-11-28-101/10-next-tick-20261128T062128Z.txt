@@ -1,0 +1,18 @@
+measured 2026-11-28T06:21:28Z (Mini), C3 last item: first idle-poweroff tick after provision 07 (ended 06:17:00Z), run by the new guard 406f5cc0
+box 2026-11-28T06:21:28Z uptime 907.29 boot_id 3bfd7541-f403-4070-8d89-65597b0a19af
+== idle-poweroff this boot (all unit lines)
+2026-11-28T07:16:21+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T07:16:21+01:00 vdhwslin01 idle-poweroff[8980]: idle-poweroff: KEEP: uptime 600s < 7200s
+2026-11-28T07:16:21+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T07:16:21+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T07:21:23+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T07:21:23+01:00 vdhwslin01 idle-poweroff[28742]: idle-poweroff: KEEP: uptime 902s < 7200s
+2026-11-28T07:21:23+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T07:21:23+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+== guard sha now
+406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53  /usr/local/libexec/vdh-runner/idle-poweroff
+== lock/dir now
+lock absent
+root:root 755
+== next tick
+Sat 2026-11-28 07:26:23 CET 4min 55s Sat 2026-11-28 07:21:23 CET 4s ago idle-poweroff.timer idle-poweroff.service

@@ -1,0 +1,40 @@
+# chg-2026-11-24-002 tsk-2026-11-24-101 measured 20261124T114356Z; sha256 OK, bundle verify ok on forge main 71f4a72, 1 commit, diff 1/1 package.json, gitleaks clean, client filter v2 hit=False
+remote mack/2026-11-24-ci-test-cmd before: absent
+minted admforgejo token chg-2026-11-24-002-push-20261124114356 (write:repository), value not shown
+Traceback (most recent call last):
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 84, in main
+    sql("INSERT INTO access_token_resource_repo (token_id, repo_id, created_unix) VALUES (%s, %s, %d)" % (
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        tid, rid, int(time.time())), write=True)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 39, in sql
+    out = kc("exec", "forge-pg-1", "-c", "postgres", "--", "psql", "-U", "postgres", "-d", "forgejo", "-At", "-q",
+             "-c", pre + statement)
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 34, in kc
+    return subprocess.run(["kubectl", "-n", "devtools", *args], input=stdin, capture_output=True, check=True).stdout.decode()
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py", line 692, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command ['kubectl', '-n', 'devtools', 'exec', 'forge-pg-1', '-c', 'postgres', '--', 'psql', '-U', 'postgres', '-d', 'forgejo', '-At', '-q', '-c', 'INSERT INTO access_token_resource_repo (token_id, repo_id, created_unix) VALUES (187, 30, 1795520637)'] returned non-zero exit status 1.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 133, in <module>
+    main()
+    ~~~~^^
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 110, in main
+    sql("DELETE FROM access_token_resource_repo WHERE token_id IN (SELECT id FROM access_token WHERE name=%s)" % lit(name), write=True)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 39, in sql
+    out = kc("exec", "forge-pg-1", "-c", "postgres", "--", "psql", "-U", "postgres", "-d", "forgejo", "-At", "-q",
+             "-c", pre + statement)
+  File "/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py", line 34, in kc
+    return subprocess.run(["kubectl", "-n", "devtools", *args], input=stdin, capture_output=True, check=True).stdout.decode()
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py", line 692, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command ['kubectl', '-n', 'devtools', 'exec', 'forge-pg-1', '-c', 'postgres', '--', 'psql', '-U', 'postgres', '-d', 'forgejo', '-At', '-q', '-c', "DELETE FROM access_token_resource_repo WHERE token_id IN (SELECT id FROM access_token WHERE name='chg-2026-11-24-002-push-20261124114356')"] returned non-zero exit status 1.
+exit 1

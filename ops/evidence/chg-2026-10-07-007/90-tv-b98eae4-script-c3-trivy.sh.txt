@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh b98eae4 C3: trivy HIGH/CRITICAL, new image (loopback) vs deployed v13 (forge, read pull secret), one DB.
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-b98
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+T=$HOME/.local/share/mise/installs/aqua-aquasecurity-trivy/0.75.0/trivy; C=$W/trivy-cache; O=$W/trivy; mkdir -p $C $O; umask 077
+echo "== C3 trivy k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) host $(hostname -s) $($T --version 2>/dev/null | head -1)"
+$T image --cache-dir $C --download-db-only -q > $O/db.log 2>&1 || { tail -3 $O/db.log; echo "STOP db"; exit 1; }
+echo "DB: $($T --cache-dir $C version -f json 2>/dev/null | jq -r '.VulnerabilityDB|"UpdatedAt \(.UpdatedAt) DownloadedAt \(.DownloadedAt)"')"
+DC=$W/private/pull-docker; mkdir -p $DC; chmod 700 $DC
+kubectl -n mypka get secret cluster-wires-pull-v8 -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d > $DC/config.json; chmod 600 $DC/config.json
+echo "pull auth: mypka Secret cluster-wires-pull-v8 copied 0600 for the v13 scans (value not shown), size $(stat -f %z $DC/config.json)"
+scan() { # name ref extra-env
+  n=$1; ref=$2; shift 2
+  env "$@" $T image --cache-dir $C --skip-db-update --scanners vuln --severity HIGH,CRITICAL --format json -q --image-src remote "$ref" > $O/$n.json 2> $O/$n.err; rc=$?
+  [ $rc = 0 ] || { tail -3 $O/$n.err; echo "STOP scan $n"; return 1; }
+  echo "  $n @${ref##*@}: $(jq -r '[.Results[]?.Vulnerabilities[]?] as $v | "CRITICAL \([$v[]|select(.Severity=="CRITICAL")]|length) (fix \([$v[]|select(.Severity=="CRITICAL" and (.FixedVersion//"")!="")]|length)), HIGH \([$v[]|select(.Severity=="HIGH")]|length) (fix \([$v[]|select(.Severity=="HIGH" and (.FixedVersion//"")!="")]|length))"' $O/$n.json)  json sha256 $(shasum -a 256 $O/$n.json | cut -c1-64)"
+}
+set_of() { jq -r '.Results[]?.Vulnerabilities[]?|"\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) \(.Severity)"' $O/$1.json | sort -u; }
+NEWA=$(awk '$1=="amd64"{print $2}' $W/build/remote.txt); NEWR=$(awk '$1=="arm64"{print $2}' $W/build/remote.txt)
+scan new-amd64 127.0.0.1:5056/cluster-wires@$NEWA TRIVY_INSECURE=true || exit 1
+scan new-arm64 127.0.0.1:5056/cluster-wires@$NEWR TRIVY_INSECURE=true || exit 1
+scan v13-amd64 forge.bluejungle.net/wires-publisher/cluster-wires@sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347 DOCKER_CONFIG=$DC || R=1
+scan v13-arm64 forge.bluejungle.net/wires-publisher/cluster-wires@sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5 DOCKER_CONFIG=$DC || R=1
+: > $DC/config.json; echo "pull auth copy emptied: $(stat -f %z $DC/config.json) B"
+for a in amd64 arm64; do
+  [ -s $O/v13-$a.json ] || { echo "  $a: v13 scan missing, no comparison"; continue; }
+  echo "  v13 -> new $a: only-in-v13 $(comm -23 <(set_of v13-$a) <(set_of new-$a) | wc -l | tr -d ' '), only-in-new $(comm -13 <(set_of v13-$a) <(set_of new-$a) | wc -l | tr -d ' ')"
+  comm -13 <(set_of v13-$a) <(set_of new-$a) | sed 's/^/    new: /'
+done
+echo "  targets naming pka-travel-vdh in new-amd64: $(jq -r '[.Results[]?|select((.Target|test("pka-travel-vdh")) and ((.Vulnerabilities//[])|length>0))]|length' $O/new-amd64.json) with findings"
+echo "  travel-vdh venv packages with HIGH/CRITICAL (new-amd64): $(jq -r '[.Results[]?|select(.Target|test("venvs/pka-travel-vdh"))|.Vulnerabilities[]?|"\(.PkgName)@\(.InstalledVersion) \(.VulnerabilityID) \(.Severity)"]|unique|join("; ")' $O/new-amd64.json)"
+echo "== C3 done $(date -u +%Y%m%dT%H%M%SZ)"

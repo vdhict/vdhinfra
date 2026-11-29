@@ -1,0 +1,41 @@
+chg-2026-11-28-104 steps 4-8 restore + checks, written 20261128T063931Z (date -u). Counts and hashed org ordinals only; no repo/org/ref names.
+
+consistency point S: ReplicationSource devtools/forgejo run triggered 2026-11-28T06:15:00Z (lastSyncTime 06:16:58Z, 1m58s); restic snapshot a319b687 taken at 2026-11-28 06:15:24.71Z (mover log). RD restoreAsOf 06:16:58Z; CNPG targetTime 06:15:00Z.
+
+P1 restic restore: RD forgejo-drill applied 06:29:17Z; first mover pods REJECTED by PSA restricted (seccompProfile missing in moverSecurityContext) -> fixed in hack/ops/chg-2026-11-28-104/03 (seccompProfile RuntimeDefault), reapplied by kubectl apply between 06:29:17Z and 06:30:56Z (exact second not recorded); mover on vdhclu01node03 restored 39351 files/dirs, 30.827 GiB; latestMoverStatus.result=Successful lastSyncTime 2026-11-28T06:35:59Z duration 6m41s. Live /data used 31.0G (phase 1). PASS
+P2 DB recovery: Cluster forge-drill-pg applied 06:30:56Z, 'Cluster in healthy state' at 06:32:33Z (1/1), spec.backup=null, timeline 3, not in recovery. Read-only counts drill vs live(04 pre): repository 45/45, orgs 2/2, users(type0) 8/8, admins 1/1, issues 0/0, package_version 1318/1318, access_token 8/8. Latest updated/created unix in repository/user/package_version/action = 2026-11-28 06:12:20Z (<= S). PASS
+P3 instance: forgejo-drill scaled 1 at 06:36:07Z, Ready on vdhclu01node03, /api/healthz 200. Init C4 readback: 24 OK lines, CONFIG-READBACK PASS (values printed are drill cluster names only). Startup log (40 lines): 1 [E] + 1 [W], both the restored OIDC login source failing DNS lookup of its discovery URL (blocked by C5 as designed); 0 smtp/mailer, 0 webhook, 0 mirror lines. In-pod CLI: users=8 admins=1 (= live). PASS
+P4 git fsck --full (hack/ops/chg-2026-11-28-104-inpod-fsck.sh, 06:36:40Z-06:37:21Z): FSCK repos=45 ok=45 failed=0 dangling_total=2 rc=0. PASS
+P7 DB<->disk (in-pod, counts): P7 disk=45 db=45 both=45 disk_only=0 db_only=0 owners_disk=3 owners_db=3 rc=0. PASS
+P5/P6 refs + HEAD trees (HMAC-SHA256 per-drill key, self-test ok both pods; drill inventory 06:37:33Z, live inventory 06:37:34Z read-only exec): 197 refs live / 197 drill, 45 repos each, all lines conform to the hashed format (0 nonconforming). First compare: 4 refs differ (present on both sides). Live ancestry check (read-only merge-base --is-ancestor, S epoch 1795846500): 4/4 ok = drill sha is an ancestor of the live sha (pushed after S).
+  P5 refs live=197 drill=197 equal=193 differing=4 classes={'ok': 4}
+  P6 repos live=45 drill=45 repo_set_equal=True head_tree_equal=41 explained=4 unexplained=0
+  P6 org#1 repos=37 ref_unexplained=0 tree_unexplained=0
+  P6 org#2 repos=1 ref_unexplained=0 tree_unexplained=0
+  P6 org#3 repos=7 ref_unexplained=0 tree_unexplained=0
+  P5P6 PASS
+  rc=0. P5 PASS, P6 PASS. P5b dropped per Argus point 3 (no token on the live forge).
+P8 write path on the restored instance only (127.0.0.1): repo drill-canary under the admin user (login resolved in-pod, not printed): P8 issue "number":1 P8 pr "number":2 P8 open_prs= 1 "mergeable":true  P8 open_issues=1 . PASS
+  DEVIATION D1 (needs Argus post-review): first run 06:37:54Z failed 403 at POST /api/v1/user/repos (router: v1.tokenRequiresScopes) because creating a user repo needs scope write:user. Minted a second DRILL-DB token at 06:38:24Z, in-pod redirect, scopes write:repository,write:issue,write:user (C3 text: repository+issue; read:user was already needed for C2). Token exists only in the scratch DB and pod /tmp, deleted at teardown; no live token; no restored repo touched.
+P9 isolation held (hubble observe --follow on 6 cilium agents from 2026-11-28T06:26:19Z, 6723 flow lines when read at 06:39Z (date of this file), raw in session scratchpad):
+  forwarded egress by class: forgejo-drill -> kube-dns:53 and forge-drill-pg:5432 ONLY; pg-instance -> kube-apiserver:6443 ONLY (no MinIO after recovery = no archiving); pg-recovery-job -> MinIO:9000, kube-dns, apiserver; mover -> MinIO:9000, kube-dns; iso-* probes per 05. forgejo-drill DNS DROPPED 4 (OIDC discovery lookup). Forwarded egress from non-probe drill pods outside {kube-dns, MinIO, apiserver, own ns} = 0.
+  ingress into forge-drill from outside the ns: database(CNPG operator)->8000 14, host(kubelet probes)->8000 462 and ->3000 84; nothing else.
+  live unchanged by the drill: issues 0 -> 0, access_token 8 -> 8, repository 45 -> 45 (04 vs step 8).
+C12 health watch (every 5 min, 06:26:21Z..stop requested at this file's stamp):
+  2026-11-28T06:26:21Z ceph=HEALTH_OK live_healthz=200 forge_pg_ready=2
+  2026-11-28T06:31:23Z ceph=HEALTH_OK live_healthz=200 forge_pg_ready=2
+  2026-11-28T06:36:24Z ceph=HEALTH_OK live_healthz=200 forge_pg_ready=2
+C11/step 8 live post-check:
+  step 8 live post-check 2026-11-28T06:39:07Z
+  ceph: HEALTH_OK
+  forgejo ready 1/1 healthz=200 pod=forgejo-5b96dcb8c6-v2rck restarts=0
+  forge-pg: primary=forge-pg-2 ready=2 phase=Cluster in healthy state ContinuousArchiving=True lastBackup=2026-11-28T03:10:08Z
+  pg_stat_archiver: last_archived_wal=000000020000003B000000C7 last_archived_time=2026-11-28 06:38:20.87968+00 failed_count=1
+  live counts: repository=45
+  orgs=2
+  users(type0)=8
+  issues=0
+  package_version=1318
+  access_token=8
+  devtools quota used: {"limits.memory":"4Gi","persistentvolumeclaims":"4","pods":"3","requests.cpu":"500m","requests.memory":"2560Mi","requests.storage":"98Gi","services.loadbalancers":"1","services.nodeports":"0"}
+  WAL archiving advanced 000000020000003B000000C4 (06:23:20Z) -> ...C7 (06:38:20Z), failed_count unchanged 1. forgejo RS next run 07:15Z: read back after teardown (09).

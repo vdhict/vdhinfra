@@ -1,0 +1,75 @@
+tsk-2026-11-23-105 removal of bedroom A/B tado entities, change chg-2026-11-23-002, ha-engineer, written 20261123T061152Z. Names masked.
+
+== Backups
+in-pod dir: /config/.chg-2026-11-23-105-<ts> (      13 files, sha256 equal to originals: 13/13; no storage file exists for the default dashboard)
+VolumeSnapshot home-automation/ha-config-pre-chg-2026-11-23-002-20261123t060959z (csi-ceph-blockpool, PVC home-assistant-config) readyToUse=true
+
+== Writes (UTC, call, result)
+2026-11-23T06:09:59Z VolumeSnapshot ha-config-pre-chg-2026-11-23-002-20261123t060959z created
+{"t": "2026-11-23T06:10:21Z", "type": "lovelace/config/save", "key": "dashboard-keuken", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<A>_connectiviteit", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<A>_overlay", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<A>_raam", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<A>_vermogen", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<A>_vroege_start", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<B>_connectiviteit", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<B>_overlay", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<B>_raam", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<B>_vermogen", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.slaapkamer_<B>_vroege_start", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.va2328697088_batterij", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.va2328697088_connectiestatus", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.va2815236352_batterij", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "binary_sensor.va2815236352_connectiestatus", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "climate.slaapkamer_<A>", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "climate.slaapkamer_<B>", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "select.slaapkamer_<A>_slaapkamer_<A>_verwarmingscircuit", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "select.slaapkamer_<B>_slaapkamer_<B>_verwarmingscircuit", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<A>_luchtvochtigheid", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<A>_tado_mode", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<A>_temperatuur", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<A>_verwarmen", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<B>_luchtvochtigheid", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<B>_tado_mode", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<B>_temperatuur", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "sensor.slaapkamer_<B>_verwarmen", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "switch.slaapkamer_<A>_kinderslot", "success": true, "error": null}
+{"t": "2026-11-23T06:10:27Z", "type": "config/entity_registry/remove", "key": "switch.slaapkamer_<B>_kinderslot", "success": true, "error": null}
+{"t": "2026-11-23T06:10:28Z", "type": "config/device_registry/remove_config_entry", "key": "449c790792f4817eaf2411a256c04d53", "success": false, "error": {"code": "home_assistant_error", "message": "Config entry does not support device removal"}}
+{"t": "2026-11-23T06:10:28Z", "type": "config/device_registry/remove_config_entry", "key": "2adc990132a4c2ff694cf8998b976e50", "success": false, "error": {"code": "home_assistant_error", "message": "Config entry does not support device removal"}}
+{"t": "2026-11-23T06:10:28Z", "type": "config/device_registry/remove_config_entry", "key": "e6e8ac652db57a8b0b34c728fb00c287", "success": false, "error": {"code": "home_assistant_error", "message": "Config entry does not support device removal"}}
+{"t": "2026-11-23T06:10:28Z", "type": "config/device_registry/remove_config_entry", "key": "6e4d26c75acff5def1de90b43080be59", "success": false, "error": {"code": "home_assistant_error", "message": "Config entry does not support device removal"}}
+
+== Dashboard edit (dashboard-keuken, view 0, card [6] > conditional > horizontal-stack, both room cards)
+removed: climate entity + temperature/humidity secondary on the title card (tap_action none), heating chip, window chip; temperature-driven background replaced by static #CDE3DB; light card + light chip kept
+before-copy: scratchpad keuken_before.json + in-pod backup lovelace.dashboard_keuken
+
+== Readback 2026-11-23T06:10:42Z
+entity registry: before 6636 after 6608 targets left 0
+device registry: before 735 after 735 target devices left 4 (tado refused removal)
+target states still present in /api/states: 0
+dashboard-keuken target refs: 0
+grep of target entity_ids/device ids per file:
+   /config/.storage/core.entity_registry:28
+   /config/.storage/core.device_registry:4
+   /config/automations.yaml:0
+   /config/scripts.yaml:0
+   /config/scenes.yaml:0
+   /config/.storage/lovelace.dashboard_keuken:0
+   /config/.storage/lovelace.dashboard_ruimtes:0
+   /config/.storage/lovelace.dashboard_tsv:0
+   /config/.storage/lovelace.map:0
+   /config/.storage/lovelace.panel_maintenance:0
+   /config/.storage/homeassistant.exposed_entities:39
+zone-entity name pattern hits (entity registry, keuken, automations, scripts, scenes): 24
+check_config: {'result': 'valid', 'errors': None, 'warnings': None}
+tado entries: [('01KJ3H6FWQ3KVP2S6ZEA604NTS', 'loaded')]
+climate.woonkamer auto cur 18.3 target 19.0 heating
+climate.badkamer off cur 17.5 target 20.0 None
+climate.slaapkamer auto cur 14.9 target None off
+climate.kantoor off cur 13.9 target 5 off
+core.entity_registry hits are the 28 tombstones in HA's own deleted_entities section (live section 0)
+homeassistant.exposed_entities: 28 stale keys, none exposed (all should_expose false); no API to drop them, left
+zone-entity name pattern count above includes the deleted_entities tombstones; automations/scripts/scenes/keuken: 0 (target id grep)
+devices: 4 remain (2 zone devices, 2 VA02 valves); tado refused remove_config_entry: 'Config entry does not support device removal'; not forced
+kiosk-verify as keuken-kiosk (raw IP and LAN hostname): auth redirect to login, render not proven; no card errors reported, no screenshot taken (room titles show names)

@@ -1,0 +1,36 @@
+Alert cards tsk-2026-11-20-901..945 triage, measured 2026-11-25T04:29Z via Prometheus prometheus-operated + gh + kubectl (read-only)
+Found 44 cards in vault: 32 in tasks/open (triaged below), 12 already in tasks/done (904,923-925,927-931,934-936). 932 not found anywhere.
+card | alertname | verdict | proof or reason | date
+901 | MypkaWireStale (cronjob ortho) | OPEN | ALERTS firing; cronjob lastSuccessfulTime 2026-11-18T06:25Z; last run exit 4: portal login locked, waiting for changed .env (credentials) | Atlas 25-11 check portal/.env, owner action if lock persists
+902 | MypkaJobFailed (ortho) | OPEN | ALERTS firing; same cause as 901 (jobs ortho-29922145/29923585/29925025 failed=1) | same as 901
+938 | CronJobNoRecentSuccess (ortho) | OPEN | ALERTS firing; same cause as 901, 597812s since last success | same as 901
+933 | RenovateNoRun48h | OPEN | ALERTS firing; renovate_last_activity 111.6h ago; gh: last Renovate-bot PR #93 on 2026-10-12, no new bot PRs since; Renovate not running | Atlas 25-11 investigate Renovate app/config and restart it (AGR-029)
+926 | CPUThrottlingHigh ceph-smart-exporter | OPEN | ALERTS firing (info); throttled/periods ratio 0.35 | Atlas 25-11 raise exporter CPU limit in HelmRelease
+922 | KubeQuotaFullyUsed devtools services.loadbalancers | OPEN | ALERTS firing (info); used 1 / hard 1 by design | Atlas 26-11 raise quota to 2 or exclude by-design full quotas in rule
+903 | RenovateNoContainerCommit14d | CLOSE | renovate_last_main_container_commit 4.84d ago (<14d), not firing | -
+905 | KubeJobFailed ortho-29917825 | CLOSE | job object gone: kube_job_status_failed>0 lists only 29922145/29923585/29925025; cause tracked under 901 | -
+906 | KubeJobFailed ortho-29919265 | CLOSE | job object gone, same as 905 | -
+907 30 CLOSED 2026-11-20T11:23Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+908 31 CLOSED 2026-11-20T11:23Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+909 68 CLOSED 2026-11-20T12:53Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+910 71 MERGED 2026-11-20T07:55Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+911 72 MERGED 2026-11-20T08:36Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+912 74 CLOSED 2026-11-20T09:11Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+913 76 MERGED 2026-11-20T07:54Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+914 77 CLOSED 2026-11-20T09:24Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+915 78 MERGED 2026-11-20T08:21Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+916 80 MERGED 2026-11-20T08:02Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+917 82 MERGED 2026-11-20T07:59Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+918 83 MERGED 2026-11-20T07:59Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+919 86 MERGED 2026-11-20T08:09Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+920 87 MERGED 2026-11-20T08:09Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+921 90 MERGED 2026-11-20T07:57Z | RenovatePROlderThan14d # | CLOSE | gh pr view :  ; not in ALERTS | -
+937 | HeadscaleNodeRegistered | CLOSE | informational event (node joined), no fault, not firing | -
+939 | KubePdbNotEnoughHealthyPods lab-passkey-dotnet | CLOSE | no PDB exists in namespace (kubectl get pdb: none), no kube_pdb series, not firing; Passkey Point asleep | -
+940 | KubePdbNotEnoughHealthyPods lab-passkey-dotnet-maxsession | CLOSE | same as 939 | -
+941 | KubeJobFailed health-notify-29919300 | CLOSE | no failed job in observability; cronjob health-notify suspend=true since 20-11 (replaced by health-triage, Complete 29m ago). Note: daily health-notify no longer sends | -
+942 | CephPoolGrowthWarning ceph-blockpool | CLOSE | rule inactive; pool_id 1 percent_used 0.1425, predict_linear 5d = 0.1478 (threshold 95) | -
+943 | CephPoolGrowthWarning ceph-blockpool | CLOSE | same as 942 | -
+944 | KubeJobFailed family-cloud-lock-29919548 | CLOSE | no failed job in family-ai; cronjob lastSuccessfulTime 2026-11-25T04:28Z | -
+945 | etcdDatabaseHighFragmentationRatio | CLOSE | rule inactive; in-use ratio 0.34 but db size below 100MiB gate; not firing | -
+COUNTS: CLOSE 26, OPEN 6 (of 32 open cards)

@@ -1,0 +1,211 @@
+real start 2026-11-24T08:51:02Z
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight real
+]3008;start=807a6810f2244cee9ee623c21b01c6fa;user=agent;hostname=vdhwslin01;machineid=c782899c77ec4689a8b61f93bec90bd0;bootid=ba89f5054d9e4768bae4f3b3762f98e5;pid=3725;pidfdid=8492;comm=sudo;targetuser=root;type=session\vdh-provision-tonight: mode=real log=/var/log/vdh-provision-real-20261124T085103Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (3e46ce6b4dd51d829a20ab3f2b878be08ad64ad51fc958922305c2e8f45e1d07)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: qemu-base
+    installed: libisoburn
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
+==> user runner
+    user runner exists
++ passwd -l runner
+passwd: password changed.
+    runner groups: runner kvm (exactly runner+kvm; no wheel/sudo/docker/libvirt)
+    exists: /var/lib/forgejo-runner/.ssh
+    exists: /var/lib/forgejo-runner/vm
++ install -d -o root -g root -m 0755 /var/lib/vdh-runner-golden /var/lib/vdh-runner-stage /etc/vdh-runner /usr/local/libexec/vdh-runner /usr/local/lib/vdh-runner
++ install -d -o root -g root -m 0700 /var/cache/vdh-runner
+==> forgejo-runner 13.2.1
+    already installed, sha256 ok
+==> scripts, units and config
+    wrote: /usr/local/libexec/vdh-runner/vm-dispatch
+    wrote: /usr/local/libexec/vdh-runner/vm-golden-build
+    unchanged: /usr/local/libexec/vdh-runner/idle-poweroff
+    unchanged: /usr/local/libexec/vdh-runner/teamboot-record
+    unchanged: /usr/local/libexec/vdh-runner/nft-guard
+    unchanged: /usr/local/lib/vdh-runner/teamboot-shell
+    unchanged: /etc/systemd/system/forgejo-runner-vm.service
+    unchanged: /etc/systemd/system/idle-poweroff.service
+    unchanged: /etc/systemd/system/idle-poweroff.timer
+    unchanged: /etc/systemd/system/vdh-teamboot-record.service
+    unchanged: /etc/systemd/system/vdh-runner-nft.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.timer
+    unchanged: /etc/vdh-runner/hosts
+    unchanged: /etc/vdh-runner/nsswitch.conf
+    unchanged: /etc/vdh-runner/runner.yaml
++ systemctl daemon-reload
+==> host -> VM ssh key (private key stays on the host, 0600 runner)
+    exists
+==> nftables (table inet vdh_runner)
+    unchanged: /etc/vdh-runner/vdh-runner.nft
++ nft -c -f /etc/vdh-runner/vdh-runner.nft
++ systemctl enable vdh-runner-nft.service
++ systemctl restart vdh-runner-nft.service
+    post-check ok: runner -> 172.16.2.1:80 blocked
+    post-check ok: runner -> host 127.0.0.1:22 blocked
+    post-check ok: runner -> internet 443 allowed
+    post-check ok: runner -> envoy-forge 172.16.2.251:443
+==> golden VM image
+    base image cached, sha512 ok
++ install -o root -g root -m 0444 /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 /var/lib/vdh-runner-stage/base.qcow2
+    exists: /var/lib/forgejo-runner/golden-build
++ runuser -u runner -- /usr/local/libexec/vdh-runner/vm-golden-build /var/lib/vdh-runner-stage/base.qcow2 /var/lib/forgejo-runner/golden-build/golden.qcow2 /var/lib/forgejo-runner/golden-build/known_hosts
+xorriso 1.5.8.pl02 : RockRidge filesystem manipulator, libburnia project.
+
+vm-golden-build: host: 7.2.8-9-omarchy; 12th Gen Intel(R) Core(TM) i7-12700; QEMU emulator version 11.1.2
+vm-golden-build: pass 1: cloud-init install (up to 30 min)
+vm-golden-build: pass 1 console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 1298, power down line 1463; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 1463
+vm-golden-build: pass 1 done (VM powered off)
+vm-golden-build: pass 2: verify without seed (-snapshot: this boot writes nothing to the image)
+26.1.5+dfsg1
+3
+/dev/vsock
+qemu-system-x86_64: terminating on signal 15 from pid 4166 (bash)
+vm-golden-build: flattening
+vm-golden-build: golden built: /var/lib/forgejo-runner/golden-build/golden.qcow2
++ runuser -u runner -- cat /var/lib/forgejo-runner/golden-build/golden.qcow2 > /var/lib/vdh-runner-golden/.golden.qcow2.new
++ mv -f /var/lib/vdh-runner-golden/.golden.qcow2.new /var/lib/vdh-runner-golden/golden.qcow2
+    wrote: /etc/vdh-runner/vm_known_hosts
+    wrote: /etc/vdh-runner/golden.sha256
+    golden sha256: 126000b8ab1c44b9221006f1bfcb32d2367ea0401226b2f52e2eac34e837d71c
+==> register runner vdhwslin01 (labels docker:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413,x86-linux:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413)
+One-time runner registration token: 
++ install -d -o root -g root -m 0700 /var/lib/vdh-runner-stage/reg
++ rm -f -- /var/lib/vdh-runner-stage/reg/.runner
++ /usr/local/bin/forgejo-runner register --no-interactive --instance https://forge.bluejungle.net --name vdhwslin01 --labels docker:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413\,x86-linux:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413 --token <token redacted>   (in /var/lib/vdh-runner-stage/reg, as root)
+level=warning msg="`register` has been deprecated; declare connections in the runner configuration instead"
+level=info msg="Registering runner, arch=amd64, os=linux, version=v13.2.1."
+level=info msg="No configuration file specified; using default settings."
+level=debug msg="Successfully pinged the Forgejo instance server"
+level=info msg="Runner registered successfully."
++ runuser -u runner -- sh -c 'umask 077; set -C; cat > /var/lib/forgejo-runner/.runner' < /var/lib/vdh-runner-stage/reg/.runner
++ rm -f -- /var/lib/vdh-runner-stage/reg/.runner
+    .runner written (0600 runner), staged copy removed. Regenerate the registration token on the forge now (Argus R7).
+==> services
++ systemctl daemon-reload
++ systemctl enable --now vdh-teamboot-record.service
++ systemctl enable --now idle-poweroff.timer
++ systemctl enable --now vdh-runner-nft-guard.timer
+Created symlink '/etc/systemd/system/timers.target.wants/vdh-runner-nft-guard.timer' → '/etc/systemd/system/vdh-runner-nft-guard.timer'.
++ systemctl enable forgejo-runner-vm.service
+Created symlink '/etc/systemd/system/multi-user.target.wants/forgejo-runner-vm.service' → '/etc/systemd/system/forgejo-runner-vm.service'.
++ systemctl restart forgejo-runner-vm.service
+    waiting up to 4 min for the first job VM (boot + ssh + docker)...
+    post-check ok: job VM up, runner waiting for a job
+==> initramfs: controller unlock key + team-boot marker
+    controller key already in /etc/remote-unlock/authorized_keys
+    wrote: /etc/initcpio/install/vdh-teamboot
+    wrote: /etc/mkinitcpio.conf.d/zz-vdh-teamboot.conf
++ limine-mkinitcpio (log: /var/log/vdh-runner-initramfs-20261124T095258.log)
+Building UKI for linux (7.2.11-arch1-1)
+==> Using drop-in configuration file: '00-omarchy-hooks.conf'
+==> Using drop-in configuration file: 'i2c_hid_of_module.conf'
+==> Using drop-in configuration file: 'nvidia.conf'
+==> Using drop-in configuration file: 'omarchy_hooks.conf'
+==> Using drop-in configuration file: 'omarchy_resume.conf'
+==> Using drop-in configuration file: 'omarchy_vconsole.conf'
+==> Using drop-in configuration file: 'thunderbolt_module.conf'
+==> Using drop-in configuration file: 'zz-remote-unlock.conf'
+==> Using drop-in configuration file: 'zz-vdh-teamboot.conf'
+==> Starting build: '7.2.11-arch1-1'
+  -> Running build hook: [base]
+  -> Running build hook: [udev]
+  -> Running build hook: [plymouth]
+  -> Running build hook: [keyboard]
+==> WARNING: Possibly missing firmware for module: 'xhci_pci_renesas'
+  -> Running build hook: [autodetect]
+  -> Running build hook: [microcode]
+  -> Running build hook: [modconf]
+  -> Running build hook: [kms]
+  -> Running build hook: [keymap]
+  -> Running build hook: [consolefont]
+  -> Running build hook: [block]
+  -> Running build hook: [remote-unlock]
+  -> Running build hook: [encryptssh]
+==> WARNING: Possibly missing firmware for module: 'qat_6xxx'
+  -> Running build hook: [filesystems]
+  -> Running build hook: [fsck]
+  -> Running build hook: [btrfs-overlayfs]
+  -> Running build hook: [resume]
+  -> Running build hook: [vdh-teamboot]
+vdh-teamboot: wrapped /bin/cryptsetup_shell
+==> Generating module dependencies
+==> Creating zstd-compressed initcpio image
+  -> Early uncompressed CPIO image generation successful
+==> Initcpio image generation successful
+==> Creating unified kernel image: '/tmp/limine-mkinitcpio.fBUx1O/linux.efi'
+==> Unified kernel image generation successful
+[1;32mCopied:[0m /tmp/limine-mkinitcpio.fBUx1O/linux.efi -> /boot/EFI/Linux/omarchy_linux.efi
+[1;32mUpdated:[0m /boot/limine.conf
+Building UKI for linux-omarchy (7.2.8-9-omarchy)
+==> Using drop-in configuration file: '00-omarchy-hooks.conf'
+==> Using drop-in configuration file: 'i2c_hid_of_module.conf'
+==> Using drop-in configuration file: 'nvidia.conf'
+==> Using drop-in configuration file: 'omarchy_hooks.conf'
+==> Using drop-in configuration file: 'omarchy_resume.conf'
+==> Using drop-in configuration file: 'omarchy_vconsole.conf'
+==> Using drop-in configuration file: 'thunderbolt_module.conf'
+==> Using drop-in configuration file: 'zz-remote-unlock.conf'
+==> Using drop-in configuration file: 'zz-vdh-teamboot.conf'
+==> Starting build: '7.2.8-9-omarchy'
+  -> Running build hook: [base]
+  -> Running build hook: [udev]
+  -> Running build hook: [plymouth]
+  -> Running build hook: [keyboard]
+==> WARNING: Possibly missing firmware for module: 'xhci_pci_renesas'
+  -> Running build hook: [autodetect]
+  -> Running build hook: [microcode]
+  -> Running build hook: [modconf]
+  -> Running build hook: [kms]
+  -> Running build hook: [keymap]
+  -> Running build hook: [consolefont]
+  -> Running build hook: [block]
+  -> Running build hook: [remote-unlock]
+  -> Running build hook: [encryptssh]
+==> WARNING: Possibly missing firmware for module: 'qat_6xxx'
+  -> Running build hook: [filesystems]
+  -> Running build hook: [fsck]
+  -> Running build hook: [btrfs-overlayfs]
+  -> Running build hook: [resume]
+  -> Running build hook: [vdh-teamboot]
+vdh-teamboot: wrapped /bin/cryptsetup_shell
+==> Generating module dependencies
+==> Creating zstd-compressed initcpio image
+  -> Early uncompressed CPIO image generation successful
+==> Initcpio image generation successful
+==> Creating unified kernel image: '/tmp/limine-mkinitcpio.fBUx1O/linux-omarchy.efi'
+==> Unified kernel image generation successful
+[1;32mCopied:[0m /tmp/limine-mkinitcpio.fBUx1O/linux-omarchy.efi -> /boot/EFI/Linux/omarchy_linux-omarchy.efi
+[1;32mUpdated:[0m /boot/limine.conf
+    images with encryptssh: 2, with vdh-teamboot: 2, wrapped: 2, exit: 0
+    controller known_hosts lines (PUBLIC host keys of the remote-unlock unlock server):
+    [172.16.3.205]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOsXaFQbw4zuwPj0fiKMt4bK4PJwr1aRtZf+gPunniKL
+==> SEND THIS BACK to Atlas (no secrets in it)
+    provision.sh sha256: 3e46ce6b4dd51d829a20ab3f2b878be08ad64ad51fc958922305c2e8f45e1d07
+    forgejo-runner: forgejo-runner version v13.2.1
+    golden sha256: 126000b8ab1c44b9221006f1bfcb32d2367ea0401226b2f52e2eac34e837d71c
+    runner registered: yes
+    registration scope expected: org vdhict (Atlas verifies owner/repo of the runner on the forge)
+    job image: node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413
+    luks keyslot: none
+    vdh-runner-nft.service: enabled/active
+    vdh-runner-nft-guard.timer: enabled/active
+    forgejo-runner-vm.service: enabled/active
+    idle-poweroff.timer: enabled/active
+    vdh-teamboot-record.service: enabled/inactive
+    runner groups: runner kvm
+    controller known_hosts lines (PUBLIC host keys of the remote-unlock unlock server):
+    [172.16.3.205]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOsXaFQbw4zuwPj0fiKMt4bK4PJwr1aRtZf+gPunniKL
+==> done
+]3008;end=807a6810f2244cee9ee623c21b01c6fa\Connection to 172.16.3.205 closed.
+EXIT=0 at 2026-11-24T08:53:18Z

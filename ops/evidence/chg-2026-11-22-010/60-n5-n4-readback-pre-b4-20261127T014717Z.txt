@@ -1,0 +1,16 @@
+=== n5 N4 readback before b4 (read-only) measured 2026-11-27T01:47:17Z
+-- HA
+HA state RUNNING version 2026.11.2
+sensor.backup_backup_manager_state = idle  (Backup Status Back-up Manager)
+sensor.backup_last_attempted_automatic_backup = 2026-11-26T04:43:57+00:00  (Backup Recentste gepoogde automatische back-up)
+sensor.backup_next_scheduled_automatic_backup = 2026-11-27T04:17:15+00:00  (Backup Volgende geplande automatische back-up)
+switch.sonos_surround_rechtsachter = on  (Sonos Surround Rechtsachter)
+installed_version = 2.0.0 in_progress = false latest_version = 2.1.1 skipped_version = null 
+update.sonos_surround_rechtsachter_firmware = on  (Sonos Surround Rechtsachter Firmware)
+-- Shelly 172.16.4.22
+{"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+{"uptime":30,"restart_required":false,"cfg_rev":24,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+{"sys_uptime":30,"restart_required":false}
+{"output":true,"source":"init","apower":2.0}
+{"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+{"state":false}

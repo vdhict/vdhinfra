@@ -1,0 +1,31 @@
+chg-2026-11-24-003 / tsk-2026-11-17-110: v13c gate night run, preflight before wake. Written 20261126T001033Z (date -u) on vdhmini01 by k8s-engineer.
+Read-only. Nothing woken, nothing pushed, nothing deleted. origin/main a26a7f0b (fetched 2026-11-26T00:07:30Z).
+
+RESULT: STOP before step 1. Step 3 cannot run as specified, so waking would only add churn; step 4 = sleep readback (unchanged).
+
+Preconditions for step 3 (gate 0-11 + E2E pair on app 557e3a6 / infra 92eb87c), measured:
+P1 desk image from 557e3a6: NONE exists. LABs pin desk-e7fbe8a sha256:abfa7f25... (lab-passkey-dotnet/components/desk-image).
+   No 557e3a6 build/push/digest event in ops/changes.jsonl or evidence. Building + pushing needs a forge write:package
+   token (revoked 20-11, chg-2026-11-20-001); minting one is a registry-credential decision, not taken here.
+P2 e2e image with the fpt allowlist: NONE pushed. Both CronJobs pin c8f0f6c1... (4418d4c, no fpt entry).
+   7279fa1 build REFUSED by grype 2026-11-20T07:21:53Z (8 gate hits, evidence chg-2026-10-22-006/20261120t0718z-e2e-7279fa1-build.log).
+   dce1f1e image (cf0837cb..., 25-11) is on 8e24b22: e2e/src/guards.ts has 0 'fpt.microsoft.com' hits (pp-demo-src at 027e976 lineage).
+   SCOPE CONFLICT: brief says allowlist 0b351af; Argus e2e-fpt GO (20-11 07:08Z) reviewed 4418d4c..7279fa1 and C1 says build from 7279fa1
+   ("not from Mack's 0b351af on base 7652aa6"). An image from 0b351af is outside the reviewed scope -> needs its own review.
+P3 sources: 557e3a6 present (~/Code/homelab-migration/pp-dotnet-0cc9bc7-palamedes). infra 92eb87c and e2e 0b351af/7279fa1: not in any
+   local repo (searched pp-*, passkey-point-*, vdhinfra-passkey-*); scratchpad clones v13c/{app,infra}, themis-app-557e3a6, e2efpt pruned
+   to non-git dirs on 2026-11-25 00:00. Forge registry read: UNAUTHORIZED (no pull credential for crane on the Mini).
+P4 toolchain: dotnet SDKs 10.0.401/10.0.402 only; gate needs exactly 10.0.115 (Themis 20-11: locked restore fails NU1004 by design).
+   podman 6.1.3 present at ~/.local/opt/podman-6.1.3 (not on PATH); grype 0.121.0, syft 1.55.0, cosign, crane via mise.
+P5 runbook order: wake runbook requires the build app's 20 Graph roles back (reviewed 'regrant' mode of hack/ops/chg-2026-11-18-001-ar011-k4.mjs,
+   Argus GO, AGR-087) BEFORE devtenant-refresh-contractor-new is unsuspended. The revert of ff017cf6 unsuspends it. k4.mjs modes today:
+   plan | cut | readback (no regrant). Waking as briefed would break the runbook order.
+
+Themis C1-C6 / Argus C1-C4 (20-11): none can be satisfied without P1-P4; all NOT RUN.
+
+Sleep readback (2026-11-26T00:10:13Z):
+- Deployments replicas 0 / 0 pods: lab-passkey (api, web, portal, roster), lab-passkey-dotnet (api, web), lab-passkey-dotnet-maxsession (api, web).
+- CronJobs suspend=true: devtenant-build/devtenant-refresh-contractor-new, passkey-point-e2e/passkey-point-e2e, passkey-point-e2e/passkey-point-e2e-dotnet.
+- CNPG pp-dotnet-pg both .NET ns: cnpg.io/hibernation=on, enablePDB=false, 0 pods, PVC pp-dotnet-pg-1 Bound.
+- VolumeSnapshot pp-dotnet-pg-1-pre-hibernate-20261120 readyToUse=true in both ns (plus v9/v10/v12b in lab-passkey-dotnet).
+- Flux: 19 passkey/devtenant Kustomizations Ready=True at refs/heads/main@a26a7f0b.

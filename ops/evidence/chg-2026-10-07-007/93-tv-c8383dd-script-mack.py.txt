@@ -1,0 +1,46 @@
+"""Answer Mack's c8383dd questions from the private shadow log, numbers and fixed field names only.
+(a) mews.li unparsed lines: the missing= field list, each item validated against {hotel, ref, checkin, checkout}.
+(b) infos-klm.com and masked (non-allowlisted) domains: subject_len and from_name_len per unparsed line (digits or '?'), plus date.
+Domains are shown with count.py's allowlist/masking (same label order when the same logs are given in the same order).
+Never a subject, a name, a reference or any free text. usage: mack.py <pka-chase-bin> <terms> <src-tree> <target-log> <earlier-log>..."""
+import re, sys, runpy
+sys.argv, args = sys.argv[:4], sys.argv[4:]
+target, earlier = args[0], args[1:]
+g = runpy.run_path(__file__.rsplit("/", 1)[0] + "/count.py", run_name="countlib")  # loads dom()/masking; prints nothing without logs
+dom = g["dom"]
+LINE = re.compile(r"^\s*unparsed (\S+) (\S+): ?(.*?)\s+subject_len=(\S+)\s+from_name_len=(\S+)\s*$")
+FIELDS = {"hotel", "ref", "checkin", "checkout"}
+def num(v): return v if re.fullmatch(r"\d{1,6}|\?", v) else "<not a number>"
+def date(v): return v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else "<not a date>"
+def reason_cat(r):
+    if r.startswith("parse refused: Mews confirmation incomplete: missing="): return "parse refused: Mews confirmation incomplete"
+    if r.startswith("parse refused:"): return "parse refused: <other, not shown>"
+    if r == "no mail class for this sender and subject": return r
+    if r == "reply does not confirm the request": return r
+    return "<other reason, not shown>"
+for p in earlier:  # register masked labels in the same order as the counts table
+    for l in open(p, errors="replace"):
+        m = re.match(r"\s*unparsed \S* (\S+):", l)
+        if m: dom(m[1])
+rows = []; lens_lines = 0; total = 0
+for l in open(target, errors="replace"):
+    m = LINE.match(l)
+    if not m:
+        if re.match(r"\s*unparsed ", l): total += 1; rows.append(("?", "?", "<line without length fields>", "", "", ""))
+        continue
+    total += 1; lens_lines += 1
+    d = dom(m[2]); label = re.sub(r"\[h:[0-9a-f]+\]$", "", d)
+    r = m[3]; miss = ""
+    if d == "mews.li":
+        mm = re.search(r"missing=(\S*)$", r)
+        miss = "missing=" + (",".join(x if x in FIELDS else "<not a field name>" for x in mm[1].split(",")) if mm else "<no missing= field>")
+    rows.append((date(m[1]), label, reason_cat(r), miss, num(m[4]), num(m[5])))
+print("unparsed lines %d, with length fields %d" % (total, lens_lines))
+print("(a) mews.li:")
+for r in rows:
+    if r[1] == "mews.li": print("  %s mews.li | %s | %s | subject_len=%s from_name_len=%s" % (r[0], r[2], r[3] or "-", r[4], r[5]))
+print("(b) infos-klm.com and masked domains:")
+for r in rows:
+    if r[1] == "infos-klm.com" or r[1].startswith("masked-domain"): print("  %s %s | %s | subject_len=%s from_name_len=%s" % (r[0], r[1], r[2], r[4], r[5]))
+print("other unparsed lines: %d (domains: %s)" % (sum(1 for r in rows if r[1] != "mews.li" and r[1] != "infos-klm.com" and not r[1].startswith("masked-domain")),
+      ", ".join(sorted({r[1] for r in rows if r[1] not in ("mews.li", "infos-klm.com") and not r[1].startswith("masked-domain")}))))

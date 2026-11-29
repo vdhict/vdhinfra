@@ -1,0 +1,110 @@
+chg-2026-11-13-002 (high), wq-103 - Argus readiness review for creating the Mini write deploy key on VDHICT/cluster-wires
+Written 20261126T062510Z. Read-only: no key, token, protection rule or setting created, changed or deleted. No secret or token value
+read or printed. Forge reads were SELECTs with default_transaction_read_only=on.
+
+OVERALL: GO WITH CONDITIONS. The key may be CREATED now. It may be USED for a first push only after C1-C4 below.
+
+======================================================================
+PRECONDITIONS
+======================================================================
+P1 branch+tag protection - MET
+  kubectl -n devtools exec forge-pg-1 ... psql (read-only), 2026-11-26T06:23Z, repo id 20 = VDHICT/cluster-wires (private):
+    protected_branch id|branch|can_push|enable_whitelist|users|teams|deploy_keys|apply_to_admins|updated
+    13|main|t|t|[10]|null|t|t|2026-11-19 12:06:23+00
+    14|runner/**|t|t|[10]|null|f|t|2026-11-19 12:06:23+00
+    15|teamregie/**|t|t|[10]|null|f|t|2026-11-19 12:06:23+00
+    16|cutover/**|t|t|[10]|null|f|t|2026-11-19 12:06:23+00
+    17|main-pre-*|t|t|[10]|null|f|t|2026-11-19 12:06:23+00
+    protected_tag 2|*|[10]|[] (updated_unix 1795089983 = 2026-11-19 12:06:23Z)
+  user 10 = sheijden (is_admin f, active). Owners team 1 = {admforgejo, sheijden}; apply_to_admins=t on every row, so
+  admforgejo cannot push main or the pinned/rollback patterns (T7 on 19-11). Rows are unchanged since P1 (updated = apply time).
+  main = runner/2026-11-05-fence-v4 = 73c860ad75, pusher_id 10, 2026-11-12 06:48Z (no main move since P1).
+  Note: main has whitelist_deploy_keys=t BY DESIGN (so the new key can ff main). Today the only deploy key on repo 20 is
+  id 5 "flux-ro" mode 1 (read), so today only sheijden can push main. Proof of T1-T8: p1-test-throwaway-20261119T120601Z.txt.
+  Forgejo here has no force-push columns: a protected branch refuses force push outright (T2).
+
+P2 honest record + no force-push of main - NOT MET (due AT landing, by design)
+  Team confirmation present: changes.jsonl:5759 (Larry 2026-11-13 123718 item 1, reaffirmed 2026-11-19 153409).
+  The honest record ("key is NOT contained from myPKA/any uid-501 process; push script = hygiene; load-bearing = commit
+  pin, branch protection, forge audit") is not written yet. Condition C1.
+
+P3 commit-pin guard - MET for the literal P3 spec, with findings G1-G6 (fix: C3)
+  Code: origin/main e7297cb5; no change to hack/ops/pin-guard/, the workflow or kubernetes/main/apps/mypka/ since a26a7f0b
+  (git log a26a7f0b..origin/main -- <paths> -> empty).
+  Tests, clean worktree of origin/main, uv --with pyyaml==6.0.2, python 3.14.7:
+    python3 -I hack/ops/pin-guard/tests/test_pin_guard.py -> 24 "... ok" lines, "Ran 24 tests in 0.120s", "OK", exit=0
+    python3 -I hack/ops/pin-guard/cluster-wires-pin-guard.py -> "PIN-GUARD GREEN (repo) ...", exit=0
+    python3 -I hack/ops/pin-guard/cluster-wires-pin-guard.py --live -> "PIN-GUARD GREEN (live) ...", exit=0
+    System python3 (3.15.2) without PyYAML -> "PIN-GUARD ERROR: PyYAML missing", exit=2 (fails closed: good).
+  Spec coverage: commit removed from the primary -> R1+R2 red (test + 25-11 negative); second GitRepository on a branch ->
+  R2 red; OCI/Bucket/HelmRepository -> R3; git URL in a Job -> R4; unparseable mention -> R0; postBuild variable as the
+  commit -> red (my probe B8).
+  Flux precedence checked (fluxcd.io GitRepository docs): ".commit ... takes precedence over all other fields". So adding
+  ref.name/tag/branch next to a 40-hex commit does not move the source (probes B4/B5 GREEN, correctly).
+  Bypass probes (scratch fixtures passed to the guard's own check_repo, nothing written to the repo), each GREEN = missed:
+    G1 B3: kustomize JSON6902 patch "op: remove path: /spec/ref/commit" in source/kustomization.yaml -> GREEN. The guard
+       reads the raw files, not the rendered output. A Flux Kustomization .spec.patches has the same effect. Live V2
+       would catch it after deploy, but live mode is not scheduled (G5).
+    G2 B1: case variant ".../VDHICT/Cluster-Wires.git" with ref.branch main -> GREEN in repo mode, and also in live mode
+       (_points_at_wires is case sensitive). Forgejo resolves repos by lower_name (column present in the repository
+       table); my HTTP probe was inconclusive (401 for the real, case-variant and non-existent paths alike).
+    G3 B2: YAML escape "cluster\x2dwires" in a double-quoted url -> GREEN (the file is skipped because the raw text has no
+       literal "cluster-wires"). Live mode would catch it.
+    G4 B6/B7: a git clone of cluster-wires in a .sh fed through configMapGenerator, or a .json manifest -> GREEN (only
+       *.yaml/*.yml are scanned).
+    G5 Schedule unproven, live mode unscheduled: gh run list for the workflow -> one run only (45591599153, push, a26a7f0b,
+       success). gh run list --event schedule -> no scheduled run in this repo at all; the 05:17Z cron had not fired by
+       06:23Z on 26-11. Live mode is referenced nowhere outside hack/ops/pin-guard (git grep).
+    G6 CI is detective, not preventive. vdhinfra main is pushed directly; Flux deploys main whatever the CI result.
+       Branch protection on vdhinfra main is unreadable from here (gh api .../protection -> HTTP 403). A red run is not
+       wired to the L7 revoke or to an alert; only GitHub's default failure mail would report it.
+  Scope (answering wq-103): the guard protects the vdhinfra pin only. It does NOT and cannot stop a Mini push from
+  changing the image digest on cluster-wires main. That is by design: such a commit stays inert until a reviewed pin
+  bump (L6). Main and the protected refs are guarded by P1 (forge side), not by this guard.
+  Weight: every G1-G6 bypass needs a vdhinfra main commit. A malicious uid-501 process can already patch the
+  GitRepository in-cluster (13-11 F1, system:masters), so the guard is a drift/mistake guard and these are MEDIUM/LOW
+  findings, not blockers.
+
+======================================================================
+LANDING CONDITIONS (they bind at creation/use; status now)
+======================================================================
+L1 key on the Mini only, 0600, no agent, Host alias, IdentitiesOnly, pinned host key - CANNOT VERIFY (key not created).
+   ls ~/.ssh/forge-cluster-wires-push* -> no match; ~/.ssh/config has no alias yet. tmutil isexcluded ~/.ssh ->
+   [Included]: exclude the key file, or record the backup copy as an accepted residual at landing.
+L2 one repo-scoped write key, read back - CANNOT VERIFY (post-creation). Baseline measured: repo 20 deploy keys =
+   {id 5 flux-ro mode 1}; deploy_key rows named like the planned key site-wide = 0. Expected after: {5 read, new write}.
+L3 ff-only push script with leak/client checks + forge readback - NOT MET: no such script in origin/main hack/ or
+   local hack/ops (name search wires/push/deploy-key). Needed before the first push (C2).
+L4 one changes line per push, written by the script - NOT MET (depends on L3). The pattern exists for the CLI-token
+   route: the 24-11 admforgejo pushes to mack/mini/2026-11-24-* have a line at local changes.jsonl:6292.
+L5 posture scan reconciles forge pushes with the L4 lines - NOT MET: no posture-scan code mentions cluster-wires or the
+   deploy key (git grep). Per P1-T8, a deploy-key push is recorded as pusher_id 2 (repo owner), so L5 must use the
+   ssh log key id. Needed before the first push (C2).
+L6 pin moves stay reviewed (Argus range review of <old>..<new>) - MET as practice: gitrepository.yaml carries the
+   reviewed ranges (last 83ccac6..73c860a, 2026-11-19); the pin is 73c860ad758651c29efd63eb69a8dbbdb9654667 and is
+   served (live GREEN).
+L7 revocation triggers + documented revoke with readback - CANNOT VERIFY (no key id yet; no revoke runbook found).
+   Add it with the landing record. A red pin guard is a trigger, so G6 needs a route to the revoke.
+L8 re-review 2027-02-11 or at uid separation - CANNOT VERIFY until landing; must appear in the landing record + queue.
+L9 records - PARTIAL: changes.jsonl:5482 names L1-L9 and P1-P3 by number (MET). Memory forge-push-route was updated
+   13-11 and 19-11 (P1), but not for P3 (25-11) or this review.
+
+======================================================================
+CONDITIONS ON THIS GO
+======================================================================
+C1 (at creation) The executed event that creates the key carries the P2 honest record verbatim, L1-L2 readback
+   (fingerprint only), the key id, the TM decision (L1), the revoke command (L7) and the review date 2027-02-11 (L8).
+C2 (before the first push) The L3 script + L4 line exist and are tested (ff accepted; non-ff, delete, tag and a
+   protected pattern refused locally); the L5 reconciliation runs in the daily posture scan and has been seen green
+   once. Until then the key stays unused.
+C3 (within 7 days, before the next pin bump at the latest) Pin guard hardening, each with a red test:
+   G1 run the checks on the rendered output as well (kustomize build / flux-local of the wires source and every
+      Kustomization that patches a GitRepository), or treat any patch that targets kind GitRepository as red;
+   G2 compare URLs case-insensitively in repo AND live mode;
+   G3 check the PARSED url of every GitRepository/OCI/Bucket/HelmRepository, not only files whose raw text names the repo;
+   G4 scan all regular files under kubernetes/ for the URL regex (case-insensitive), not only *.yaml/*.yml;
+   G5 schedule live mode (daily posture scan or CronJob) and show a scheduled CI run with event=schedule;
+   G6 route a red guard (CI or live) to an alert/incident that names the L7 revoke.
+C4 L9: update memory forge-push-route with P3 done (a26a7f0b) and this verdict.
+
+- Argus

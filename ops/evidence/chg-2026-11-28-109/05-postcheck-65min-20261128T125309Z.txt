@@ -1,0 +1,11 @@
+chg-2026-11-28-109 post-check 20261128T125305Z (date -u) host=vdhmini01 change_ts=2026-11-28T11:44:58Z
+control 172.16.2.241:443=open  172.16.2.245:9001=closed (want closed)  172.16.2.245:9000=open (want open)  health=200 (want 200)
+svc minio-lb ip=172.16.2.245 ports=9000/30143  (want ip 172.16.2.245, only 9000/30143)
+minio pod: minio-7666797f7b-2wskr ready=true restarts=0
+VOLSYNC n=17 bad=0 synced_ok_after_change=17
+  ok  database/postgres16 ContinuousArchiving=True lastSuccessfulBackup=2026-11-28T02:45:07Z lastFailedBackup=2026-04-11T04:59:51Z
+  ok  devtools/forge-pg ContinuousArchiving=True lastSuccessfulBackup=2026-11-28T03:10:08Z lastFailedBackup=None
+CNPG bad=0
+minio-offsite-mirror lastSuccessfulTime=2026-11-28T03:35:24Z (daily 04:30; judged within 26h)
+minio log lines matching error|denied|fatal since change: 0 (want 0)
+RESULT: PASS

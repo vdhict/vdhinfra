@@ -1,0 +1,27 @@
+chg-2026-11-28-106 step B1/B6: source digest + offline copy. written 20261128T174751Z (date -u), Heph. AGR-109: tests are the gate.
+running pod (kubectl -n storage get pod -l app.kubernetes.io/name=minio, jsonpath node/imageID):
+  minio-7666797f7b-2wskr node=vdhclu01node01 phase=Running imageID=quay.io/minio/minio@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125 restarts=0
+helmrelease (origin/main): tag: RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+imageID == helmrelease digest: sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125 (same string)
+
+B1: the source digest is an OCI INDEX (served by Spegel NodePort 30021, ?ns=quay.io, on all 3 workers, 3117 bytes,
+sha256 of the bytes = 1ca1b68b...). Child manifests in the node cache (HTTP via Spegel node01):
+  sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9 linux/amd64   200  <- COPIED + PINNED
+  sha256:21197af2d3247c0553a55c65821a2e59cd966696beed896c120b5532f4b2375c linux/arm64   404
+  sha256:317e437dc2f1121957146db3eeefafd33d79d19aeab345cdee18eab95c5bfbe8 linux/ppc64le 404
+  sha256:b91805e56f96600331ffaeb20f823bb6b75d1574a2db021f4711b67dbe7bb55f linux/s390x   (not served, same as others)
+  4 attestation manifests (1273b5ad.., 5a3c6b8e.., b87978d3.., a3e76742..)                 404
+=> full index cannot be copied; mapping index sha256:1ca1b68b... -> linux/amd64 sha256:820c1d84... (index kept as file).
+amd64 config sha256:c255d63b6619baa4afc80294e911c87816d94e74a413e4eed2a9b2bd894943f3 = the running container's image field (match).
+
+B6 offline copy (Mini, not NAS): /Users/sheijden/Code/homelab-migration/backups/minio-image/
+method: curl each blob BY DIGEST from Spegel (crane cannot pass ?ns=quay.io, Spegel 404s without it), every file
+sha256 == its name (ok=11 bad=0: manifest + config + 9 layers), OCI image layout written by hand (oci-layout +
+index.json with one descriptor), equivalent to crane pull --format=oci; no bytes changed.
+sha256 (shasum -a 256):
+  c3b9707f963bb3f44238ab0dd5fb573d3dff6c328dbc4706adebaae73a1ff830  minio-RELEASE.2024-09-09T16-59-28Z-linux-amd64-820c1d84.oci.tar
+  1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125  source-index-quay-minio-1ca1b68b.json
+tar bytes: 57454080
+load for DR: tar -xf minio-RELEASE.2024-09-09T16-59-28Z-linux-amd64-820c1d84.oci.tar && crane push minio-RELEASE.2024-09-09T16-59-28Z-linux-amd64-820c1d84 <registry>/minio:<tag>  (or ctr/talosctl image import of an exported tarball)
+licence/provenance (B4): unmodified upstream RELEASE.2024-09-09T16-59-28Z, AGPLv3, source github.com/minio/minio tag RELEASE.2024-09-09T16-59-28Z.
+Client data: none. No secret values.

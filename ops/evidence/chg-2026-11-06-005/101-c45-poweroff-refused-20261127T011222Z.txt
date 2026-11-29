@@ -1,0 +1,60 @@
+measured 2026-11-27T01:12:22Z (Mini). STOP: POWEROFF decided but systemctl refused (logged-in users). Box stays on.
+box 22 open
+box 2222 closed
+control 127.0.0.1:22 open
+box 2026-11-27T01:12:26Z boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef uptime 48959.60
+== sessions
+ 1 1000 sheijden seat0 1556  user    tty1 no -
+17 1001 agent    -     37769 manager -    no -
+ 2 1000 sheijden -     1576  manager -    no -
+30 1001 agent    -     38142 user    -    no -
+39 1001 agent    -     68726 user    -    no -
+-- 1: Name=sheijden Seat=seat0 TTY=tty1 Remote=no Service=sddm-autologin Leader=1556 Class=user 
+-- 17: Name=agent Seat= TTY= Remote=no Service=systemd-user Leader=37769 Class=manager 
+-- 2: Name=sheijden Seat= TTY= Remote=no Service=systemd-user Leader=1576 Class=manager 
+-- 30: Name=agent Seat= TTY= Remote=yes Service=sshd Leader=38142 Class=user 
+-- 39: Name=agent Seat= TTY= Remote=yes Service=sshd Leader=68726 Class=user 
+== systemd-inhibit --list
+WHO            UID  USER     PID  COMM            WHAT  WHY                                       MODE
+NetworkManager 0    root     1493 NetworkManager  sleep NetworkManager needs to turn off networks delay
+UPower         0    root     1791 upowerd         sleep Pause device polling                      delay
+Omarchy        1000 sheijden 1916 systemd-inhibit sleep Lock screen before suspend                delay
+
+3 inhibitors listed.
+== state
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=48959
+since=45279
+last_input=
+== installed poweroff call
+2:# vdhwslin01 idle-poweroff (chg-2026-10-05-031, AGR-114 + AGR-115, Argus R10).
+4:# Installed as /usr/local/libexec/vdh-runner/idle-poweroff, run as root by
+5:# idle-poweroff.timer every 5 minutes. It powers the box off ONLY when ALL hold:
+25:# Test seam: tests/idle-poweroff.test.sh points these at fixtures and stubs.
+48:  echo "idle-poweroff: KEEP: $*"
+144:echo "idle-poweroff: POWEROFF: started_by=team boot_id=${boot_id} uptime=${uptime_s}s input_quiet=${quiet_s}s runner_idle=${runner_idle}"
+145:if ! "$SYSTEMCTL" poweroff --check-inhibitors=yes; then
+146:  echo "idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)"
+== C4.4 idle-poweroff lines since provision (00:11:38Z)
+2026-11-27T01:15:20+01:00 vdhwslin01 idle-poweroff[56892]: idle-poweroff: KEEP: local input 255s ago < 3600s (AGR-114)
+2026-11-27T01:20:25+01:00 vdhwslin01 idle-poweroff[57879]: idle-poweroff: KEEP: local input 559s ago < 3600s (AGR-114)
+2026-11-27T01:25:29+01:00 vdhwslin01 idle-poweroff[59001]: idle-poweroff: KEEP: local input 863s ago < 3600s (AGR-114)
+2026-11-27T01:30:44+01:00 vdhwslin01 idle-poweroff[60015]: idle-poweroff: KEEP: local input 1179s ago < 3600s (AGR-114)
+2026-11-27T01:35:50+01:00 vdhwslin01 idle-poweroff[60997]: idle-poweroff: KEEP: local input 1485s ago < 3600s (AGR-114)
+2026-11-27T01:40:50+01:00 vdhwslin01 idle-poweroff[62153]: idle-poweroff: KEEP: local input 1785s ago < 3600s (AGR-114)
+2026-11-27T01:45:55+01:00 vdhwslin01 idle-poweroff[63135]: idle-poweroff: KEEP: local input 2089s ago < 3600s (AGR-114)
+2026-11-27T01:51:00+01:00 vdhwslin01 idle-poweroff[64210]: idle-poweroff: KEEP: local input 2395s ago < 3600s (AGR-114)
+2026-11-27T01:56:19+01:00 vdhwslin01 idle-poweroff[65352]: idle-poweroff: KEEP: local input 2713s ago < 3600s (AGR-114)
+2026-11-27T02:01:35+01:00 vdhwslin01 idle-poweroff[66362]: idle-poweroff: KEEP: local input 3029s ago < 3600s (AGR-114)
+2026-11-27T02:06:35+01:00 vdhwslin01 idle-poweroff[67307]: idle-poweroff: KEEP: local input 3330s ago < 3600s (AGR-114)
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=48914s input_quiet=3635s runner_idle=none-this-boot
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+== counts
+11
+1
+== systemctl refusal lines
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: User agent is logged in on sshd.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: User sheijden is logged in on tty1.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: Please retry operation after closing inhibitors and logging out other users.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: 'systemd-inhibit' can be used to list active inhibitors.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: Alternatively, ignore inhibitors and users with 'systemctl poweroff -i'.

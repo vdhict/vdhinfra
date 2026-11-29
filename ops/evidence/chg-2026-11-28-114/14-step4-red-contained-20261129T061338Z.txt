@@ -1,0 +1,18 @@
+# chg-2026-11-28-114 14: step 4 RED -> C12 containment, stop. 20261129T061338Z (date -u). k8s-engineer. AGR-109: tests are the gate.
+Steps 1-3 green: 06 secrets (5 tokens 48 chars, 2 passwords 32, key names/lengths only), 07 lldap (exact groups,
+.invalid emails), 08 setpw ("password set" x2), 09 OWUI dry/apply/verify (C2 task model household-chat, C3 static clean,
+family connections unchanged), 10 first-login check (first factor only -> C8 one_factor; role user, exactly own group;
+90 d cookie discarded).
+Step 4: 11 = aborted run (check.sh bug: PIPESTATUS under set -u, before any assertion; no containment needed).
+12 = full run: B1-POD PASS (SOUL 88fae54b, kind 140b2e29, cloud-SOUL bdbaf604, all exit 0), B2/B4 settings/B5/B8/C4 403s/
+B11/C10/C8 0 second factors/family serving all PASS; two FAILs -> --contain ran C12 (revoke, lldap + OWUI rollback).
+Both FAILs are check-script false positives, diagnosed read-only:
+- "58 SKILL.md outside plugins": image built-in skill library; set hash ef3f69fd5c37 identical in test, profiel-1, profiel-4.
+- "CLOUD_API_KEY in test-kind env": count 0 (positive control profiel-3: 1); grep -c exits 1 on 0 -> pipefail misread.
+Fix: local commit a1d9b73a on feat/chg-2026-11-28-114-testaccess (NOT pushed).
+Containment readback (13): lldap test users + groups absent; OWUI test users absent, test groups/models/connections
+absent, family connections unchanged; chat /health 200 on .241/.253.
+Still running from Git (main d9fe6477): hermes-profiel-test(-kind) pods + 2 PVCs, 5 tokens, 2 passwords, kennis grants,
+overlay 0fc621c, squid 3135 (the push canary 05 was GREEN on these). No session file minted. Step 5 not started.
+Decision for Atlas: (a) re-run steps 2-4 with a1d9b73a, or (b) full rollback: push-canary revert + 112-rollback.sh.
+-- Heph

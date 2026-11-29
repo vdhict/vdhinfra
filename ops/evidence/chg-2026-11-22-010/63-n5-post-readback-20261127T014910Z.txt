@@ -1,0 +1,15 @@
+=== n5 step5 post readback all 10 b4 entities + .22 (read-only) measured 2026-11-27T01:49:10Z
+update.verlichting_schuur_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.verlichting_schuur=off
+update.sonos_play_1_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_play_1=on
+update.sonos_achtertuin_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_achtertuin=on
+update.sonos_surround_linksachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_surround_linksachter=on
+update.sonos_surround_rechtsachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.1.1  switch.sonos_surround_rechtsachter=on
+update.sonos_sub_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_sub=on
+update.sonos_eetkamer_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_eetkamer=on
+update.sonos_bartafel_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_bartafel=on
+update.sonos_keuken_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_keuken=on
+update.sonos_arc_ultra_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_arc_ultra=on
+{"ver":"2.1.1","fw_id":"20261026-151135/2.1.1-g07e9ad2","auth_en":false}
+{"uptime":37,"restart_required":false,"cfg_rev":26,"available_updates":{}}
+{"output":true,"source":"init","apower":2.0}
+{"initial_state":"match_input","in_mode":"follow"}

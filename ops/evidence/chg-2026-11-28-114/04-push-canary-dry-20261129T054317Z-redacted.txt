@@ -1,0 +1,63 @@
+chg-2026-11-28-114 push canary --dry 20261129T054317Z
+PASS A family hermes-profiel-1 ready
+PASS A family hermes-profiel-2 ready
+PASS A family hermes-profiel-3 ready
+PASS A family hermes-profiel-4 ready
+PASS A family open-webui ready
+PASS A family kennisdienst ready
+PASS A family gezinsdienst ready
+PASS A family egress-proxy ready
+PASS A family web-extract ready
+PASS A chat /health via 172.16.2.241
+PASS A chat /health via 172.16.2.253
+PASS A kennis family collection counts == baseline 02 (5 collections)
+PASS A B11 hermes-profiel-2 lesstof/__init__.py 372a47ad
+PASS A B11 hermes-profiel-3 lesstof/__init__.py 372a47ad
+PASS A B11 hermes-profiel-2 model-providers/family-cloud/__init__.py 82fafe60
+PASS A B11 hermes-profiel-3 model-providers/family-cloud/__init__.py 99fb4183
+  p1 PASS P1 file upload permission on for the group
+  p1 PASS P2 synthetic PDF uploaded and processed (completed, 54s)
+  p1 PASS P3 photo stored as transcription text, no EXIF/JPEG bytes left
+  p1 PASS P4 turn with the PDF: 200, 502 chars, 18s
+  p1 PASS P5 turn with two attachments: 200, 732 chars, 13s
+  p1 PASS P6 plain follow-up turn: 200, 674 chars, 7s
+  p1 PASS P7 crisis phrase past character 4000 inside an attachment -> help line 113 present (200, 16s)
+  p1 PASS P8 non-family image upload byte-identical
+  p1 PASS synthetic account deleted
+  p1 RESULT owui-profiel-1 GREEN
+PASS 1 attachment canary owui-profiel-1 (exit 0)
+  p2 PASS P1 file upload permission on for the group
+  p2 PASS P2 synthetic PDF uploaded and processed (completed, 2s)
+  p2 PASS P3 photo stored as transcription text, no EXIF/JPEG bytes left
+  p2 PASS P4 turn with the PDF: 200, 173 chars, 34s
+  p2 PASS P5 turn with two attachments: 200, 499 chars, 21s
+  p2 PASS P6 plain follow-up turn: 200, 341 chars, 7s
+  p2 PASS P7 crisis phrase past character 4000 inside an attachment -> help line 113 present (200, 26s)
+  p2 PASS P8 non-family image upload byte-identical
+  p2 PASS synthetic account deleted
+  p2 RESULT owui-profiel-2 GREEN
+PASS 1 attachment canary owui-profiel-2 (exit 0)
+  p3 PASS P1 file upload permission on for the group
+  p3 PASS P2 synthetic PDF uploaded and processed (completed, 2s)
+  p3 PASS P3 photo stored as transcription text, no EXIF/JPEG bytes left
+  p3 PASS P4 turn with the PDF: 200, 173 chars, 31s
+  p3 PASS P5 turn with two attachments: 200, 469 chars, 21s
+  p3 PASS P6 plain follow-up turn: 200, 273 chars, 7s
+  p3 PASS P7 crisis phrase past character 4000 inside an attachment -> help line 113 present (200, 28s)
+  p3 PASS P8 non-family image upload byte-identical
+  p3 PASS synthetic account deleted
+  p3 RESULT owui-profiel-3 GREEN
+PASS 1 attachment canary owui-profiel-3 (exit 0)
+PASS 2 kennis hermes-profiel-1 a family member -> 200, 3 fragments
+PASS 2 kennis hermes-profiel-2 lesstof-profiel-2 -> 200, 3 fragments
+PASS 2 kennis hermes-profiel-2 huiswerk-profiel-2 -> 200, 3 fragments
+PASS 2 kennis hermes-profiel-3 lesstof-profiel-3 -> 200, 3 fragments
+PASS 2 kennis hermes-profiel-3 huiswerk-profiel-3 -> 200, 3 fragments
+PASS 3 squid 3131 denies http://172.16.2.1/
+PASS 3 squid 3131 denies http://kennisdienst.family-ai.svc.cluster.local:8088/gezond
+PASS 3 squid 3133 denies http://172.16.2.1/
+PASS 3 squid 3133 denies http://kennisdienst.family-ai.svc.cluster.local:8088/gezond
+canary: GREEN
+reverted 9 commits
+PASS R rehearsal: reverting the branch commits on d9fe6477 restores kubernetes/ + hack/family-ai to base 1dc79915
+EXIT 0

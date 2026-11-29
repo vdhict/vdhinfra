@@ -1,0 +1,6 @@
+Note to t1-rules-p2-run-20261127T113747Z.txt (Heph, Atlas decisions 20261127):
+- mypka-bot/passkey-point-dotnet: mypka-bot-only rules (main id57, ** id58, tag * id42). sheijden and admforgejo have no write access there; this ENDS the interim admforgejo CLI-token push route on that repo (3 pushes in 30d, all mack/* branches).
+- VDHICT/gezin-dashboard: mypka-bot holds READ access only (access mode 1); the forge silently drops read-only users from allowlists, so it is not listed. Granting it write later needs the rules updated in the same change.
+- G4 hits (admforgejo -> main in 30d, last 2026-11-16) on the 6 VDHICT repos: GO by Atlas; admforgejo excluded from main, kept on ** only. Main merges there now need the MacBook or the deploy-key route (wq-140).
+- Push proof by a non-allowlisted identity: not run (no second token, Atlas decision); T3 job-token probe per repo covers it.
+- No force-push or deletion field exists on Forgejo 15.0.9; protected branches refuse both for everyone.

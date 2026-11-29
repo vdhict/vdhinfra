@@ -1,0 +1,81 @@
+[01:55:31Z] chg=chg-2026-11-22-010 batch=b3 mode=dry run=20261123T015531Z-62999 main_pid=62999 bash=3.2.57(1)-release
+[01:55:31Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/30-b3-dry-20261123T015531Z-62999.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999 pod-work=/tmp/chg-2026-11-22-010-dry-20261123T015531Z-62999 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.N855Xg
+[01:55:31Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:55:31Z] HA version 2026.11.2 state RUNNING
+[01:55:32Z] [pkissling/clock-weather-card] v3.1.0 published 2026-11-01T15:38:59Z (21 d old), not prerelease/draft
+[01:55:43Z] [clock-weather-card] v3.1.0 169 assets, asset-set sha256 OK 331d12a0822496aac423d27d3f235753b3f023e3db9c5a0e145de6015503b493, GitHub digests match
+[01:55:43Z] [clock-weather-card] staged tree (assets + .js.gz) 0ddbecedbb3444c9109cdb6593aabebd81faa9c2368ab64e82c9b6401ea2c331 (172 files)
+[01:55:43Z] v3 target keuken: {"type":"custom:clock-weather-card","entity":"weather.forecast_thuis","sun_entity":"sun.sun","sections":{"header":{"hide":true},"forecast_strip":{"hide":true},"forecast_list":{"count":3}}}
+[01:55:43Z] v3 target tsv:    {"type":"custom:clock-weather-card","entity":"weather.forecast_thuis","sun_entity":"sun.sun","sections":{"header":{"rows":[{"segments":[{"type":"icon","icon":"mdi:thermometer"},{"type":"weather","attribute":"temperature"},{"type":"icon","icon":"mdi:water-percent"},{"type":"weather","attribute":"humidity"},{"type":"spacer"},{"type":"weather"}]},{"font_size":"4rem","alignment":"center","segments":[{"type":"time","time_pattern":"HH:mm"}]},{"alignment":"center","segments":[{"type":"icon","icon":"mdi:calendar"},{"type":"date","date_pattern":"cccc dd LLLL yyyy"}]}]},"forecast_strip":{"hide":true},"forecast_list":{"hide":true}}}
+[01:55:43Z] dashboard-keuken: card path ['views', 0, 'cards', 2, 'cards', 0]; saved previous config sha256 9284b38076b9cbe998c46f1e7fec19844b16db31ceee765420f3444086537a51 (50477 bytes, private)
+[01:55:44Z] dashboard-tsv: card path ['views', 0, 'sections', 0, 'cards', 0, 'cards', 0]; saved previous config sha256 0e42ed9629105673390a1ab03dc8d70c8c82914887e692b86a7b58b6d38b8dcf (10231 bytes, private)
+[kiosk base dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk base dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk base dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken] result: PASS
+[01:55:55Z] [kiosk base dashboard-keuken/keuken] screenshot sha256 3bd550a6c40be7ed272a58cf4e0b86a80045fa047e4c02a0c9149da833c3c11d (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-base-dashboard-keuken_keuken.png)
+[kiosk base dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster] result: PASS
+[01:56:06Z] [kiosk base dashboard-keuken/schoolrooster] screenshot sha256 85879100d844abdb0ed76984cf89cdc963c7998cff84c2db36a4453d4a4c486c (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-base-dashboard-keuken_schoolrooster.png)
+[kiosk base dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk] result: PASS
+[01:56:16Z] [kiosk base dashboard-keuken/netwerk] screenshot sha256 54e57c68738a4444b5006042fc69c51deb0eddf0741e12f83f50777c7bac28b4 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-base-dashboard-keuken_netwerk.png)
+[kiosk base dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor] result: PASS
+[01:56:27Z] [kiosk base dashboard-tsv/tsv_kantoor] screenshot sha256 f97a4205a2f06751da20bc3ba54384f660d1015f116c8229900162453a5fe04e (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-base-dashboard-tsv_tsv_kantoor.png)
+[01:56:28Z] [clock-weather-card] resource 418ae731abc44bd088333ee59ebd2169 url=/local/community/clock-weather-card/clock-weather-card.js?v=522634019296 (old main js clock-weather-card.js sha256 f292e2da56a1e8c6)
+[01:56:29Z] pre-copy /config/www/community/clock-weather-card -> /tmp/chg-2026-11-22-010-dry-20261123T015531Z-62999/precopy/clock-weather-card verified (fc10474e4f7ecba251e9a24bb66fc84730b960e3817b1599f43add38181a9540 2)
+[01:56:30Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261123T015531Z-62999/stage/clock-weather-card (0ddbecedbb3444c9109cdb6593aabebd81faa9c2368ab64e82c9b6401ea2c331 172)
+[01:56:30Z] canary: v3.1.0 files served to a headless browser; both v3 card configs rendered via HA card helpers
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken]   render-card cwc-keuken-v3.json        expected custom:clock-weather  got clock-weather-card  ✓
+[kiosk canary dashboard-keuken/keuken]   render-card cwc-tsv-v3.json           expected custom:clock-weather  got clock-weather-card  ✓
+[kiosk canary dashboard-keuken/keuken]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 3             ✓
+[kiosk canary dashboard-keuken/keuken] result: PASS
+[01:56:48Z] [kiosk canary dashboard-keuken/keuken] screenshot sha256 0fe71cf93868426bf5dadda7b7ae16c4385c5bc194165a3e9ea6ccecbced8931 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-canary-dashboard-keuken_keuken.png)
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor]   render-card cwc-keuken-v3.json        expected custom:clock-weather  got clock-weather-card  ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   render-card cwc-tsv-v3.json           expected custom:clock-weather  got clock-weather-card  ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 3             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor] result: PASS
+[01:57:07Z] [kiosk canary dashboard-tsv/tsv_kantoor] screenshot sha256 ee10ea8c55b64d522251e6524812da685b9aa0f86a06a13a421469951c4b36ef (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-canary-dashboard-tsv_tsv_kantoor.png)
+[01:57:07Z] negative self-test: invalid v3 value must raise a card error
+[kiosk negative dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk negative dashboard-tsv/tsv_kantoor]   render-card cwc-invalid.json          expected custom:clock-weather  got clock-weather-card  ✓
+[kiosk negative dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk negative dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 1             ✗ FAIL
+[kiosk negative dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk negative dashboard-tsv/tsv_kantoor] result: FAIL
+[01:57:22Z] [kiosk negative dashboard-tsv/tsv_kantoor] screenshot sha256 f14ba7b5d088253f3e0e85fc55390b704d67f9f8fd77944d91946200a37ca42c (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015531Z-62999/kv-negative-dashboard-tsv_tsv_kantoor.png)
+[01:57:22Z] negative self-test FAIL as required
+[01:57:22Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[01:57:22Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[01:57:22Z] SELFTEST >| rewrite under noclobber OK
+[01:57:22Z] DRY-RUN b3 complete: no PVC write, no resource change, no lovelace save
+[01:57:22Z] RESULT b3 dry-run=PASS
+[01:57:22Z] done (20261123T015722Z)

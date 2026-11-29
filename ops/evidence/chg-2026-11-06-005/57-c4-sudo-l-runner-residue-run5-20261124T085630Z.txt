@@ -1,0 +1,27 @@
+# C4 2026-11-24T08:55:12Z LC_ALL=C sudo -l -U runner
+Matching Defaults entries for runner on vdhwslin01:
+    secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/bin, passwd_tries=10
+
+Runas and Command-specific defaults for runner:
+    Defaults!/usr/bin/visudo env_keep+="SUDO_EDITOR EDITOR VISUAL"
+
+User runner may run the following commands on vdhwslin01:
+    (ALL) !/usr/bin/asdcontrol
+# probe /usr/bin/true rc: 1
+# residue
+uid=958(runner) gid=958(runner) groups=958(runner),990(kvm)
+vdh-runner-nft.service: enabled/active
+vdh-runner-nft-guard.timer: enabled/active
+forgejo-runner-vm.service: enabled/failed
+idle-poweroff.timer: enabled/active
+vdh-teamboot-record.service: enabled/inactive
+registered=yes
+runner:runner 600 /var/lib/forgejo-runner/.runner
+root:root 444 /var/lib/vdh-runner-golden/golden.qcow2
+root:root 644 /etc/vdh-runner/golden.sha256
+Stopping Forgejo runner dispatcher: one job per throwaway KVM VM...
+Terminated                 forgejo-runner one-job --wait --config "$RUNNER_CFG" 2>&1 | watch_runner
+forgejo-runner-vm.service: Main process exited, code=exited, status=143/n/a
+forgejo-runner-vm.service: Failed with result 'exit-code'.
+Stopped Forgejo runner dispatcher: one job per throwaway KVM VM.
+forgejo-runner-vm.service: Consumed 2min 20.448s CPU time over 2min 20.488s wall clock time, 5.2G memory peak.

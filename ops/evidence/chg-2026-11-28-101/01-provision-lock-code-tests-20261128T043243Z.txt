@@ -1,0 +1,324 @@
+# chg-2026-11-28-001 provisioning lock: code + tests. Written 2026-11-28T04:32:43Z by k8s-engineer. Box NOT touched (off).
+branch fix/vdhwslin01-provision-lock, base origin/main ee64dee8170e30749145bfe8db0147e59a71d024, commit db8ccce854cc12109186fb7a328684fe6744bc79 (local only, not pushed)
+
+## Approach
+provision.sh run_steps(): before every step after preflight, prov_lock_take writes /run/vdh-runner/provisioning
+(boot_id=, since=<uptime s>, pid=) via .new + mv; refuses symlinks; no-op in --dry-run. prov_lock_release runs only
+after all steps succeeded (step_services has restarted the sampler by then). A failed run leaves the lock.
+idle-poweroff rule 2b: lock of this boot younger than PROV_LOCK_MAX_S=7200 -> KEEP; >= 7200 -> stale, ignored
+(POWEROFF line says provisioning=stale-Ns); other boot -> ignored; malformed/symlink/future -> KEEP (fail safe).
+Bound 7200 s > 5400 s expect timeout; refreshed per step; /run is tmpfs so a reboot clears it.
+Rejected: systemd-inhibit block lock around provision (no age bound for a hung run, also blocks the owner's own
+desktop shutdown, --mode=block filter on the box still unverified per Argus L-W1); timer stop (no bound if the
+run dies before services re-enables it).
+One-time transition note: on the run that INSTALLS this, the old on-box guard runs until step payload writes
+the new one; start that run just after a timer tick, as on 2026-11-28 (evidence 111).
+
+## Diff summary (origin/main..HEAD)
+ hack/forgejo-runner/vdhwslin01/README.md           |   5 +
+ hack/forgejo-runner/vdhwslin01/provision.in.sh     |  50 ++++++++-
+ hack/forgejo-runner/vdhwslin01/provision.sh        |  84 ++++++++++++++--
+ .../forgejo-runner/vdhwslin01/src/idle-poweroff.sh |  32 +++++-
+ .../vdhwslin01/sudo-window/install-window.sh       |   4 +-
+ .../vdhwslin01/sudo-window/vdh-provision-tonight   |   2 +-
+ .../vdhwslin01/tests/idle-poweroff.mutation.sh     |  26 ++++-
+ .../vdhwslin01/tests/idle-poweroff.test.sh         |  34 +++++++
+ .../vdhwslin01/tests/provision-lock.test.sh        | 112 +++++++++++++++++++++
+ hack/forgejo-runner/vdhwslin01/tests/run-all.sh    |   6 +-
+ 10 files changed, 338 insertions(+), 17 deletions(-)
+
+## New file sha256
+39b1eef9d09978b433c3bb6b8937b8241e82d682da496a384a458e4625ab038a  provision.sh
+60cdf9fad9e4257731544998e11eeda8bf83a7d7248f21dc3073f7860e029705  provision.in.sh
+1853123962600221ecfb7bca56f86be01816aea61e86d8ff26c2fdf297ea0ad6  src/idle-poweroff.sh
+e2336a0a1604e78b80a1f438d389c0ef726277356ad27deb6ba7a570ffb594a0  tests/provision-lock.test.sh
+a5b271fc4f7857da657b0fa076e97724461b89671312fb4b7e6fde2b820c0f57  tests/idle-poweroff.test.sh
+bd5788e8ce2243c55f3b75f182093ed750e7f6e054f60a6cab9d5fb15871e449  tests/idle-poweroff.mutation.sh
+7f9eb12f37dfb67cef7482927df4967f2c0539d3f5bcbe368dc907b38fba0b2c  tests/run-all.sh
+da75ad31b743cd8f534b95d7e651b9adb227151130ed798b78e9a27bdbd64c79  sudo-window/vdh-provision-tonight
+9337ca83c94d17c8b8e7f51d1439983d2d39278571471bcd4261bd0e81aa1fbb  sudo-window/install-window.sh
+e450de51522af28eb6ac1c73328fe21d7ed9abab6bed41be73248be03cc4fdcb  README.md
+wrapper PROV_SHA256 pin: PROV_SHA256=39b1eef9d09978b433c3bb6b8937b8241e82d682da496a384a458e4625ab038a
+
+## Client-term check (pka-chase v2 list) on every changed file: all rc=0 (one test comment reworded after a hit)
+
+## tests/run-all.sh (shellcheck 0.11.0, /bin/bash 3.2), exit 0
+== shellcheck
+== provision.sh in sync with sources
+provision.sh is in sync
+== bash -n on every shell file
+== idle-poweroff unit tests
+ok   all conditions hold -> poweroff
+ok   inhibitors listed first, then poweroff --check-inhibitors=no (once)
+ok   Sander boot (no marker) -> keep
+ok   marker from another boot -> keep
+ok   marker not team -> keep
+ok   uptime < 2h -> keep
+ok   job running -> keep
+ok   last job 30 min ago -> keep
+ok   no job this boot, all idle -> poweroff
+ok   only the autologin (35 s after boot, never idle) -> poweroff
+ok   session at exactly 180 s is still the autologin -> poweroff
+ok   session 180.000001 s after boot is a login -> keep
+ok   autologin plus a later local login -> keep
+ok   user-incomplete session counts -> keep
+ok   user-light session counts -> keep
+ok   two early seat0 sessions -> keep
+ok   early session with seat empty -> keep
+ok   early session with seat seat1 -> keep
+ok   remote session (even early) -> keep
+ok   session without start time -> keep
+ok   session without Remote property -> keep
+ok   audio status 'state: RUNNING' -> keep
+ok   audio status 'RUNNING' -> keep
+ok   PCM stream prepared -> poweroff
+ok   unreadable PCM status -> keep
+ok   state without last_input key -> keep
+ok   input 10 min ago -> keep
+ok   input 3599 s ago -> keep
+ok   input exactly 60 min ago -> poweroff
+ok   no input ever seen, sampler up since boot -> poweroff
+ok   sampler only watched 8 min -> keep
+ok   no sampler state -> keep
+ok   sampler heartbeat 100 s old -> keep
+ok   state from another boot -> keep
+ok   unreadable state -> keep
+ok   state is a symlink -> keep
+ok   runner user session never blocks -> poweroff
+ok   greeter session ignored -> poweroff
+ok   logind unreadable -> keep
+ok   unreadable uptime -> keep
+ok   unreadable last-job-end -> keep
+ok   symlink in runner-owned /run/forgejo-runner -> keep
+ok   logind refuses poweroff -> KEEP line (old behaviour), exit 0
+ok   evidence-101 sessions (autologin + agent sshd, 1 h+ old) -> poweroff
+ok   block inhibitor on shutdown -> keep
+ok   block inhibitor shutdown:sleep:idle -> keep
+ok   block-weak inhibitor on shutdown -> keep
+ok   block inhibitor on sleep only does not stop poweroff -> poweroff
+ok   delay inhibitor on shutdown (logind honours it) -> poweroff
+ok   inhibitor with an unknown mode -> keep
+ok   systemd-inhibit fails -> keep
+ok   inhibitor list in an unknown layout -> keep
+ok   empty inhibitor list output -> keep
+ok   systemd says 'No inhibitors.' -> poweroff
+ok   header + '0 inhibitors listed.' -> poweroff
+ok   block lock whose WHY says 'shutdown' (fail safe) -> keep
+ok   tick during provisioning (lock 30 s old) -> keep
+ok   lock 7199 s old -> keep
+ok   lock exactly 2 h old is stale (failed run) -> poweroff
+ok   lock of another boot is never honoured -> poweroff
+ok   no lock -> poweroff, line says provisioning=none
+ok   malformed lock of this boot -> keep
+ok   lock from the future -> keep
+ok   lock is a symlink -> keep
+ok   lock is a dangling symlink -> keep
+ok   test seam inert without VDH_IDLE_TEST=1
+idle-poweroff tests: 66 passed, 0 failed
+== provisioning lock vs the guard (chg-2026-11-28-001: a tick mid-provisioning must KEEP)
+ok   box is idle enough to power off before provisioning (fixture sanity)
+ok   provision run exits 0
+ok   tick during step payload -> KEEP (provisioning in progress)
+ok   tick during step golden -> KEEP (provisioning in progress)
+ok   tick during step services -> KEEP (provisioning in progress)
+ok   tick during step report -> KEEP (provisioning in progress)
+ok   preflight runs before the lock is taken (guard decides normally)
+ok   one poweroff call (the preflight tick), none once the lock was taken
+ok   lock-taken line printed once
+ok   lock released after a successful run
+ok   after the run the guard decides normally again
+ok   tick between guard write and sampler restart -> KEEP
+ok   failing run exits non-zero
+ok   lock carries this boot_id
+ok   lock since = uptime at the last step
+ok   tick after a failed run (lock 0 s old) -> KEEP
+ok   same lock 7199 s later -> still KEEP
+ok   same lock 2 h later is stale -> POWEROFF
+ok   dry run writes no lock
+ok   symlinked lock -> provision refuses
+ok   symlink target untouched
+provision-lock tests: 21 passed, 0 failed
+== idle-poweroff mutation check (wq-157 inhibitors; chg-2026-11-28-001 provisioning lock)
+ok   mutant killed: no-inhibitor-section (idle-poweroff tests: 57 passed, 9 failed)
+ok   mutant killed: no-shutdown-keep (idle-poweroff tests: 62 passed, 4 failed)
+ok   mutant killed: block-weak-ignored (idle-poweroff tests: 65 passed, 1 failed)
+ok   mutant killed: inhibit-failure-ignored (idle-poweroff tests: 65 passed, 1 failed)
+ok   mutant killed: check-inhibitors-yes (idle-poweroff tests: 64 passed, 2 failed)
+ok   mutant killed: refusal-not-caught (idle-poweroff tests: 65 passed, 1 failed)
+ok   mutant killed: no-prov-lock-section (idle-poweroff tests: 41 passed, 25 failed)
+ok   mutant killed: prov-lock-keep-disabled (idle-poweroff tests: 64 passed, 2 failed)
+ok   mutant killed: prov-lock-no-stale-bound (idle-poweroff tests: 64 passed, 2 failed)
+ok   mutant killed: prov-lock-other-boot-honoured (idle-poweroff tests: 65 passed, 1 failed)
+ok   mutant killed: prov-no-lock-take (provision-lock tests: 8 passed, 13 failed)
+ok   mutant killed: prov-lock-after-step (provision-lock tests: 20 passed, 1 failed)
+ok   mutant killed: prov-no-release (provision-lock tests: 19 passed, 2 failed)
+ok   mutant killed: prov-release-on-failure (provision-lock tests: 16 passed, 5 failed)
+idle-poweroff mutation: 14 killed, 0 survived
+== input-sampler unit tests
+ok   idle at 4/s -> no input recorded
+ok   state carries boot_id, heartbeat 1080 and since 1000
+ok   state present, no temp file left
+ok   burst of 200 in 2 s -> last_input at that tick
+ok   wobble 14 per tick is not input
+ok   restart keeps last_input and restarts the window (since = now)
+ok   other boot's state ignored
+ok   sustained input stays input (baseline ignores input samples)
+ok   no xhci_hcd row -> no state, no fake heartbeat
+ok   unit uses the dedicated user and runtime directory
+input-sampler tests: 10 passed, 0 failed
+== sudo-window: install-window.sh pins in sync
+install-window.sh pins in sync
+== remote-unlock hook fixture tests
+== 1 remote-unlock accepted
+ok   1 exit 0
+ok   1 detects remote-unlock + key path
+== 2 neither hook -> refuse (encryptssh only)
+ok   2 refuses
+ok   2 says no dropbear/tinyssh/remote-unlock hook
+== 3 refusals around remote-unlock
+ok   3a host key missing -> refuse
+ok   3b authorized_keys missing -> refuse
+ok   3c authorized_keys empty -> refuse
+ok   3d two ssh hooks (ambiguous) -> refuse
+== 4 key appended, idempotent, existing keys preserved, mode kept
+ok   4 exit 0
+ok   4 controller key present exactly once
+ok   4 restricted options on controller line
+ok   4 existing keys preserved byte-identical (first 2 lines)
+ok   4 file mode preserved 640
+ok   4 backup of the original taken, equals original
+ok   4 no extra file in the hook input dir
+ok   4 initramfs rebuilt via the script's own function
+ok   4 host key line derived (known_hosts format)
+ok   4 hook input files untouched
+== 5 no trailing newline in existing file: keys not glued together
+ok   5 exit 0
+ok   5 sander line intact on its own line
+ok   5 two lines
+== 6 post-check restores on key loss
+ok   6 refuses
+ok   6 original key restored
+== 7 uninstall removes only our line
+ok   7 controller line gone
+ok   7 both original keys remain
+== 8 the box as measured 2026-11-03 + the Mini unlock key already present (owner, 27-10)
+ok   8 exit 0
+ok   8 order check passes on the real line + appended vdh-teamboot (after encryptssh, after resume)
+ok   8 detects remote-unlock on the real HOOKS line
+ok   8 key already present -> said so
+ok   8 authorized_keys byte-identical (nothing appended)
+ok   8 no backup needed, none taken
+ok   8 uninstall leaves the owner-added Mini key alone
+RESULT: pass=32 fail=0
+== D6 runner group refusal
+ok   runner kvm accepted
+ok   kvm runner (order) accepted
+ok   docker refused
+ok   libvirt refused
+ok   wheel refused
+ok   extra group (video) refused
+ok   missing kvm refused
+RESULT: pass=7 fail=0
+== runner sudo check (deny-only rules, fail closed)
+ok   deny-only rule (asdcontrol, measured 2026-11-23) -> pass
+ok   deny-only, two negated commands -> pass
+ok   not allowed to run sudo -> pass
+ok   real ALL rule -> refuse
+ok   NOPASSWD positive rule -> refuse
+ok   NOPASSWD: ALL -> refuse
+ok   mixed rule (deny + allow, one line) -> refuse
+ok   mixed rules (deny line + allow line) -> refuse
+ok   deny-only listing but positive probe -> refuse
+ok   unparsable: empty output -> refuse
+ok   unparsable: error text -> refuse
+ok   unparsable: may-run header, no entries -> refuse
+ok   unparsable: entry without runas -> refuse
+ok   unparsable: unindented line after block -> refuse
+RESULT: pass=14 fail=0
+== nft-guard unit tests
+ok   check passes with the full table
+ok   guard leaves a running runner alone when the table is fine
+ok   check fails when the table is gone
+ok   guard STOPS the runner when the table is gone
+ok   guard says why
+ok   check fails on a flushed (empty-chain) table
+ok   guard stops the runner on a flushed table
+ok   check fails when the IPv6 drop is missing
+ok   check fails when the final catch-all drop is gone
+ok   guard does not call stop when the runner is already stopped
+ok   test seam inert without VDH_GUARD_TEST=1 (real nft absent/denied -> check fails)
+nft-guard tests: 11 passed, 0 failed
+== Mini waker unit tests (macOS /usr/bin/python3 3.9 = what launchd runs, and python3)
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:382: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-fexxb9v7/tmpttpd1qyu/ops/changes.jsonl' mode='r' encoding='UTF-8'>
+  self.assertEqual(len(open(ch).read().splitlines()), 2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:361: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-fexxb9v7/tmplsexa4lv/ops/changes.jsonl' mode='r' encoding='UTF-8'>
+  lines = open(ch).read().splitlines()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:372: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-fexxb9v7/curl.log' mode='r' encoding='UTF-8'>
+  self.assertIn("topic-SENTINEL", open(CURL_LOG).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+............................./private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:423: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-fexxb9v7/tmps9aslenl/ops/changes.jsonl' mode='r' encoding='UTF-8'>
+  lines = open(ch).read().splitlines()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................
+----------------------------------------------------------------------
+Ran 47 tests in 0.024s
+
+OK
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:382: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-c8x57rxv/tmp18ip23c1/ops/changes.jsonl' mode='r' encoding='utf-8'>
+  self.assertEqual(len(open(ch).read().splitlines()), 2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:361: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-c8x57rxv/tmptkd8c0a6/ops/changes.jsonl' mode='r' encoding='utf-8'>
+  lines = open(ch).read().splitlines()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:372: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-c8x57rxv/curl.log' mode='r' encoding='utf-8'>
+  self.assertIn("topic-SENTINEL", open(CURL_LOG).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+............................./private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-chg-2026-11-28-001/hack/forgejo-runner/vdhwslin01/tests/test_waker_mini.py:423: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/waker-test-c8x57rxv/tmpn9a6dadc/ops/changes.jsonl' mode='r' encoding='utf-8'>
+  lines = open(ch).read().splitlines()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................
+----------------------------------------------------------------------
+Ran 47 tests in 0.026s
+
+OK
+== revive invariants (2026-11-03, Argus D4/D5)
+ok   job image pinned + golden matches, no .81-.83, scope vdhict, wrapper without keyslot
+== VM boot flags (chg-2026-11-06-005: reset loop after GRUB with SMM on)
+ok   both VMs: q35 smm=off, -no-reboot
+== golden pass 1 console markers (fixtures from run 3)
+ok   good 109 s log passes (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 41, power down line 163; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 163)
+ok   golden-console-bad-banner-after-finished.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 40, power down line 163; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 41, last kernel line 163)
+ok   golden-console-bad-finished-spoofed-first.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 1, power down line 163; finished x1, power down x1, panic/restart x0, GRUB line 2, banner line 6, last kernel line 163)
+ok   golden-console-bad-kernel-line-after-powerdown.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 41, power down line 163; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 164)
+ok   golden-console-bad-kernel-panic.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 42, power down line 164; finished x1, power down x1, panic/restart x1, GRUB line 1, banner line 5, last kernel line 164)
+ok   golden-console-bad-no-banner.log refused (console: 1 GRUB boot(s), 0 kernel banner(s), cloud-init finished line 40, power down line 162; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line none, last kernel line 162)
+ok   golden-console-bad-no-finished.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line none, power down line 162; finished x0, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 162)
+ok   golden-console-bad-no-powerdown.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 41, power down line none; finished x1, power down x0, panic/restart x0, GRUB line 1, banner line 5, last kernel line 162)
+ok   golden-console-bad-order.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 42, power down line 41; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 163)
+ok   golden-console-bad-reset-loop.log refused (console: 50 GRUB boot(s), 0 kernel banner(s), cloud-init finished line none, power down line none; finished x0, power down x0, panic/restart x0, GRUB line 1, banner line none, last kernel line none)
+ok   golden-console-bad-restart-after-powerdown.log refused (console: 1 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 41, power down line 163; finished x1, power down x1, panic/restart x1, GRUB line 1, banner line 5, last kernel line 164)
+ok   golden-console-bad-two-grub.log refused (console: 2 GRUB boot(s), 1 kernel banner(s), cloud-init finished line 44, power down line 166; finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 8, last kernel line 166)
+ok   missing log refused
+ok   no duration check in src/vm-golden-build.sh
+ok   pass 1 gated on console_ok
+golden console tests: 15 passed, 0 failed
+== qemu start without -daemonize (run 4: sandbox + -daemonize exits 1)
+ok   src/vm-golden-build.sh: no -daemonize
+ok   src/vm-golden-build.sh: sandbox with spawn=deny kept
+ok   src/vm-golden-build.sh: qemu backgrounded by bash with -pidfile
+ok   src/vm-golden-build.sh: start gated on qemu_started
+ok   src/vm-golden-build.sh: qemu_started not in a subshell
+ok   src/vm-dispatch.sh: no -daemonize
+ok   src/vm-dispatch.sh: sandbox with spawn=deny kept
+ok   src/vm-dispatch.sh: qemu backgrounded by bash with -pidfile
+ok   src/vm-dispatch.sh: start gated on qemu_started
+ok   src/vm-dispatch.sh: qemu_started not in a subshell
+ok   qemu_started identical in both scripts
+ok   live process with matching pidfile -> started
+ok   early exit -> fails with qemu's rc=1 and the console tail
+ok   foreign pid in pidfile is not success (rc=3 reported)
+qemu start tests: 14 passed, 0 failed
+== no secrets / client names in the bundle
+ALL GREEN

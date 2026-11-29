@@ -1,0 +1,11 @@
+# 20261126T081025Z post-deploy readback, origin/main f4292aa759f8dba6fbc3d03e593a5d7ee92d9165
+# flux ks externalsecret-alerts
+externalsecret-alerts	refs/heads/main@sha1:f4292aa7	False	True	Applied revision: refs/heads/main@sha1:f4292aa7	
+# /api/v1/rules?rule_name[]=ExternalSecretSyncError
+{"group":"externalsecret-alerts","file":"/etc/prometheus/rules/prometheus-kube-prometheus-stack-rulefiles-0/observability-externalsecret-alerts-dc26a31d-860f-48b5-b24c-65962095a3e9.yaml","rules":[{"name":"ExternalSecretSyncError","query":"max by (exported_namespace, name) (externalsecret_status_condition{condition=\"Ready\",status=\"False\"}) == 1","duration":1800,"health":"ok","lastError":null,"state":"pending","alerts":[{"ns":"observability","name":"airmax-backup","state":"pending","activeAt":"2026-11-26T08:10:15.027699668Z"},{"ns":"dispatcharr","name":"dispatcharr-provider-server","state":"pending","activeAt":"2026-11-26T08:10:15.027699668Z"}]}]}
+# count Ready=False (expected 2 = both BLOCKED ES)
+[{"metric":{},"value":[1795680625.890,"2"]}]
+# amtool route test (alertname=ExternalSecretSyncError severity=warning) -> receiver
+cards
+# annotation after Flux postBuild ($labels intact)
+ExternalSecret {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready (sync failing) for over 30m

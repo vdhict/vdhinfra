@@ -1,0 +1,10 @@
+# C3 preflight 2026-11-24T11:51:24Z (read-only)
+cnpg currentPrimary=forge-pg-2
+label primary pod=forge-pg-2
+forge-pg-2 pg_is_in_recovery=f
+vdhwslin01:22 closed
+vdhwslin01:2222 closed
+control Mini:22 open
+SET
+runner | 34 | vdhwslin01 | 2026-11-24T08:55:02Z | 10589
+vdhict queue | 440 | 30 | 6 | 460 | 5

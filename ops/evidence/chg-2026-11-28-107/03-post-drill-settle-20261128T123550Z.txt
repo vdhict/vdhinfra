@@ -1,0 +1,38 @@
+chg-2026-11-28-107 post-drill readback + settle (Sibyl, observability-engineer). written 2026-11-28T12:35:50Z
+
+== live state before the drill (measured 2026-11-28T12:12:05Z and 12:26:57Z)
+== Flux
+forgejo-monitoring refs/heads/main@sha1:e684af58418bc829495c8dfda33018538abeddbc Ready=True
+kube-prometheus-stack refs/heads/main@sha1:e684af58418bc829495c8dfda33018538abeddbc Ready=True
+blackbox-exporter refs/heads/main@sha1:e684af58418bc829495c8dfda33018538abeddbc Ready=True
+(e684af58 contains f76a4e29: yes)
+== live AM route, both pods
+ntfy-team-day,ntfy-team-night
+ntfy-team-day,ntfy-team-night
+
+== settle: ForgeEndpointDown on both Prometheus replicas + Alertmanager, then pka-team readback
+2026-11-28T12:27:27Z ALERTS prom0=1 prom1=0 alertmanager_active=1
+2026-11-28T12:27:57Z ALERTS prom0=1 prom1=0 alertmanager_active=1
+2026-11-28T12:28:28Z ALERTS prom0=1 prom1=0 alertmanager_active=1
+2026-11-28T12:28:59Z ALERTS prom0=1 prom1=0 alertmanager_active=1
+2026-11-28T12:29:29Z ALERTS prom0=1 prom1=0 alertmanager_active=1
+2026-11-28T12:30:00Z ALERTS prom0=0 prom1=0 alertmanager_active=0
+== pka-team messages about the drill since drill start (1795867940 = 12:12:20Z)
+{"id":"4ZqPHYAdrpHZ","time":1795868478,"utc":"2026-11-28T12:21:18Z","priority":3,"title":"[team] warning: ForgeEndpointDown"}
+{"id":"gfoBOhQUyx3m","time":1795868778,"utc":"2026-11-28T12:26:18Z","priority":3,"title":"[team] resolved: ForgeEndpointDown"}
+== temp probe
+No resources found
+Error from server (NotFound): probes.monitoring.coreos.com "forge-drill-closed-port" not found
+== real forge probes
+probe_success{job="blackbox-forge-http", namespace="devtools", target_friendly="forgejo-svc", target_role="code-forge"} => 1 @[1795869330.645]
+probe_success{job="blackbox-forge-http", namespace="devtools", target_friendly="forgejo-https", target_role="code-forge"} => 1 @[1795869330.645]
+probe_success{job="blackbox-forge-ssh", namespace="devtools", target_friendly="forgejo-ssh", target_role="code-forge"} => 1 @[1795869330.645]
+end 2026-11-28T12:35:30Z
+
+== findings
+1. FIRING delivered to ntfy topic pka-team: id 4ZqPHYAdrpHZ, 2026-11-28T12:21:18Z, priority 3 (ntfy-team-day), 8.5 min after the closed-port probe was applied (12:12:20Z; for: 5m + operator reload).
+2. RESOLVED delivered: id gfoBOhQUyx3m, 12:26:18Z, priority 3. It was sent PREMATURELY: prometheus-1 had dropped the deleted drill probe and resolved, while prometheus-0 kept scraping it until its config reload (no drill job in either config at 12:27:10Z) and kept the alert firing until 12:29:29Z. Alertmanager showed it active again 12:26:57Z-12:29:29Z; cleared on both replicas + Alertmanager at 12:30:00Z. No second message was sent for the re-activation or the final clear (pka-team readback above lists exactly 2 drill messages). The drill line 'post-cleanup firing=1' at 12:26:42Z is this same lag.
+   Consequence for real outages: a resolve can lead by up to one operator/config-reload cycle per replica after a target is REMOVED; it does not affect alerts on targets that recover (both replicas see the same probe result).
+3. Temporary Probe devtools/forge-drill-closed-port: gone (NotFound; no Probe with ops.vdh/temporary=true anywhere). Real forge probes forgejo-svc/forgejo-https/forgejo-ssh = 1.
+4. DELIVERY PROOF IS AT TOPIC LEVEL: read back from ntfy topic pka-team with the pka-alert credential (read-write on pka-team). The phone did NOT receive it: ntfy user owner-phone has read access only on alerts/gezin/gezin-test, not pka-team. Routing left as is; ACL question with Atlas/Larry.
+5. AGR-074: drill ran 13:12-13:30 Europe/Amsterdam (daytime). Night path (ntfy-team-night, p1) verified by route test only, not by an induced night alert.

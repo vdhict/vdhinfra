@@ -1,0 +1,5 @@
+start 2026-11-27T00:10:17Z; REPO=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wq119-8546cb67 (clean worktree at 8546cb67)
+commit 8546cb67ebf623f01067b69b4ccf9804aefa60b6: provision.sh 8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c, wrapper 2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7
+dry: would stage both files and sudo install them to /usr/local/sbin
+EXIT 0
+end 2026-11-27T00:10:18Z

@@ -1,0 +1,16 @@
+# 50 diagnosis, measured 2026-11-28T14:04:03Z
+symptom: profiel-1 family user, 2026-11-28T13h: 2 .docx uploaded, button pressed 5x (word 4, pdf 1), all HTTP 200, 5 files stored (bron=maak_document), 0 downloads (OWUI and Envoy)
+-> buttons visible and working; action ran; the link line never reached the user's screen (repeat presses, no click)
+cause (OWUI 0.11.4 source, wheel _toolchains/open-webui-0.11.4-test, source maps):
+ a) owui/maak_document.py @ d49d5d2 (8617d45d) L649-651 delivers the link as event type 'message' -> appended to message.content only
+    (socket/main.py get_event_emitter: 'message' -> content += ...; Chat.svelte L1265: message.content += data.content)
+ b) a real streamed answer is stored with 'output' items (utils/middleware.py streaming handler, response.output_text.delta / full_output())
+ c) ContentRenderer.svelte L286: {#if output?.length} StructuredOutputRenderer {output} {:else} Markdown {content} -> content is not rendered when output exists
+ => the link is saved in content but invisible under every real answer. Not attachment-specific, not model-routing-specific, not width-specific.
+why the canary was green: acceptatie-document builds a synthetic assistant message with content only (no output) and checks the link in the DB copy via API, not the rendered answer
+attachment route: answer comes from the selected model id hermes-agent-profiel-N; action attached there (ev 46/47) -> no configuration fix exists; no canary run, nothing changed
+side effects: status line 'Klaar: tik op de link onder het antwoord' shows with no link; each press leaves a stored file (5 today, profiel-1)
+FOR MACK (code, not built here): model ids hermes-agent-profiel-1/-2/-3; owui/maak_document.py: deliver the download where 0.11.4 renders it when message.output exists
+  (e.g. append to the output items / a 'files' or 'embeds' event, not 'message'); acceptatie-document + eval: use an answer WITH output items and assert the rendered/output path, not content
+also for Mack: refusals (>80000, TeGroot, hourly cap) are notification-only -> unlogged; add a class-only log line so refusals can be counted
+also for Atlas: owui-profiel-2 has 0 members (OAuth group sync); route filter text 'De AI kan nog geen bestanden maken' (httproutefilter-agent-files.yaml) is stale

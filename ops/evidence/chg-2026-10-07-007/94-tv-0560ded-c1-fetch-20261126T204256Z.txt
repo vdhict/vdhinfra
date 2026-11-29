@@ -1,0 +1,35 @@
+== C1 k8s-engineer 20261126T204256Z host vdhmini01
+stage fb2dd05cb2015aa38297ad5b87f7855148b63c7d parent 73c860ad758651c29efd63eb69a8dbbdb9654667; files vs main: image/sources.lock 
+  pka-voetbal-sync bundle sha256 41d8f2e38b6575b5bddedd030d8287003be19f0970d850adc6ec60ba5f5c5ea5 verify OK fsck rc 0
+  pka-tennis-sync bundle sha256 85d82ca3c47719c8d548b626f7cd7de756dd0eec5a5bf5f53adbba1ce19f3a90 verify OK fsck rc 0
+  travel-vdh source: clone of bundle mack-travel-vdh-0560ded (sha256 01d274c88ed8750dbfeac24e7a35c98cfb204a93f3524fcc5f250c08295181b2), head 0560ded4e4ecd0e940fc1c52f9d27e751907a2d8
+-- fetch tree-stage
+  pka-voetbal-sync 5f41764
+  pka-tennis-sync 1ee712b
+  pka-school-sync 8baf5c8
+  pka-ortho-sync 64c55e0
+  pka-vlagschema-watch c573b0a
+  pka-alert 24e2d07
+  pka-travel-vdh 0560ded
+  pka-trip-autopilot d164dfc
+-- fetch tree-main
+  pka-voetbal-sync 5f41764
+  pka-tennis-sync 1ee712b
+  pka-school-sync 8baf5c8
+  pka-ortho-sync 64c55e0
+  pka-vlagschema-watch c573b0a
+  pka-alert 24e2d07
+  pka-travel-vdh b510f6a
+  pka-trip-autopilot d164dfc
+-- diff -r main input vs stage per tree
+  pka-alert: byte-identical (39 files)
+  pka-ortho-sync: byte-identical (42 files)
+  pka-school-sync: byte-identical (30 files)
+  pka-tennis-sync: byte-identical (62 files)
+  pka-travel-vdh: differs (76 files; main 16)
+  pka-trip-autopilot: byte-identical (37 files)
+  pka-vlagschema-watch: byte-identical (14 files)
+  pka-voetbal-sync: byte-identical (68 files)
+-- b510f6a export (main input) vs the v13 tarball travel tree (the exception it replaces)
+  b510f6a from the bundle == tarball tree (byte-identical)
+== C1 done 20261126T204257Z

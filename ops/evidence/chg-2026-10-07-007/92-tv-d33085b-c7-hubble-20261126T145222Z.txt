@@ -1,0 +1,1 @@
+# chg-2026-10-07-007 Hubble egress of pod travel-vdh-stage-d33085b-202611261450-n7vp9 (node vdhclu01node03, agent cilium-48n2l), 20261126T145222Z; verdict destination port, counts only

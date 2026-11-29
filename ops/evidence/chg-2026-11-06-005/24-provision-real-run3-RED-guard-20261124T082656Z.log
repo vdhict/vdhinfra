@@ -1,0 +1,99 @@
+real start 2026-11-24T08:16:29Z
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight real
+]3008;start=ad46ff50f95c46868593b3cae148ee31;user=agent;hostname=vdhwslin01;machineid=c782899c77ec4689a8b61f93bec90bd0;bootid=343573feec8748308f4ae6a2e2c0372f;pid=3827;pidfdid=16614;comm=sudo;targetuser=root;type=session\vdh-provision-tonight: mode=real log=/var/log/vdh-provision-real-20261124T081629Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (d2f365afe74bc40dab64d8f2df2d27c67de19af838b9f79e77bf258a89c4724a)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: qemu-base
+    installed: libisoburn
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
+==> user runner
+    user runner exists
++ passwd -l runner
+passwd: password changed.
+    runner groups: runner kvm (exactly runner+kvm; no wheel/sudo/docker/libvirt)
+    exists: /var/lib/forgejo-runner/.ssh
+    exists: /var/lib/forgejo-runner/vm
++ install -d -o root -g root -m 0755 /var/lib/vdh-runner-golden /var/lib/vdh-runner-stage /etc/vdh-runner /usr/local/libexec/vdh-runner /usr/local/lib/vdh-runner
++ install -d -o root -g root -m 0700 /var/cache/vdh-runner
+==> forgejo-runner 13.2.1
+    already installed, sha256 ok
+==> scripts, units and config
+    wrote: /usr/local/libexec/vdh-runner/vm-dispatch
+    wrote: /usr/local/libexec/vdh-runner/vm-golden-build
+    unchanged: /usr/local/libexec/vdh-runner/idle-poweroff
+    unchanged: /usr/local/libexec/vdh-runner/teamboot-record
+    unchanged: /usr/local/libexec/vdh-runner/nft-guard
+    unchanged: /usr/local/lib/vdh-runner/teamboot-shell
+    unchanged: /etc/systemd/system/forgejo-runner-vm.service
+    unchanged: /etc/systemd/system/idle-poweroff.service
+    unchanged: /etc/systemd/system/idle-poweroff.timer
+    unchanged: /etc/systemd/system/vdh-teamboot-record.service
+    unchanged: /etc/systemd/system/vdh-runner-nft.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.service
+    unchanged: /etc/systemd/system/vdh-runner-nft-guard.timer
+    unchanged: /etc/vdh-runner/hosts
+    unchanged: /etc/vdh-runner/nsswitch.conf
+    unchanged: /etc/vdh-runner/runner.yaml
++ systemctl daemon-reload
+==> host -> VM ssh key (private key stays on the host, 0600 runner)
+    exists
+==> nftables (table inet vdh_runner)
+    unchanged: /etc/vdh-runner/vdh-runner.nft
++ nft -c -f /etc/vdh-runner/vdh-runner.nft
++ systemctl enable vdh-runner-nft.service
++ systemctl restart vdh-runner-nft.service
+    post-check ok: runner -> 172.16.2.1:80 blocked
+    post-check ok: runner -> host 127.0.0.1:22 blocked
+    post-check ok: runner -> internet 443 allowed
+    post-check ok: runner -> envoy-forge 172.16.2.251:443
+==> golden VM image
+    base image cached, sha512 ok
++ install -o root -g root -m 0444 /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 /var/lib/vdh-runner-stage/base.qcow2
+    exists: /var/lib/forgejo-runner/golden-build
++ runuser -u runner -- /usr/local/libexec/vdh-runner/vm-golden-build /var/lib/vdh-runner-stage/base.qcow2 /var/lib/forgejo-runner/golden-build/golden.qcow2 /var/lib/forgejo-runner/golden-build/known_hosts
+xorriso 1.5.8.pl02 : RockRidge filesystem manipulator, libburnia project.
+
+vm-golden-build: host: 7.2.8-9-omarchy; 12th Gen Intel(R) Core(TM) i7-12700; QEMU emulator version 11.1.2
+vm-golden-build: pass 1: cloud-init install (up to 30 min)
+vm-golden-build: pass 1 qemu exited after 109s; console: 1 GRUB boot(s), 1 kernel banner(s)
+vm-golden-build: FAIL: pass 1 ended after 109s (guest reset or crash); console tail:
+up-dev[0mic Device Nodes in /dev gracefully.
+[[0;32m  OK  [0m] Reached target [0;1;39mshutdown.target[0m - System Shutdown.
+[[0;32m  OK  [0m] Reached target [0;1;39mfinal.target[0m - Late Shutdown Services.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-poweroff.service[0m - System Power Off.
+[[0;32m  OK  [0m] Reached target [0;1;39mpoweroff.target[0m - System Power Off.
+[  107.613611] systemd-shutdown[1]: Syncing filesystems and block devices.
+[  107.627235] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+[  107.628892] systemd-journald[5259]: Received SIGTERM from PID 1 (systemd-shutdow).
+[  107.658354] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+[  107.659925] systemd-shutdown[1]: Unmounting file systems.
+[  107.660513] (sd-umount)[6312]: Unmounting '/run/credentials/systemd-journald.service'.
+[  107.661247] (sd-remount)[6313]: Remounting '/' read-only with options 'discard,errors=remount-ro'.
+[  107.704094] EXT4-fs (vda1): re-mounted 21e75815-f685-4684-ae0b-1f2e42283c97 ro.
+[  107.708743] systemd-shutdown[1]: All filesystems unmounted.
+[  107.709057] systemd-shutdown[1]: Deactivating swaps.
+[  107.709333] systemd-shutdown[1]: All swaps deactivated.
+[  107.709623] systemd-shutdown[1]: Detaching loop devices.
+[  107.710218] systemd-shutdown[1]: All loop devices detached.
+[  107.710536] systemd-shutdown[1]: Stopping MD devices.
+[  107.710834] systemd-shutdown[1]: All MD devices stopped.
+[  107.711119] systemd-shutdown[1]: Detaching DM devices.
+[  107.711410] systemd-shutdown[1]: All DM devices detached.
+[  107.711700] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+[  107.712373] systemd-shutdown[1]: Syncing filesystems and block devices.
+[  107.712734] systemd-shutdown[1]: Powering off.
+[  107.713239] ACPI: PM: Preparing to enter system sleep state S5
+[  107.713644] kvm: exiting hardware virtualization
+[  107.713999] reboot: Power down
+
+]3008;end=ad46ff50f95c46868593b3cae148ee31\Connection to 172.16.3.205 closed.
+EXIT=1 at 2026-11-24T08:18:27Z

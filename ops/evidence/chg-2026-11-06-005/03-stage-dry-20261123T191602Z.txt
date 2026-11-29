@@ -1,0 +1,99 @@
+# C1 stage
+commit 38f0c1344268ce70e0e52d2e1476913eaacef36c: provision.sh 8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5, wrapper b428faf9feb95bc6d0841abf3f40faed40a601da1d73edef7ea568c1b2a6633a
+root:root 755 /usr/local/sbin/vdh-provision.sh
+root:root 755 /usr/local/sbin/vdh-provision-tonight
+staged and installed from 38f0c1344268ce70e0e52d2e1476913eaacef36c; next: expect sudo-window/larry/provision-expect.exp dry
+# dry run (expect dry)
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight dry
+vdh-provision-tonight: mode=dry log=/var/log/vdh-provision-dry-20261123T191310Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
+[dry-run] pacman -S --needed --noconfirm qemu-base libisoburn
+==> user runner
+[dry-run] useradd --system --user-group --home-dir /var/lib/forgejo-runner --create-home --shell /usr/bin/nologin runner
+[dry-run] usermod -aG kvm runner
+[dry-run] passwd -l runner
+    [dry-run] would create (as runner) /var/lib/forgejo-runner/.ssh and /vm
+[dry-run] install -d -o root -g root -m 0755 /var/lib/vdh-runner-golden /var/lib/vdh-runner-stage /etc/vdh-runner /usr/local/libexec/vdh-runner /usr/local/lib/vdh-runner
+[dry-run] install -d -o root -g root -m 0700 /var/cache/vdh-runner
+==> forgejo-runner 13.2.1
+[dry-run] curl -fsSL --proto =https -o /var/cache/vdh-runner/forgejo-runner-13.2.1.download https://code.forgejo.org/forgejo/runner/releases/download/v13.2.1/forgejo-runner-13.2.1-linux-amd64
+[dry-run] install -o root -g root -m 0755 /var/cache/vdh-runner/forgejo-runner-13.2.1.download /usr/local/bin/forgejo-runner
+==> scripts, units and config
+    [dry-run] would write /usr/local/libexec/vdh-runner/vm-dispatch (5877 bytes, mode 0755, root:root)
+    [dry-run] would write /usr/local/libexec/vdh-runner/vm-golden-build (4894 bytes, mode 0755, root:root)
+    unchanged: /usr/local/libexec/vdh-runner/idle-poweroff
+    unchanged: /usr/local/libexec/vdh-runner/teamboot-record
+    [dry-run] would write /usr/local/libexec/vdh-runner/nft-guard (2169 bytes, mode 0755, root:root)
+    [dry-run] would write /usr/local/lib/vdh-runner/teamboot-shell (1439 bytes, mode 0755, root:root)
+    [dry-run] would write /etc/systemd/system/forgejo-runner-vm.service (1807 bytes, mode 0644, root:root)
+    unchanged: /etc/systemd/system/idle-poweroff.service
+    unchanged: /etc/systemd/system/idle-poweroff.timer
+    unchanged: /etc/systemd/system/vdh-teamboot-record.service
+    [dry-run] would write /etc/systemd/system/vdh-runner-nft.service (510 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/systemd/system/vdh-runner-nft-guard.service (281 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/systemd/system/vdh-runner-nft-guard.timer (245 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/vdh-runner/hosts (68 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/vdh-runner/nsswitch.conf (58 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/vdh-runner/runner.yaml (761 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/vdh-runner/vm.env (22 bytes, mode 0644, root:root)
+[dry-run] systemctl daemon-reload
+==> host -> VM ssh key (private key stays on the host, 0600 runner)
+[dry-run] runuser -u runner -- ssh-keygen -q -t ed25519 -N '' -C runner@vdhwslin01-vm -f /var/lib/forgejo-runner/.ssh/vm_ed25519
+==> nftables (table inet vdh_runner)
+    [dry-run] would write /etc/vdh-runner/vdh-runner.nft (1599 bytes, mode 0644, root:root)
+    [dry-run] would check, load and enable vdh-runner-nft.service
+==> golden VM image
+[dry-run] curl -fsSL --proto =https -o /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 https://cloud.debian.org/images/cloud/trixie/20261026-2643/debian-13-genericcloud-amd64-20261026-2643.qcow2
+[dry-run] install -o root -g root -m 0444 /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 /var/lib/vdh-runner-stage/base.qcow2
+    [dry-run] would create (as runner) /var/lib/forgejo-runner/golden-build
+[dry-run] runuser -u runner -- /usr/local/libexec/vdh-runner/vm-golden-build /var/lib/vdh-runner-stage/base.qcow2 /var/lib/forgejo-runner/golden-build/golden.qcow2 /var/lib/forgejo-runner/golden-build/known_hosts
+    [dry-run] would promote golden + VM host key (read AS runner, written by root into root-owned paths)
+==> register runner vdhwslin01 (labels docker:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413,x86-linux:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413)
+[dry-run] install -d -o root -g root -m 0700 /var/lib/vdh-runner-stage/reg
+[dry-run] rm -f -- /var/lib/vdh-runner-stage/reg/.runner
+[dry-run] /usr/local/bin/forgejo-runner register --no-interactive --instance https://forge.bluejungle.net --name vdhwslin01 --labels docker:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413\,x86-linux:docker://node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413 --token <token redacted>   (in /var/lib/vdh-runner-stage/reg, as root)
+    [dry-run] would hand .runner to runner (umask 077, noclobber) and remove the staged copy
+==> services
+[dry-run] systemctl daemon-reload
+[dry-run] systemctl enable --now vdh-teamboot-record.service
+[dry-run] systemctl enable --now idle-poweroff.timer
+[dry-run] systemctl enable --now vdh-runner-nft-guard.timer
+[dry-run] systemctl enable forgejo-runner-vm.service
+[dry-run] systemctl restart forgejo-runner-vm.service
+==> initramfs: controller unlock key + team-boot marker
+    controller key already in /etc/remote-unlock/authorized_keys
+    [dry-run] would write /etc/initcpio/install/vdh-teamboot (1215 bytes, mode 0644, root:root)
+    [dry-run] would write /etc/mkinitcpio.conf.d/zz-vdh-teamboot.conf (99 bytes, mode 0644, root:root)
+[dry-run] limine-mkinitcpio
+    controller known_hosts lines (PUBLIC host keys of the remote-unlock unlock server):
+    [172.16.3.205]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOsXaFQbw4zuwPj0fiKMt4bK4PJwr1aRtZf+gPunniKL
+==> SEND THIS BACK to Atlas (no secrets in it)
+    provision.sh sha256: 8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5
+    forgejo-runner: missing
+    golden sha256: missing
+    runner registered: no
+    registration scope expected: org vdhict (Atlas verifies owner/repo of the runner on the forge)
+    job image: node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413
+    luks keyslot: none
+    vdh-runner-nft.service: not-found/inactive
+    vdh-runner-nft-guard.timer: not-found/inactive
+    forgejo-runner-vm.service: not-found/inactive
+    idle-poweroff.timer: enabled/active
+    vdh-teamboot-record.service: enabled/inactive
+    runner groups: none
+    controller known_hosts lines (PUBLIC host keys of the remote-unlock unlock server):
+    [172.16.3.205]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOsXaFQbw4zuwPj0fiKMt4bK4PJwr1aRtZf+gPunniKL
+==> done (dry-run: nothing changed)
+Connection to 172.16.3.205 closed.
+EXIT=0

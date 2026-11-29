@@ -1,0 +1,50 @@
+# tsk-2026-10-21-009 mypka-runner v5-bb52d9d, built on vdhwslin01 (agent, rootless podman 6.1.4) boot d38ec050, cluster-wires bb52d9d9cb03806cd2ebe70425023acb21f08f07 (runner image files identical to 65dde25)
+# context tar sha256 14e1d6561cfe7ddb2de5c2dd9b8a8dd0c9ecb0603fcbac2f443faabb3c6723aa (git archive bb52d9d + build/runner-src lib/{__init__,placement,retention}.py); Containerfile a4887697
+start 2026-11-23T19:23:59Z podman podman version 6.1.4
+== build amd64 2026-11-23T19:23:59Z
+--> fbadc2ed7290
+STEP 15/15: LABEL "org.opencontainers.image.revision"="bb52d9d9cb03806cd2ebe70425023acb21f08f07"
+COMMIT localhost/mypka-runner:v5-bb52d9d-amd64
+--> 7b366f7eda60
+Successfully tagged localhost/mypka-runner:v5-bb52d9d-amd64
+7b366f7eda60ed5896316b4598e9950af601156186503ade2504480876659f92
+== runtime amd64
+v22.23.5
+2.1.289 (Claude Code)
+git version 2.47.3
+Python 3.13.5
+x86_64
+== build arm64 2026-11-23T19:24:19Z
+--> 6ff57e6d6881
+STEP 15/15: LABEL "org.opencontainers.image.revision"="bb52d9d9cb03806cd2ebe70425023acb21f08f07"
+COMMIT localhost/mypka-runner:v5-bb52d9d-arm64
+--> 18eff7c16d29
+Successfully tagged localhost/mypka-runner:v5-bb52d9d-arm64
+18eff7c16d2959199a402e6f3270f4e661b871a733cbfee21969ce9691343118
+== runtime arm64
+v22.23.5
+2.1.289 (Claude Code)
+git version 2.47.3
+Python 3.13.5
+aarch64
+20e98bc69046c5c04181486d765d9a45d53ef62608071578dc1dbc158c1a3f4a
+20e98bc69046c5c04181486d765d9a45d53ef62608071578dc1dbc158c1a3f4a
+20e98bc69046c5c04181486d765d9a45d53ef62608071578dc1dbc158c1a3f4a
+layout index.json sha256 d795e7bcc9cbab1314b3e410568ce4c88684516c61d8b99008ea891badbd936f
+DONE 2026-11-23T19:26:14Z
+EXIT=0
+# arm64 = built on the box under qemu-aarch64 binfmt emulation (the Mini's 08:10Z arm64 image 6cc29e53 is not reachable: no podman on the Mini PATH)
+# publish (crane push --index from the Mini, short-lived write:package token)
+layout index.json sha256:c0a5488484c10e3431bf44c1b75f01af50e051158dd024aed42bdd09b2638509 (expected sha256:c0a5488484c10e3431bf44c1b75f01af50e051158dd024aed42bdd09b2638509)
+minted admforgejo token chg-2026-10-21-011-publish-20261123192749 (write:package), value not shown
+crane push exit 0
+  2026/11/23 20:27:56 forge.bluejungle.net/vdhict/mypka-runner@sha256:43bea44cd59ddf9cc24f1bfc4abd3a729b30c07978407b815b31ca6ab59cd53e: digest: sha256:43bea44cd59ddf9cc24f1bfc4abd3a729b30c07978407b815b31ca6ab59cd53e size: 2994
+  2026/11/23 20:27:57 pushed blob: sha256:205a1e184f01f4bbb40a562b92c03c949e0cc1100b8a10b50e49d0f666e5a435
+  2026/11/23 20:27:57 forge.bluejungle.net/vdhict/mypka-runner@sha256:cc2cb606627d1da8ec33623edec6ab56c0d5eb7f7fc2117be2573c93fed6f80f: digest: sha256:cc2cb606627d1da8ec33623edec6ab56c0d5eb7f7fc2117be2573c93fed6f80f size: 2996
+  2026/11/23 20:27:57 forge.bluejungle.net/vdhict/mypka-runner:v5-bb52d9d: digest: sha256:c0a5488484c10e3431bf44c1b75f01af50e051158dd024aed42bdd09b2638509 size: 508
+readback forge.bluejungle.net/vdhict/mypka-runner:v5-bb52d9d -> sha256:c0a5488484c10e3431bf44c1b75f01af50e051158dd024aed42bdd09b2638509
+children {"amd64": "sha256:43bea44cd59ddf9cc24f1bfc4abd3a729b30c07978407b815b31ca6ab59cd53e", "arm64": "sha256:cc2cb606627d1da8ec33623edec6ab56c0d5eb7f7fc2117be2573c93fed6f80f"}
+auth file reset; token rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+RESULT OK
+# no pin moved (deploy/kustomization.yaml still 7bff7529)

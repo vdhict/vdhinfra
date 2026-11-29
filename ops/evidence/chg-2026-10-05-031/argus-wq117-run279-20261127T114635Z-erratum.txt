@@ -1,0 +1,3 @@
+Erratum to argus-wq117-run279-20261127T114635Z.txt (line citations only; verdict unchanged). Argus, 2026-11-27T11:47:09Z.
+Forgejo v15.0.9 hook_pre_receive.go: 500-return error branches in preReceiveBranch are at lines 270, 305, 324, 350, 369, 398 (not :268/:297/:317/:343/:367/:406).
+Whitelist refusal message 'Not allowed to push to protected branch' is at :412 (not :409); unprotected-file allow path is :392-404.

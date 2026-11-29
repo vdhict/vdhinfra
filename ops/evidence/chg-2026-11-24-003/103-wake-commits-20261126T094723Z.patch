@@ -1,0 +1,355 @@
+From 26ca6384475adbbada6f6997bcf94699332ae8d0 Mon Sep 17 00:00:00 2001
+From: k8s-engineer <k8s-engineer@invalid>
+Date: Thu, 26 Nov 2026 10:35:38 +0100
+Subject: [PATCH 1/3] chore(passkey): wake Passkey Point LABs for the v13c gate
+ (revert 76debd8f ff017cf6, CronJobs stay suspended)
+
+chg-2026-11-24-003 / wq-139. Deployments api+web back to 1 in lab-passkey, lab-passkey-dotnet,
+lab-passkey-dotnet-maxsession; CNPG hibernation annotation dropped on pp-dotnet-pg (both .NET ns).
+Deliberate runbook deviations (Larry 051909 + same-night sleep): all three CronJobs stay suspend:true
+(devtenant-refresh-contractor-new, passkey-point-e2e, passkey-point-e2e-dotnet; the pair runs as
+kubectl create job --from); enablePDB:false and the Alertmanager lab-passkey quota null route stay.
+Rollback: git revert this commit. AGR-109: tests are the gate.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../apps/lab-passkey-dotnet-maxsession/db/app/cluster.yaml    | 4 ----
+ .../main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml | 2 +-
+ .../main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml | 2 +-
+ kubernetes/main/apps/lab-passkey-dotnet/db/app/cluster.yaml   | 4 ----
+ kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml     | 2 +-
+ kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml     | 2 +-
+ kubernetes/main/apps/lab-passkey/passkey-point/app/api.yaml   | 2 +-
+ kubernetes/main/apps/lab-passkey/passkey-point/app/web.yaml   | 2 +-
+ 8 files changed, 6 insertions(+), 14 deletions(-)
+
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/db/app/cluster.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/db/app/cluster.yaml
+index e294c18c..33f08d00 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/db/app/cluster.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/db/app/cluster.yaml
+@@ -13,10 +13,6 @@ apiVersion: postgresql.cnpg.io/v1
+ kind: Cluster
+ metadata:
+   name: pp-dotnet-pg
+-  # chg-2026-11-20-040 PP asleep: CNPG declarative hibernation (pod stops, PVC + data stay). Wake: git revert
+-  # the hibernation commit (Flux drops the annotation); runbook docs/runbooks/passkey-point-wake.md.
+-  annotations:
+-    cnpg.io/hibernation: "on"
+ spec:
+   # hibernated, chg-2026-11-20-040; revert on wake (set true or drop; runbook passkey-point-wake.md).
+   # No pods while hibernated, so the PDB would only fire KubePdbNotEnoughHealthyPods.
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
+index 00b9665e..d2304839 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
+@@ -17,7 +17,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-api
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   revisionHistoryLimit: 2
+   progressDeadlineSeconds: 300
+   strategy:
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
+index 98aa45e7..7dbff357 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
+@@ -8,7 +8,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-web
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   revisionHistoryLimit: 2
+   progressDeadlineSeconds: 300
+   strategy:
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/db/app/cluster.yaml b/kubernetes/main/apps/lab-passkey-dotnet/db/app/cluster.yaml
+index e294c18c..33f08d00 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/db/app/cluster.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/db/app/cluster.yaml
+@@ -13,10 +13,6 @@ apiVersion: postgresql.cnpg.io/v1
+ kind: Cluster
+ metadata:
+   name: pp-dotnet-pg
+-  # chg-2026-11-20-040 PP asleep: CNPG declarative hibernation (pod stops, PVC + data stay). Wake: git revert
+-  # the hibernation commit (Flux drops the annotation); runbook docs/runbooks/passkey-point-wake.md.
+-  annotations:
+-    cnpg.io/hibernation: "on"
+ spec:
+   # hibernated, chg-2026-11-20-040; revert on wake (set true or drop; runbook passkey-point-wake.md).
+   # No pods while hibernated, so the PDB would only fire KubePdbNotEnoughHealthyPods.
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
+index 00b9665e..d2304839 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
+@@ -17,7 +17,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-api
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   revisionHistoryLimit: 2
+   progressDeadlineSeconds: 300
+   strategy:
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
+index a8fbd4ef..ed926033 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
+@@ -8,7 +8,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-web
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   revisionHistoryLimit: 2
+   progressDeadlineSeconds: 300
+   strategy:
+diff --git a/kubernetes/main/apps/lab-passkey/passkey-point/app/api.yaml b/kubernetes/main/apps/lab-passkey/passkey-point/app/api.yaml
+index b3408da4..0709fbfd 100644
+--- a/kubernetes/main/apps/lab-passkey/passkey-point/app/api.yaml
++++ b/kubernetes/main/apps/lab-passkey/passkey-point/app/api.yaml
+@@ -21,7 +21,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-api
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   strategy:
+     type: Recreate
+   selector:
+diff --git a/kubernetes/main/apps/lab-passkey/passkey-point/app/web.yaml b/kubernetes/main/apps/lab-passkey/passkey-point/app/web.yaml
+index 329ee6ab..8e121da6 100644
+--- a/kubernetes/main/apps/lab-passkey/passkey-point/app/web.yaml
++++ b/kubernetes/main/apps/lab-passkey/passkey-point/app/web.yaml
+@@ -22,7 +22,7 @@ kind: Deployment
+ metadata:
+   name: passkey-point-web
+ spec:
+-  replicas: 0  # chg-2026-11-20-040 PP asleep (team decision 20-11): was 1; wake = docs/runbooks/passkey-point-wake.md
++  replicas: 1
+   strategy:
+     type: Recreate
+   selector:
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 0d7097c4ed9abcaf7d3970646e505740fc84069f Mon Sep 17 00:00:00 2001
+From: k8s-engineer <k8s-engineer@invalid>
+Date: Thu, 26 Nov 2026 10:36:04 +0100
+Subject: [PATCH 2/3] feat(lab-passkey-dotnet): pin desk-557e3a6 (v13c) for the
+ gate, new migrate Job c72abf6
+
+chg-2026-11-24-003 / wq-139. components/desk-image digest abfa7f25 -> c72abf6a (desk-557e3a6, signed,
+evidence ops/evidence/chg-2026-11-24-003/96-*); migrate Job passkey-point-migrate-c72abf6 in both .NET ns
+(immutable Job, force:true Kustomizations; V001-V012 already applied -> no-op); e2e-dotnet CronJob
+E2E_COMMIT 557e3a6 + E2E_LAB_IMAGE_DIGEST c72abf6a (suspend unchanged).
+Rollback: git revert this commit. AGR-109: tests are the gate.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml | 6 +++---
+ .../migrate/app/migrate-job.yaml                           | 3 ++-
+ .../components/desk-image/kustomization.yaml               | 7 ++++++-
+ .../apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml   | 3 ++-
+ 4 files changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml b/kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml
+index bd573b7f..fdbc1e2a 100644
+--- a/kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml
++++ b/kubernetes/main/apps/devtenant/e2e-dotnet/app/cronjob.yaml
+@@ -32,7 +32,7 @@
+ #           node 24.22.3-trixie-slim 4d00acb4 (pin-only delta, Argus 26-11 08:34Z). index sha256:efdda5bc (amd64 13699a16, arm64 79d886eb),
+ #           grype 0 outside ar-015, signed + attested, cosign verify vs OOB key (evidence ops/evidence/chg-2026-11-24-003/97-*, 98-*, 99-*).
+ #           Previous value c8f0f6c1 (e2e-4418d4c). Image reference only; suspend unchanged. Rollback: git revert.
+-#   E2E_COMMIT / E2E_LAB_IMAGE_DIGEST  the desk under test: 10d8340 abfa7f2 (07-11, idp_unavailable refusal; was 0404ac1 e0f369e; E2E_LAB_IMAGE_DIGEST is mandatory for harness e2e/v11), desk digest (components/desk-image).
++#   E2E_COMMIT / E2E_LAB_IMAGE_DIGEST  the desk under test: 557e3a6 c72abf6 (26-11, v13c gate, chg-2026-11-24-003; was 10d8340 abfa7f2, 0404ac1 e0f369e; E2E_LAB_IMAGE_DIGEST is mandatory for harness e2e/v11), desk digest (components/desk-image).
+ #   initContainer desk-ready: GET https://<.NET LAB>/readyz through envoy-internal, 15 s apart for up to 10 min; not 200
+ #           -> exit 1 BEFORE any tenant step (no password attempt, no TAP): "must not run before the desk is up".
+ #   initContainer persona-gate (Argus C12, 2026-10-21), AFTER desk-ready: personas are shared and Entra allows one TAP
+@@ -172,8 +172,8 @@ spec:
+               args: ["--set", "nightly"]
+               env:
+                 - {name: E2E_SECRETS_DIR, value: /secrets}
+-                - {name: E2E_COMMIT, value: "10d8340acad8b75e3cf7a0057d9dcdeab202b34d"}
+-                - {name: E2E_LAB_IMAGE_DIGEST, value: "sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f"}
++                - {name: E2E_COMMIT, value: "557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7"}
++                - {name: E2E_LAB_IMAGE_DIGEST, value: "sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6"}
+               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+               resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 2Gi}}
+               volumeMounts:
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
+index 682b4246..a659f0b0 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
+@@ -14,13 +14,14 @@
+ #   * 3a1e4a4 (chg-2026-10-22-006): desk v12b f9c04f9, no new migration (V012 stays; run is a no-op).
+ #   * e0f369e (chg-2026-10-22-006): desk 0404ac1 (forge main line + callback refusal), no new migration (V012 stays).
+ #   * abfa7f2 (chg-2026-10-22-006): desk 10d8340 (idp_unavailable refusal), no new migration (V012 stays).
++#   * c72abf6 (chg-2026-11-24-003): desk 557e3a6 (v13c), no new migration (V012 stays; run is a no-op).
+ #   * -r2 (inc-2026-10-20-002): run 1 failed to connect (DB not up yet, nothing applied); the new name makes Flux
+ #     create a fresh Job and prune the failed one.
+ # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/job_v1.json
+ apiVersion: batch/v1
+ kind: Job
+ metadata:
+-  name: passkey-point-migrate-abfa7f2
++  name: passkey-point-migrate-c72abf6
+ spec:
+   backoffLimit: 0
+   activeDeadlineSeconds: 600
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/components/desk-image/kustomization.yaml b/kubernetes/main/apps/lab-passkey-dotnet/components/desk-image/kustomization.yaml
+index f3715e44..8dc8a662 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/components/desk-image/kustomization.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/components/desk-image/kustomization.yaml
+@@ -27,10 +27,15 @@
+ #   b9a1b6d idp_unavailable refusal for Entra outages at the code exchange + tests through the real MSAL catch), built +
+ #   signed by k8s-engineer (grype gate 0, cosign verify + slsaprovenance1 vs OOB key, evidence 20261107t2049z/2055z-desk-10d8340-*).
+ #   Same base (mcr aspnet 84def277), migrations V001-V012 same set. Was e0f369e6 (0404ac1). Rollback: git revert.
++#   chg-2026-11-24-003 (26-11, v13c gate): desk-557e3a6 = mypka-bot/passkey-point-dotnet 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7
++#   (v13c/v13c-repin, tree 46619e4; Red Hat Hardened aspnet-runtime 7efd2bb3, .NET 10.0.15, SDK 10.0.115, user 65532), built + signed
++#   by k8s-engineer 2026-11-26 (grype gate 0 both arches, cosign verify + slsaprovenance1 vs OOB key, evidence
++#   ops/evidence/chg-2026-11-24-003/90-96-*). Line change back to the v13c line; migrations V001-V012 same versions (comment-only
++#   SQL deltas; the migrator records versions only). Was abfa7f25 (10d8340). Rollback: git revert.
+ # A new desk build: change digest (and the comment), and the Job names in migrate/app + grants/app (immutable Jobs).
+ apiVersion: kustomize.config.k8s.io/v1alpha1
+ kind: Component
+ images:
+   - name: passkey-point-desk
+     newName: forge.bluejungle.net/palamedes/passkey-point-dotnet
+-    digest: sha256:abfa7f25418d17e6f1b0f390841211a2c717b9eddacf1b15e91c18da15629b2f
++    digest: sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml b/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
+index 6ba28f4e..71400ae0 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
+@@ -14,13 +14,14 @@
+ #   * 3a1e4a4 (chg-2026-10-22-006): desk v12b f9c04f9, no new migration (V012 stays; run is a no-op).
+ #   * e0f369e (chg-2026-10-22-006): desk 0404ac1 (forge main line + callback refusal), no new migration (V012 stays).
+ #   * abfa7f2 (chg-2026-10-22-006): desk 10d8340 (idp_unavailable refusal), no new migration (V012 stays).
++#   * c72abf6 (chg-2026-11-24-003): desk 557e3a6 (v13c), no new migration (V012 stays; run is a no-op).
+ #   * -r2 (inc-2026-10-20-002): run 1 failed to connect (DB not up yet, nothing applied); the new name makes Flux
+ #     create a fresh Job and prune the failed one.
+ # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/job_v1.json
+ apiVersion: batch/v1
+ kind: Job
+ metadata:
+-  name: passkey-point-migrate-abfa7f2
++  name: passkey-point-migrate-c72abf6
+ spec:
+   backoffLimit: 0
+   activeDeadlineSeconds: 600
+-- 
+2.50.1 (Apple Git-155)
+
+
+From aaafb5c1c5d3ea5ca9495334df7fa55d561c0bf0 Mon Sep 17 00:00:00 2001
+From: k8s-engineer <k8s-engineer@invalid>
+Date: Thu, 26 Nov 2026 10:36:39 +0100
+Subject: [PATCH 3/3] fix(lab-passkey-dotnet): desk containers run as the image
+ user 65532 (Themis C4, v13c gate)
+
+chg-2026-11-24-003 / wq-139. Container-level runAsUser/runAsGroup 65532 on the desk api, web and migrate
+containers in both .NET ns, as infra 92eb87c runs it (no runAsUser -> image user 65532). Pod-level uid
+10001 / fsGroup 10001 unchanged (TapSim sidecar keeps 10001; fsGroup stays a supplementary group, so the
+0440 Secret mounts stay readable). Push together with the desk pin so the migrate Job is created once.
+Rollback: git revert this commit. AGR-109: tests are the gate.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml  | 3 +++
+ .../main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml  | 3 +++
+ .../lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml | 3 +++
+ kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml      | 3 +++
+ kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml      | 3 +++
+ .../main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml  | 3 +++
+ 6 files changed, 18 insertions(+)
+
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
+index d2304839..a2aec863 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/api.yaml
+@@ -91,6 +91,9 @@ spec:
+             timeoutSeconds: 3
+             failureThreshold: 3
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
+index 7dbff357..54161c99 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/desk/app/web.yaml
+@@ -79,6 +79,9 @@ spec:
+             timeoutSeconds: 3
+             failureThreshold: 3
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
+index a659f0b0..d9290a7f 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet-maxsession/migrate/app/migrate-job.yaml
+@@ -59,6 +59,9 @@ spec:
+               value: "Host=pp-dotnet-pg-rw.lab-passkey-dotnet-maxsession.svc.cluster.local;Port=5432;Database=passkeypoint;Username=$(PGUSER_MIGRATOR);Password=$(PGPASSWORD_MIGRATOR);SSL Mode=VerifyFull;Root Certificate=/tls/pg/ca.crt"
+             - {name: HOME, value: /tmp}
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
+index d2304839..a2aec863 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/api.yaml
+@@ -91,6 +91,9 @@ spec:
+             timeoutSeconds: 3
+             failureThreshold: 3
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
+index ed926033..f8d7f53c 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/desk/app/web.yaml
+@@ -79,6 +79,9 @@ spec:
+             timeoutSeconds: 3
+             failureThreshold: 3
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+diff --git a/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml b/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
+index 71400ae0..d83abcc0 100644
+--- a/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
++++ b/kubernetes/main/apps/lab-passkey-dotnet/migrate/app/migrate-job.yaml
+@@ -59,6 +59,9 @@ spec:
+               value: "Host=pp-dotnet-pg-rw.lab-passkey-dotnet.svc.cluster.local;Port=5432;Database=passkeypoint;Username=$(PGUSER_MIGRATOR);Password=$(PGPASSWORD_MIGRATOR);SSL Mode=VerifyFull;Root Certificate=/tls/pg/ca.crt"
+             - {name: HOME, value: /tmp}
+           securityContext:
++            # chg-2026-11-24-003 Themis C4 (v13c): the image user 65532 as in infra 92eb87c (pod fsGroup 10001 stays a supplementary group).
++            runAsUser: 65532
++            runAsGroup: 65532
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities: {drop: ["ALL"]}
+-- 
+2.50.1 (Apple Git-155)
+

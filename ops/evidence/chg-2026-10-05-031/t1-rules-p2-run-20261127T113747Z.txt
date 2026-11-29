@@ -1,0 +1,50 @@
+T1 rules chg-2026-10-05-031, stamp 20261127T113747Z, apply=True. Heph.
+plan VDHICT/passkey-point: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/gezin-dashboard: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/print3d: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/print3d-mini: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/doc-extract-local: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/secure-access-mobile-app: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan mypka-bot/passkey-point-dotnet: main=['mypka-bot']  **=['mypka-bot']  tag*=['mypka-bot']
+G2 minted token chg-2026-10-05-031-t1r-20261127113747 (admforgejo, write:repository), value not shown
+G1 snapshot written: t1-rules-p2-snap-20261127T113747Z.json (9 repos)
+  VDHICT/passkey-point POST branch rule main -> 201 (db id 45)
+  VDHICT/passkey-point POST branch rule ** -> 201 (db id 46)
+  VDHICT/passkey-point POST tag rule * -> 201 (id 36)
+  VDHICT/passkey-point readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(36, '*', ['sheijden'])]
+  VDHICT/passkey-point readback diff: CLEAN
+  VDHICT/gezin-dashboard POST branch rule main -> 201 (db id 47)
+  VDHICT/gezin-dashboard POST branch rule ** -> 201 (db id 48)
+  VDHICT/gezin-dashboard POST tag rule * -> 201 (id 37)
+  VDHICT/gezin-dashboard readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(37, '*', ['sheijden'])]
+  VDHICT/gezin-dashboard readback diff: CLEAN
+  VDHICT/print3d POST branch rule main -> 201 (db id 49)
+  VDHICT/print3d POST branch rule ** -> 201 (db id 50)
+  VDHICT/print3d POST tag rule * -> 201 (id 38)
+  VDHICT/print3d readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(38, '*', ['sheijden'])]
+  VDHICT/print3d readback diff: CLEAN
+  VDHICT/print3d-mini POST branch rule main -> 201 (db id 51)
+  VDHICT/print3d-mini POST branch rule ** -> 201 (db id 52)
+  VDHICT/print3d-mini POST tag rule * -> 201 (id 39)
+  VDHICT/print3d-mini readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(39, '*', ['sheijden'])]
+  VDHICT/print3d-mini readback diff: CLEAN
+  VDHICT/doc-extract-local POST branch rule main -> 201 (db id 53)
+  VDHICT/doc-extract-local POST branch rule ** -> 201 (db id 54)
+  VDHICT/doc-extract-local POST tag rule * -> 201 (id 40)
+  VDHICT/doc-extract-local readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(40, '*', ['sheijden'])]
+  VDHICT/doc-extract-local readback diff: CLEAN
+  VDHICT/secure-access-mobile-app POST branch rule main -> 201 (db id 55)
+  VDHICT/secure-access-mobile-app POST branch rule ** -> 201 (db id 56)
+  VDHICT/secure-access-mobile-app POST tag rule * -> 201 (id 41)
+  VDHICT/secure-access-mobile-app readback: branch rules [('main', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(41, '*', ['sheijden'])]
+  VDHICT/secure-access-mobile-app readback diff: CLEAN
+  mypka-bot/passkey-point-dotnet POST branch rule main -> 201 (db id 57)
+  mypka-bot/passkey-point-dotnet POST branch rule ** -> 201 (db id 58)
+  mypka-bot/passkey-point-dotnet POST tag rule * -> 201 (id 42)
+  mypka-bot/passkey-point-dotnet readback: branch rules [('main', ['mypka-bot'], True), ('**', ['mypka-bot'], True)]; tag rules [(42, '*', ['mypka-bot'])]
+  mypka-bot/passkey-point-dotnet readback diff: CLEAN
+  VDHICT/passkey-point-docs readback-only: clean (readback only)
+  VDHICT/cluster-wires readback-only: clean (readback only)
+G2 token rows left: 0; after delete GET /user -> HTTP 401
+rollback file: t1-rules-p2-rollback-20261127T113747Z.txt
+results: {"VDHICT/passkey-point": "clean", "VDHICT/gezin-dashboard": "clean", "VDHICT/print3d": "clean", "VDHICT/print3d-mini": "clean", "VDHICT/doc-extract-local": "clean", "VDHICT/secure-access-mobile-app": "clean", "mypka-bot/passkey-point-dotnet": "clean", "VDHICT/passkey-point-docs": "clean (readback only)", "VDHICT/cluster-wires": "clean (readback only)"}

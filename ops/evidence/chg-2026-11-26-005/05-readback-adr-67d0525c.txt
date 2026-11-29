@@ -1,0 +1,6 @@
+docs/adr/0001-flux-cluster-admin.md
+docs/adr/0002-cmdb-vs-live-data.md
+docs/adr/0003-no-critical-infra-on-smart-plugs.md
+docs/adr/0004-forge-no-offsite-backup-interim.md
+docs/adr/0009-forgejo-runner.md
+docs/adr/0011-chase-client-fence-uncovered-work-contact.md

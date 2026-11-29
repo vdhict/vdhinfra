@@ -1,0 +1,6 @@
+recorded 2026-11-27T00:09:21Z by k8s-engineer (Heph), relayed from Atlas
+Atlas accepted the precheck stop (evidence 88) at 00:09Z and ordered wq-119 to continue from the C4.5 preconditions.
+Reasoning (Atlas): the KEEP reason "seat0 IdleHint=no" is the old run5 rule (installed idle-poweroff 2756d954, provision 3e46ce6b).
+Argus 24-11 Q1 marked that rule as never firing; provision real at 8546cb67 replaces it.
+The only seat0 session is the sddm autologin (session 1, TimestampMonotonic 29.7 s, Remote=no), so the owner is absent.
+Tooling for this run: clean detached worktree at 8546cb67 (porcelain empty), scratchpad/wq119-8546cb67.

@@ -1,0 +1,9 @@
+"Where is HACS" (Larry 144506), measured 2026-11-22T13:46:36Z, read-only
+- config entry domain hacs: none; /config/custom_components/hacs: absent; /config/.storage/hacs*: absent (also absent in chg-005 pre-tar 06:06Z)
+- HA core 2026.11.2 ships homeassistant/components/marketplace (name Marketplace, integration_type system, quality_scale internal)
+- config entry marketplace 01J5XYWJ (old HACS entry id, 2024 ULID): state loaded
+- the 'HACS' update.* entities (e.g. update.powercalc_update) have platform marketplace, config entry 01J5XYWJ
+- get_panels: panel 'marketplace', title marketplace, icon mdi:store, require_admin true; no 'hacs' panel
+- owner account (token user): is_owner true, is_admin true
+- frontend user data sidebar/core-sidebar/hiddenPanels: null (nothing hidden server-side; browser-local sidebar order not visible to us)
+conclusion: not broken on our side; HACS now appears as "Marketplace" (store icon) in the sidebar for admins

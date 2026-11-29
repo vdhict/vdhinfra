@@ -1,0 +1,76 @@
+# chg-2026-11-28-001 security review (Argus). Written 2026-11-28T04:36:00Z (date -u) by security-engineer.
+Code: branch fix/vdhwslin01-provision-lock, commit db8ccce854cc12109186fb7a328684fe6744bc79, base origin/main ee64dee8.
+Box NOT touched. Nothing pushed or merged. Tests run offline on the Mac in the worktree.
+
+VERDICT: GO with conditions (qa_passed). 0 critical, 0 high, 1 medium (process: chg-id collision), 5 low.
+
+## Design judgement
+- Rule 2b (src/idle-poweroff.sh) only ADDS KEEP exits. Its non-KEEP outcomes (none / other-boot / stale-Ns) fall
+  through to rules 3-6 unchanged; there is no new POWEROFF path. Rule 1 (team marker of this boot) and rule 2
+  (uptime >= 7200) run before it; rules 3-5 (runner, sessions, audio, input, block inhibitors) after it.
+  So W1-W3 and L-W1 are not bypassed: the 6 wq-157 inhibitor mutants are still killed (see below).
+- Bound: lock refreshed before every step after preflight (run_steps), stale at PROV_LOCK_MAX_S=7200 >
+  5400 s expect timeout. A hung/killed run stops refreshing -> stale <= 2 h after the last step start ->
+  normal rules decide. /run is tmpfs: a reboot clears it; a lock of another boot is ignored.
+- Can the lock keep the box awake for ever? Only via root: /run is root 0755 and no unit has
+  RuntimeDirectory=vdh-runner (grep src/*.service: only forgejo-runner, vdh-input). The runner user and CI jobs
+  cannot create /run/vdh-runner. agent has standing sudo (owner 2026-11-03), but root could already stop the
+  timer; the lock adds no new capability. The fail-safe KEEP-until-reboot paths (malformed since, future since,
+  non-regular file) are reachable only by a root writer. Direction is power cost, not power loss. Accepted.
+- Failed run: lock left (test 3), box held <= 2 h then the normal rules decide. Not released on failure
+  (mutant prov-release-on-failure killed). Safe state.
+- Path/owner/perms/TOCTOU: provision writes ${PROV_LOCK}.new then mv -f (same tmpfs, atomic rename),
+  refuses a symlinked dir, lock or .new; dir created 0755 by root; file mode follows the wrapper umask 077 (0600
+  root), which root-run idle-poweroff reads. Guard refuses symlink/non-regular lock with KEEP. Residual check-then-
+  write gaps exist only inside a root-only directory: not exploitable without root.
+- Pins: sha256 provision.sh = 39b1eef9d09978b433c3bb6b8937b8241e82d682da496a384a458e4625ab038a = PROV_SHA256 in
+  sudo-window/vdh-provision-tonight:20 and install-window.sh:13. Wrapper sha256 = da75ad31b743cd8f... =
+  WRAP_SHA256 in install-window.sh:14. Drop-in 108c432d... unchanged. Wrapper diff = the PROV pin line only
+  (fixed ARGS unchanged). team-stage.sh refuses commits not on origin/main and re-checks both hashes on the box.
+
+## Tests (re-run by Argus, offline)
+SHELLCHECK=~/.local/share/mise/installs/shellcheck/latest/shellcheck-v0.11.0/shellcheck bash tests/run-all.sh -> rc=0
+(without SHELLCHECK the run stops rc=127: shellcheck is not active in mise for that dir; tooling note only)
+  idle-poweroff tests: 66 passed, 0 failed
+  provision-lock tests: 21 passed, 0 failed   (real run_steps sourced from provision.sh, stub steps fire the REAL guard)
+    - fixture sanity: same box POWEROFFs without the lock
+    - tick during payload/golden/services/report -> "KEEP: provisioning in progress"; one poweroff call only (preflight)
+    - tick between guard write (payload) and sampler restart (services) -> KEEP
+    - failed run: lock kept, 7199 s -> KEEP, 7200 s -> stale -> POWEROFF; dry run writes no lock; symlinked lock refused
+  idle-poweroff mutation: 14 killed, 0 survived (6 wq-157 inhibitor mutants + 4 guard lock mutants + 4 provision.sh mutants)
+  input-sampler 10/0, nft-guard 11/0, golden console 15/0, qemu start 14/0, pins-in-sync, no-secrets bundle check: pass
+Conclusion: the tests prove a tick during provisioning gives KEEP, and the mutants prove the tests would notice.
+
+## Findings
+M1 (medium, process) chg-id collision: origin/main ee64dee8 already holds chg-2026-11-28-001 = the daily posture
+   scan (requested..closed 03:00:26Z, actor security-engineer). This fix logs under the same id in the local
+   ops/changes.jsonl. Two changes, one id, one already closed.
+L1 (low) first-run caveat is real: on the installing run the OLD on-box guard (no rule 2b) is live through
+   preflight, packages, user, binary until payload writes the new one. On the 28-11 night the box had uptime
+   ~36 h (sampler since=131805, evidence chg-2026-11-06-005/117), so rules 1-2 did not hold it. "Start just after a
+   tick" leaves a 5 min window (timer OnUnitActiveSec=5min, AccuracySec=30s); packages can exceed it.
+L2 (low, pre-existing) write_file() truncates and rewrites /usr/local/libexec/vdh-runner/idle-poweroff in place
+   (printf > dest), not temp+rename. A tick during the write runs a partial script. Window is ms; a truncated
+   script ends before the poweroff call, but this is not proven.
+L3 (low) the guard does not check owner uid 0 of /run/vdh-runner or the lock, nor that the dir is not a symlink;
+   it relies on /run being root-only. The provision-side dir-symlink refusal has no test.
+L4 (low) a lock of this boot with no boot_id line is read as "other-boot" (ignored), while a bad since= is KEEP.
+   Only a root writer can produce either; document or make it KEEP.
+L5 (low, doc) README/guard header say the lock "never holds the box on for ever"; malformed/future/non-regular
+   locks of this boot KEEP until reboot (fail safe, root-only). Wording should say so.
+
+## Conditions (GO holds only with these)
+C1 Renumber this change to a free chg id before ops/changes.jsonl or this evidence dir is committed; move the
+   evidence dir with mv (no deletion) and log the old->new mapping in one line.
+C2 First (installing) run: start it on a team boot with /proc/uptime < 6600 s (old rule 2 KEEPs on every tick
+   until payload), read back as the first command of the run. If that is not possible, start within 60 s after
+   a logged idle-poweroff tick AND record the timestamps of payload start vs the next tick; if payload starts
+   after the next tick, the run was unprotected and is reported as such.
+C3 Post-run readback on the box (all recorded): sha256 of /usr/local/libexec/vdh-runner/idle-poweroff equals
+   the payload from commit db8ccce8 (src/idle-poweroff.sh 18531239...); `test ! -e /run/vdh-runner/provisioning`
+   after a successful run; `stat -c '%U:%G %a' /run/vdh-runner` = root:root 755; the next idle-poweroff
+   journal line carries `provisioning=none` (POWEROFF) or a KEEP for another rule.
+C4 Stage only via mini/team-stage.sh from the merged origin/main commit (it enforces origin/main and the hashes).
+Follow-ups (not blocking): L2 temp+rename in write_file; L3 uid-0 checks + a dir-symlink test; L4/L5 consistency.
+
+— Argus

@@ -1,0 +1,10 @@
+chg-2026-11-24-003 v13c B1: regrant landed on main (Git only, no cluster/tenant action). measured 20261126T144409Z
+bundle sha256 139df6d4d426daaa07511dcf4967aec1f9caa22d3dc70fcd4388293f37e8d4ea (equal)
+81b70c3ce42e19cbef3c4b1073527f2d8234546e  Mack authorship kept, fast-forward on 8546cb67, diff unchanged
+d4a333e241f94b3a76a9d8d43b5e9524d66998d6  runbook amendment (Argus C1/C3/C5/C6), docs/runbooks/passkey-point-wake.md +17/-7
+origin/main = d4a333e241f94b3a76a9d8d43b5e9524d66998d6 (read back after push)
+files under kubernetes/ changed: 0
+node --test hack/ops/chg-2026-11-18-001-ar011-k4-regrant.test.mjs: # tests 12 / # pass 12 / # fail 0
+mutation script: exit 0, 10 of 10 mutants killed
+client filter on both diffs: clean; gitleaks: 3 generic-api-key hits on Graph role GUID constants in the test file (public ids, false positives), none in the runbook
+Argus: ops/evidence/chg-2026-11-24-003/argus-k4-regrant-81b70c3c-20261126T144228Z.txt (GO WITH CONDITIONS C1-C6; C1/C3/C5/C6 in runbook, C2/C4 are run-time duties)

@@ -1,0 +1,7 @@
+wq-189 triage (read-only), 2026-11-29
+1. HAConfigEntryNotLoaded x2: opentherm_gw setup_retry since 2026-11-27T04:04Z (bridge down, wq-131; device/owner side).
+   mealie setup_error since 2026-11-22T06:47Z; mealie pod in cluster Running 0 restarts 166d, so HA-side config entry error (likely stale API token/credential or version mismatch); no HA log lines in 24h. Needs entry re-auth by owner/Hestia, not infra.
+   Other entries in setup_retry (ipp, homewizard, androidtv_remote, twinkly, fully_kiosk) are below alert threshold, devices offline.
+2. mypka: all 6 alerts are cronjob ortho (07:25 daily), wire_set wave1. Last success 2026-11-18T06:25:19Z. Failing jobs ortho-29927905, -29929345, -29930785 (history limit keeps 3). Pod exit 4, reason Error; log error class: "portal read failed: locked" (external portal account locked, 2 of 2 sources). No image pull/node/storage/secret/quota events. Class: app/credential at external portal -> Mack/owner.
+   MypkaWireStale since 2026-11-20T06:25Z, CronJobNoRecentSuccess since 11-20T07:26Z, MypkaJobFailed since 11-26T06:33Z. school/tennis cronjobs Completed.
+3. gezin-dashboard C/D (tsk-2026-10-23-010, chg-2026-11-03-002): code pushed 2026-11-03 to forge VDHICT/gezin-dashboard (main 71f4a72, branch stap-c-d 89aad2e). Cluster landing (server image, Envoy ext-auth, CNP, kitchen route, suspended producer CronJob) planned 09-11, never landed: no manifests in kubernetes/main/apps, no change-log event after 11-06. CI work since (11-24/27) only on test command and client-term list in CI.

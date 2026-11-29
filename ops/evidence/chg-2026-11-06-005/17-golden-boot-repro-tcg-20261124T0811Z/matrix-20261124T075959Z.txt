@@ -1,0 +1,10 @@
+qemu-system-x86_64: terminating on signal 15 from pid 92288 (<unknown process>)
+q35-11.1-smmon machine=q35,accel=tcg cpu=Haswell-v4 t=150s qemu_alive=yes grub_boots=1 kernel_banner=0
+qemu-system-x86_64: terminating on signal 15 from pid 92288 (<unknown process>)
+q35-10.0-smmon machine=pc-q35-10.0,accel=tcg cpu=Haswell-v4 t=150s qemu_alive=yes grub_boots=1 kernel_banner=0
+qemu-system-x86_64: terminating on signal 15 from pid 92288 (<unknown process>)
+i440fx-smmon machine=pc,accel=tcg cpu=Haswell-v4 t=150s qemu_alive=yes grub_boots=1 kernel_banner=0
+qemu-system-x86_64: terminating on signal 15 from pid 92288 (<unknown process>)
+q35-11.1-smmoff machine=q35,accel=tcg,smm=off cpu=Haswell-v4 t=4s qemu_alive=yes grub_boots=1 kernel_banner=1
+qemu-system-x86_64: terminating on signal 15 from pid 92288 (<unknown process>)
+q35-11.1-smmoff-max machine=q35,accel=tcg,smm=off cpu=max t=4s qemu_alive=yes grub_boots=1 kernel_banner=1

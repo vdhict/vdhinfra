@@ -1,0 +1,13 @@
+# C5/C6 console checks 2026-11-24T08:55:03Z
+build: pull lines: 1
+verify-console: GRUB 1, banner 1, panic/restart 0
+job-vm-console: GRUB 1, banner 1, panic/restart 0
+first job VM (run 406, read live 08:53Z): vm-console 53260 bytes, GRUB boots 1, kernel banners 1
+job-vm-console above = the warm VM booted after run 439
+forgejo-runner-vm: failed
+/var/lib/forgejo-runner/vm/:
+total 0
+drwxr-x--- 1 runner runner   0 Nov 24 09:55 .
+drwx------ 1 runner runner 164 Nov 24 09:52 ..
+ls: cannot access '/run/forgejo-runner/': No such file or directory
+no qemu

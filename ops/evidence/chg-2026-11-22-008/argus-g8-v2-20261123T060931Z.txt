@@ -1,0 +1,64 @@
+chg-2026-11-22-008 Argus re-review G8 (C2/C3 fixes). Read-only: no push, no cluster write, no repo change.
+Inputs: family-ai-cluster 305f8f1 (parent 8e31f01), `git diff 8e31f01 305f8f1` = bin/cloud-digest +37/-14, tests +52.
+Deployed copy wt-exc (bd7fdc6e + untracked family-ai/cloud-digest/): app/files/cloud-digest sha256 9c367030...714274;
+`cmp <(git show 305f8f1:bin/cloud-digest) files/cloud-digest` -> IDENTICAL. Earlier verdict: argus-g8-20261122T114031Z.txt.
+
+VERDICT: GO-with-conditions (qa_passed). C2 MET, C3 MET. C1 and C4 still stand (C4 extended below).
+
+== Tests (git archive 305f8f1 -> scratchpad/g8v2-src, Python 3.15.2, synthetic data only)
+`python3 -I -B tests/test_cloud_digest.py -v` -> Ran 17 tests, OK.  `python3 -I -B tests/test_golive_gate.py` -> Ran 9 tests, OK.
+Own probes (scratchpad/g8v2-probe, python3 -I -B):
+- 40 snapshot + 40 digest concurrently -> 80x rc0 (was 8 FileNotFoundError at 8e31f01); history valid JSON, usd 0.5;
+  state dir holds only history (0600) + .lock (0600), no *.new left.
+- lock held by another process for 4 s -> snapshot waits, then rc0 after 3 s. Holder killed -9 -> next run rc0 (lock released).
+- symlink at the HISTORY path -> outside file (0644): snapshot rc0, victim content unchanged, link replaced by a 0600 file.
+- lock path is a directory -> rc4 IsADirectoryError; lock path symlink -> rc4 (Mack's test). Fails closed.
+
+== C2 (F2+F3): MET
+- save_history: temp = <history>.<pid>.<token_hex(8)>.new, os.open O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, 0o600; fsync; replace;
+  unlink on any exception. O_EXCL alone refuses an existing name incl. a dangling symlink, so the old F3 plant is closed.
+- state_lock: lock file opened O_RDWR|O_CREAT|O_NOFOLLOW 0o600, fcntl.flock LOCK_EX, held around the whole snapshot/digest in
+  main() (load_history .. replace); save_history does not lock again (no self-deadlock). One lock for both CronJobs.
+== C3 (F4+F7): MET
+- transitions(): float(ts), isfinite, 0 <= ts <= 4102444800, utc().strftime all inside the try -> bad line skipped.
+  Test feeds NaN, 1e300, "x", Infinity ts + one good line -> rc0, off 1, on 0.
+- read_ledger rejects non int/float (bool excluded via type()), non-finite and negative usd; test NaN/Infinity/true/-1/"1" -> rc4.
+- F6 recommendation taken: line now says "ledger-peak USD ...".
+
+== New findings (none blocking)
+N1 LOW (availability). flock is blocking with no timeout. A stuck holder, or a stale CephFS lock after a node loss (held until the
+  MDS evicts that client session), makes the run hang until activeDeadlineSeconds 120 -> Job Failed. The monthly digest has
+  backoffLimit 0, so that month's line is lost until a manual rerun; KubeJobFailed (warning, ntfy, silent at night) makes it
+  visible. Only a writer to the private state PVC (these two jobs, uid 10000) can hold the lock: no new attack surface.
+  Recommended: LOCK_EX|LOCK_NB poll with a ~60 s bound and a distinct result ("state_locked").
+N2 INFO. Lock/state errors are reported as result "ledger_unreadable" (e.g. IsADirectoryError on the lock path): misleading in
+  triage, the ledger was fine. Recommended: result "state_error".
+N3 INFO. A SIGKILL (activeDeadlineSeconds) between temp create and replace leaves a 0600 *.new file; never reused (unique name),
+  not cleaned. Harmless; check for it in C4.
+N4 INFO (test quality). test_planted_symlink_is_not_followed plants at the OLD fixed name "...json.new", which the new code never
+  opens, so it passes without exercising the guard. Protection is real (O_EXCL + random name; my probes above), but the test
+  does not prove it. load_history still follows a symlink at the history path for READING (needs state-PVC write; read-only;
+  content never printed, only the exception class).
+N5 INFO. usd 1e308 still accepted (cosmetic, unchanged from F6).
+
+== Manifest / CephFS with the lock file
+- CronJobs unchanged: pod runAsUser/runAsGroup/fsGroup 10000, /state = PVC family-cloud-digest-state (rook-ceph-filesystem RWX,
+  no readOnly), RO rootfs, /tmp emptyDir. The script writes only in /state (history, .lock, *.new); nothing to /tmp or rootfs.
+- `kubectl get csidriver rook-ceph.cephfs.csi.ceph.com` -> fsGroupPolicy File: kubelet sets group 10000 + g+rwx (setgid) on the
+  new volume root at mount, so uid 10000/gid 10000 can create files. Live precedent on the same class: pods
+  c011-g4-probe-{1,2} (runAsUser 10000, fsGroup 10000, RW mount of the CephFS RWX PVC hermes-cloud-spend-shared) Succeeded today.
+  storageclass mounter parameter empty -> kernel client; CephFS flock is coordinated by the MDS across clients, so the lock holds
+  between pods on different nodes. Not yet observed on THIS PVC: proven by C4.
+
+== Conditions
+C1 (unchanged) No push to main until the chg-2026-11-17-011 go-live has a RESULT (GREEN + post-checks, or finished rollback /
+   track stood down); never between R0' and the driver's end; earlier only with an Argus-reviewed re-baseline of R0'/R2'.
+   First snapshot must still run before 2026-11-30T23:45Z.
+C2/C3 closed by 305f8f1 (sha 9c367030 in files/). Any further script change = new sha, byte-identical copy, end-of-work review.
+C4 (extended) After the first snapshot run: Job Complete; log {"result":"snapshot","month":"2026-11"}; ledger files unchanged
+   (owners 10000:10000, modes and count as in the R0' helper readout); /state holds cloud-digest-history.json 0600 and
+   cloud-digest-history.json.lock 0600, both uid 10000, and no *.new; then `--month 2026-11 --now` dry digest via a one-off
+   Job from the CronJob -> exit 3 "month not closed yet". Red -> git revert + Flux.
+Recommended (not blocking): N1 bounded lock wait, N2 distinct error result, N4 plant the symlink test at a predictable path or
+   monkeypatch token_hex, F5 digest fallback to history.
+— Argus

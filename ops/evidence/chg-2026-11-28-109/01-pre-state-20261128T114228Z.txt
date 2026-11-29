@@ -1,0 +1,13 @@
+chg-2026-11-28-109 pre-state, written 20261128T114228Z (date -u), host vdhmini01
+nc -z -G3 172.16.2.245 9000  -> closed
+nc -z -G3 172.16.2.245 9001  -> closed
+nc -z -G3 172.16.2.241 443  -> closed
+(172.16.2.241:443 = envoy-internal, control port)
+--- kubectl -n storage get svc minio minio-lb
+NAME       TYPE           CLUSTER-IP      EXTERNAL-IP    PORT(S)                         AGE    SELECTOR
+minio      ClusterIP      10.43.242.154   <none>         9001/TCP,9000/TCP               234d   app.kubernetes.io/component=minio,app.kubernetes.io/instance=minio,app.kubernetes.io/name=minio
+minio-lb   LoadBalancer   10.43.156.180   172.16.2.245   9000:30143/TCP,9001:31193/TCP   234d   app.kubernetes.io/name=minio
+--- HTTPRoutes with backend minio or hostname minio/s3: none (kubectl get httproute -A filtered)
+--- live minio-lb ports
+s3 9000 nodePort=30143
+http 9001 nodePort=31193

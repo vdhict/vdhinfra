@@ -1,0 +1,12 @@
+measured 2026-11-27T00:08:13Z on vdhmini01
+origin/main d4a333e241f94b3a76a9d8d43b5e9524d66998d6
+8546cb67 ancestor: yes
+files changed 8546cb67..origin/main under hack/forgejo-runner/vdhwslin01:
+(end)
+provision.sh@8546cb67 8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c
+provision.sh@origin/main 8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c
+vdh-provision-tonight@8546cb67 2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7
+vdh-provision-tonight@origin/main 2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7
+worktree HEAD 75db8b0a724b7c29dd493c8d18e3b788ef33ebd4 branch chore/ops-thanos-decom
+worktree provision.sh 8420c0727d83011f6bef6221b99b3829f6768c4e3452e7b0ee82e93ac72591b5
+?? hack/forgejo-runner/vdhwslin01/

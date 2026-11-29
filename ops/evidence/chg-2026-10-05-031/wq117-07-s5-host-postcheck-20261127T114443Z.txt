@@ -1,0 +1,14 @@
+chg-2026-10-05-031 wq-117 S5 host post-check after run 279, vdhwslin01, read-only via agent sudo. Measured 2026-11-27T11:44:43Z (box date -u). Heph.
+VM: job VM qemu pid 161947 (started 08:55:55Z, the warm VM that ran task 46) gone (kill -0: no). vm-dispatch journal: "job finished rc=0; destroying VM",
+  "qemu ... terminating on signal 15", "VM ready; waiting for one job". New warm VM pid 195164 started 11:43:40Z.
+Overlay: /var/lib/forgejo-runner/vm/job.qcow2 inode 1023506 (1.24 GB in-run, 11:41Z) -> inode 1023757, 18 MB, 11:44:41Z = fresh overlay; vm/ holds only job.qcow2.
+runner.yaml: sha256 105c0ee8a86c94aa36ba4575861ab80e2e410fb2f3a3bccbc6dde7350dd235a1, in-run (11:41:12Z) and after = pinned value
+  (runner_yaml() of origin/main provision.sh rendered with forge host + envoy-forge LB IP): UNCHANGED, MATCH.
+nft table inet vdh_runner present; vdh-runner-nft.service, vdh-runner-nft-guard.timer, forgejo-runner-vm.service active; guard ran every minute, no stop.
+  counters (in-run 11:41:12Z -> after 11:44:43Z; no clean pre-run baseline): input ssh drop 0 -> 0; lo drop 4 -> 4; ipv6 drop 0 -> 0;
+  "no RFC1918/LAN" drop 16 -> 19 (+3); final catch-all drop 546 -> 562 (+16). Accepts only: envoy-forge 443, public 80/443 (no RFC1918 accept rule exists).
+  The +3 LAN and +16 non-80/443 drops during the run are unattributed (no nft log); a candidate for the grype "fetch failed", not proven.
+Files newer than run start (11:40Z) under /var/lib/forgejo-runner, /var/lib/vdh-runner-golden, /etc/vdh-runner, /var/cache/vdh-runner:
+  vm/job.qcow2 (fresh overlay); host-workdir/ff/d5869c16..., host-workdir/2a/c70b0469... (bare git clones = act action cache for the two pinned actions);
+  host-workdir/f2, host-workdir/40 (empty). Nothing in golden, /etc/vdh-runner or /var/cache/vdh-runner. -> only expected cache.
+RESULT S5: PASS.

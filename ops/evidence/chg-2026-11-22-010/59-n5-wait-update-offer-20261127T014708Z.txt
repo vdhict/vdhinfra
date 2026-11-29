@@ -1,0 +1,3 @@
+=== n5 wait for update offer after reboot (read-only poll, max 10 min) start 2026-11-27T01:47:08Z
+01:47:08Z dev={"uptime":20,"restart_required":false,"au":{"stable":{"version":"2.1.1"}}} ha_latest=2.1.1
+OFFER BACK 2026-11-27T01:47:08Z

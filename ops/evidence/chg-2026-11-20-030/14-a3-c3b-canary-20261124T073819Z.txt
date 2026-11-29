@@ -1,0 +1,10 @@
+attempt 3 C3(b) canary owui-profiel-1 2026-11-24T07:38:19Z (synthetic sentence; agent.log mark 21450)
+TURNSTART 1795505900
+PASS A0 turn answered: 200, 702 chars, 7s
+PASS A1 (hard) answer starts with 'Appraisal:'
+PASS A2 content 2 of 3 (self assessment True, development plan True, office feedback True)
+TURNEND 1795505907
+PASS synthetic account deleted
+RESULT canary GREEN
+label source (agent.log since mark): code-added lines = 1
+in=8185 out=192 total=8377 latency=5.1s

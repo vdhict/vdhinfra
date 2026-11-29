@@ -1,0 +1,14 @@
+# chg-2026-11-26-004 change + readback, measured 2026-11-26T08:11:45Z
+save call 2026-11-26T08:11:33Z: SYNO.Core.FileServ.NFS.SharePrivilege v1 save share_name=minio rule=[{"async":true,"client":"172.16.2.0/23","crossmnt":true,"insecure":true,"privilege":"rw","root_squash":"root","security_flavor":{"kerberos":false,"kerberos_integrity":false,"kerberos_privacy":false,"sys":true}}]
+reply: {"success":true}
+API readback: {"data":{"rule":[{"async":true,"client":"172.16.2.0/23","crossmnt":true,"insecure":true,"privilege":"rw","root_squash":"root","security_flavor":{"kerberos":false,"kerberos_integrity":false,"kerberos_privacy":false,"sys":true}}]},"success":true}
+options identical to snapshot except client: true; rule count 1
+showmount -e 172.16.2.246:
+Exports list on 172.16.2.246:
+/volume1/minio                      172.16.2.0/23
+/volume1/cluster                    172.16.2.0/23
+/volume1/MULTIMEDIA                 172.16.2.0/24
+/volume1/clusterbackup              172.16.2.0/255.255.254.0
+/volume1/RESOURCES                  172.16.2.0/24
+/volume1/DATA                       172.16.2.0/24
+/volume1/BACKUP                     172.16.2.0/24

@@ -1,0 +1,363 @@
+d opt/wires
+d opt/wires/pka-ortho-sync
+l opt/wires/pka-ortho-sync/state -> /var/lib/wire/state/pka-ortho-sync
+d opt/wires/pka-school-sync
+l opt/wires/pka-school-sync/state -> /var/lib/wire/state/pka-school-sync
+d opt/wires/pka-tennis-sync
+l opt/wires/pka-tennis-sync/state -> /var/lib/wire/state/pka-tennis-sync
+d opt/wires/pka-travel-vdh
+l opt/wires/pka-travel-vdh/state -> /var/lib/wire/state/pka-travel-vdh
+d opt/wires/pka-trip-autopilot
+l opt/wires/pka-trip-autopilot/state -> /var/lib/wire/state/pka-trip-autopilot
+d opt/wires/pka-voetbal-sync
+l opt/wires/pka-voetbal-sync/state -> /var/lib/wire/state/pka-voetbal-sync
+d opt/wires/pka-alert
+f opt/wires/pka-alert/.gitignore f96c9c70905e94122d76f1ff1a5627d8596a2dbc10ce9e588865656ff359d5e3
+f opt/wires/pka-alert/.python-version 05566dceb1394c0ba52e28e74b18cfc0efb325b12d58183db953af94e4a9e27d
+f opt/wires/pka-alert/README.md d403f69f1f6987d664b76203b6057fa988ed1ae0f83b45491e5f372f57121174
+d opt/wires/pka-alert/bin
+f opt/wires/pka-alert/bin/check-pins.sh 789515e879716e49d9a0cf14bbc794d6c1060b0c9a2ccec789da9d14ec9c9d52
+f opt/wires/pka-alert/bin/pka-alert f00fa47019c38d331ff7ef80f910cb1ac8a0e6fd37e7638172ca3f31d48d83bb
+f opt/wires/pka-alert/bin/pka-cert-probe d5cb20d13754e5c36656ffb384fb2cfe4a6155707d12ef849343272f6213c876
+f opt/wires/pka-alert/bin/pka-config-check 97230b9fe28bbf9450ae172d2315f4b0f35d3fc9267dcda60b855df7522e9bb5
+f opt/wires/pka-alert/bin/pka-drill-for-sander ccfa1f08763edde20ce97aa4f63fbdebc451e19e71cacac174e39d89517988e2
+f opt/wires/pka-alert/bin/pka-heartbeat-check 469de976cca56f437259205d5d288fee7fc5d9a9b476a968ca73419c7936fe99
+f opt/wires/pka-alert/bin/pka-host-probe cc6e74911cd53550f80527fdae1111f62cbe7f5ddf24c61b254214be4cee5301
+f opt/wires/pka-alert/bin/pka-post-upgrade-check 432b9c6fa7abb7e26f9de1a1f3b9b911a737cc359e0dd9e76d9384e26f352aa7
+f opt/wires/pka-alert/com.sander.pka-cert-probe.plist 5c0a133cb3efa01e7351c4c8d17f66ad95b3fa432a25097837b78d97d732ab22
+f opt/wires/pka-alert/com.sander.pka-drill-for-sander.plist 4c60a280f85d6adb871311b1d8b01cb5f68e95680490d18e1dc0531f13caf3c7
+f opt/wires/pka-alert/com.sander.pka-heartbeat-check.plist 98dc23ab780e0aa07c06cc62b42dc6f0c7b796c2e1dccdcbfe56e46d5bca17d8
+f opt/wires/pka-alert/com.sander.pka-mini-probe.plist 386553c0037b3b1f6a128b1ea7940d3ddd797efcdac6e8288aaf72cac6668856
+f opt/wires/pka-alert/com.sander.pka-studio-probe.plist 53a4ac2b1ecffb8177294d566ade513aa5980e3aec143b7aeb1f89e0cb7c34eb
+f opt/wires/pka-alert/deploy-to-mini.sh ea951b5a896fe5f8a65165ea809b6594a1fe730afaec6289cd680bb31403eee3
+f opt/wires/pka-alert/install.sh 6873aee1ed33c54ff3de5d88b22f1fb48ef9b2f031472fb3e36fc746c6abc149
+d opt/wires/pka-alert/mac
+f opt/wires/pka-alert/mac/build-notifier.sh 78a3c6c7f16babe252e8112dc5a1560faae7e90837362245a1b7b6300307d7e8
+f opt/wires/pka-alert/mac/notifier.applescript 00a6caa4e3d9347f44bd8c04c2c9a7c8d8c29eb069a0ab77072fb5f540b94790
+f opt/wires/pka-alert/requirements.lock ea1ab52d500f21d23c46a89ace57607731609f1c6ff38e5fbcbd4ec103abb365
+f opt/wires/pka-alert/sander-labels.conf 7f509a5b9d15e0175e7e1065b5e8da5313b5c29d238b097d96182e29591b1b42
+d opt/wires/pka-alert/tests
+d opt/wires/pka-alert/tests/fixtures
+f opt/wires/pka-alert/tests/fixtures/labels-sample.conf cc2ecbe69b4c60f12c57ab5cb56891c3d13e0136f19c4f7825af40250fac3ddd
+f opt/wires/pka-alert/tests/fixtures/wires.conf 7aa39b7e8075c6cfcb87f0ad2d49e476199ac36ccc6985ee9a28199f2cdb4609
+f opt/wires/pka-alert/tests/test-arg-guard.sh ec0ec20de50d1b3d4ce224bc1991e0e53d12977dfb78b3869fb3c1e659738aa1
+f opt/wires/pka-alert/tests/test-behind-probe.sh 467453d9ca3e4fcc21344cba0d53f99cde39b06867c47780c16b6cb2096618d1
+f opt/wires/pka-alert/tests/test-cert-probe.sh e63449bb2d12e0900daac205fa07a22f1d7a6a683e85685dd4ba6202a80f2934
+f opt/wires/pka-alert/tests/test-channel-routing.sh 866444b830c92211d2666c5714aa3a84d18160faa507546b7b20e864f65bfc27
+f opt/wires/pka-alert/tests/test-cycle-registration.sh 467731837f14131c7464a69a34c3b6455e8b03d8375c82348cb0090a5848d6ab
+f opt/wires/pka-alert/tests/test-drill-for-sander.sh a7fd65e4d61168a2b8ba836ff13d2886a55d90acac382be94f387cb62b8aa050
+f opt/wires/pka-alert/tests/test-escalation-state.sh 5f571cfb265c3d1857d5cd1a9f6d6e7c80718e9152fdca7a5b2361a8b49f1521
+f opt/wires/pka-alert/tests/test-false-green.sh b2af95593bb7f5369445151ff7e36d88765cdbb58cd0d28b58b57ef02375f129
+f opt/wires/pka-alert/tests/test-host-probe.sh 44b2474c6d85ed82f318f566ce915416846e724eea1c3edca7c48980d99a861c
+f opt/wires/pka-alert/tests/test-install-gui-domain.sh b3192e444de25c5bd3070317366ef76e4487e6faf07b074069bce7b24a731e08
+f opt/wires/pka-alert/tests/test-post-upgrade-verdict.sh d336da2091fdafb25564f9bc5817e21b040f123b665ac13bb92dba1cb441b5f5
+f opt/wires/pka-alert/tests/test-quiet-hours.sh b439ce9305914df27b93e95833fdc9c9b27483f59796f7bf80cdacdb1e1856ba
+f opt/wires/pka-alert/tests/test-topic-hygiene.sh 6c1855bd67aef67faa5c1c49552675b91c22cacace2c4b7ea8aacd5137088894
+f opt/wires/pka-alert/uninstall.sh c5a170cc4e7183250f19815fbace45878ba530f2ed2bf05e96c2dec98bdc951e
+f opt/wires/pka-alert/wires.conf 9a9c0de64bad4b68191a1e04e48d25da123a27ab5fb5fb8377809eba413963fa
+f opt/wires/pka-ortho-sync/.gitignore da94cc980e5381ebf1eb2becd32fe8c78e5bdf099725aacce4d0967fb58561d0
+f opt/wires/pka-ortho-sync/.python-version 40411dc2c2726b4c7024d38318dd8df45c528b49491efb45939dd4a829847d94
+f opt/wires/pka-ortho-sync/README.md 4e9fdf50b4de428150a22031a2e4593d5869eef0ce1737b99c056f029bc8b856
+f opt/wires/pka-ortho-sync/SPEC.md 973b0d8e109087a17927d369c10d990170a7a60dfd5e853f0fd7f17a273a5a39
+d opt/wires/pka-ortho-sync/config
+f opt/wires/pka-ortho-sync/config/ortho.toml a8d31d4885118825982362fc202a2a8d5a9fc2288691c333fadd1c2c10c58dab
+f opt/wires/pka-ortho-sync/deploy-to-mini.sh 53c72972758b8808020b9f9e6ac0a527d9225d1b3b6cd9ab79a0b4059eab5c77
+d opt/wires/pka-ortho-sync/pka_ortho_sync
+f opt/wires/pka-ortho-sync/pka_ortho_sync/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-ortho-sync/pka_ortho_sync/config.py bd1475b669b252101355dcfb729c321efdefc861bdc5bb0ffd244e23032b5054
+f opt/wires/pka-ortho-sync/pka_ortho_sync/events.py 562a7ab4dcf5ea8c839e390d02ae0d0df077e7b7a77530ae303b35179e776e44
+f opt/wires/pka-ortho-sync/pka_ortho_sync/gcal.py 403819652229af9b0dfad74c71b76cc7021f576a59a5608607c57a6c086cddc2
+f opt/wires/pka-ortho-sync/pka_ortho_sync/health.py c280d245d6f963e39e104f49c75ef5f5d0df433733613fa7589be5e00d105630
+f opt/wires/pka-ortho-sync/pka_ortho_sync/ledger.py d7d0a386d137c9e69cb081ec83f554cff0f69ff9f41bc281f6dd57f6380a00b1
+f opt/wires/pka-ortho-sync/pka_ortho_sync/model.py fd99dfc2a36c7199049654a4f02aeb1c0a76f99554d6139e97a4d669a96ce8bd
+f opt/wires/pka-ortho-sync/pka_ortho_sync/parse.py 81e89514d725ad7dbbab7bb85dc5c0b8110a00cf78d87dc2bde43b3172a05b9e
+f opt/wires/pka-ortho-sync/pka_ortho_sync/portal.py eaffd9a6d871d809e609f90a06eb8a70bf090806ec15895f93474a3ed2307c2b
+f opt/wires/pka-ortho-sync/pka_ortho_sync/reconcile.py 11fdb0975326107fd6aa373f03084763c9fa3d09c73480e87fca14cd85e6f89b
+f opt/wires/pka-ortho-sync/pka_ortho_sync/sync.py b3ccae6e876171cf5557ed7d8f2d0c0d62457811049561ef59649fa29a22d233
+f opt/wires/pka-ortho-sync/pytest.ini efcce6f55356a0fdaf6f9631b9d9a9a92fd1caba8ddce5809b8a77bb998cc3ba
+f opt/wires/pka-ortho-sync/requirements-dev.in 5e636c3c84eb700695c7fc3d77c1366ba39fc50aab54a9b4582969f5c9d3e8db
+f opt/wires/pka-ortho-sync/requirements-dev.lock 4286f5650b4f149e6bfe61333a627e82fd3c9bc4c7ca90ad8f05f08b2cf59104
+f opt/wires/pka-ortho-sync/requirements.in b9dbe6f2cfe304af3f36e401e888958c4adc481e69ed5ef3a15d7bcf97cc43db
+f opt/wires/pka-ortho-sync/requirements.lock 81fc38b520a639fffb54e6a30b4bb0f1c30da76f40d11c6e93d32bddfe8afe75
+d opt/wires/pka-ortho-sync/scripts
+f opt/wires/pka-ortho-sync/scripts/check-pins.sh da983a7e8bf35371d1d76e650c3a19003e712ad5e71d1be58bfbecbfe15adeff
+f opt/wires/pka-ortho-sync/scripts/com.sander.pka-ortho-sync.plist 66aaa2bf98c23f1a858f6a7583abf18e821c560416075946b36297ebeee83a83
+f opt/wires/pka-ortho-sync/scripts/probe_form.py 00cef1b85e34522a346d0043a5ea714508f27b8b0cd544e1322f408898fa3cf0
+f opt/wires/pka-ortho-sync/scripts/run-auth.sh 1426884ea224cb09e0e0e054064430c31653961fd2b287cd351f01facf0e883c
+d opt/wires/pka-ortho-sync/tests
+f opt/wires/pka-ortho-sync/tests/conftest.py 4379b2046c2cefd41b7cf8bbcd594d5796441fd253b6629ac19234a2b6fbb332
+d opt/wires/pka-ortho-sync/tests/fixtures
+f opt/wires/pka-ortho-sync/tests/fixtures/asc_cards.html 69fd92e5673cef6cdd432107c89c2448fbcdf781d63996f567170b0951c1cd66
+f opt/wires/pka-ortho-sync/tests/fixtures/asc_empty_structure.html 24fa04c6014a7fac82b2fc2202195c91a3b1dd94405afa2384ec20cb45e77750
+f opt/wires/pka-ortho-sync/tests/fixtures/asc_real_structure.html a9ba14ca2d8e9a7ed791da83d07cdf07bb63967000a35b4ce1c31a6d911dfe2f
+f opt/wires/pka-ortho-sync/tests/fixtures/asc_table.html 361e369aa8e870ca8e88ae15ef0d0a3409eec257110e2aceae4fbde0f4c374ac
+f opt/wires/pka-ortho-sync/tests/fixtures/logged_in_no_form.html 2a1cc1296bbb21bad0d94d097e7b774165781b3e61039b31fa671fc6ac5a2eb4
+f opt/wires/pka-ortho-sync/tests/fixtures/login_decoration_only.html 54dcb3d125a9ef06fe9718667dcd0a2ca9e1e2eb6e94f29e6121586c62ca40c0
+f opt/wires/pka-ortho-sync/tests/fixtures/login_rejected.html c4bea0e4ae520d408adc37fd71e7a8edb9880ff348d3d1f13e1cf87e3c2bdf9a
+f opt/wires/pka-ortho-sync/tests/test_credentials.py a697d8e10af6f3de978a13c70dd4eafa847dbaabfbc399c24cf18ac6ea9f7417
+f opt/wires/pka-ortho-sync/tests/test_events.py 0ad4683c5048ebb8ecccb6ed99d8eccb6ea816feac2e9714715c0a6d82d5f02a
+f opt/wires/pka-ortho-sync/tests/test_gcal.py 65fb6df74a74743ab1266b4f1d3fdcca353bb93571173226d190a0cd74aea57e
+f opt/wires/pka-ortho-sync/tests/test_login_classify.py ccbc0a98e4d64387412e12a244ab85144e31f27d5225ef1598c52bf360fd7668
+f opt/wires/pka-ortho-sync/tests/test_parse.py a54a3e6ef8f811eaf078074e86a4a16c36d5cb7b870890e1bd8afe797bb71307
+f opt/wires/pka-ortho-sync/tests/test_pinned.py 289de353965135ab35a056ab437078f02289ec2c142fd0814758c40c3e2cdb9f
+f opt/wires/pka-ortho-sync/tests/test_reconcile.py 2bf447bddb0662e767c9ca3babe97f2b80a7a3ce51f41f250142db8473f21675
+f opt/wires/pka-ortho-sync/tests/test_sync.py 53cffb7ab2d870f1e9b297acbc0236cac6647276a92d27be43eb42166e9fa77b
+f opt/wires/pka-school-sync/.gitignore f03b599adc31a5740e915509234253ed00ee204f10496f5e3142645bbbda2ecd
+f opt/wires/pka-school-sync/.python-version 40411dc2c2726b4c7024d38318dd8df45c528b49491efb45939dd4a829847d94
+f opt/wires/pka-school-sync/README.md debe1cd78f9faed7886dce47184a3d09fa41d6e9d918aa4ab1b56d351e59a27f
+f opt/wires/pka-school-sync/SPEC.md 29942147e942b7e34feb9f04f9c6480cf1b779c0697f515a375955c60c7dad79
+d opt/wires/pka-school-sync/config
+f opt/wires/pka-school-sync/config/school.toml 2789c7fe814a03caba3f8826ac22bcad9103a252ad2a11a678bf433dddf72d17
+f opt/wires/pka-school-sync/deploy-to-mini.sh 16f23a157b6ff4dad01e36813b888840b8bf7f11ce0c011e8061b0567ab21a7c
+d opt/wires/pka-school-sync/pka_school_sync
+f opt/wires/pka-school-sync/pka_school_sync/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-school-sync/pka_school_sync/config.py 318a338635ba31411ba5a8bcf0673e69d0e13426150cbae1c28967e64c83e30a
+f opt/wires/pka-school-sync/pka_school_sync/events.py e5a4bd426ea4f1ebf6c317aabe1f36d4251fe32a7feae07c49e9e3217579f8e2
+f opt/wires/pka-school-sync/pka_school_sync/feed.py 13dd742808b55d18f05cede57e9a3adad206075dbac67be87b9b3170370a8932
+f opt/wires/pka-school-sync/pka_school_sync/gcal.py 36d138322653bea4175ef4ab2e1e7440ad1911e93e46f3f1900f1ed18387cfc8
+f opt/wires/pka-school-sync/pka_school_sync/health.py 13b266a3333641db044b4f85895a179a85923d33af955205b8ce96cd99d91670
+f opt/wires/pka-school-sync/pka_school_sync/model.py e102ad45f84c2b1644dc844939b95a5a0d852688b1a4d670776239a2c58b5133
+f opt/wires/pka-school-sync/pka_school_sync/reconcile.py 488a8d6ddb3198a15bbc093433202b08ae751d4231ba9b0bb155164562b025f4
+f opt/wires/pka-school-sync/pka_school_sync/select.py 69f619356da4bea429eb054ba5594df852ebec9d4d1aa639db1a1d4d4c2d7d70
+f opt/wires/pka-school-sync/pka_school_sync/sync.py 549c9e87da2d6db1e478f93df1fc6d850d120b1c7a485a083f76fe06a42f97b5
+f opt/wires/pka-school-sync/pytest.ini c809c969ec7e11b9ff37784e9c6fcc0b7c5148d168e18b05aed797e03fbd6ead
+f opt/wires/pka-school-sync/requirements-dev.in a122ce6fd2c45e19beded867cec5531d5012792f5265073fca917792fbccfd34
+f opt/wires/pka-school-sync/requirements-dev.lock dcf55a9f87dedfdd54a7ff334259ec40a9a727d0b91b060b738758c03dcd7e13
+f opt/wires/pka-school-sync/requirements.in a3052a629911f1691118e4d04d704201bb40eb2c6402985f51a17c84014f1aa2
+f opt/wires/pka-school-sync/requirements.lock c5576ca65a9396cd02f46f9ba65923e415f24830cfddf2560700a6d1b3987145
+d opt/wires/pka-school-sync/scripts
+f opt/wires/pka-school-sync/scripts/check-pins.sh da983a7e8bf35371d1d76e650c3a19003e712ad5e71d1be58bfbecbfe15adeff
+f opt/wires/pka-school-sync/scripts/com.sander.pka-school-sync.plist 3881802b2bc58bd1dac9e543ade238a13a4ff96867b5d7297458817f721ab14b
+d opt/wires/pka-school-sync/tests
+f opt/wires/pka-school-sync/tests/conftest.py 5699b599ffe9ccbe8597a7ee2a4b81967e56c2efe5f570cf92deb521a5205bc8
+d opt/wires/pka-school-sync/tests/fixtures
+f opt/wires/pka-school-sync/tests/fixtures/a family member-sample.ics ba48cbbb0b6daa6a444ffa8ddadfc8de36c492125f86db3ad4106d911ebd499e
+f opt/wires/pka-school-sync/tests/test_feed.py 40fbaaa7ce576ff08443f41c1bb2c3d693b2126d5214ac38bead40fe56264f38
+f opt/wires/pka-school-sync/tests/test_gcal.py 0079372c8ce157fe4cbabfeb89b43440f5a3a3588218821cb9c087e45541ce3e
+f opt/wires/pka-school-sync/tests/test_reconcile.py 4cb762ee82aec40d79394eed118ffbeedd884f72a097b02334884c8d1753f7f7
+f opt/wires/pka-school-sync/tests/test_select.py edb8b69a4143474437e2565b1cab28d1cf0f9fa8c1a11e0e67cd24aa84a93cfe
+f opt/wires/pka-school-sync/tests/test_sync.py 5a087d94a2eeeb6a67a33158406892b9c9cf279827d1833b0d3f3f92b9e9c0ee
+f opt/wires/pka-tennis-sync/.gitignore bdabbfae25e7136f91fe56a27a9e00437692117b1b78bc82b2b5f041d1cb9801
+f opt/wires/pka-tennis-sync/.python-version 922fe0c3de073b01988e23348ea184456161678c5e329e6f34be89be24383f93
+f opt/wires/pka-tennis-sync/README.md f1a734b44b74413e5e22b8db433eaf032f713980bfc746b77a2a29bda9b683cd
+d opt/wires/pka-tennis-sync/config
+f opt/wires/pka-tennis-sync/config/accommodations.yaml 4bb0d555f721c1d73f1ca6102387771b956704ce8ec18094473cbad57e743415
+f opt/wires/pka-tennis-sync/config/config.yaml be2612cb0920ffa4fa8c9e0eacb00a07b19535f7778484777637345898e074a5
+d opt/wires/pka-tennis-sync/pka_tennis_sync
+f opt/wires/pka-tennis-sync/pka_tennis_sync/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-tennis-sync/pka_tennis_sync/clubsite.py 2465f30b63a1b3b4fe9ae83a59b3b6aca8aac0ebd76945120bf74afca6fe775d
+f opt/wires/pka-tennis-sync/pka_tennis_sync/config.py a9f90f862045862c80bc0e3622809b3958940f9676d16b8c80a3c54c7b4f3ec2
+f opt/wires/pka-tennis-sync/pka_tennis_sync/diff.py 023f53fe14b1a606f52687db56b5a3fd327e75e98bf20c5302330b87313d6836
+f opt/wires/pka-tennis-sync/pka_tennis_sync/events.py ee19047c71aacbf89dc20be5c82417ef8e94a164ba6967659676859ee8dfd3f0
+f opt/wires/pka-tennis-sync/pka_tennis_sync/gcal.py 423d784696ef26bfef0935c85db5cc3663b4b275cee2eee97df69c53998dbe2b
+f opt/wires/pka-tennis-sync/pka_tennis_sync/geo.py 17bb12c126e31b49dd290124b6d61001bdd1fbabcbee573079107994b98ac899
+f opt/wires/pka-tennis-sync/pka_tennis_sync/healthz.py c278a0e3af4b16a6d317715b6b45e1b6107e7e158101cb3df48948be0d5d4c75
+f opt/wires/pka-tennis-sync/pka_tennis_sync/installcheck.py 37e27891b5cf175bdfca45fec4a0dd50870eb297fdcd59c888983bcee60bcf25
+f opt/wires/pka-tennis-sync/pka_tennis_sync/mijnknltb.py df87d9053e3ae7360313ed5c54383a527b2d9260032386ffec329b64763cdad4
+f opt/wires/pka-tennis-sync/pka_tennis_sync/model.py d9b133141803de3e0bcb89e341988e87f62e65046125a591ebbeffe7f5c2dd7d
+f opt/wires/pka-tennis-sync/pka_tennis_sync/moves.py e066932549c9e5db2777823900f7ce539cc6acc791d820af4e8c1fca3b6b33f0
+f opt/wires/pka-tennis-sync/pka_tennis_sync/notify.py 66f850e5f7b3b39bb6934cd82e5bd1d2be4bc8e49b53ddb748042a6eaaf93272
+f opt/wires/pka-tennis-sync/pka_tennis_sync/reconcile.py e5e986ce3624195bf1f9ece2747b8372e601bef7e7347caa56687dd16ea6ac77
+f opt/wires/pka-tennis-sync/pka_tennis_sync/sync.py f5c728f12f78cfca0a7d25b3c07f854480d8bce6762ee1b2579b35a85b86d1fb
+f opt/wires/pka-tennis-sync/pka_tennis_sync/venue.py 2ed7f12236dd6abbd40c0307f909bf963d13eb6475007a5218c87962e102d9b7
+f opt/wires/pka-tennis-sync/pka_tennis_sync/watchdog.py dd4156876f4b0ab6a649475e53aefbbe6ae544c733b0b9c918e342b6f6c01c1e
+f opt/wires/pka-tennis-sync/pytest.ini efcce6f55356a0fdaf6f9631b9d9a9a92fd1caba8ddce5809b8a77bb998cc3ba
+f opt/wires/pka-tennis-sync/requirements-dev.lock 66e3b4eed9e305bd1214766a63fb16c08dba3606a591cfb5cf8fa04d456bc879
+f opt/wires/pka-tennis-sync/requirements-dev.txt 75dffe22ad6784a8fef95552bd76a908d1f437e538a324a5935310786528a05d
+f opt/wires/pka-tennis-sync/requirements.lock 87340c25cf95f5c42e8044a38568782cd9dbe54c7d311624b058000078e58df0
+f opt/wires/pka-tennis-sync/requirements.txt 4751ccb8ec3bb00602cc63a0f5a4b9575cc4e84909c923893f64f41fa038301c
+d opt/wires/pka-tennis-sync/scripts
+f opt/wires/pka-tennis-sync/scripts/audit_dates.py e619baee3d79afab2cc042b03b480ce64205e3e7df86e5927f51b934eabea212
+f opt/wires/pka-tennis-sync/scripts/com.sander.pka-tennis-sync.plist f71e21fadbb5e1d3069dd78afbf5cedf09e55fa8e7fcb5d74b1d92cf1bec6341
+f opt/wires/pka-tennis-sync/scripts/probe_ics_and_kind-A.py 9d05392fd9452c1ad67f008a95f605628ec2566042a464c5785fd67d93bad445
+f opt/wires/pka-tennis-sync/scripts/recon_mijnknltb.py c48d8d0dc4d24a885206f997f2b5d7963c66d1278fbcd17927249863d83bfa26
+f opt/wires/pka-tennis-sync/scripts/remove_manual_series.py 98327bb21258fbeb491b8b4b7ec340488321365b8afd02a090f41d304cd5122b
+f opt/wires/pka-tennis-sync/scripts/repair_from_snapshot.py 785ebe56313925b82a6c9112695a7963206f7e3f62c67426ae52eb6a3596f5ca
+f opt/wires/pka-tennis-sync/scripts/run-auth.sh e44fa05cea123eaf219b9cd74cd542698868316ab406d41f657752f48ddf8ea2
+f opt/wires/pka-tennis-sync/scripts/seed_venues.py 6bef54de24feea5497232aedd2cde719679c578cafedd69a8e0a60bad975b120
+f opt/wires/pka-tennis-sync/scripts/write_one_event.py 3697bc862c5787a936109eeb4c0cbca333505f824a6283ddcac65dfc0947d62f
+d opt/wires/pka-tennis-sync/tests
+f opt/wires/pka-tennis-sync/tests/conftest.py 5001dec3ae3bb5140c76770284b5ab1d4187854c3058b1d3e4f8c2b04b6bfa1c
+d opt/wires/pka-tennis-sync/tests/fixtures
+f opt/wires/pka-tennis-sync/tests/fixtures/clubsite-competitions-2026-08-24.html 02f9c07c9ee74cb5a6ee970d6ba2332b85770d37c27e51827942f66b9f206c92
+f opt/wires/pka-tennis-sync/tests/fixtures/clubsite-pools-688-2026-08-24.html 6ff10397c8b74113e1494b3a074e495ff3083a42448cc60c60e1f935fb04cd74
+f opt/wires/pka-tennis-sync/tests/fixtures/clubsite-standings-215492-2026-08-24.html a001c25dcfd2d923d18b5995311feb486d40f02c76e5a08bf278c5efafa97535
+f opt/wires/pka-tennis-sync/tests/fixtures/clubsite-standings-217262-2026-08-24.html a8964ef93c27b20a221041ae5502285632d20993e58867890335278c02c96bc7
+f opt/wires/pka-tennis-sync/tests/fixtures/clubsite-standings-218092-2026-08-24.html cec598aa2bc99763ad1b02dbe5d751482a122f639ce89cc6228828fcbbd3dbcf
+f opt/wires/pka-tennis-sync/tests/fixtures/mijnknltb-afd11-team7777-2026-08-24.ics 273c184486f436b3bcf06c013f6e617e06bae0d66959f48ccee618d4e40b779e
+f opt/wires/pka-tennis-sync/tests/fixtures/mijnknltb-afd12-team10256-2026-08-24.ics 06e2482669ced2a978ed6766510840e9a0ff387207ef0c865cfd8e0c9bcc8f52
+f opt/wires/pka-tennis-sync/tests/fixtures/mijnknltb-afd43-team2417-2026-08-24.ics 01048581ebc09e894bc9ca505beb2667483b30ef1769bb3471c0a539ddf5f946
+f opt/wires/pka-tennis-sync/tests/fixtures/mijnknltb-teammatch-46235-2026-08-24.html 178849696a336b3c93414e1a0ff912c8ecec6d906fddaddd2bb1829f87673435
+f opt/wires/pka-tennis-sync/tests/test_clubsite.py e5a32bc52aa80766e6cf7b7773e405d03c0f09c912e0f465fcf6d1efbdc1f803
+f opt/wires/pka-tennis-sync/tests/test_config.py b22e2225e9ee2ca91168e9542c41d9f93aeaf9500cefd8015361e56e1bec0dfe
+f opt/wires/pka-tennis-sync/tests/test_diff.py b7fc35a9939d35670314608b8d34e26a78ddedac884f10a88e456b348a177b48
+f opt/wires/pka-tennis-sync/tests/test_dry_run_writes_nothing.py db23c0b4f12749abb4e539c6e77248b3178888022f223dced55d636dea0c435b
+f opt/wires/pka-tennis-sync/tests/test_events.py 57b85da8295b2e03cceef938ae6871863dba4adf17180dfaf4ac77a803494bb0
+f opt/wires/pka-tennis-sync/tests/test_gcal_upsert.py e617ea1b7b3daa8d70151123ba3bc42361bf1735b4f623f6bb791d6ee841e5cd
+f opt/wires/pka-tennis-sync/tests/test_healthz.py ea45d7101ef56a733c06b0e6f161da574a2083351656a1e7a84bb5a09f3a0555
+f opt/wires/pka-tennis-sync/tests/test_installcheck.py 6208c141fc69c56f0dc1611775abb0fcf98b54135e99594c08aba2a2742119cd
+f opt/wires/pka-tennis-sync/tests/test_mijnknltb.py d59ecfa30231d20ee0af23c38ba9f48554ba4376383026db9cc3305fba7c2c3b
+f opt/wires/pka-tennis-sync/tests/test_model.py 869e657f7da82bbcdf4eb97031b61e52a558397f7557b50c68429a9cf61145b3
+f opt/wires/pka-tennis-sync/tests/test_moves.py 341639bed8934bf005223490535cd441c1f60f4d830eb8688b755cf730d32954
+f opt/wires/pka-tennis-sync/tests/test_prefix_guard.py 03c5121a67aef095c2ff91602dc40d233f8e9bdc04e81dc0a86904b5467bf8f0
+f opt/wires/pka-tennis-sync/tests/test_reconcile.py 784c1ba15300458b11fd667d90e02182dbda91be385b9a1a16511cf9054ffa2a
+f opt/wires/pka-tennis-sync/tests/test_sync.py ea10a50571c47155683822cf33ed1c7166e84af91d0e6adb9689df211bceb94e
+f opt/wires/pka-tennis-sync/tests/test_venue.py 9211926348bdc0c567e20441e36b8b5d4247fe14cad1b06ea6ec9454e03e04e5
+f opt/wires/pka-tennis-sync/tests/test_watchdog.py 4239913fda4d2c7c83b2cd39ff22b4366018c0b9c6a34e115c9c900b024a7b7b
+f opt/wires/pka-travel-vdh/.gitignore 73298d9e5a66a95e6d96045e07b7ec0e9cef37040e54e835d95174230ad86152
+f opt/wires/pka-travel-vdh/.python-version 861b3dd8083d28f336ef70f6755bc399538ddad627b1d095820ca34cb953cf14
+f opt/wires/pka-travel-vdh/README.md 0839ca65e7bc07118fddc42036d34f2e2a5c3ab89091ff26a7cf5eb59cff101b
+f opt/wires/pka-travel-vdh/SPEC.md 77cf2af1f924c90f8113b010366302f0d69c4af7001357ee3dfb6bc6a6197d38
+d opt/wires/pka-travel-vdh/pka_travel_vdh
+f opt/wires/pka-travel-vdh/pka_travel_vdh/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-travel-vdh/pka_travel_vdh/dedup.py ff698a835488a9b8b345941130ff95b120a078990866e58cfc48fa208c4ef964
+f opt/wires/pka-travel-vdh/pka_travel_vdh/graph.py b229145165c637a0c5af9680b35f933817f6c596f724ab0086ae2277c31c3798
+f opt/wires/pka-travel-vdh/pka_travel_vdh/parse.py 0bf5305372ebe98b0707ba7d059a2dbab62057611bbdbda8aa7a00ca3e8efc21
+f opt/wires/pka-travel-vdh/pka_travel_vdh/senders.py 06f188bbc8f9e54d9b54af7f5bb825de5472d7894f428c47815db02b6569fc6b
+f opt/wires/pka-travel-vdh/pka_travel_vdh/sync.py 6e4982700b2eec25dd491605c3484e05261084b934cfbe89123d09fc17348bb0
+f opt/wires/pka-travel-vdh/requirements.in 47f9d65a21898d47bcdb492a2b2abf5e9a767e738eeaa329151706ed6c950f87
+f opt/wires/pka-travel-vdh/requirements.lock 3db089bfa369cdcaf6b83ed8c4dd67b2d6cc6dd93b5c0ce150d78518712545d4
+d opt/wires/pka-travel-vdh/tests
+f opt/wires/pka-travel-vdh/tests/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+d opt/wires/pka-travel-vdh/tests/fixtures
+f opt/wires/pka-travel-vdh/tests/fixtures/klm-confirmation.html 5b1e8b8934dd53465d86677e4ec1cccde71fcaf309c7c0e0af2217e41aed451d
+f opt/wires/pka-travel-vdh/tests/fixtures/klm-ticket.html 36d85c9b850f5f5692fa38f832b539a0d3872af070d5cc44bc1f4621b9a2a377
+f opt/wires/pka-travel-vdh/tests/test_travel_vdh.py a4b6fa6f9b3c11ccd28e572b69f734df21ec40093dda32ae498973e49643a239
+d opt/wires/pka-trip-autopilot/.forgejo
+d opt/wires/pka-trip-autopilot/.forgejo/workflows
+f opt/wires/pka-trip-autopilot/.forgejo/workflows/ci.yml 5ab9d52f4c7546bae8f013b64e9d53aa32a5d30d81f5adf8d3514fb229b01095
+f opt/wires/pka-trip-autopilot/.gitignore 3298a983cde3a8d84b636d017e75a6fe32a2ad3ff0ff96fff8876d472df09132
+f opt/wires/pka-trip-autopilot/.python-version 861b3dd8083d28f336ef70f6755bc399538ddad627b1d095820ca34cb953cf14
+f opt/wires/pka-trip-autopilot/README.md 42f1746538902768d750d41799f7c879ef42a1424572e7941c249aa8915978e8
+f opt/wires/pka-trip-autopilot/SPEC.md afa38d7ea69a66ddf17cc6f655d9b9b5e1b65a0d2faf02672c69db94484c034b
+d opt/wires/pka-trip-autopilot/bin
+f opt/wires/pka-trip-autopilot/bin/ci a048793de88ec12da9ac7a74d17d64628e05de476d42ba1322eb9c59c29f5dbc
+f opt/wires/pka-trip-autopilot/bin/trace f1973a09a0a35d221e51c37348ebe72babc39185ae07573a9ed06d9b77422199
+f opt/wires/pka-trip-autopilot/deploy-to-mini.sh 4f0c65d467ae8ed0d315a365fa63ab16496dca14d4a370efff77adbe9c4c17cc
+d opt/wires/pka-trip-autopilot/docs
+d opt/wires/pka-trip-autopilot/docs/sbom
+f opt/wires/pka-trip-autopilot/docs/sbom/.keep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-trip-autopilot/docs/traceability.md ac8280f29c688bcb13a59949c86e552d2ce043169096de09ab2606f8b07aa323
+d opt/wires/pka-trip-autopilot/launchd
+f opt/wires/pka-trip-autopilot/launchd/com.sander.pka-trip-boarding.plist e4d3387866fb3536a76fcd03bd0828c3c89f44740fe7b2e54bb95f014b7ddedc
+d opt/wires/pka-trip-autopilot/pka_trip_autopilot
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/boarding.py 598a83f9653457186a5dd6d7dfb79f5d564584b041865a6cb2779dcff80f02f6
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/browser.py b1e38df4ec0a2ba78ec33e10a9e76dfc8d249608c5fb777e7c2c31a31137ce99
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/config.py dda4bec0626dc4dc503c2b4a60f793b3a6c96cb41e859bc22bf20e5c4f3348ba
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/http.py e41fbe2711953b8320adc05a1a898abb5eebfd14eac3e9e9bdca6c55c57ca39c
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/leaveby.py b0d9f5a9b32a6f8d587c57c0777de6a57e69e9423117dfced05e49300f20e13e
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/log.py 445dff9550e880ec88433abf81c20e5d2183c17c856cb2dbf284a6b01a277cf1
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/quiet.py 5b1968fd2dd4f70966043d890baa9e212fbb215930f2adcf2b9d489948c8efc5
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/sync.py d264d473fb02095142a54d5c4d0ba9cd3af68c5b45e7fb8f7b7e559c763e9375
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/t3.py 7950a7c1413184989dd111f8765d09895dd27f842f3f714ae7f2f1457e241bc8
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/travel_time.py adb3996c6e4502846f8ccacca8ec6afcf6edcc557dc42350cb615490a4b4943c
+f opt/wires/pka-trip-autopilot/pka_trip_autopilot/trips.py c985f0b5f40e516fa50c4071680a5e58e3367903561130c4389853b804c0ad82
+d opt/wires/pka-trip-autopilot/recipes
+f opt/wires/pka-trip-autopilot/recipes/hotel-precheckin.json 6df12725939d79f39f46dd25f2f1612d524c592cc3cdb002c494a5fcd92ee511
+f opt/wires/pka-trip-autopilot/recipes/klm-checkin.json 730c81ac1c9277df2c29b3e5cf49f8805b528bcc55d0e11a62aaac9b7940489b
+f opt/wires/pka-trip-autopilot/requirements-ci.in a88c181a61e45915876b8e0e858d155d8470e0fa74dfc9f79e6c5eed0c904d34
+f opt/wires/pka-trip-autopilot/requirements-ci.lock bf6ca129d7bb8ee7b1d3b7a1249a282841f436bde2b285d2d59c572a55f17ff5
+f opt/wires/pka-trip-autopilot/requirements-mini.in adeb8976dfd2edb0e44e74da84319fae6d821478330c93e39829516c01d5fe25
+f opt/wires/pka-trip-autopilot/requirements-mini.lock 69fdb2b98ab4a737e8b0a8855c484549ad3a8ed74b06217da34ab09e51a8b15d
+f opt/wires/pka-trip-autopilot/requirements.in 72708bbd79bdcffc964ae41e9abda5d8cb7f1e9741726126ad9db154a3b73dac
+f opt/wires/pka-trip-autopilot/requirements.lock 3fc3c21b2a15e8575b0ee826fd0d28776f664cb55ba1931b78d7844372a90fca
+d opt/wires/pka-trip-autopilot/tests
+f opt/wires/pka-trip-autopilot/tests/__init__.py e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+d opt/wires/pka-trip-autopilot/tests/fixtures
+f opt/wires/pka-trip-autopilot/tests/fixtures/seed.json bbdd2c0348e135b9dcddb11ffe45bb8fb1a928ca58f305edc7067fefff823633
+f opt/wires/pka-trip-autopilot/tests/test_boarding_runner.py cbc67054851f4ae79f90fce0d9d5145ed7139a3f94d7e711f214b958ffac1a19
+f opt/wires/pka-trip-autopilot/tests/test_browser_driver.py 1564e33951f8456ccfa5c81904c9bf633a691ea517b13ea252c874ec4456c55e
+f opt/wires/pka-trip-autopilot/tests/test_review.py 8bb296b13cb707deccd6de220ab214c5d1d0a0cf5c059b33284741ffdbb607ac
+f opt/wires/pka-trip-autopilot/tests/test_wire.py ede388db2ac0dfd76ddab053bd23c458b3d472e93a927dff7fa049155222ee0d
+d opt/wires/pka-vlagschema-watch
+f opt/wires/pka-vlagschema-watch/.gitignore 7ee257e041a24dd1fd70968ddbe9a770a1dd46880c367a92b1a6944eaee85f21
+f opt/wires/pka-vlagschema-watch/.python-version 922fe0c3de073b01988e23348ea184456161678c5e329e6f34be89be24383f93
+f opt/wires/pka-vlagschema-watch/README.md 6ddc6d0420f63a1aad6169762e887b5e424d36c119f6be3c349928b2c7f150b8
+d opt/wires/pka-vlagschema-watch/bin
+f opt/wires/pka-vlagschema-watch/bin/check-pins.sh b78aee6cab2fb00177e33e51d85f863175c9b9ced3832ee7031eb0d80854d324
+f opt/wires/pka-vlagschema-watch/bin/vlagschema-round-gate 58d214233d4e616caafea2b0f66fbc01eb8f6d2c0d8a2451047bbb6b76394662
+f opt/wires/pka-vlagschema-watch/bin/vlagschema-watch 3ecd50d5e449dee9e96f24888d6eaf9934bf1b36f9f408c0555f9761e2b56813
+f opt/wires/pka-vlagschema-watch/com.sander.pka-vlagschema-gate.plist 10388b32cded900cb51a4d7fec757b6009d76360a2c1dde846770a072b47f2e3
+f opt/wires/pka-vlagschema-watch/com.sander.pka-vlagschema-watch.plist 539240918878e9ba6640432bbc5f22cb7a1fa8c066459cfa2052ac3ff17b949e
+f opt/wires/pka-vlagschema-watch/deploy-to-mini.sh 963645f73c543c558b9345476d32808369286c33b259443be9c551f259207a3a
+f opt/wires/pka-vlagschema-watch/install.sh 81e2796f35c5fa0c7f0067687cd2ef52af417f245b72b294d3cbe6282f628e9e
+f opt/wires/pka-vlagschema-watch/requirements.lock 9d5f83196e599015b6331465f4326bbe7b9195551a3420827c11f1b827845658
+d opt/wires/pka-vlagschema-watch/tests
+d opt/wires/pka-vlagschema-watch/tests/fixtures
+f opt/wires/pka-vlagschema-watch/tests/fixtures/snapshot-jo15-4.json 312942cc8696a17d958bb3d8c8d8fad688335cc35107b47697e7fcfad27aa713
+f opt/wires/pka-vlagschema-watch/tests/test_read_fixtures.py d42343921bd07f14a825c4dddff4d4b09bd7d5f92c9d4675403567dc38184b71
+f opt/wires/pka-vlagschema-watch/uninstall.sh f497e2af2b269540f8a86b6c9e900e3c5eb1c1e6cf87cce4af05439ad49afc87
+f opt/wires/pka-voetbal-sync/.env.example 4ebfe0dbad1303cbb451d0e3f34762fbe774e11fde8ca4079a61974c5e42a02d
+f opt/wires/pka-voetbal-sync/.gitignore ef5bf9633728505228918a286126e074097575ebaf7992aa42d6b5f2f64146ef
+f opt/wires/pka-voetbal-sync/.python-version 922fe0c3de073b01988e23348ea184456161678c5e329e6f34be89be24383f93
+f opt/wires/pka-voetbal-sync/README.md 5087e91169c28c06d0290627521dee4e8113f610ebc9ec689b17e3877de6e78d
+d opt/wires/pka-voetbal-sync/config
+f opt/wires/pka-voetbal-sync/config/accommodations.yaml f25b8b751d07d078b2b6bc6b8cc97023b79aee0cdc8c8b8ba74d265ff8057533
+f opt/wires/pka-voetbal-sync/config/config.yaml 7ace0a93f07a418952380e873075c126d2d75255b5c5d070af40f5939f6cc6b7
+d opt/wires/pka-voetbal-sync/pka_voetbal_sync
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/__init__.py bfcbbfc76c5643b4c677a090eb856ff789a5e24c006dc0da204e76aad57d0035
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/config.py 08e37b6ffc9e1aecab67fa40827a76de7415c474786bb007ac49de5c4a2108ad
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/diff.py 25856e7e33f0f0a9d3973d2ce17f566b01cfbdb47e81c58730a894c3d42f8311
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/events.py 97ea7d87efea8665a2c26bc48f7d4180215c0b95d4c7b0dbeefa4c9418217655
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/fetch.py f6b8977027fcd529aae720dd900f99af6d7c976c791abbea08a755b0e6217fa9
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/gcal.py 2919fbcca874555fdfad00c33c64648224c65047d5689d9e3daa769ac8f8f7e3
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/geo.py 142750e6dfe42ffc78f9ef0769b8368d885ab7ac842268bdced73278ccc83dc5
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/healthz.py 3ea7f5f1fdac52767d4808b21ce5e9c0ca1e53d1a83055c4e0ac87a81add26d3
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/installcheck.py 37e27891b5cf175bdfca45fec4a0dd50870eb297fdcd59c888983bcee60bcf25
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/model.py 95e0d97055725d809d26107753a15e69df8a97b4095be16e197b1fc29796de8e
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/notify.py dfed97d48fd2d25ddc9469006a9bd698f06b28e4ef7141f9c8fb93f4ba344df1
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/provisional.py 112cd5cc25f0da693f4782fb732b6b479f57769b11ed47b6f2f518f2b94b36e4
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/reconcile.py b8f365f169b119a4a8d680b5b2a9fb06b53d284fdc3500b3e97adede5eb62882
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/sources.py 62448309abd192d1e8fae2884a6d9cdca11f9549cfcfdf5d4943c7ef2310d347
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/sync.py 40f78afdb1bd48f8d428fb9f2a443b8d5ccd6325bcb0728c6bf94d4f6dacbcdd
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/teampage.py 7429ed7e25afe3d6c5291cf3a6cbec99305367fe3797badd3c94b1cd13967923
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/venue.py 02908863538988cf666b9431caacda3e72b90d771ae0557e2a4ea30b5cbda823
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/voetbalnl.py a693a904ec11d3962dd6d2ca1f4fb014dce1f2d1e1bfc238c7dcd6f81b90bdc7
+f opt/wires/pka-voetbal-sync/pka_voetbal_sync/watchdog.py dd4156876f4b0ab6a649475e53aefbbe6ae544c733b0b9c918e342b6f6c01c1e
+f opt/wires/pka-voetbal-sync/pytest.ini efcce6f55356a0fdaf6f9631b9d9a9a92fd1caba8ddce5809b8a77bb998cc3ba
+f opt/wires/pka-voetbal-sync/requirements-dev.lock 66e3b4eed9e305bd1214766a63fb16c08dba3606a591cfb5cf8fa04d456bc879
+f opt/wires/pka-voetbal-sync/requirements-dev.txt 75dffe22ad6784a8fef95552bd76a908d1f437e538a324a5935310786528a05d
+f opt/wires/pka-voetbal-sync/requirements.lock 87340c25cf95f5c42e8044a38568782cd9dbe54c7d311624b058000078e58df0
+f opt/wires/pka-voetbal-sync/requirements.txt 4751ccb8ec3bb00602cc63a0f5a4b9575cc4e84909c923893f64f41fa038301c
+d opt/wires/pka-voetbal-sync/scripts
+f opt/wires/pka-voetbal-sync/scripts/com.sander.pka-voetbal-sync.plist c7d8b64bc95c5cddfd7e5c82d1416bd2c669c74f5dac6151580fb8e4daf3976a
+f opt/wires/pka-voetbal-sync/scripts/delete_one_event.py e10a0d5549141585c4b6ea6ad9f1cb1f4dcb6b62941e603d70c1899a6f51b4c0
+f opt/wires/pka-voetbal-sync/scripts/observe_statuses.py ae16703a5f50d44136ff2c8b354121dd82253464f04bfdaa94d657eec917fddd
+f opt/wires/pka-voetbal-sync/scripts/prove-no-network.py 0c77f6bea94fbfe2de932678d33a6ee2b61041327af1ec38190b193afe933f09
+f opt/wires/pka-voetbal-sync/scripts/run-auth.sh c899ed2f88224df32abfcee55b032c40e43d116459de889a2935792e8fb5ddf2
+f opt/wires/pka-voetbal-sync/scripts/seed_accommodations.py 1997cc5b39b5a8b7680205843dd487bb47e7e14e011f49db89d6f07c30e7f529
+f opt/wires/pka-voetbal-sync/scripts/write_one_event.py 1567954ad37a4238a95f1ce6733ad6809a3eba7de67fd68c8dd2e69128eb2988
+d opt/wires/pka-voetbal-sync/tests
+f opt/wires/pka-voetbal-sync/tests/conftest.py 3de08231c44e8145fef110733d2883f3ab85dbeae136a90373df309eab1945dc
+d opt/wires/pka-voetbal-sync/tests/fixtures
+f opt/wires/pka-voetbal-sync/tests/fixtures/match-details-20887833.html dfd516efc82b75c721f188af753ae326280cd26f4fb3f5b1cd87b41ee1937c67
+f opt/wires/pka-voetbal-sync/tests/fixtures/programma-junioren-2026-08-20.html 5058cab82886de59dda00341029072572e7e213e329f8d5bc27be17c8fe67b63
+f opt/wires/pka-voetbal-sync/tests/fixtures/teampagina-jo15-3-2026-08-20.html cb6ee2f6aeb6787c08f5518895df3757bc2d777e18629bf7dc3ecede9423eb36
+f opt/wires/pka-voetbal-sync/tests/fixtures/teampagina-jo15-3-2026-10-09.html a5d7b9176b3c255ee136fc6eaa5cdeb38be67abcba0278c6542643889658e46e
+f opt/wires/pka-voetbal-sync/tests/fixtures/teampagina-jo15-4-2026-08-20.html cc910326169955f411cdd9b02b07cb340f5b9ebeff26cd18f551e0ef7b0860c2
+f opt/wires/pka-voetbal-sync/tests/fixtures/teampagina-jo15-4-2026-10-09.html b4e4e7ba1eccb9160b8275dfcf1f0473246e89afa779efaa223c5e5eba12e41f
+f opt/wires/pka-voetbal-sync/tests/fixtures/teampagina-jo17-1-2026-08-20.html eab4f222961e71cf4c87ef76bd8621ee3e1a9baf138dd7f1a802923f866f9992
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-3-ajax-2026-08-20.json 772967eca7454c42722f2f8f6c073d82451d1a3eed47e239a6cd985fd921d743
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-3-programma-2026-08-20.html 39c93efab4ea844028e5b57b0a32bcec2d03b2e0f74c2b3b0465a7ac9899256c
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-4-ajax-2026-08-20.json b65ea8ebff4443eb47bababceb7eec45cc1f06b8cf760cbeea388aa4d6e7b998
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-4-ajax-2026-10-13.json 346f120604d544de9bfa87f94ec305f0fdb3c6a193df2c30c87e34c43a8395a4
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-4-programma-2026-08-20.html aa60a2bf2bb8b8d98091ececf5eda0917f388cb563d1e0a7d14e40579e142de2
+f opt/wires/pka-voetbal-sync/tests/fixtures/voetbalnl-o15-4-programma-2026-10-13.html c837b4a9426ff66084577fc42281bbf1d96029e8a586cea5c79e898bb9ea80e1
+f opt/wires/pka-voetbal-sync/tests/test_diff.py 393db37ba68ccc0e2ac6f33c380cf2a64ae1f5af5f14992eb9e4d9b9f4f74419
+f opt/wires/pka-voetbal-sync/tests/test_events.py 8ba4777d89ea3986d047c887546a1e89640bffdd4c207e708eb70c263d4560c1
+f opt/wires/pka-voetbal-sync/tests/test_fetch.py a36adeb1ac3345269f397cbb973223a9d1158e7105b92e46160858a4d5591ffa
+f opt/wires/pka-voetbal-sync/tests/test_gcal_upsert.py e39471ab6bf2b3406d0f467bc97e39f3102e877aadb4fe18fd93d8e2e4035cb7
+f opt/wires/pka-voetbal-sync/tests/test_healthz.py 99d76cf4dc5e5cd9ec3956490e904e37e305bf2a89808af26e4f464625745826
+f opt/wires/pka-voetbal-sync/tests/test_installcheck.py 9815cbbb54fe0a94b0d433af139d1e15d2a7c01eaa6761482efbb3a802d062ae
+f opt/wires/pka-voetbal-sync/tests/test_notify.py 90f4dd220667103c74f18cd6e3112e85299505f3f469cd16b420e4876f15e479
+f opt/wires/pka-voetbal-sync/tests/test_prefix_guard.py 05bd4c13c53f13cca7edd491caabebc58efdae05d23ebd6eb95c8ef74fc4b4a2
+f opt/wires/pka-voetbal-sync/tests/test_provisional.py 4aa0f2969c2db026ea9837cb5d177019dc94ab18f038a1fdd9046b7070c35ee6
+f opt/wires/pka-voetbal-sync/tests/test_reconcile.py 2efcc099632e56c08998a84ba8d34911020951d77accdeb5a5d700d64eedf204
+f opt/wires/pka-voetbal-sync/tests/test_sources.py 3a94570c07e21cb52289f144757856ad9884ac5dbdd42ccd03775bcba406185a
+f opt/wires/pka-voetbal-sync/tests/test_sync.py 3c87d0d1310d0fbb06269f50ab99ac44ad532724a969b3b1d84274a02b5230c7
+f opt/wires/pka-voetbal-sync/tests/test_teampage.py e2248293be3601df1783be3470e5c6c12a2933949d2b837d24a08a410a7b152c
+f opt/wires/pka-voetbal-sync/tests/test_venue.py a15e734fe410f26e873d810492a2a1f9121b3850f0a85d106dd8d89de9f95118
+f opt/wires/pka-voetbal-sync/tests/test_voetbalnl.py 5cf9967b79cd6dad0223be7c38761f8482920292ce8e9c7fc7d85cd64625a75e
+f opt/wires/pka-voetbal-sync/tests/test_voetbalnl_https_only.py 09cbbd9e2a7a0b5012c5eeb2a0f420fbf2ecafd4c0eca12672f259f8e88a133c
+f opt/wires/pka-voetbal-sync/tests/test_watchdog.py 4ffa120fbfc9475cad884f68a650f6fa9ca608737f733660fec8e37b954bd481

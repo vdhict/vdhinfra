@@ -1,0 +1,196 @@
+== chg-2026-11-24-003 .NET desk 557e3a6 push + sign (tsk-2026-11-17-110, Larry 051909 point 2), started 2026-11-26T06:29:16Z by k8s-engineer (Heph) for Atlas
+source https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet commit 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7; target forge.bluejungle.net/palamedes/passkey-point-dotnet:desk-557e3a6
+host vdhmini01; podman machine podman-machine-default applehv
+tools: podman client 6.1.3 server 6.1.3; cosign v3.1.3
+AGR-109: tests are the gate; no pin change, no cluster apply, no git push
+-- C2 pattern self-check (stdin only, no file): sigstore/cosign/encrypted forms must match, OPENSSH must not
+   pattern self-check OK
+local amd64 child sha256:95f0f8eef78b7f73375f3a74ca293124b1b324138767bc2f628dd83e3d5f9683 image id 7ec230518ba4b918e0f15b531cef6966002e815578c4a1278e7ddbb854dd3604 = build record
+local arm64 child sha256:8dae6fd94a36cfdb4e019f5a6d35da6568f86cd2b25ea35cb0c18c933b8e9a2f image id 7a1fbc73b34705c74a197ca76f0035ec2d2c124b1bdba841a5bf84779b4d899b = build record
+== grype 0.120.0 re-gate amd64 on recorded 92-sbom-desk-557e3a6-20261126T062215Z-amd64.cdx.json (before key fetch and push; desk gate, no exception)
+matches 31, gate hits 0
+grype gate sign-amd64 PASS
+== grype 0.120.0 re-gate arm64 on recorded 92-sbom-desk-557e3a6-20261126T062215Z-arm64.cdx.json (before key fetch and push; desk gate, no exception)
+matches 31, gate hits 0
+grype gate sign-arm64 PASS
+-- C2 key-header scan (before-key-fetch) 2026-11-26T06:29:25Z: grep -rIlE -D skip -- '-----BEGIN [A-Z ]*(SIGSTORE|COSIGN) PRIVATE KEY-----' /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/, then rule v2 per file
+   grep rc=2 candidate files=18 real-hit files=0 synthetic blocks=18 unreadable/vanished-path messages=90 (paths only, never content)
+   synthetic (logged, not a fail): /Users/sheijden/Code/pka-wires/passkey-point-ts-ref/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-tap-adapter/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-app/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-3ccfbab/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-clientpkg/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-ef59c24-palamedes/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-pk2/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-8e24b22/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-aee4e84/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-ac1358d/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-displayname/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-combined/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-base-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-1f-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-bootstrap/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-demo-src/test/review-sc-scripts.test.ts synthetic=1
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-y_dft3n_/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-pr-xg4lri64/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-lock-drill-f39bzkm6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-drill-dnrt2i5g/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-gsnsqvi6/cloud-transitions.jsonl: Permission denied
+   C2 scan (before-key-fetch) done 2026-11-26T06:31:40Z: real=0 synthetic=18, PASS
+== registry auth (palamedes, token from ~/.config/pka/mack-dev-forge-package, not printed)
+Getting image list signatures
+Copying 2 images generated from 2 images in list
+Copying image sha256:95f0f8eef78b7f73375f3a74ca293124b1b324138767bc2f628dd83e3d5f9683 (1/2)
+Getting image source signatures
+Copying blob sha256:9fe30a51baf5f05edd0d0a1857946f647604a722940d3bf0bbfcf2ab81d32b51
+Copying blob sha256:5a926af014f5df0f90c5e0ed8a4ed813f711678485c2258f250a6941d8101abd
+Copying blob sha256:e7a07999c2c2316a029255c136f39f6cc7cfe6492fe05cf78bc4e64fa0a2b94b
+Copying blob sha256:af8ef3db9f50892a8c41ec27e5ea1519e939c27a5f8edeaead6436a37686e53b
+Copying blob sha256:2488ee42101f71a2759a17042799ad666b2e37490b44c70b3f8fd0ea24ffabe8
+Copying blob sha256:8fec79cf1f6724f2f7938008854fdbe012efdb89be768f83f87b84d85502b762
+Copying blob sha256:8fe25687cbe614b1dfb6e6d8200f28e325f0e4f66391dfe5a9c796a32b7c8961
+Copying blob sha256:4e48ec877f33c1b19a9932949a8592edad6129e55c0762cac5a0e71db2c53f89
+Copying blob sha256:90b7be0468ca26bd93492581a25823453723d4be7445d37efcbec8b28aa5ce9a
+Copying blob sha256:87cb03bc0b8e21cca7456d83223ac7f5b52f6172db3aaaf449d6b2e3b8764060
+Copying blob sha256:97de03a8b773884360ed09d98fd041c585dda4f8c8af8d188a75ae9dfe3bd612
+Copying blob sha256:e79abd4370963a370fa67c4c6aa71a3a5c3f1d6eb66d643fad1f1a24652b02cf
+Copying blob sha256:c5a09d625a35df80333d63e2e1a8fc4026dd80a62c3bf13087e55b5ea84b6b63
+Copying blob sha256:b45e9207b2f707258f930f101b2c828caca8bd4510d9047cd00c3f7e29d859b6
+Copying blob sha256:a1c974bbe4e4d2a74bce83827c9a130b28f03c36dfc278713350e602ff0f3e93
+Copying blob sha256:cb5766cd5587d78bb4886142be437c3ea8f4458fae58c2f0dbc589a6254a1a9e
+Copying blob sha256:b86b1b6c4735d432dd67ee7d4c0cb1cf95f1d792c777d1e382e6f11664bf9871
+Copying blob sha256:bd641f71638c633d1d354c9a07d948d5e60369c0e364ea3a572b7a62e4cbf1fe
+Copying blob sha256:f6a321d1d4da3398b71c65f5e2a51044470208fa52a6803b401680233dd7061c
+Copying blob sha256:2deabeaa011f95cd43b721b4f8f97c9be299ca9a7c6149f0a2c333392becc5eb
+Copying blob sha256:781655a7aa72dea7a0739d09e29cef2a60f960d26aaac9a98f057ebbae506e1b
+Copying blob sha256:9c9eb34b205bcd62d2d3cf36806c13b492b8d47354e5811741195294c52e2e60
+Copying blob sha256:99a8586fd5e1400d9d0b0ff8c7f8a579c431a7cd410622a2fc90311d88d3dd69
+Copying blob sha256:87061a4d525906508a5f9c9c88ee1227eccb82bc3f59d26ebbe5aade0fdc9013
+Copying blob sha256:2a2a7d30e456b1462d089ee7d472b9160648a39e66c3a78713738a95d4f6ad78
+Copying blob sha256:043705c6b338cdd7ec00e98c9a632328fb7b21f8bf11f5495263caf0db5b2a35
+Copying blob sha256:34ed5b20bc58c2ace07a55b7652ede2b8070564bcfacd30be250c9ce535a72e6
+Copying blob sha256:3d430236dd71472949d6b1530d18dcc6d823de308c3fbb06663ec6c89d1e36fd
+Copying config sha256:7ec230518ba4b918e0f15b531cef6966002e815578c4a1278e7ddbb854dd3604
+Writing manifest to image destination
+Copying image sha256:8dae6fd94a36cfdb4e019f5a6d35da6568f86cd2b25ea35cb0c18c933b8e9a2f (2/2)
+Getting image source signatures
+Copying blob sha256:3d18c4680dc569a4fdc7335a59251e789269cf66af4b79eb512dd6f858f6be34
+Copying blob sha256:5a926af014f5df0f90c5e0ed8a4ed813f711678485c2258f250a6941d8101abd
+Copying blob sha256:fc06be1f9dde17b23e002375a8487b08ce64eacf5d5212413527ea1814230f2a
+Copying blob sha256:6dd56866502a1d290f077d00ae1ca1b22f392e13249109e56f82ad22c4f12a6c
+Copying blob sha256:69279034c56c7ba185a431cd8fa98200a60a9e742db704438ed9a89abd01b568
+Copying blob sha256:f4026cf0e40690da40ccec538fc2e0838090db6d8c2d88cf9af8c1742c20d574
+Copying blob sha256:a73a5dbc52c87f0714e2d6fe37efee2b0c34ae3f057c3adf9fb27ff44bc17909
+Copying blob sha256:9274c72927d8a31523c2bbf6373c796e8d2f8682aa82a77fd0b392ec2a5896f7
+Copying blob sha256:13853f4473e2de96ca653609412c8a02626615b004b07fae2a6d60be91075b47
+Copying blob sha256:7a4315b45ade57a8d700913423ecf88ca7e25df33268ee9f6dbcfd8c8ea48c52
+Copying blob sha256:7af81d71c4a43e500f9d8367995b8aa40c84f22aad7bebfdab67451eceaf3187
+Copying blob sha256:89291a704d6b32d305db8e76569d5425f657f933291e409a19d123654d38aed4
+Copying blob sha256:e22cc342828f64dec04558cb7ee980b62529bd45236e4c0d0eb4242a7fcd422b
+Copying blob sha256:b45e9207b2f707258f930f101b2c828caca8bd4510d9047cd00c3f7e29d859b6
+Copying blob sha256:49525de48a012ab0b2a41f48b4737c1f4a205d907d56280cba0f4acd56ae887f
+Copying blob sha256:cea3905a52949ed6b11788410848ba87c5db527315b4c95e9c7456897b697405
+Copying blob sha256:b86b1b6c4735d432dd67ee7d4c0cb1cf95f1d792c777d1e382e6f11664bf9871
+Copying blob sha256:bd641f71638c633d1d354c9a07d948d5e60369c0e364ea3a572b7a62e4cbf1fe
+Copying blob sha256:f54adc726a0f533d5b94b9309b78f503b0096df1a094b76d98982bfe51bfba49
+Copying blob sha256:ffa85b04bfdf23de07931f1764b5ea0d9027afe5fa9a9c12699bbeb343135ccf
+Copying blob sha256:ed71d226b85c3c8a7140dac7fbd630da3491099f24918e6487a03a6f899022a2
+Copying blob sha256:a5a005e1e5c2b7773a812175b849d5154812c80fb35f336c6e9dfe44cd543a25
+Copying blob sha256:e60678634a8626c4a6167016fbd20028e4e4452b2580db6e6c6652f1f8be9732
+Copying blob sha256:5f313cb32131381ae5e602545ee367dc1368952cf6bcac003bf60dddd17591df
+Copying blob sha256:2a2a7d30e456b1462d089ee7d472b9160648a39e66c3a78713738a95d4f6ad78
+Copying blob sha256:518ca89b891724986fb18d643630ae744706ebb26c86d5ddc6c237a727d99279
+Copying blob sha256:bd70721c223fee017b79c6b3ecd6a8e99b4e3209ae6a5e8b478f768282dfaa94
+Copying blob sha256:2a5ca2505f49808b3da8c53c2fe428667cfadb76979f5fec044df5875c437b94
+Copying config sha256:7a1fbc73b34705c74a197ca76f0035ec2d2c124b1bdba841a5bf84779b4d899b
+Writing manifest to image destination
+Writing manifest list to image destination
+Storing list signatures
+pushed forge.bluejungle.net/palamedes/passkey-point-dotnet:desk-557e3a6 sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6 (list)
+== registry children (by digest): config digest must be the recorded image id
+amd64 child sha256:8cab42e752995eedeb501dc8dc93e016b3dcd54cf1e9869675b73928cd210fbe config sha256:7ec230518ba4b918e0f15b531cef6966002e815578c4a1278e7ddbb854dd3604 = recorded image id
+arm64 child sha256:1696cb4181bbbe8017305768bae7e7ba74fe57ec055a84c4fb7a32dd547bbf33 config sha256:7a1fbc73b34705c74a197ca76f0035ec2d2c124b1bdba841a5bf84779b4d899b = recorded image id
+== provenance predicate (SLSA v1; desk shape, both arches). C1: builder.id names host + machine
+prov-desk.json sha256 cb688f0791f19fe087b18b38a87321e10ae1babc216a33cd9854343d1a0841e1 builder.id: vdhinfra hack/ops/chg-2026-11-24-003-desk-557e3a6-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)
+F3: signing config /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/scripts/release/signing-config.no-tlog.json sha256 6a7a661ba892f8ef2fad0929704287187b4dc302ae07176f524669d1d98e4912 (pinned), rekorTlogUrls empty
+== cosign key via 1Password Connect (PP_COSIGN_SOURCE=connect path of sign-images.sh; values never printed)
+derived public key matches out-of-band key (DER sha256 6ad2a90a972cf633d34ac03640220cf0790d59e1e0e238294fa2760d31ad66e9)
+== sign + attest desk forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6
+Signing artifact...
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Signing artifact...
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Signing artifact...
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Using payload from: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-desk-sign.XZDQve/prov-desk.json
+Signing artifact...
+== key file removed; no key material left in the run's temp directory
+-- C2 key-header scan (after-key-removal) 2026-11-26T06:31:48Z: grep -rIlE -D skip -- '-----BEGIN [A-Z ]*(SIGSTORE|COSIGN) PRIVATE KEY-----' /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/, then rule v2 per file
+   grep rc=2 candidate files=18 real-hit files=0 synthetic blocks=18 unreadable/vanished-path messages=90 (paths only, never content)
+   synthetic (logged, not a fail): /Users/sheijden/Code/pka-wires/passkey-point-ts-ref/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-tap-adapter/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-app/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-3ccfbab/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-clientpkg/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-ef59c24-palamedes/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-pk2/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-8e24b22/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-aee4e84/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-ac1358d/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-displayname/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-combined/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-base-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-1f-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-bootstrap/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-demo-src/test/review-sc-scripts.test.ts synthetic=1
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-y_dft3n_/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-pr-xg4lri64/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-lock-drill-f39bzkm6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-drill-dnrt2i5g/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-gsnsqvi6/cloud-transitions.jsonl: Permission denied
+   C2 scan (after-key-removal) done 2026-11-26T06:34:07Z: real=0 synthetic=18, PASS
+== verify against the out-of-band key /Users/sheijden/Code/homelab-migration/passkey-point-cosign.pub
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6","digest":"sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6","type":"https://slsa.dev/provenance/v1"}
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6","digest":"sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8cab42e752995eedeb501dc8dc93e016b3dcd54cf1e9869675b73928cd210fbe (amd64 child, signed by sign --recursive)
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8cab42e752995eedeb501dc8dc93e016b3dcd54cf1e9869675b73928cd210fbe --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8cab42e752995eedeb501dc8dc93e016b3dcd54cf1e9869675b73928cd210fbe","digest":"sha256:8cab42e752995eedeb501dc8dc93e016b3dcd54cf1e9869675b73928cd210fbe","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:1696cb4181bbbe8017305768bae7e7ba74fe57ec055a84c4fb7a32dd547bbf33 (arm64 child, signed by sign --recursive)
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:1696cb4181bbbe8017305768bae7e7ba74fe57ec055a84c4fb7a32dd547bbf33 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:1696cb4181bbbe8017305768bae7e7ba74fe57ec055a84c4fb7a32dd547bbf33","digest":"sha256:1696cb4181bbbe8017305768bae7e7ba74fe57ec055a84c4fb7a32dd547bbf33","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify-attestation --type slsaprovenance1 forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the attestation.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"subject":[{"name":"forge.bluejungle.net/palamedes/passkey-point-dotnet","digest":{"sha256":"c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6"}}],"commit":"557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7","target":"desk","builder_id":"vdhinfra hack/ops/chg-2026-11-24-003-desk-557e3a6-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)"}
+C1: a verified attestation for desk lacks host vdhmini01 in builder.id; refusing
+auth file reset: {"auths":{}}
+EXIT 1 2026-11-26T06:34:08Z

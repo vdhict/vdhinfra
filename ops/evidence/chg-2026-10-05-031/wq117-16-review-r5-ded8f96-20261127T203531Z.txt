@@ -1,0 +1,16 @@
+chg-2026-10-05-031 wq-117 R5 review bbafd6e..ded8f96 (Heph). Started 20261127T203455Z (date -u).
+bundle ~/mypka-handoff/2026-11-27/mack-pp-wq117-r5-ded8f96.bundle sha256 7338539a663d7d3c499cf50d23c60ca438acf89ddef32a9cee138138dc755f15 = brief MATCH; cloned into scratch; bbafd6e is ancestor of ded8f96; ded8f96 = ded8f9678c73b0edbc81d7aea03197bb4679eda2.
+Files (7, +205/-32):
+  compliance/README.md (docs), compliance/compliance.yaml (grype block removed), compliance/grype.yaml (new),
+  scripts/compliance/grype.ts (new), scripts/compliance/run.ts, test/compliance-vulnerabilities.test.ts,
+  scripts/release/advisory-check.ts (+3/-2: reads grype pins from compliance/grype.yaml instead of compliance.yaml).
+  Note: advisory-check.ts is release tooling outside the listed paths; mechanical follow-on of the pin move, not app source. FLAGGED, not a stop.
+  App source (src/ etc.): none changed. .forgejo/workflows/compliance.yml: unchanged.
+Checks:
+  [PASS] DB by pinned URL, sha256 verified before import: downloadPinned() streams to a new file (flags wx), compares sha256, throws on mismatch; tar/import only run after both downloads verified. Pin must be 64 hex or throws.
+  [PASS] GRYPE_DB_AUTO_UPDATE=false, GRYPE_CHECK_FOR_APP_UPDATE=false, GRYPE_DB_VALIDATE_AGE=true, GRYPE_DB_MAX_ALLOWED_BUILT_AGE=<maxAgeDays*24>h, private GRYPE_DB_CACHE_DIR (mkdtemp). `grype db update` call removed.
+  [PASS] fail not warn: stale pin (checkGrypeDbAge, before download and again in vulnerabilities()), import rc!=0, status rc!=0, imported built != pinned built all throw -> main().catch -> exitCode 2; the workflow step `npm run compliance` has no continue-on-error, so the job goes red.
+Pin values (not judged, Mack checks): DB URL host grype.anchore.io, DB schema v6.1.10, built 2026-11-27T06:22:11Z, maxAgeDays 5; grype binary 0.120.0 (github.com release).
+Observation: no explicit success log line for "download verified"; success is shown by the absence of a sha256 mismatch error and the "preparing pinned grype" log line.
+New tests: SHA-256 mismatch refusal per asset before invoking the binary; stale pin rejected before download; fresh pinned DB import + scan env; DB age boundary.
+Verdict: in scope, PASS -> push.

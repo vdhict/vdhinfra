@@ -1,0 +1,10 @@
+# chg-2026-11-24-003 B2 rerun C7 release + post-check, k8s-engineer, measured 20261127T072242Z (date -u)
+07:19:1xZ driver: Job pp-ci-20261127t0706z-b2r2-c3b9b59 + ConfigMap pp-ci-runner-3a12dacc51 deleted ("job and configmap deleted (C7)")
+07:19:57Z pp-ci objects: configmap/kube-root-ca.crt only
+07:19:57Z node03 untainted; readback taints: none
+07:20:05Z ceph health: HEALTH_OK checks=[]; rook-ceph on node03 11 pods notReady=0 restarts=3 (= baseline); mgr active=b (no failover)
+07:20:05Z postgres16 primary=postgres16-2 target=postgres16-2 ready=3/3 Cluster in healthy state (stays on postgres16-2, Argus C7)
+07:20:05Z C3d pods: external-dns-cloudflare-external/-internal/-unifi node02 ready; cloudflared x2 node02+node01 ready; unifi-exporter node01 ready
+07:20:05Z flux kustomizations not Ready 0/142; helmreleases not Ready 0/70
+07:22:42Z dragonfly-0 master node01, dragonfly-1 replica node02, dragonfly-2 replica node03 all Ready (was starting at 07:20:05Z); ceph HEALTH_OK
+CiliumCIDRGroup pp-ci-house-wan re-applied by the driver with the same source, left in place (as 114)

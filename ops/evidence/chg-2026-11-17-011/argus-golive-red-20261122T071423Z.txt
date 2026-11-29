@@ -1,0 +1,73 @@
+chg-2026-11-17-011 Argus on the 22-11 G4 RED (61-go-20261122T065949Z.txt), driver 77a53af8 (== a54b39be == A 341387af), alert 213a2aa7.
+Read-only. Helper 7f734851 (shasum before use), python -I -B, commands state/transitions/routes/root-owned only. No secrets, no family content.
+Verdict: qa_failed. The RED is TRUE as a signal but the cause is not the one Atlas gave. Do NOT add NotMoney to the whitelist.
+
+== 1 Cause (measured)
+ - The G4 trip is billing 402 billing_error (driver line 33; 3a "billing 402 billing_error"). cloud_alert.is_money() (l.136-140) is TRUE
+   for it, so off(same_month_200) must give FamilyCloudMoneyCandidate (MONEY_TO_OWNER=false, l.255). The driver whitelist
+   anticipated exactly that. It got FamilyCloudSameMonth200NotMoney instead = a misclassification.
+ - Why: cloud_alert.main() reads the CURRENT cloud-off.json once per run (l.218 off = current_off()), not the off state at
+   transition time. Timeline: probe 1 same_month_200 07:05:14Z, swap-prev 07:05:23Z, probe 2 cleared 07:05:25Z (date -u -r on
+   1795331114/1795331125). The alert run that saw both lines was 07:10:01Z (changes.jsonl: NotMoney + On, both loki_ns 17953314015..).
+   cloud-off.json was gone by then -> off None -> is_money False -> NotMoney.
+ - Proof in live state: family-cloud-alert-state dedupe == ["None|2026-11"] (key = off ts|month with off None), cursor 1795331125.688.
+ - So: a driver SEQUENCING defect (3e removes the off file inside the same */5 alert window as 3d). It is not a whitelist omission
+   and not a live fault. Adding NotMoney to the allowed set would accept a money misclassification and leave the money path unproven.
+ - Could it have been caught: the dry run never runs G4. Heph's drill (heph-build-drill 074608Z l.41) tested 403 -> NotMoney with
+   the off file PRESENT. My own g9g3 review (180406Z l.235) wrote "classifies by the CURRENT off-file fields" and passed it
+   without walking 3d->3e against the */5 cadence. A-F7: own miss. A 10-minute simulation of 3d/3e timing would have shown it.
+
+== 2 Minimal driver fix (golive.sh at 77a53af8, line numbers of that file)
+ a) After l.450 (gate "G4 3d"), BEFORE swap-prev l.452:
+    waitfor 420 "alerts_since '$G4ISO' | gall FamilyCloudMoneyCandidate"
+    chk "3d alert: billing same_month_200 -> exactly ONE team FamilyCloudMoneyCandidate, no NotMoney/MoneyReopen" \
+      "[ \"\$(alerts_since '$G4ISO' | grep -c FamilyCloudMoneyCandidate)\" = 1 ] && ! alerts_since '$G4ISO' | gall -E 'NotMoney|MoneyReopen'"
+    gate "G4 3d alert" R4
+ b) l.469-470 replace the whitelist by the exact multiset, all warning:
+    [ "$(alerts_since "$G4ISO" | jq -sc '[.[].alert]|sort')" = '["FamilyCloudMoneyCandidate","FamilyCloudOff","FamilyCloudOn"]' ]
+      && [ -z "$(alerts_since "$G4ISO" | jq -r 'select(.severity!="warning")|.alert')" ]
+    MoneyCandidate REQUIRED once; FamilyCloudSameMonth200NotMoney FORBIDDEN (not required, not allowed).
+ c) l.458 (3e): "cleared-g4- length == 1" will be RED on any rerun because cloud-off.cleared-g4-20261122T070523Z.json stays.
+    Capture the swap tag in a var before l.452 and check index("cloud-off.cleared-g4-$TAG.json") instead.
+ Tests (test-golive-snippets.sh, stubbed alerts_since): {Off,NotMoney,On} -> RED; {Off,MoneyCandidate,On} -> GREEN;
+   {Off,On} -> RED; MoneyCandidate x2 -> RED; any critical -> RED; 3e with a prior cleared-g4-<old> + this run's tag -> GREEN;
+   static order test: the MoneyCandidate waitfor line number < the swap-prev line number.
+   test-cloud-guards.py: billing-402 off + off/billing, off/same_month_200, then off file moved + on/probe, ONE alert run ->
+   NotMoney (documents the race); same with an alert run between -> MoneyCandidate.
+ F7-b LOW (next cloud_alert revision, NOT for the rerun, keeps ALERTPY 213a2aa7): when off is None for a same_month_200 line,
+   do not key the dedupe on "None" and alert "Unclassified" instead of NotMoney. Production reach is small: a real
+   same_month_200 keeps the off file, so only a manual reopen within 5 min hits it. But with MONEY_TO_OWNER=true it would downgrade
+   an owner money item, so it must be fixed before that flip (D-F1).
+
+== 3 State now and the rollback end state (07:12Z, read-only)
+ - p3 hermes-profiel-3-65db987f96-xjzc7: off false; off_files [aborted-g4-20261121T064806Z, cleared-1795331125, cleared-g4-20261122T070523Z];
+   all files reg 10000:10000; usd 0.220886 (p3 0.220826 + 2 probes); plugin 99fb4183; root_owned 0 errors 0 scanned 23;
+   transitions since 1795331125 == [["on","probe"]]; routes since 1795331126 == [].
+ - CNP in the cluster matching cloud/offgate/lock: only the job CNPs (family-cloud-alert-job/lock-job/probe-job). No *-cloud, no offgate.
+ - CronJobs: probe suspend true; lock last success 07:12:04Z; alert last success 07:10:04Z. Probe Jobs today: 2 (spent).
+ - "A stays dark" is the designed R4 end state (l.170, l.502). It is money-safe: off false, but p3 egress has no CNP, the probe is
+   suspended and the lock is armed. Correction: the driver text "cloud state left fail-closed" is wrong for the STATE (off false).
+   It is fail-closed only by NETWORK. Availability: a p3 turn may pay the cloud timeout before the Studio answers (S-F4 class).
+   Unmeasured: 0 routes since the clear.
+
+== 4 Rerun plan
+ - Day: NOT 22-11 (T3 2/2 spent; RED after 3d spends the day). Earliest Mon 23-11, from 07:40 local. Last: Thu 26-11.
+   DACK lapses 2026-11-27T00:00:00Z; S3 needs the month to still be 2026-11.
+ - Blocker: with A on main, C1 cannot pass (base == A, no 82fafe60 -> 99fb4183 diff) and A cannot be re-picked (empty pick).
+   So R2 "only B'" does NOT work with this driver.
+   Choose ONE:
+   (i) recommended: revert 341387af on main today as its own change line. Snapshot p3 first (VolSync manual).
+       Canary: p3 Ready, restarts 0, plugin 82fafe60, Secret tar a901743e, root_owned 0, egress still closed.
+       Auto rollback = revert the revert. root_owned is 0 now, so the seed-once restart is safe.
+   (ii) a new driver "--a-live" mode: skip step 2, verify A on main + p3 = 99fb4183, run from 3. Larger diff; its own Argus review.
+ - R0 (after (i)): off false; off_files == exactly the three names above; transitions after 1795331125.688 == []; call_while_off 0;
+   usd 0.220886 or explained; lock not latched; offgate absent; alert cursor >= 1795331125.688; p3 plugin 82fafe60;
+   origin/main p3 blob == 2b5f452c; root_owned 0; 0 probe Jobs this UTC day; probe suspended; last lock/alert runs ok.
+ - R1 abort-archive: DROPPED. There is no cloud-off.json; the helper would refuse "no cloud-off.json".
+   The R0 read-only state check replaces it.
+ - R2 new rebuild: origin/main (with the revert) + the fix commit F + pick ce676846 -> A' + 764e8558 -> B'.
+   Hashes stay except DRIVER and the snippet-test count.
+   Argus reviews F once (diff + tests re-run) and states the new DRIVER sha before R3. R3/R4 as in F6 section 7.
+
+== 5 Digest (D-C2) 2026-11-22: lock latched: no (lock-state last_run off false triggers [] 07:12:04Z; offgate absent).
+— Argus

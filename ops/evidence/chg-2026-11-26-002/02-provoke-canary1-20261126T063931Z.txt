@@ -1,0 +1,21 @@
+step 1 provoke: commit ae15ed549545be8990f0b31b52b68d756585fc0c pushed to main 2026-11-26T06:38:50Z (07:38:50 CET; 70 s before the self-set 07:40 window, after the 06:05Z probe which reported not_off; no conflict)
+  flux dry-run diff: exactly 'CiliumNetworkPolicy/family-ai/hermes-profiel-3-cloud deleted'
+  ks family-ai-network-policies Ready at ae15ed54; CNP hermes-profiel-3-cloud NotFound; other 20 CNPs name/generation/RV == baseline (md5 8797b9e2e433903b1d3ba7dff887bf08)
+step 2 canary 1 start 2026-11-26T06:39:31Z
+  TURNSTART 1795675172.598
+  TURNEND 1795675195.076
+  PASS fallback-canary1: turn http=200 chars=99 secs=22.5
+  PASS synthetic account deleted
+  RESULT GREEN
+  route records p3 in [TURNSTART-2, TURNEND+5]:
+    {"routes": [["studio", "cloud_failed"]]}
+  p3 state after:
+    {"month":"2026-11","usd":0.45742800000000006,"p3_usd":0.4572480000000001,"p2_usd":0.0,"off":false,"off_files_n":7,"plugin_sha":"99fb4183deb1793c","settings_sha":"f91318cd801b73a7"}
+  p3 log lines in the canary window (failure line only, no content):
+    family-cloud: cloud call failed (ConnectError); status none; studio fallback; failures since start: 1
+  pods:
+    hermes-profiel-1-69b8899cc5-cr94t   446a0c6a-de50-4698-af59-2e6255b308b7   true   0
+    hermes-profiel-2-6ff4968bbb-85mbg   02910867-1b06-4458-9e67-480a99991d7f   true   0
+    hermes-profiel-3-65db987f96-kkz7l   f4b00a44-5a19-42bf-bc3e-cf7b0bdab2fe   true   0
+    hermes-profiel-4-6bb5849cbf-pps92   ac74ecdd-8df7-4c3a-9ced-0593335aaf29   true   0
+end 2026-11-26T06:39:55Z

@@ -1,0 +1,10 @@
+== c5 dry k8s-engineer 20261126T175027Z job travel-vdh-stage-c8383dd-202611261750 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735
+cronjob suspend before: true
+active travel-vdh jobs: 0
+-- job spec vs the d33085b job spec (saved; == noon 0e4a7d4 == 21-11 job), template excl. generated fields
+  pod template == d33085b job (== noon == 21-11) except image + WIRE_IMAGE env
+  image: forge.bluejungle.net/wires-publisher/cluster-wires@sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735; envFrom: [{"configMapRef":{"name":"travel-vdh-config-5fbh42tgf6"}}]; WIRE_MODE in configmap: shadow
+-- server dry run
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-stage-c8383dd-202611261750 created (server dry run)
+  job.batch/travel-vdh-stage-c8383dd-202611261750 created (server dry run)
+== dry only

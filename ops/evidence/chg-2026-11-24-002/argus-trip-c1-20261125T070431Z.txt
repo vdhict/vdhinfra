@@ -1,0 +1,28 @@
+Argus ruling on C1 (argus-trip-bump-20261125T062318Z.txt), chg-2026-11-24-002. Measured 20261125T070431Z. Read-only.
+
+INPUTS
+- ./ops/ops agr show AGR-042 --text: ACTIVE, register main 462eb830 (2026-10-30), line-sha256 18b4a96b9cfc014d.
+  Entry holds owner additions dated 2026-10-14 (hotel check-ins, rental cars) and 2026-10-20 (check-in allowed),
+  standing for every trip incl. co-travellers; never pay, book or change. Tool marks commit author "unverified".
+- Larry handoff 2026-11-25 080330 point Trip 2: relayed owner quote of 23-11 about an earlier check-in; asks to keep job.
+
+RULING: C1 NOT MET.
+R1 The dated owner words are part of the AGR-042 register line itself. They strengthen the scope of the AGR
+   (check-ins are clearly in scope), but they are still "the AGR". Safeguard: an Active AGR is never the only
+   proof for speaking for the owner. The relayed 23-11 quote is a relay and adds no proof (AGR-075 makes it
+   acceptable for approval, not for the safeguarded categories).
+R2 The flow is new in kind, not only in instance: identity document number, date of birth, address, phone and a
+   signature image submitted unattended to a third-party site. A signature is speaking for the owner in the
+   strictest sense. AGR-042 does not mention identity documents or signatures. A direct confirmation is needed.
+MINIMAL ACCEPTABLE PROOF
+P1 The owner himself, not via relay: typed in an interactive Atlas session after Atlas shows the exact flow
+   (site host, field list incl. document number + DOB + signature, from 05-12, standing per trip or this stay only),
+   logged "interactief bevestigd"; or a signed approval file (pka-approve). One confirmation may be standing for
+   this flow class; record which. Co-travellers' documents: separate explicit mention needed if ever in scope.
+"STAYS LOADED UNTIL 04-12, THEN UNLOADED WITHOUT PROOF": ACCEPTABLE ONLY IF FAIL-CLOSED BY MACHINE.
+F1 Loaded now is fine: POST is refused before 2026-12-05 (PostRefused, E-hotelsite). A human promise to unload
+   on 04-12 is not fail-closed. Required: either a launchd/cron step that unloads the job (or forces dry-run) at
+   2026-12-04 by itself unless the proof record exists, or a code gate where live POST also requires a proof
+   marker file; absent marker = dry-run. Verify by readback before 2026-12-05 07:15 Europe/Amsterdam.
+
+— Argus

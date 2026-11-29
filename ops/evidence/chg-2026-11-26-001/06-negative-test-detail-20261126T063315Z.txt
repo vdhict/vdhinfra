@@ -1,0 +1,15 @@
+# negative test detail 20261126T063315Z
+== POST snapshot pod-0, -v=8 (status + body only)
+I1126 07:33:15.227504   32256 create.go:114] "Response Body" body="{\"status\":\"error\",\"errorType\":\"unavailable\",\"error\":\"admin APIs disabled\"}"
+== control: GET a non-admin endpoint via same proxy path
+{"status":"success","version":"3.7.2"}
+== in-pod direct (no apiserver proxy): POST snapshot from prometheus container
+  HTTP/1.1 500 Internal Server Error
+wget: server returned error: HTTP/1.1 500 Internal Server Error
+command terminated with exit code 1
+== snapshots dir on pod-0 (must contain nothing new)
+ls: /prometheus/snapshots: No such file or directory
+command terminated with exit code 1
+== new alert InfoInhibitor flux-system: inhibited alerts in flux-system
+CPUThrottlingHigh pending info 
+InfoInhibitor firing none 

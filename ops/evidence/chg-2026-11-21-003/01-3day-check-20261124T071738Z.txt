@@ -1,0 +1,17 @@
+evcc 3day check Tue Nov 24 07:17:38 UTC 2026
+pod evcc-55b77d7554-6rbsw restarts=0 image 0.319.1 start 2026-11-21T06:32:08Z
+logs visible from 2026-11-21 07:32 local (full window), lines=    3089
+charge_start=0 retry=0 tesla errors=0; ERROR total 3043 (pv HA growatt unknown/404 ~2900, TWC 172.16.3.61 timeouts ~16)
+1454 pv 1 power: jq: query failed: tonumber cannot be applied to "unknown": invalid number
+1433 pv 1 energy: jq: query failed: tonumber cannot be applied to "unknown": invalid number
+  37 pv 1 power: Get "http://172.16.2.237:8123/api/states/sensor.growatt_4000tl_growatt_4000tl_
+  34 pv 1 energy: Get "http://172.16.2.237:8123/api/states/sensor.growatt_4000tl_growatt_4000tl
+  23 pv 1 energy: unexpected status: 404 (Not Found) GET http://172.16.2.237:8123/api/states/se
+  12 pv 1 power: unexpected status: 404 (Not Found) GET http://172.16.2.237:8123/api/states/sen
+   9 charge currents: Get "http://172.16.3.61/api/1/vitals": dial tcp 172.16.3.61:80: i/o timeo
+   7 charge power: Get "http://172.16.3.61/api/1/vitals": dial tcp 172.16.3.61:80: i/o timeout
+   4 grid power: Get "http://172.16.3.178/api/v1/data": context deadline exceeded (Client.Timeo
+   3 set charge current limit 16A: asleep
+   3 grid power: Get "http://172.16.3.178/api/v1/data": dial tcp 172.16.3.178:80: i/o timeout
+   3 charger status: Get "http://172.16.3.61/api/1/vitals": dial tcp 172.16.3.61:80: i/o timeou
+snapshot evcc-data-pre-0319-20261121t063007z readyToUse=true restoreSize=1Gi

@@ -1,0 +1,7 @@
+# chg-2026-11-26-004 consumers of /volume1/minio, measured 2026-11-26T08:08:05Z
+NAS SYNO.Core.CurrentConnection list (NFS rows, user field dropped):
+  172.16.2.81 descr=minio (mounted since 2026/11/23 01:24:38 local)
+  172.16.2.82 descr=- ; 172.16.2.83 descr=- (other NFS shares)
+Cluster: only pod using PV minio-nfs (172.16.2.246:/volume1/minio) = storage/minio-7666797f7b-2wskr on vdhclu01node01 (172.16.2.81)
+minio-offsite-mirror talks S3 to minio.storage.svc:9000, no NFS mount
+All consumers inside 172.16.2.0/23 (172.16.2.0-172.16.3.255): YES

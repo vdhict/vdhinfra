@@ -1,0 +1,5 @@
+G4 proof d, c1 normal, 20261124T221354Z: RED.
+2x launchctl kickstart gui/501/com.sander.pka-chase-c1 (22:06:56Z, 22:09:34Z): both last exit 1, 'c1 failed' = export_changes.py subprocess timeout (120 s in i9-chase-c1-export.py); second run measured 121 s.
+same export by hand, foreground, v2 list: rc=0 in 22 s, export_changes: 29 changes, 0 left out
+cProfile: ~66 s in client_filter.hits over 6324 hook lines = 21,027,274 HMAC digests (client_filter.has/digest); launchd ProcessType Background + LowPriorityIO pushes it past 120 s.
+previous code 3a7a6b2 + v1: last good push 2026-11-24T22:02:19Z. Effect now: c1 fails closed every 900 s, no push, old exchange file stays; alert watcher (wires.conf chase-c1, mtime 7200 s) stays quiet because the failure line refreshes c1.log.

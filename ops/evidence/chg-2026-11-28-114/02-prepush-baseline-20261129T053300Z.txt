@@ -1,0 +1,24 @@
+# chg-2026-11-28-114 02: pre-push baseline 20261129T053300Z (date -u), read-only. KENNIS_BASE for hack/ops/chg-2026-11-28-114-check.sh = 02-kennis-base-20261129T053300Z.json
+ready hermes-profiel-1=1 image=docker.io/nousresearch/hermes-agent:v0.22.5@9c5561579f3f
+ready hermes-profiel-2=1 image=docker.io/nousresearch/hermes-agent:v0.22.5@9c5561579f3f
+ready hermes-profiel-3=1 image=docker.io/nousresearch/hermes-agent:v0.22.5@9c5561579f3f
+ready hermes-profiel-4=1 image=docker.io/nousresearch/hermes-agent:v0.22.5@9c5561579f3f
+ready open-webui=1 image=ghcr.io/open-webui/open-webui:v0.11.4@9591b13f1384
+ready kennisdienst=1 image=ghcr.io/open-webui/open-webui:v0.11.4@9591b13f1384
+ready gezinsdienst=1 image=docker.io/library/python:3.13-slim@7c61056e61ac
+ready egress-proxy=1 image=docker.io/ubuntu/squid:6.13-25.04_edge@3de2e64f0ca6
+ready web-extract=1 image=docker.io/library/python:3.13-slim@7c61056e61ac
+chat /health via 172.16.2.241: 200
+chat /health via 172.16.2.253: 200
+B11 p2 372a47adaf8c lesstof/__init__.py
+B11 p2 82fafe60ce93 model-providers/family-cloud/__init__.py
+B11 p3 372a47adaf8c lesstof/__init__.py
+B11 p3 99fb4183deb1 model-providers/family-cloud/__init__.py
+owui overlay service--owui_bijlagen--__init__.py live: 0dcae50efdf4
+flux family-ai-open-webui: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+flux family-ai-kennisdienst: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+flux family-ai-web: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+flux family-ai-network-policies: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+flux family-ai-hermes: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+flux lldap: True refs/heads/main@sha1:1dc79915d8b2f0385f1d4793996aa697deb4d332
+-- Heph

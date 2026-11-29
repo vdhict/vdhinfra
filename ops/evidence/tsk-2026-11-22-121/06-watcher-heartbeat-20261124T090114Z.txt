@@ -1,0 +1,32 @@
+tsk-2026-11-22-121 / chg-2026-11-24-001 (local id; renumber at commit) — Larry 095439: heartbeat for com.sander.pka-hh-bigmodel-watch.
+Written 20261124T090114Z (date -u). Synthetic tests only; no real alert sent.
+
+1. PATTERN COPIED: Studio wires wispr-drop / plaud-drop = health.json with last_success (jsonfield age row) + consecutive_failures
+   (failcount row, column = maximum, alert when > max), read hourly by com.sander.pka-heartbeat-check on the Studio (role vdhllmsrv01).
+2. WATCHER STAMP: hack/ops/studio/hh-bigmodel-watch.sh now writes ~/.local/state/pka-hh-bigmodel-watch/health.json (dir 0755, file
+   0644, atomic) {last_run, last_ok, consecutive_failures}. OK = /api/ps answered valid JSON; fail = unreachable/invalid.
+   Test (separate state ~/.cache/hhwatch-test, PS_URL to closed port 9): 3 runs -> consecutive_failures 3, no last_ok; one ok run ->
+   last_ok set, failures 0.
+   Real: kickstart 08:55:53Z -> stamp 08:55:53Z; next SCHEDULED run 09:00:54Z -> last_run/last_ok 09:00:54Z, failures 0
+   (log "09:00:53Z ok none").
+3. HEARTBEAT ROWS (pka-wires/alert wires.conf, after the wispr rows):
+     vdhllmsrv01|hh-bigmodel-watch|1200|jsonfield:$HOME/.local/state/pka-hh-bigmodel-watch/health.json:last_ok
+     vdhllmsrv01|hh-bigmodel-watch-failing|2|failcount:$HOME/.local/state/pka-hh-bigmodel-watch/health.json:consecutive_failures
+   Branch hh-bigmodel-watch-heartbeat commit 179ddab, fast-forward of main c8c2a98; tests/run-all.sh all rc=0 (no real push).
+   Pushed to remote mini (~/backups/pka-wires-alert.git): main + branch = 179ddab.
+   Deployed with the repo's own ./deploy-to-mini.sh studio-host (rsync + install.sh; heartbeat-check re-bootstrapped, hourly) and
+   ./deploy-to-mini.sh mini-host. Readback: Studio ~/pka-alert/wires.conf and ~/.config/pka-alert/wires.conf lines 977-978;
+   Mini ~/.config/pka-alert/wires.conf == repo. Studio deploy also brought the Studio copy level with main (it lagged since 20-11:
+   Mini-only rows, one test, .gitignore). pka-heartbeat-check --dry-run on the Studio: "ok wire=hh-bigmodel-watch",
+   "ok wire=hh-bigmodel-watch-failing consecutive=0 max=2", checked=8 stale=0.
+4. SYNTHETIC ALERT TEST (copy of pka-heartbeat-check in Studio ~/.cache/hbtest, HOME/config/state redirected, PKA_ALERT_BIN = stub
+   that only appends to a file; wires.conf = the two rows):
+   A fresh stamp, 0 failures -> no alert, checked=2 stale=0.
+   B last_ok 25 min old -> STUB-ALERT hh-bigmodel-watch "has not succeeded ... grace exceeded", stale=1.
+   C fresh, consecutive_failures 3 -> STUB-ALERT hh-bigmodel-watch-failing "failed 3 runs in a row ... exceeded maximum (2)".
+5. CAVEATS
+   - Detection latency = 20 min grace + up to 60 min hourly sweep (~80 min worst case).
+   - Heartbeat alerts go through pka-alert's default class (team channel, ntfy priority 4) like every other heartbeat row: by day
+     that is NOT silent; 23:00-07:00 pka-alert clamps to priority 2. The watcher's own 30B+ alert uses --info (priority 2).
+     A silent heartbeat would need a per-wire class option in pka-alert (not built).
+   - Rollback: git revert 179ddab in pka-wires/alert, push mini, ./deploy-to-mini.sh studio-host (+ mini-host).

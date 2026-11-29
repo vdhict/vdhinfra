@@ -1,0 +1,3 @@
+# measured 20261124T114414Z: run 20261124T114356Z minted token id 187 then failed: forge-pg-1 is a replica since a CNPG failover (pg_is_in_recovery=t; primary forge-pg-2), so restriction INSERT and finally-DELETE failed. Token never used by git (failed before askpass/push).
+cleanup on forge-pg-2: token rows chg-2026-11-24-002%: 0
+branch mack/2026-11-24-ci-test-cmd on forge: 0

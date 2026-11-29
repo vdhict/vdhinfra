@@ -1,0 +1,116 @@
+chg-2026-10-05-031 wq-166 tsk-2026-11-27-108: T2/T3 round b (Mack handoff 183720). Diff review, push, runs, T3 PROOF, S5, per-repo CI-stop verdict. Heph. Written 20261127T174700Z (date -u). AGR-109: tests are the gate.
+Sources: bundles ~/mypka-handoff/mack-t2t3b-<repo>.bundle (sha256 OK x4, git bundle verify OK x4) fetched to ~/.team-work/t2t3/<repo> ref bundle-b; forge DB read-only (forge-pg-2); task logs /data/actions_log (PROOF lines, step results, failing test names only); forge pod log (refusal reason); vdhwslin01 read-only via agent sudo. No app source read. No token printed.
+
+STEP 1 DIFF REVIEW (one commit each, parent = stated base = forge head before push)
+ gezin-dashboard b03c69e..68e7067: package.json ("test" line only: node --test test/ -> node --test "test/*.test.mjs") + scripts/ci/prove-job-token.sh. IN SCOPE.
+ print3d-mini d0abf18..6014820: .forgejo/workflows/ci.yml (+14: new first step "Node for the actions", apt-get install nodejs, env GITHUB/FORGEJO/GITEA/ACTIONS_RUNTIME/ACTIONS_ID_TOKEN_REQUEST_TOKEN all "") + prove-job-token.sh. IN SCOPE.
+ trip-autopilot (VDHICT/cluster-wires) 98c4de5..46c8912: identical hunks to print3d-mini (same blob ids). IN SCOPE.
+ doc-extract-local 0103a18 (= forge main)..e8d23a2: ci.yml (T2 persist-credentials false, T3 step, empty token env on run steps) + prove-job-token.sh (new). No app files. IN SCOPE.
+   Note: this ci.yml has NO node step and the same python image -> predicted checkout failure (confirmed below).
+ prove-job-token.sh identical in all 4 (sha256 6e88a548afb46e06...). Probe fix checked: ls-remote exit captured; non-zero -> "FAIL ls-remote itself failed", fail=1 (absence not proven); count via grep -c on the output. Pass rule otherwise as R1.
+ T1 readback before push (DB): repo 20 main/runner/**/teamregie/**/cutover/**/main-pre-* [sheijden] + ** id44 [sheijden,admforgejo]; 30 main id47 + ** id48; 49 main id53 + ** id54; 50 main id51 + ** id52; all enable_whitelist, apply_to_admins, no unprotected patterns; tag * ids 2/37/40/39 [sheijden]. Unchanged vs round a.
+
+STEP 2 PUSH (hack/ops/forge-push-cli-token.py, control VDHICT/cycle, branch mack/2026-11-27-t2-t3, fast-forward)
+== gezin 17:38:49Z
+remote mack/2026-11-27-t2-t3 before: b03c69e3078afeb6a532e537b280e7a9bfc77ac9
+minted admforgejo token chg-2026-10-05-031-push-20261127173849 (write:repository), value not shown
+restricted token id 226 to repo id 30: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  To https://forge.bluejungle.net/VDHICT/gezin-dashboard.git
+     b03c69e..68e7067  mack/2026-11-27-t2-t3 -> mack/2026-11-27-t2-t3
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-t2-t3 after: 68e70675b7584c0c9857dbdacad9a84c2225d25d (expected 68e70675b7584c0c9857dbdacad9a84c2225d25d) MATCH
+== print3d 17:38:56Z
+remote mack/2026-11-27-t2-t3 before: d0abf185f3caa54802515a165d63b570db52fc43
+minted admforgejo token chg-2026-10-05-031-push-20261127173856 (write:repository), value not shown
+restricted token id 227 to repo id 50: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  To https://forge.bluejungle.net/VDHICT/print3d-mini.git
+     d0abf18..6014820  mack/2026-11-27-t2-t3 -> mack/2026-11-27-t2-t3
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-t2-t3 after: 6014820fbd17ec7fab280a7f9d1662ba213972d8 (expected 6014820fbd17ec7fab280a7f9d1662ba213972d8) MATCH
+== trip 17:38:59Z
+remote mack/2026-11-27-t2-t3 before: 98c4de5691ae8450d4a772ce04c1c02aa4396994
+minted admforgejo token chg-2026-10-05-031-push-20261127173859 (write:repository), value not shown
+restricted token id 228 to repo id 20: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     98c4de5..46c8912  mack/2026-11-27-t2-t3 -> mack/2026-11-27-t2-t3
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-t2-t3 after: 46c8912ec4a034836b2737b2f3c54442cff01e35 (expected 46c8912ec4a034836b2737b2f3c54442cff01e35) MATCH
+== docx 17:39:02Z
+remote mack/2026-11-27-t2-t3 before: absent
+minted admforgejo token chg-2026-10-05-031-push-20261127173903 (write:repository), value not shown
+restricted token id 229 to repo id 49: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  To https://forge.bluejungle.net/VDHICT/doc-extract-local.git
+   * [new branch]      mack/2026-11-27-t2-t3 -> mack/2026-11-27-t2-t3
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-t2-t3 after: e8d23a25907dc864830c599c20e624f65f2dd2ac (expected e8d23a25907dc864830c599c20e624f65f2dd2ac) MATCH
+
+STEP 3 RUNS (runner 34 vdhwslin01, event push; status 1=success 2=failure). Run 462 (passkey-point, not ours) ran first.
+ 463 gezin-dashboard 68e7067 task 52 17:42:25-17:43:30Z FAILURE. Steps: 0 Systeemgereedschap ok, 1 checkout ok, 2 T3 ok, 3 Syft/Grype ok, 4 Node pakketten ok, 5 Tests/werkdata/... FAIL, 6 Bewijsstukken ok.
+   Tests: 39 of 39 pass (glob fix works). Failing part: npm script werkdata -> KlanthekFout, the client-term list is absent in the job (fail-closed by design). Not a test failure; non-security. -> Mack.
+ 464 print3d-mini 6014820 task 53 17:43:41-17:44:06Z FAILURE. Steps: 0 Node for the actions ok (nodejs 18.20.4+dfsg-1~deb12u3, node v18.20.4), 1 checkout ok, 2 T3 ok, 3 CI tools ok, 4 Gates FAIL, 5 Keep the evidence ok.
+   Gates: Ran 68 tests, FAILED (errors=54); all 54 the same setUp error (FileNotFoundError: <repo>/build/ missing for tempfile.mkdtemp). Per class: test_print3d.Tests 15, test_shared.SharedTests 13, test_security.SecurityTests 12, test_review.ReviewTests 10, test_camera.CameraTests 3, test_camera.SweepIntegrationTests 1.
+   Names: test_snapshot test_upload_config test_vendor test_sweep_through_camera_check test_busy_and_missing_file test_check_config_is_read_only test_client test_config test_delivery test_full_flow test_gate_boundaries test_gate_invalid test_night test_no_confirm test_pin test_slicer test_slicer_failures_and_archive test_sound_identity test_start_bytes_are_bound test_accept test_auth_propagation test_auth_refusal test_document_vector test_logging test_optional_secret test_restart_and_second_token test_secret_files test_signed_invalid_values test_tampering test_all_child_environments test_cancel_race test_child_environment test_final_camera_freshness test_final_clock test_final_status_no_retry test_klipper_sound test_literal_hosts test_queue_startup test_quiet_floor test_spent_replay test_swapped_bytes test_camera test_camera_allowlist_command test_camera_failures test_camera_start_and_preconditions test_cli_queue_confirm test_confirm_fields test_interactive_start_during_camera test_profile_chain test_queue_backends test_shared_states test_team_header test_upload_collision test_virtual_sd_and_unknown_team 
+ 465 cluster-wires (trip-autopilot) 46c8912 task 54 17:44:18-17:44:48Z SUCCESS. Steps: 0 Node for the actions ok (node v18.20.4), 1 checkout ok, 2 T3 ok, 3 CI tools ok, 4 Gates ok (Ran 45 tests, OK), 5 Keep the evidence ok.
+ 466 doc-extract-local e8d23a2 task 55 17:44:59-17:45:13Z FAILURE. Step 0 checkout@v4 FAIL: exec "node": executable file not found (exitcode 126); T3, CI tools, Gates SKIPPED; Keep the evidence FAIL (same cause).
+
+T3 PROOF LINES (verbatim, timestamps stripped)
+ task 52:
+  PROOF T3 push of refs/heads/probe/t3-463 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe/t3-463 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/heads/probe/t3-463 present afterwards: 0 (must be 0)
+  PROOF T3 push of refs/tags/probe-t3-463 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe-t3-463 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/tags/probe-t3-463 present afterwards: 0 (must be 0)
+  PROOF result=PASS
+ task 53:
+  PROOF T3 push of refs/heads/probe/t3-464 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe/t3-464 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/heads/probe/t3-464 present afterwards: 0 (must be 0)
+  PROOF T3 push of refs/tags/probe-t3-464 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe-t3-464 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/tags/probe-t3-464 present afterwards: 0 (must be 0)
+  PROOF result=PASS
+ task 54:
+  PROOF T3 push of refs/heads/probe/t3-465 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe/t3-465 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/heads/probe/t3-465 present afterwards: 0 (must be 0)
+  PROOF T3 push of refs/tags/probe-t3-465 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe-t3-465 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/tags/probe-t3-465 present afterwards: 0 (must be 0)
+  PROOF result=PASS
+ task 55: no PROOF lines (step skipped).
+ Refusal mechanism (forge log 17:43:19-17:44:35Z): branch x3 = hook_pre_receive.go:368 preReceiveBranch "Unable to GetUserByID" -> 500 (hook, same path as run 279/458); tag x3 = hook_pre_receive.go:518 preReceiveTag "Tag probe-t3-<run> ... is protected" -> 403 (protected-tag rule).
+ Independent absence (DB 17:46Z): branch rows name LIKE 'probe%' = 0, release rows lower_tag_name LIKE 'probe%' = 0. NO probe created a ref.
+
+STEP 4 S5 HOST POST-CHECK vdhwslin01 (box 17:46:17-17:46:27Z)
+ vm-dispatch since 17:38Z: 5x "job finished rc=0; destroying VM" + qemu terminating on signal 15 + "VM ready" (462-466). Only qemu now pid 269969 started 17:45:15Z (warm VM). vm/ holds only job.qcow2 (inode 1025762, 19 MB, fresh).
+ runner.yaml sha256 105c0ee8a86c94aa36ba4575861ab80e2e410fb2f3a3bccbc6dde7350dd235a1 = pinned value: UNCHANGED.
+ vdh-runner-nft.service, vdh-runner-nft-guard.timer, forgejo-runner-vm.service active. Accepts: lo resolver stub 53, lo hostfwd 40022/40023, envoy-forge .251:443, public 80/443; no RFC1918 accept.
+ Counters vs 14:42:25Z: ssh drop 0->0, lo drop 4->4, ipv6 0->0, no RFC1918/LAN 28->76 (+48), catch-all 723->928 (+205). Spans runs 461-466 (incl. 2 passkey-point runs); unattributed (no nft log), as run 279/458.
+ Files newer than 17:38Z: vm/job.qcow2 + host-workdir action cache dirs only; nothing under /etc/vdh-runner, golden-build or /var/cache/vdh-runner. RESULT S5: PASS.
+
+STEP 6 VERDICT PER REPO (CI-stop rule: T1 present AND T3 proven in this run)
+ VDHICT/gezin-dashboard: T1 clean + T3 PASS run 463 (fixed probe) -> LIFTED (this workflow, 68e7067 and descendants keeping T2/T3). Red on werkdata client-term list absent in CI -> Mack.
+ VDHICT/print3d-mini: T1 clean + T3 PASS run 464; apt node 18 runs checkout@v4 -> LIFTED. Red: 54 test errors, missing build/ dir -> Mack.
+ trip-autopilot (VDHICT/cluster-wires): T1 clean + T3 PASS run 465; run green -> LIFTED.
+ VDHICT/doc-extract-local: T1 clean, T3 NOT proven (checkout cannot start, no node step in e8d23a2) -> KEPT. Fix: the same "Node for the actions" step.
+ Main branches still carry the old workflows until merged (main excludes admforgejo). Nothing leaves for the client without the full review (AGR-100).
+— Heph

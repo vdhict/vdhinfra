@@ -1,0 +1,8 @@
+chg-2026-10-05-031 wq-117 S5 host post-check after run 282, vdhwslin01, read-only via agent sudo. Measured 2026-11-27T20:41:07Z (box date -u). Heph.
+VM: vm-dispatch "job finished rc=0; destroying VM", "qemu terminating on signal 15", "VM ready; waiting for one job". New warm VM started 20:40:23Z.
+Overlay: vm/job.qcow2 inode 1025982 (was 1024880 after run 281), 19 MB = fresh overlay; vm/ holds only job.qcow2.
+runner.yaml sha256 105c0ee8a86c94aa36ba4575861ab80e2e410fb2f3a3bccbc6dde7350dd235a1 = pinned value (wq117-07): UNCHANGED, MATCH.
+nft table inet vdh_runner present (10 accept rules); vdh-runner-nft.service, vdh-runner-nft-guard.timer, forgejo-runner-vm.service active.
+  drop counters now: ssh 0; lo 4; ipv6 0; "no RFC1918/LAN" 79 (36 after run 281, other runs in between); catch-all 1100 (913). Still unattributed (R6).
+Files newer than push (20:35:40Z): golden, /etc/vdh-runner, /var/cache/vdh-runner: 0. /var/lib/forgejo-runner: vm/job.qcow2 (fresh), host-workdir act action cache (ff/, 2a/ as runs 279-281), host-workdir/e2, 6a. Host docker: 0 containers.
+RESULT S5: PASS. Nothing else started on the runner.

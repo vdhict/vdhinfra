@@ -1,0 +1,15 @@
+# chg-2026-10-07-007 stage checks 20261126T143928Z, k8s-engineer, host vdhmini01
+## cluster-wires 88d8f135a5cede2396f5ee685fe470415f757d60 parent 73c860ad758651c29efd63eb69a8dbbdb9654667
+  cluster-wires unittest rc=0 Ran 156 tests in 40.280s OK
+  client filter v2 (count=373) range 73c860a..HEAD plus_lines=4 hit=False
+  client filter v2 (count=373) range 0e4a7d4..d33085b plus_lines=99 hit=False
+  client filter v2 (count=373) range b510f6a..d33085b plus_lines=6162 hit=True
+  gitleaks cw 73c860a..HEAD rc=0 1 commits scanned no leaks found 
+  gitleaks travel-vdh 0e4a7d4..d33085b rc=0 1 commits scanned no leaks found 
+  gitleaks dir package tree d33085b rc=0 no leaks found 
+  travel-vdh tests (py 3.13.15 venv from requirements.lock --require-hashes, lock unchanged since b98eae4, venv tv-0e4/venv313): Ran 117 tests in 0.180s OK log unittest-venv313-20261126T143858Z.log
+## client filter v2 location (file:line counts per file, no text, no term)
+  tree 0e4a7d4 hit_lines=12: SPEC.md 1, tests/fixtures/* 2, pka_travel_vdh/senders.py 1, pka_travel_vdh/parse.py 1, tests/test_travel_vdh.py 2, pka_travel_vdh/classes.py 2, tests/test_trips_and_records.py 3
+  tree d33085b hit_lines=12: SPEC.md 1, tests/fixtures/* 2, pka_travel_vdh/senders.py 1, pka_travel_vdh/parse.py 1, tests/test_travel_vdh.py 2, pka_travel_vdh/classes.py 2, tests/test_trips_and_records.py 3
+  commit messages 0e4a7d4..d33085b checked (lines above = hits; none = 0)
+== done 20261126T144013Z

@@ -1,0 +1,110 @@
+--- /Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/chg-2026-11-22-010-ha-updates.sh	2026-11-24 02:47:14
++++ chg-2026-11-22-010-ha-updates.v4.sh	2026-11-24 07:19:24
+@@ -84,7 +84,13 @@
+ B4_ENTITIES=(update.verlichting_schuur_firmware update.sonos_play_1_firmware update.sonos_achtertuin_firmware
+   update.sonos_surround_linksachter_firmware update.sonos_surround_rechtsachter_firmware update.sonos_sub_firmware
+   update.sonos_eetkamer_firmware update.sonos_bartafel_firmware update.sonos_keuken_firmware update.sonos_arc_ultra_firmware)
+-B4_TARGET="2.1.1"; B4_WAIT=300
++# >>> B4 TARGET (v4, wq-091) - the ONE place to change it. Decision 24-11: 2.1.1.
++#     2.2.1 (Shelly changelog: released 2026-11-13) passes the AGR-126 2-day rule, BUT on 24-11 HA offers 2.2.1 only to
++#     the canary (already on 2.1.1); the other 9 are offered 2.1.1 (Shelly policy: older firmware gets the
++#     intermediate 2.1.1 first), and 2.2.x on 1PM Mini Gen3 is a two-step repartition update. 2.2.1 = a later b4 run.
++B4_TARGET="2.1.1"
++# <<< B4 TARGET
++B4_WAIT=300
+ B5_ENTITY=update.0xa4c138935509f13a; B5_TARGET="423114373"; B5_WAIT=2400
+ UPS_FEED=(update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65)   # cluster/server UPS feed: NEVER install
+ SKIP_ENTITIES=(update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65 update.powercalc_update update.flightradar24_update)
+@@ -895,12 +901,56 @@
+   [ -n "$dev" ] && [ "$dev" != null ] || die "$1 has no device"
+   jq -r --arg d "$dev" '[.result[]|select(.device_id==$d and (.entity_id|startswith("switch.")) and .disabled_by==null)|.entity_id]|if length==1 then .[0] else error("switch count \(length)") end' "$WORK/reg-all.json"
+ }
+-fw_one() { # fw_one <update entity> <target version> <max wait s> -> 0 ok
+-  local e="$1" tgt="$2" wait="$3" sw j inst lat prog pre swnow t0
++fw_read() { # fw_read <state json> -> "installed<US>latest<US>in_progress" (US=0x1f; v4: no jq //, it eats false)
++  jq -r '[(.attributes.installed_version | if . == null then "?" else tostring end),
++          (.attributes.latest_version | if . == null then "?" else tostring end),
++          (.attributes.in_progress | if . == null then "?" else tostring end)] | join("\u001f")' <<<"$1"
++}
++fw_verdict() { # fw_verdict <installed> <latest> <in_progress> <target> <allow_newer 0|1> -> PASS | WAIT | FAIL
++  # PASS: in_progress=="false" AND installed==target; or (allow_newer=1, b5 only) installed is a numerically newer
++  # build than target AND installed==latest. WAIT: in_progress is anything but "false". FAIL: everything else.
++  local inst="$1" lat="$2" prog="$3" tgt="$4" newer="$5"
++  [ "$prog" = false ] || { echo WAIT; return 0; }
++  [ "$inst" = "$tgt" ] && { echo PASS; return 0; }
++  if [ "$newer" = 1 ] && [[ "$inst" =~ ^[0-9]{1,15}$ ]] && [[ "$tgt" =~ ^[0-9]{1,15}$ ]] && [ "$inst" = "$lat" ] \
++     && [ $((10#$inst)) -gt $((10#$tgt)) ]; then echo PASS; return 0; fi
++  echo FAIL
++}
++fw_selftest() { # dry-run: synthetic state JSON through fw_read + fw_verdict; any mismatch is RED
++  local c n=0 bad=0 json tgt newer want got r n_ i_ l_ p_
++  for c in \
++    'b4 in_progress false + target|{"attributes":{"installed_version":"2.1.1","latest_version":"2.1.1","in_progress":false}}|2.1.1|0|PASS' \
++    'b4 in_progress true|{"attributes":{"installed_version":"2.0.0","latest_version":"2.1.1","in_progress":true}}|2.1.1|0|WAIT' \
++    'b4 in_progress null|{"attributes":{"installed_version":"2.0.0","latest_version":"2.1.1","in_progress":null}}|2.1.1|0|WAIT' \
++    'b4 in_progress absent|{"attributes":{"installed_version":"2.1.1","latest_version":"2.1.1"}}|2.1.1|0|WAIT' \
++    'b4 in_progress percent|{"attributes":{"installed_version":"2.0.0","latest_version":"2.1.1","in_progress":40}}|2.1.1|0|WAIT' \
++    'b4 older|{"attributes":{"installed_version":"2.0.0","latest_version":"2.1.1","in_progress":false}}|2.1.1|0|FAIL' \
++    'b4 newer (strict)|{"attributes":{"installed_version":"2.2.1","latest_version":"2.2.1","in_progress":false}}|2.1.1|0|FAIL' \
++    'b5 newer = latest|{"attributes":{"installed_version":"423900805","latest_version":"423900805","in_progress":false}}|423114373|1|PASS' \
++    'b5 newer != latest|{"attributes":{"installed_version":"423900805","latest_version":"424000000","in_progress":false}}|423114373|1|FAIL' \
++    'b5 older|{"attributes":{"installed_version":"421410437","latest_version":"423114373","in_progress":false}}|423114373|1|FAIL' \
++    'b5 target|{"attributes":{"installed_version":"423114373","latest_version":"423114373","in_progress":false}}|423114373|1|PASS' \
++    'b5 newer in progress|{"attributes":{"installed_version":"423900805","latest_version":"423900805","in_progress":true}}|423114373|1|WAIT' \
++    'b5 non-numeric|{"attributes":{"installed_version":"x9","latest_version":"x9","in_progress":false}}|423114373|1|FAIL' \
++    'empty state {}|{}|2.1.1|0|WAIT'; do
++    IFS='|' read -r n_ json tgt newer want <<<"$c"
++    IFS=$'\x1f' read -r i_ l_ p_ <<<"$(fw_read "$json")"
++    got="$(fw_verdict "$i_" "$l_" "$p_" "$tgt" "$newer")"; n=$((n + 1))
++    if [ "$got" = "$want" ]; then r=ok; else r=MISMATCH; bad=$((bad + 1)); fi
++    log "FWSELFTEST $r: $n_ (installed=$i_ latest=$l_ in_progress=$p_ target=$tgt newer=$newer) -> $got (want $want)"
++  done
++  log "FWSELFTEST v3 regression: old expr on in_progress=false gives '$(jq -r '.attributes.in_progress // "?"' <<<'{"attributes":{"in_progress":false}}')', v4 gives '$(fw_read '{"attributes":{"in_progress":false}}' | cut -d $'\x1f' -f3)'"
++  [ "$bad" = 0 ] || { log "FWSELFTEST FAIL: $bad of $n cases"; log "RESULT $BATCH $MODE=FAIL"; exit 1; }
++  log "FWSELFTEST PASS: $n of $n cases"
++}
++fw_one() { # fw_one <update entity> <target version> <max wait s> [allow_newer 0|1, b5 only] -> 0 ok
++  local e="$1" tgt="$2" wait="$3" newer="${4:-0}" sw j inst lat prog pre swnow t0 v
+   j="$(state_json "$e")"; inst="$(jq -r .attributes.installed_version <<<"$j")"; lat="$(jq -r .attributes.latest_version <<<"$j")"; prog="$(jq -r .attributes.in_progress <<<"$j")"
+   sw="$(switch_for "$e")"; pre="$(st "$sw")"
+   log "[$e] installed=$inst latest=$lat in_progress=$prog switch=$sw pre-state=$pre"
+   [ "$inst" = "$tgt" ] && { log "[$e] already on $tgt - nothing to do"; return 0; }
++  [ "$newer" = 1 ] && [ "$(fw_verdict "$inst" "$lat" "$prog" "$tgt" 1)" = PASS ] \
++    && { log "[$e] already on newer build $inst (= latest, > $tgt) - nothing to do"; return 0; }
+   [ "$lat" = "$tgt" ] || { log "[$e] latest_version $lat != $tgt - refusing"; return 1; }
+   [ "$prog" = false ] || { log "[$e] already in progress - refusing"; return 1; }
+   case "$pre" in on|off) ;; *) log "[$e] switch $sw is $pre - refusing"; return 1 ;; esac
+@@ -908,9 +958,9 @@
+   t0=$SECONDS   # the wait budget includes the install call itself (shelly/mqtt return after triggering the OTA)
+   SVC_TIMEOUT=$wait svc update install "$e" || log "[$e] install call returned an error/timeout - polling state anyway"
+   while [ $((SECONDS - t0)) -lt "$wait" ]; do
+-    j="$(state_json "$e" 2>/dev/null || echo '{}')"; inst="$(jq -r '.attributes.installed_version // "?"' <<<"$j")"; prog="$(jq -r '.attributes.in_progress // "?"' <<<"$j")"
+-    swnow="$(st "$sw" 2>/dev/null || echo '?')"
+-    if [ "$inst" = "$tgt" ] && [ "$prog" = false ] && [ "$swnow" = "$pre" ]; then log "[$e] OK after $((SECONDS - t0))s: installed=$inst switch=$swnow"; return 0; fi
++    j="$(state_json "$e" 2>/dev/null || echo '{}')"; IFS=$'\x1f' read -r inst lat prog <<<"$(fw_read "$j")"
++    swnow="$(st "$sw" 2>/dev/null || echo '?')"; v="$(fw_verdict "$inst" "$lat" "$prog" "$tgt" "$newer")"
++    if [ "$v" = PASS ] && [ "$swnow" = "$pre" ]; then log "[$e] OK after $((SECONDS - t0))s: installed=$inst latest=$lat switch=$swnow"; return 0; fi
+     sleep 15
+   done
+   log "[$e] NOT OK after ${wait}s: installed=$inst in_progress=$prog switch=$swnow (pre $pre)"
+@@ -925,8 +975,9 @@
+   for e in "${B4_ENTITIES[@]}"; do
+     [ "$(reg_all | jq -r --arg e "$e" '.result[]|select(.entity_id==$e)|.platform')" = shelly ] || die "$e is not a shelly entity"
+   done
++  [ "$DRY" = 1 ] && fw_selftest
+   for e in "${B4_ENTITIES[@]}"; do
+-    fw_one "$e" "$B4_TARGET" "$B4_WAIT" || { log "STOP b4: $e failed - no further devices"; log "RESULT b4 $MODE=FAIL"; exit 1; }
++    fw_one "$e" "$B4_TARGET" "$B4_WAIT" 0 || { log "STOP b4: $e failed - no further devices"; log "RESULT b4 $MODE=FAIL"; exit 1; }
+   done
+   [ "$DRY" = 1 ] && { selftest_traps; log "RESULT b4 dry-run=PASS"; return 0; }
+   log "RESULT b4 live=PASS"
+@@ -945,7 +996,8 @@
+   case "$gout" in *REFUSED*) log "  herstarten button REFUSED as required" ;; *) die "button guard self-test failed" ;; esac
+   gout="$( (DRY=0; HA_BASE=http://127.0.0.1:9; svc update install update.sonos_keuken_beta_firmware) 2>&1 || true)"
+   case "$gout" in *REFUSED*) log "  beta firmware entity REFUSED as required" ;; *) die "beta guard self-test failed" ;; esac
+-  fw_one "$B5_ENTITY" "$B5_TARGET" "$B5_WAIT" || { log "RESULT b5 $MODE=FAIL"; exit 1; }
++  [ "$DRY" = 1 ] && fw_selftest
++  fw_one "$B5_ENTITY" "$B5_TARGET" "$B5_WAIT" 1 || { log "RESULT b5 $MODE=FAIL"; exit 1; }
+   [ "$DRY" = 1 ] && { selftest_traps; log "RESULT b5 dry-run=PASS"; return 0; }
+   log "RESULT b5 live=PASS"
+ }

@@ -1,0 +1,183 @@
+[01:47:43Z] chg=chg-2026-11-22-010 batch=pcremove mode=live run=20261124T014743Z-95556 main_pid=95556 bash=3.2.57(1)-release
+[01:47:43Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/38-pcremove-live-20261124T014743Z-95556.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261124T014743Z-95556 pod-work=/config/.chg-2026-11-22-010/20261124T014743Z-95556 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.IjnEsO
+[01:47:43Z] script sha256=123c88a6ef8318dd7386dcce478001aa38deeb6e0ae363cd214191673776f831
+[01:47:43Z] window OK (local 02:47)
+[01:47:43Z] HA version 2026.11.2 state RUNNING
+[01:47:43Z] export powercalc-orphans-raw.json sha256 OK 64f410c12599f412d46b858ac7401f2a74d72f9fdf379dd5b363529a0181373b
+[01:47:43Z] export powercalc-orphans-stats.csv sha256 OK 9b54000faaeda399df6f6e2011d545f7f4949ce71b9bb6879934ff3d664fb0d2
+[01:47:43Z] list: 22 entities from the export (expected 22)
+  [list] sensor.bartafel_power media_player.bartafel_2
+  [list] sensor.calcpwr_10 light.lamp_1_hal
+  [list] sensor.calcpwr_11 light.lamp_2_hal
+  [list] sensor.calcpwr_12 light.lamp_3_hal
+  [list] sensor.calcpwr_13 light.lamp_plafond
+  [list] sensor.calcpwr_2 media_player.bartafel_2
+  [list] sensor.calcpwr_24 light.plafond_gameroom
+  [list] sensor.calcpwr_26 light.plafond_lamp_1
+  [list] sensor.calcpwr_28 light.plafond_lamp_3
+  [list] sensor.calcpwr_30 light.plafond_lamp_2
+  [list] sensor.calcpwr_7 light.hue_play_1
+  [list] sensor.calcpwr_8 light.hue_play_1_2
+  [list] sensor.hue_play_1_power light.hue_play_1
+  [list] sensor.hue_play_1_power_2 light.hue_play_1_2
+  [list] sensor.lamp_1_hal_power light.lamp_1_hal
+  [list] sensor.lamp_2_hal_power light.lamp_2_hal
+  [list] sensor.lamp_3_hal_power light.lamp_3_hal
+  [list] sensor.lamp_plafond_power light.lamp_plafond
+  [list] sensor.plafond_gameroom_power light.plafond_gameroom
+  [list] sensor.plafond_lamp_1_power light.plafond_lamp_1
+  [list] sensor.plafond_lamp_2_power light.plafond_lamp_2
+  [list] sensor.plafond_lamp_3_power light.plafond_lamp_3
+  [pre] entry 01JFFEECKN7WCFP924JK8YA6SE domain=powercalc state=loaded title='Bartafel' entities=sensor.bartafel_power,sensor.calcpwr_2
+  [pre] entry 01JFFEGJ61TN6MNVH37G1GBJ48 domain=powercalc state=loaded title='Hue play 1' entities=sensor.calcpwr_7,sensor.hue_play_1_power
+  [pre] entry 01JFFEGRX28JXTV8JDVSD12MAC domain=powercalc state=loaded title='Hue Play 1' entities=sensor.calcpwr_8,sensor.hue_play_1_power_2
+  [pre] entry 01JFFEJ3HSC33RF50VJ5QEA7TK domain=powercalc state=loaded title='Lamp 1 Hal' entities=sensor.calcpwr_10,sensor.lamp_1_hal_power
+  [pre] entry 01JFFEJ84H3T55EHDBX2JG5HGJ domain=powercalc state=loaded title='Lamp 2 Hal' entities=sensor.calcpwr_11,sensor.lamp_2_hal_power
+  [pre] entry 01JFFEJC9XS0VBA7QVS5RKV635 domain=powercalc state=loaded title='Lamp 3 Hal' entities=sensor.calcpwr_12,sensor.lamp_3_hal_power
+  [pre] entry 01JFFEJRG72FY793EP57Z8PR09 domain=powercalc state=loaded title='Lamp Plafond' entities=sensor.calcpwr_13,sensor.lamp_plafond_power
+  [pre] entry 01JFFEN3K3FMX4A1RXR2R7E70S domain=powercalc state=loaded title='Plafond Gameroom' entities=sensor.calcpwr_24,sensor.plafond_gameroom_power
+  [pre] entry 01JFFEN90HQPEK1PQF25XT1GGX domain=powercalc state=loaded title='Plafond lamp 1' entities=sensor.calcpwr_26,sensor.plafond_lamp_1_power
+  [pre] entry 01JFFEND5K81FV0KBM8ZH8J2KA domain=powercalc state=loaded title='Plafond lamp 2' entities=sensor.calcpwr_30,sensor.plafond_lamp_2_power
+  [pre] entry 01JFFENH9SR4VKG3HE5P9BHFT2 domain=powercalc state=loaded title='Plafond lamp 3' entities=sensor.calcpwr_28,sensor.plafond_lamp_3_power
+  [pre] baseline: 64 of 74 enabled powercalc sensors outside the list have a numeric state
+[01:47:45Z] statistics_during_period period=hour since 2026-01-01T00:00:00Z: 0 rows (0 ids with data)
+[01:47:45Z] statistics_during_period period=5minute since 2026-01-01T00:00:00Z: 0 rows (0 ids with data)
+[01:47:45Z] baseline list (enabled powercalc sensors outside the 22; Larry expects 62 of 62 numeric):
+  [baseline] sensor.achtertuin_power numeric
+  [baseline] sensor.all_standby_power numeric
+  [baseline] sensor.bartafel_grond_power numeric
+  [baseline] sensor.bartafel_power_2 numeric
+  [baseline] sensor.calcpwr numeric
+  [baseline] sensor.calcpwr_14 NOT-numeric(unavailable)
+  [baseline] sensor.calcpwr_15 numeric
+  [baseline] sensor.calcpwr_16 numeric
+  [baseline] sensor.calcpwr_17 numeric
+  [baseline] sensor.calcpwr_18 numeric
+  [baseline] sensor.calcpwr_19 numeric
+  [baseline] sensor.calcpwr_20 numeric
+  [baseline] sensor.calcpwr_21 numeric
+  [baseline] sensor.calcpwr_22 numeric
+  [baseline] sensor.calcpwr_23 numeric
+  [baseline] sensor.calcpwr_25 numeric
+  [baseline] sensor.calcpwr_27 numeric
+  [baseline] sensor.calcpwr_29 numeric
+  [baseline] sensor.calcpwr_3 numeric
+  [baseline] sensor.calcpwr_31 numeric
+  [baseline] sensor.calcpwr_32 numeric
+  [baseline] sensor.calcpwr_33 numeric
+  [baseline] sensor.calcpwr_34 numeric
+  [baseline] sensor.calcpwr_35 numeric
+  [baseline] sensor.calcpwr_36 numeric
+  [baseline] sensor.calcpwr_37 numeric
+  [baseline] sensor.calcpwr_38 numeric
+  [baseline] sensor.calcpwr_39 numeric
+  [baseline] sensor.calcpwr_4 NOT-numeric(unavailable)
+  [baseline] sensor.calcpwr_40 numeric
+  [baseline] sensor.calcpwr_41 NOT-numeric(unavailable)
+  [baseline] sensor.calcpwr_42 numeric
+  [baseline] sensor.calcpwr_43 numeric
+  [baseline] sensor.calcpwr_44 NOT-numeric(unavailable)
+  [baseline] sensor.calcpwr_45 numeric
+  [baseline] sensor.calcpwr_46 NOT-numeric(unavailable)
+  [baseline] sensor.calcpwr_47 numeric
+  [baseline] sensor.calcpwr_48 numeric
+  [baseline] sensor.calcpwr_5 numeric
+  [baseline] sensor.calcpwr_6 numeric
+  [baseline] sensor.calcpwr_9 numeric
+  [baseline] sensor.eetkamer_power NOT-numeric(unavailable)
+  [baseline] sensor.kantoor_power numeric
+  [baseline] sensor.keuken_power numeric
+  [baseline] sensor.lamp_buitenkeuken_power NOT-numeric(unavailable)
+  [baseline] sensor.ledstrip_keukenkastjes_power numeric
+  [baseline] sensor.lichtzuil_linksvoor_power numeric
+  [baseline] sensor.lichtzuil_middenvoor_power numeric
+  [baseline] sensor.lichtzuil_rechtsmidden_power numeric
+  [baseline] sensor.lichtzuil_rechtsvoor_power numeric
+  [baseline] sensor.lichtzuil_vlondertrap_power numeric
+  [baseline] sensor.oosterse_lamp_stube_power numeric
+  [baseline] sensor.plafond_links_power numeric
+  [baseline] sensor.plafond_rechts_power numeric
+  [baseline] sensor.slaapkamer_power numeric
+  [baseline] sensor.spot_boom_linksachter_power numeric
+  [baseline] sensor.spot_boom_rechtsachter_power numeric
+  [baseline] sensor.spot_boom_scheepje_power numeric
+  [baseline] sensor.spot_grond_links_power numeric
+  [baseline] sensor.spot_grond_midden_power numeric
+  [baseline] sensor.spot_grond_rechts_power numeric
+  [baseline] sensor.spot_linksachter_power numeric
+  [baseline] sensor.spot_linksmidden_power numeric
+  [baseline] sensor.spot_linksvoor_power numeric
+  [baseline] sensor.spot_rechtsachter_power numeric
+  [baseline] sensor.spot_rechtsmidden_power numeric
+  [baseline] sensor.spot_rechtsvoor_power numeric
+  [baseline] sensor.stube_power NOT-numeric(unavailable)
+  [baseline] sensor.terras_power numeric
+  [baseline] sensor.uitbouw_power numeric
+  [baseline] sensor.voordeur_power numeric
+  [baseline] sensor.voortuin_spot_links_power NOT-numeric(unavailable)
+  [baseline] sensor.voortuin_spot_rechts_power numeric
+  [baseline] sensor.zolder_power NOT-numeric(unavailable)
+[01:47:45Z] NOTE baseline numeric = 64 != expected 62: readback compares to the measured 64
+[01:47:45Z] not-loaded config entries before (all domains): 30
+  [not-loaded before] 01JD75FXQPZJDPMHV46Q5217K2 ipp setup_retry
+  [not-loaded before] 01JD87RXKJKFGTX8QTTJJBE9RY homewizard setup_retry
+  [not-loaded before] 01JEY8PMPZPGE58Y0KEMT5NFEF homewizard setup_retry
+  [not-loaded before] 01JEY8YKBWBE5VC8WN2DNMHFX0 androidtv_remote setup_retry
+  [not-loaded before] 01JF2702HY38DGE0THZFVN5KK5 twinkly setup_retry
+  [not-loaded before] 01JF89ZH08EMM9DW39GCS0VGFX twinkly setup_retry
+  [not-loaded before] 01JFFEFEWNQP1SQETMHVSAKB7C powercalc not_loaded
+  [not-loaded before] 01JFFEFJ51HDDX3PXNGDD1EWAA powercalc not_loaded
+  [not-loaded before] 01JFFEFME9FG1CFFWDCXRKAAPT powercalc not_loaded
+  [not-loaded before] 01JFFEFQB91YFR98ZEZ6EDCC0A powercalc not_loaded
+  [not-loaded before] 01JFFEFY0DADR8DS8B6T1XPFK0 powercalc not_loaded
+  [not-loaded before] 01JFFEG0WARKG6QAE3KNK1S775 powercalc not_loaded
+  [not-loaded before] 01JFFEG3ES82YSHFJ0X6HZTJ05 powercalc not_loaded
+  [not-loaded before] 01JFFEHMHC26JSH6RSBR11MM12 powercalc not_loaded
+  [not-loaded before] 01JFFEM97HYPEDCQV8K4K9FZN8 powercalc not_loaded
+  [not-loaded before] 01JFFEMDAA0ZGENSZXC2ZTHRW2 powercalc not_loaded
+  [not-loaded before] 01JFFEMFE8JJTDX7HNT9B1YZ59 powercalc not_loaded
+  [not-loaded before] 01JFFERENCF1XF2ET9GPR9Z05B powercalc not_loaded
+  [not-loaded before] 01JFFEST6JFFM1P7Y390SSD6X4 powercalc not_loaded
+  [not-loaded before] 01JFFESVZG9629HMF0Q5HGYWCP powercalc not_loaded
+  [not-loaded before] 01JFFESXNW2RSKCJP8YTP1ZW04 powercalc not_loaded
+  [not-loaded before] 01JFFET1RB2VKPMZT6SP0GGD1N powercalc not_loaded
+  [not-loaded before] 01JGXY33NG357S17GR5PJ4VEQ6 androidtv_remote setup_retry
+  [not-loaded before] 01JGXY65MHZ02BQNYET2NPFSHS androidtv_remote setup_retry
+  [not-loaded before] 01JK48CRYYMX4KNK3PM6Y8EK9F mealie setup_error
+  [not-loaded before] 01JPT3NNY2V0GDPJJZFT313RAY music_assistant not_loaded
+  [not-loaded before] 01JPTM45KA64HB43XARF94E91D fully_kiosk setup_retry
+  [not-loaded before] 01JQ4W11ZF787BW8X9AH2TZVWG opentherm_gw setup_retry
+  [not-loaded before] 01K3ZQHPYB31GJ2SYC0PQPHG1K mobile_app not_loaded
+  [not-loaded before] 01K49NBZX9V3SVNN6M8HQM10SF mobile_app not_loaded
+  [refs, informational] reference scan done
+[01:47:46Z] private rollback material: pc-entries-get.json (11 entries) pc-entries-full.json (11 entries) in /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261124T014743Z-95556
+[01:47:46Z] pre-check GREEN: 22 entities, 11 powercalc entries, sources absent, 0 statistics rows, no foreign entities
+[01:47:46Z] ownership set recorded: 22 owned entities, 11 entries, sha256 467d7fd47246f5d4d5f7f0e5cd5c6bcc1e91713a3425a385fecbf50248876c10
+[01:47:46Z] gate self-test: unchanged state FAIL (as required)
+[01:47:46Z] gate self-test: synthetic success PASS (as required)
+[01:47:46Z] gate self-test: one baseline sensor unavailable FAIL (as required)
+[01:47:46Z] F2 self-test: changed ownership detected (as required)
+[snapshot] volumesnapshot.snapshot.storage.k8s.io/ha-config-pre-chg010-pcremove-20261124t014743z created
+[01:47:52Z] snapshot ha-config-pre-chg010-pcremove-20261124t014743z readyToUse=true
+[01:47:52Z] backup core.config_entries -> /config/.storage-backup-chg010-pc-20261124T014743Z-95556/core.config_entries sha256 e0af25cdbbf69a9766503102017737d0c18cdb0279119dec6b4e2b94a197da7d (133120 bytes, verified by re-read)
+[01:47:53Z] backup core.entity_registry -> /config/.storage-backup-chg010-pc-20261124T014743Z-95556/core.entity_registry sha256 70ad31eb51113a49d0b2c190f31d919d8b84b66f19b4f3e721ebd9df3b31a1ba (7380252 bytes, verified by re-read)
+[01:47:53Z] backup core.device_registry -> /config/.storage-backup-chg010-pc-20261124T014743Z-95556/core.device_registry sha256 d6b8a9fdfdacae361bb2b5d7f88ffe8bc7f358f271bc24c7fa92d11473bc25be (651911 bytes, verified by re-read)
+[01:47:55Z] F2 ownership re-check: identical to the pre-check set (sha256 467d7fd47246f5d4d5f7f0e5cd5c6bcc1e91713a3425a385fecbf50248876c10)
+[01:47:55Z] deleted 01JFFEECKN7WCFP924JK8YA6SE (Bartafel): {"require_restart":false}
+[01:47:57Z] deleted 01JFFEGJ61TN6MNVH37G1GBJ48 (Hue play 1): {"require_restart":false}
+[01:47:59Z] deleted 01JFFEGRX28JXTV8JDVSD12MAC (Hue Play 1): {"require_restart":false}
+[01:48:01Z] deleted 01JFFEJ3HSC33RF50VJ5QEA7TK (Lamp 1 Hal): {"require_restart":false}
+[01:48:03Z] deleted 01JFFEJ84H3T55EHDBX2JG5HGJ (Lamp 2 Hal): {"require_restart":false}
+[01:48:05Z] deleted 01JFFEJC9XS0VBA7QVS5RKV635 (Lamp 3 Hal): {"require_restart":false}
+[01:48:07Z] deleted 01JFFEJRG72FY793EP57Z8PR09 (Lamp Plafond): {"require_restart":false}
+[01:48:09Z] deleted 01JFFEN3K3FMX4A1RXR2R7E70S (Plafond Gameroom): {"require_restart":false}
+[01:48:11Z] deleted 01JFFEN90HQPEK1PQF25XT1GGX (Plafond lamp 1): {"require_restart":false}
+[01:48:13Z] deleted 01JFFEND5K81FV0KBM8ZH8J2KA (Plafond lamp 2): {"require_restart":false}
+[01:48:15Z] deleted 01JFFENH9SR4VKG3HE5P9BHFT2 (Plafond lamp 3): {"require_restart":false}
+[01:48:18Z] gate RUNNING after 1s
+  list entities still in registry/state machine: 0 
+  list config entries still present: 0 
+  baseline sensors numeric: 64 of 64
+  new not-loaded config entries: 0 
+[01:48:24Z] RESULT pcremove live=PASS (backup /config/.storage-backup-chg010-pc-20261124T014743Z-95556 + /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261124T014743Z-95556, snapshot ha-config-pre-chg010-pcremove-20261124t014743z)
+[01:48:24Z] done (20261124T014824Z)

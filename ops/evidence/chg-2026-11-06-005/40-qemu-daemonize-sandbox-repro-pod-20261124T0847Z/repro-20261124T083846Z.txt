@@ -1,0 +1,17 @@
+# pod vdhwslin01-test-qemu-20261124t083846z/qemu-repro on vdhclu01node01, privileged=false, hostPath none, seccomp RuntimeDefault
+# QEMU emulator version 11.1.3; qemu-base 11.1.3-1 qemu-system-x86 11.1.3-1 
+## A: exact flags, -sandbox spawn=deny + -daemonize
+A rc=1  console.log: absent  pidfile: absent  stderr bytes: 0
+## B: same sandbox, no -daemonize, backgrounded from bash with -pidfile
+B bash pid 232, pidfile 232, alive: yes, console.log: 0 bytes
+B console head: 
+B exit after our kill: 0
+## C (control): -daemonize WITHOUT -sandbox
+C rc=0  console.log: exists  pidfile: 250
+## D (control): -daemonize with -sandbox on (spawn NOT denied)
+D rc=1
+## done
+# in-pod rc=0
+# cleanup 2026-11-24T08:39:05Z: kubectl delete namespace vdhwslin01-test-qemu-20261124t083846z
+#   namespace "vdhwslin01-test-qemu-20261124t083846z" deleted
+# readback: namespace vdhwslin01-test-qemu-20261124t083846z NotFound

@@ -1,0 +1,16 @@
+chg-2026-10-05-031 wq-117: push of 1318d6e (review wq117-08 PASS). Heph. Route hack/ops/forge-push-cli-token.py, control repo VDHICT/cycle. Started 20261127T144243Z (date -u).
+remote mack/2026-11-27-podman-rootless before: 09467c0f68c0447ab5a35c0b567c480e0aeec26b
+minted admforgejo token chg-2026-10-05-031-push-20261127144243 (write:repository), value not shown
+restricted token id 224 to repo id 8: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  remote: 
+  remote: Create a new pull request for 'mack/2026-11-27-podman-rootless':        
+  remote:   https://forge.bluejungle.net/VDHICT/passkey-point/compare/main...mack/2026-11-27-podman-rootless        
+  remote: 
+  To https://forge.bluejungle.net/VDHICT/passkey-point.git
+     09467c0..1318d6e  mack/2026-11-27-podman-rootless -> mack/2026-11-27-podman-rootless
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-podman-rootless after: 1318d6e805fdb5f71103b013eb0ff3ed501a9c33 (expected 1318d6e805fdb5f71103b013eb0ff3ed501a9c33) MATCH
+independent readback 2026-11-27T14:42:58Z git ls-remote forge-read: 1318d6e805fdb5f71103b013eb0ff3ed501a9c33 refs/heads/mack/2026-11-27-podman-rootless; refs/heads/probe/* and refs/tags/probe*: 0 refs

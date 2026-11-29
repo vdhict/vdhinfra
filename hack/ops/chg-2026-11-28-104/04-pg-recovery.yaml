@@ -1,0 +1,35 @@
+# CNPG recovery from the live forge's barman archive. NO spec.backup: this
+# cluster never archives, so it can never write into s3://forge-backups.
+# Different cluster name, so even a mis-set archive would land under a
+# different serverName. instances: 1.
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: forge-drill-pg, namespace: forge-drill}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+  storage: {size: 10Gi, storageClass: rook-ceph-block}
+  resources:
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {memory: 1Gi}
+  postgresql:
+    parameters: {max_connections: "50", shared_buffers: 256MB}
+  bootstrap:
+    recovery:
+      source: forge-pg-archive
+      database: forgejo
+      owner: forgejo
+      recoveryTarget:
+        targetTime: "TARGET_TIME"         # = restic snapshot S start, RFC3339 UTC
+        exclusive: false
+  externalClusters:
+    - name: forge-pg-archive
+      barmanObjectStore:
+        serverName: forge-pg
+        destinationPath: s3://forge-backups/forge-pg
+        endpointURL: http://minio.storage.svc.cluster.local:9000
+        s3Credentials:
+          accessKeyId: {name: drill-pg-backup-secret, key: AWS_ACCESS_KEY_ID}
+          secretAccessKey: {name: drill-pg-backup-secret, key: AWS_SECRET_ACCESS_KEY}
+        wal: {maxParallel: 4}

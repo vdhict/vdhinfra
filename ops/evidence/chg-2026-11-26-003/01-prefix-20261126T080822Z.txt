@@ -1,0 +1,12 @@
+# 20261126T080822Z pre-fix: rule expr evaluated live (negative test: returns a series per Ready=False ES)
+{"metric":{"exported_namespace":"observability","name":"airmax-backup"},"value":[1795680502.308,"1"]}
+{"metric":{"exported_namespace":"dispatcharr","name":"dispatcharr-provider-server"},"value":[1795680502.308,"1"]}
+# ES Ready conditions (reason/message only)
+dispatcharr	dispatcharr-provider-server	SecretSyncedError | could not get secret data from provider | since 2026-10-25T14:47:03Z
+observability	airmax-backup	SecretSyncedError | could not get secret data from provider | since 2026-06-17T05:24:52Z
+# ESO controller error (no values)
+observability/airmax-backup: error processing spec.data[0] (key: airmax-backup-ssh-key), err: key not found in 1Password Vaults: airmax-backup-ssh-key in: map[home-infra:1]
+dispatcharr/dispatcharr-provider-server: error processing spec.data[0] (key: TiViMate), err: expected one 1Password ItemField matching: 'server_url' in 'TiViMate', got 0
+# airmax consumer
+{"suspend":false,"lastSuccess":"2026-11-26T02:00:10Z"}
+# promtool (in prometheus-kube-prometheus-stack-0): SUCCESS 1 rules found; kustomize build ok x3; yamllint ok; gitleaks staged: no leaks

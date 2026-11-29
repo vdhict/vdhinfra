@@ -1,0 +1,36 @@
+# restic restore of forgejo-data into a scratch PVC. RESTORE_AS_OF is filled
+# in at run time with the start time of the chosen ReplicationSource run
+# (snapshot S); the CNPG targetTime uses the SAME instant so DB and git
+# objects describe one moment.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: forgejo-drill-data, namespace: forge-drill}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: rook-ceph-block
+  resources: {requests: {storage: 50Gi}}
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata: {name: forgejo-drill, namespace: forge-drill}
+spec:
+  trigger:
+    manual: drill-1
+  restic:
+    repository: drill-restic-secret
+    destinationPVC: forgejo-drill-data
+    copyMethod: Direct
+    restoreAsOf: "RESTORE_AS_OF"          # e.g. 2026-11-28T09:17:30Z, = S + margin
+    cacheCapacity: 8Gi
+    cacheStorageClassName: openebs-hostpath
+    cacheAccessModes: [ReadWriteOnce]
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}   # PSA restricted (measured 06:29Z: mover rejected without it)
+    moverResources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {memory: 2Gi}

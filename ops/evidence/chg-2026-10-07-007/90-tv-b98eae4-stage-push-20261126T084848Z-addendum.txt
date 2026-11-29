@@ -1,0 +1,1 @@
+# addendum 20261126T084858Z: 'exit=' is empty because PIPESTATUS was read after the sed pipe's group; the push result rests on the helper's own lines (git push exit 0, remote MATCH, 0 token rows, 401) and the independent ls-remote readback above.

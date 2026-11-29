@@ -1,0 +1,15 @@
+attempt 3 pre-push 2026-11-24T07:36:12Z
+C4: ReplicationSource family-ai/hermes-profiel-3 lastSyncTime 2026-11-24T07:35:18Z result Successful (observed 07:35:33Z)
+C2 snapshot: VolSync hermes-profiel-1 manual appr3-073545 lastSyncTime 2026-11-24T07:35:59Z Successful
+Rollback material: origin/main fada1b78 profiel-1/bundle.sops.yaml sha256 c20ec67c5aa8240ab3d1186ce1dde32dc899c2444d772c09c5d8d0577460fee9 (scratch appr3/snap/bundle.sops.yaml.pre)
+p1 pod before: SOUL f825d900, webeerlijk feffcb0e, root-owned 0 (helper 7f734851 root-owned: scanned 16, errors 0), invented name in memories: 0 files
+Guard baseline:
+pods:
+hermes-profiel-1-5f9dd5dc9f-bqhl8             c36abb51-547e-4f25-9486-76641cd1c7d1   0     true    2026-11-20T14:48:43Z
+hermes-profiel-2-6ff4968bbb-85mbg             02910867-1b06-4458-9e67-480a99991d7f   0     true    2026-11-17T11:28:49Z
+hermes-profiel-3-65db987f96-kkz7l             f4b00a44-5a19-42bf-bc3e-cf7b0bdab2fe   0     true    2026-11-24T06:41:32Z
+hermes-profiel-4-6bb5849cbf-pps92             ac74ecdd-8df7-4c3a-9ced-0593335aaf29   0     true    2026-11-13T11:33:43Z
+p4 webeerlijk: feffcb0e441e5e686447486e8783390d860702b724dfd6724f852138b7cdae4a
+p3 CNP hermes-profiel-3-cloud spec sha256: 75e93c2f3a039319b6a00c891667f61f3450a99e03090a3ff20b7cd028dd985f gen 1
+probe CronJob family-cloud-probe spec sha256: 3c3fbe530ef63648d456f9e5df3e680c8f085b21684e60907f90c0f2230912a9 gen 7
+alert CronJob MONEY_TO_OWNER: false

@@ -1,0 +1,37 @@
+measured 2026-11-28T00:13:57Z (Mini)
+box 2026-11-28T00:13:57Z boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef uptime 131850.71
+== W1 installed (as root)
+493920901a796e659b537cb914da57c9c5777ff9d55d56f2cd8673f168de5f37  /usr/local/sbin/vdh-provision.sh
+6e44004b160c5113d42e443411d412e98b5e5483436c2610e8a2a2dadea9a2b8  /usr/local/sbin/vdh-provision-tonight
+2c593c919e340c9150cd4b1a42e8f41178359ee671d9d9cde67ac76e1f0152a6  /usr/local/libexec/vdh-runner/idle-poweroff
+23:# Power-off is then `systemctl poweroff --check-inhibitors=no`: systemctl's own
+183:if ! "$SYSTEMCTL" poweroff --check-inhibitors=no; then
+timer active/enabled
+Sat 2026-11-28 01:17:48 CET 3min 51s Sat 2026-11-28 01:12:48 CET 1min 8s ago idle-poweroff.timer idle-poweroff.service
+== C4.1
+xhci_hcd rows: 1
+is-active: active
+ActiveEnterTimestamp=Sat 2026-11-28 01:13:12 CET
+MainPID=350942
+CapabilityBoundingSet=
+User=vdh-sampler
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+MainPID user/pid: vdh-sam+  350942
+systemd-analyze: → Overall exposure level for vdh-input-sampler.service: 2.3 OK :-)
+== C4.2
+vdh-sampler vdh-sampler 755 /run/vdh-input
+vdh-sampler vdh-sampler 644 /run/vdh-input/state
+-- read 1 at 2026-11-28T00:13:57Z
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=131850
+since=131805
+last_input=99794
+-- read 2 at 2026-11-28T00:14:02Z
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=131854
+since=131805
+last_input=99794
+== C4.3
+PCM status files: 15
+expect: provision 49392090..., idle-poweroff 2c593c91...

@@ -1,0 +1,52 @@
+watch start 2026-11-28T00:10:50Z: ssh vdhwslin01 sudo -n journalctl -u idle-poweroff.service -f -o short-iso (ends when the box goes down)
+2026-11-28T01:12:48+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:12:48+01:00 vdhwslin01 idle-poweroff[349787]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=131781s input_quiet=31987s runner_idle=12747
+2026-11-28T01:12:48+01:00 vdhwslin01 idle-poweroff[349787]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-28T01:12:48+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:12:48+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:18:00+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:18:00+01:00 vdhwslin01 idle-poweroff[368596]: idle-poweroff: KEEP: local input 289s ago < 3600s (AGR-114)
+2026-11-28T01:18:00+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:18:00+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:23:00+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:23:00+01:00 vdhwslin01 idle-poweroff[369711]: idle-poweroff: KEEP: local input 589s ago < 3600s (AGR-114)
+2026-11-28T01:23:00+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:23:00+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:28:15+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:28:15+01:00 vdhwslin01 idle-poweroff[370746]: idle-poweroff: KEEP: local input 903s ago < 3600s (AGR-114)
+2026-11-28T01:28:15+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:28:15+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:33:16+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:33:16+01:00 vdhwslin01 idle-poweroff[371743]: idle-poweroff: KEEP: local input 1204s ago < 3600s (AGR-114)
+2026-11-28T01:33:16+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:33:16+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:38:17+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:38:17+01:00 vdhwslin01 idle-poweroff[372942]: idle-poweroff: KEEP: local input 1505s ago < 3600s (AGR-114)
+2026-11-28T01:38:17+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:38:17+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:43:18+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:43:18+01:00 vdhwslin01 idle-poweroff[373910]: idle-poweroff: KEEP: local input 1806s ago < 3600s (AGR-114)
+2026-11-28T01:43:18+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:43:18+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:48:19+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:48:19+01:00 vdhwslin01 idle-poweroff[374910]: idle-poweroff: KEEP: local input 2107s ago < 3600s (AGR-114)
+2026-11-28T01:48:19+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:48:19+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:53:20+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:53:20+01:00 vdhwslin01 idle-poweroff[376115]: idle-poweroff: KEEP: local input 2409s ago < 3600s (AGR-114)
+2026-11-28T01:53:20+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:53:20+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T01:58:21+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T01:58:21+01:00 vdhwslin01 idle-poweroff[377105]: idle-poweroff: KEEP: local input 2710s ago < 3600s (AGR-114)
+2026-11-28T01:58:21+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T01:58:21+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T02:03:22+01:00 vdhwslin01 idle-poweroff[378103]: idle-poweroff: KEEP: local input 3011s ago < 3600s (AGR-114)
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T02:03:22+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-28T02:08:23+01:00 vdhwslin01 idle-poweroff[379300]: idle-poweroff: KEEP: local input 3312s ago < 3600s (AGR-114)
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-28T02:08:23+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+Connection to 172.16.3.205 closed by remote host.
+watch end 2026-11-28T01:13:24Z ssh rc=0

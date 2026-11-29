@@ -1,0 +1,59 @@
+Argus (security-engineer) review, chg-2026-11-24-003: C2 key-file scan deviation (macOS TCC) in e2e-8f16166 sign run
+measured: 20261126T092102Z (date -u); read-only; no file contents printed (names, sizes, counts only)
+AGR-109: tests are the gate (deviation logged by Heph, reviewed after the fact on Atlas's request)
+
+Inputs read
+- 98-c2-tcc-deviation-e2e-8f16166-20261126T090601Z.txt, 98-e2e-8f16166-20261126T090610Z-sign.log, 99-DIGESTS-e2e-8f16166-20261126T090611Z.txt,
+  98-token-lifecycle-e2e-8f16166-20261126T090610Z.txt, 97-BUILD-e2e-8f16166-20261126T083640Z.txt, 97-e2e-8f16166-unit-tests-20261126T083548Z.log
+- shasum -a 256 hack/ops/chg-2026-11-24-003-e2e-8f16166-build-sign.sh = c455605cc8e7dc25af8b6126f8f9d1502bb4a6980543fb041980905daf886628 (= deviation note item 5)
+- diff vs hack/ops/chg-2026-11-24-003-e2e-demo-dce1f1e-v2-build-sign.sh (57b1973f...): C2 changes = TCCW perl walk + exclude-dir loop + root slash strip
+  in key_header_scan; HDR_RE, C2CLS (rule v2), grep -rIlE -D skip, cleanup trap scan unchanged. Other diffs: header, write-once evidence names, C1 exact builder.id compare.
+
+Q1 coverage of C2 intent
+- Key path: KEYFILE=$KWORK/cosign.key, KWORK=mktemp -d "$SCRATCH/pp-e2e-sign.XXXXXX" (script l.348/357). Run stdout tees into the log under ~/Code. Both roots fully scanned:
+  pre-walk found 0 blocked dirs under ~/Code or scratch (before: 253229 opened / 33 blocked, after: 253232 / 33, all 33 under $TMPDIR).
+- Blocked set identical before and after key handling (diff of sign.log l.20-52 vs l.139-171: empty).
+- The 33 are Apple daemons' per-app NSItemReplacementDirectory folders (com.apple.*/TemporaryItems, homed, duetexpertd, plus $TMPDIR/TemporaryItems).
+  No tool in the tree (bash, perl, jq, grep, cosign/Go os.TempDir = $TMPDIR root, podman) resolves NSItemReplacementDirectory.
+- Fail-closed kept: blocked dir under ~/Code or scratch = REAL; walk incomplete = REAL; classifier failure = REAL. exclude-dir matches full paths only
+  (no glob chars in the 33 paths; a basename match would have left grep hanging, it finished).
+- Verdict Q1: intent preserved. The gap is real in principle (33 unscanned dirs inside a declared root; "nothing of this run can be written there"
+  is argued, not tested by a write probe) but residual risk LOW. Untested branch: blocked dir outside TMPDIR (Heph states this).
+- Pre-existing limit, not new: only the first 5 of 57 grep error lines are logged; EACCES dirs are skipped by grep without being counted.
+
+Q2 missing build-baseline result
+- 97-BUILD:21 "c2_build_baseline_hits=0" is NOT a result (grep killed rc=143; 98-c2 note item 1). The baseline is informational by design; no key exists in a build run.
+- The sign run's own before-key-fetch scan (09:09:56Z-09:12:13Z, real=0 synthetic=20, PASS) is a complete baseline taken immediately before key fetch,
+  and the after-key-removal scan (09:16:01Z-09:18:19Z) real=0 PASS. The candidate set is the same 20 synthetic test files both times.
+- Verdict Q2: does not affect acceptance, provided nobody cites the 97-BUILD value as evidence (condition 3).
+
+Q3 image e2e-8f16166
+- list sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7; children amd64 13699a16..., arm64 79d886eb... = 97-BUILD oci_manifest_digest_*;
+  remote config digests = recorded image ids (sign.log l.117-118); verify-image-lists --remote mismatched=0 both arches.
+- grype gate re-run in the sign run on the recorded SBOMs: 0 outside ar-015 both arches. Unit set on 8f16166: pass 56 fail 0 EXIT 0.
+- cosign verify list + both children + verify-attestation slsaprovenance1 against the out-of-band key: OK; C1 exact builder.id OK; derived pub DER sha256 6ad2a90a... matches.
+- Token: minted, write:package scope, deleted, GET /api/v1/user -> 401, palamedes rows 1 -> 1. Auth file reset {"auths":{}}. EXIT 0 09:18:20Z.
+- Finding F1 (low): the build ran under script sha256 60ded8b0..., which is not kept anywhere (untracked in git; not in scratch, evidence or hack/ops;
+  the build log does not record it). "Build part unchanged" cannot be re-checked. Bounded by: commit verified, children ids matched, SBOM gate re-run, signature verified.
+- Finding F2 (info): all chg-2026-11-24-003 hack/ops scripts are untracked (git status ??).
+- Finding F3 (info): an unanswered TCC Full Disk Access approval is pending for this process tree on vdhmini01.
+
+Test tree /Users/sheijden/c2-holding-chg-2026-11-24-003-20261125/c2t-20261126T085436Z (counts only, contents not printed)
+- Code/x/realshape.txt: 55 bytes, 2 lines, 1 header, 0 END, 0 FAKEKEYBODY, 7 base64 chars in the body -> header-only stub, cannot hold a key (a real encrypted cosign PEM is several hundred bytes). SYNTHETIC.
+- scratch/syn.txt: 84 bytes, FAKEKEYBODY block, classifier "0 1". work/, work-run1/, harness logs: scan bookkeeping (paths only).
+- The original path /Users/sheijden/c2t-20261126T085436Z no longer exists. The parent holding dir is mode 700, uid 501.
+- Leave it where it is: outside all C2 roots, so it cannot trigger false REAL hits. Moving it into ~/Code, the repo or scratch would make every later scan FAIL.
+  No safer place is needed; it holds no secret. Separate item in the same holding dir: agent-a15fad154b34fa2eb.jsonl (1.4 MB subagent transcript of 20-10, mode 600).
+  It is unreviewed, so the agent who parked it should decide its retention; it is out of scope here.
+
+Verdict: GO WITH CONDITIONS to pin sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+ 1. Pin by digest only; verify the serving CronJob(s) carry exactly this digest from main (git cat-file on origin/main + kubectl readback). The 20-11 C3/C4 still apply.
+ 2. Commit hack/ops/chg-2026-11-24-003-e2e-8f16166-build-sign.sh (c455605c) locally now, and log one change line that build-time 60ded8b0 is not preserved (F1).
+    From the next image on, commit the script before the build run, and have the script log its own sha256 in the build and sign logs.
+ 3. Nobody cites 97-BUILD c2_build_baseline_hits=0. The pin record cites the sign run's before-key-fetch scan (real=0, 09:12:13Z) as the baseline. Leave the write-once record unedited; 98-c2 note is the annotation.
+ 4. Next sign run (not blocking this pin): close the argued-not-tested gap. Run the sign run with TMPDIR set to a fresh mktemp dir under the scratch root, so tool temp writes land in a fully scanned root.
+    Or run a logged write probe (open O_CREAT) from the script's tree into $TMPDIR/TemporaryItems, expecting EINTR/EPERM.
+ 5. Next sign run: log the count of grep error lines per class. Any non-"Permission denied" error line under ~/Code or scratch counts as REAL.
+ 6. Do not grant Full Disk Access to the terminal, shell or scan tree to make the TCC prompt go away. An FDA grant is its own reviewed decision (F3).
+Findings: high 0, medium 0, low 1 (F1), info 2 (F2, F3).
+— Argus

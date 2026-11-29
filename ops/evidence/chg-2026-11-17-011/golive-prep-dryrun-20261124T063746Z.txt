@@ -1,0 +1,94 @@
+chg-2026-11-17-011 go-live driver dry-run 20261124T063746Z A=a6d48de02123be61728c23b97c84dfff602bcceb B=4272224a219ebd5c5d63f83bda6f37ee2d094ed5 dormant-ack=2026-11-20T18:41:21Z (wq-001; AGR-109: tests are the gate)
+driver sha256 d59034024692442fb1d01c76d63b341ae6b5714fabb928df9d0351c8dad7dec2; gate sha256 37441bdc9984b0d2e873bd18ae4b5f6d5ad3da0da57bda6cd3705b1075bc1d0c
+python (F8): pinned /opt/homebrew/bin/python3 Python 3.15.2; command -v python3 = /opt/homebrew/bin/python3 (info only, not used)
+== 0 pre-checks
+  ok   worktree clean, HEAD == B, B^ == A
+  ok   origin/main is an ancestor of A; origin/main..A^ touches only hack/ops/chg-2026-11-17-011-* tooling
+  ok   commit B touches exactly the CNP kustomization line + probe suspend
+    commit A files: ['kubernetes/main/apps/family-ai/hermes/profiel-3/bundle.sops.yaml']
+    base 1eac1f34f000581c93e757a66ddff33d0084af3c bundle.sops.yaml sha256 0c0efb931e8424f4585701f2cf39eaca3036ab27095a4a69b01d603f2efc7262, bundle.tar.gz a901743ebbe7b26f72cd0bed6fa111d499ac1623fccb711216491b3299c3c274 (embedded match True)
+    A    bundle.sops.yaml sha256 1e49852b9decd5352a4eefa9fbf6d347ee751a67139955b809e64e1e04636536, bundle.tar.gz 6184d36a2bc5dd107a120dbdacc6d8f1ab418aa44f83d411dff3fefd73cd50d0 (embedded match True)
+    DIFF SHA256SUMS e5d47b3ddcdeda6f -> cd98bb849b00c8d4 meta (420, 10000, 10000, b'0') -> (420, 10000, 10000, b'0')
+    DIFF plugins/model-providers/family-cloud/__init__.py 82fafe60ce93a817 -> 99fb4183deb1793c meta (420, 10000, 10000, b'0') -> (420, 10000, 10000, b'0')
+    SHA256SUMS lines differing: ['plugins/model-providers/family-cloud/__init__.py']
+    C1 OK base-tar a901743ebbe7b26f72cd0bed6fa111d499ac1623fccb711216491b3299c3c274 new-tar 6184d36a2bc5dd107a120dbdacc6d8f1ab418aa44f83d411dff3fefd73cd50d0
+  ok   C1: A's p3 bundle == origin/main's with exactly family-cloud/__init__.py 82fafe60 -> 99fb4183 (in-memory decrypt)
+  info rollback material: origin/main 1eac1f34f000581c93e757a66ddff33d0084af3c p3 bundle.sops.yaml sha256 0c0efb931e8424f4585701f2cf39eaca3036ab27095a4a69b01d603f2efc7262; bundle.tar.gz a901743ebbe7b26f72cd0bed6fa111d499ac1623fccb711216491b3299c3c274; A bundle.tar.gz 6184d36a2bc5dd107a120dbdacc6d8f1ab418aa44f83d411dff3fefd73cd50d0
+  info gate tests: TESTS 69/69 passed
+  ok   gate tests all passed
+  info G4 helper tests: G4POD TESTS 59/59 passed
+  ok   G4 helper tests all passed (trip / swap-prev / abort-archive / uid drop / pin guard on a synthetic ledger)
+  info driver snippet tests: DRIVER SNIPPET TESTS 139/139 passed
+  ok   driver snippet tests all passed (F4 owner check / L1 log reads / L7, stubbed)
+  ok   server dry-run: A's p3 bundle Secret (decrypted in a pipe, -o name only)
+  ok   server dry-run: hermes render (non-Secret objects)
+  ok   server dry-run: B network-policies render (with hermes-profiel-3-cloud)
+  ok   server dry-run: B cloud-cutover render (probe suspend false)
+  ok   server dry-run: probe Job from the CronJob (G4 3d/3e shape)
+  ok   ks family-ai-hermes Ready at origin/main
+  ok   ks family-ai-network-policies Ready at origin/main
+  ok   ks family-ai-cloud-cutover Ready at origin/main
+  ok   p1 Ready, restarts 0, one pod
+  ok   p1 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p2 Ready, restarts 0, one pod
+  ok   p2 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p3 Ready, restarts 0, one pod
+  ok   p3 live bundle == origin/main bundle (decrypt in a pipe)
+  ok   p4 Ready, restarts 0, one pod
+  ok   p4 live bundle == origin/main bundle (decrypt in a pipe)
+  info pods: p1 c36abb51 p2 02910867 p3 be6d5fc9 p4 ac74ecdd; bundles p1 f937e7b86a052784 p2 42732b08aa02057f p3 a901743ebbe7b26f p4 5087e48a8a3e8460
+  ok   p3 live bundle == the C1 base (rollback material)
+  ok   probe CronJob suspended
+  ok   no *-cloud CNP in the cluster
+  ok   no family-cloud-offgate / family-cloud-lock CNP
+  ok   MONEY_TO_OWNER=false (alert CronJob)
+  ok   family-cloud-lock: newest finished run succeeded, last success < 6 min
+  ok   family-cloud-alert: newest finished run succeeded, last success < 11 min
+  ok   0 probe Jobs this UTC day (G4 needs 2 of the T3 allowance of 2)
+  info p3 state: ledger month 2026-11 usd 0.23666000000000006; off false; plugin 82fafe60ce93a817; settings f91318cd801b73a7 budget 99 confirmed true workspace_ok true school_keys []
+  info /cloud-spend file owners: ["cloud-calls-while-off.json=10000:10000/644/reg","cloud-off.aborted-g4-20261121T064806Z.json=10000:10000/644/reg","cloud-off.cleared-1795331125.json=10000:10000/644/reg","cloud-off.cleared-1795416930.json=10000:10000/644/reg","cloud-off.cleared-g4-20261122T070523Z.json=10000:10000/644/reg","cloud-off.cleared-g4-20261123T065521Z.json=10000:10000/644/reg","cloud-probe-results.jsonl=10000:10000/640/reg","cloud-transitions.jsonl=10000:10000/600/reg","month.json=10000:10000/644/reg"]
+  ok   F4 every cloud-* file and month.json is a regular file owned 10000:10000 (lock/alert run as 10000 on a read-only mount)
+  ok   F2 in-pod helper drops to uid/gid 10000 in p2 (drop-check: no file opened, setuid(0) must fail)
+  ok   F2 in-pod helper drops to uid/gid 10000 in p3 (drop-check: no file opened, setuid(0) must fail)
+  ok   F6 p3: 0 uid-0 names under /opt/data/{plugins,.plugins.old,.plugins.new} (find -xdev -uid 0; step 2 restarts p3)
+  ok   ledger readable and usd <= 98 (Argus Q4 0)
+  ok   no cloud-off.json now
+  ok   p3 live settings: budget 99, price_confirmed true, workspace ok, no school keys
+  ok   G1 pointer present (exact name, regular file)
+  ok   no billing_change event since 2026-11-18
+  ok   p2 (pre-signal family-cloud) cannot reach api.anthropic.com:443 (condition 4)
+  ok   p3 cannot reach api.anthropic.com:443 yet (dark)
+  ok   p3 -> Studio 172.16.2.200:443 connects
+  ok   OWUI pod Running with the admin login env names
+  info local time 0738 (the --go window is 0740-2000 Europe/Amsterdam)
+== dry-run: the gate on real and synthetic inputs
+  real inputs today (real changes.jsonl + evidence dir, live bundles, p2 local): rc=1 GATE RED: cloud bundle family-cloud/__init__.py != pin 99fb4183
+  ok   real inputs today -> RED (no G4 event yet; live p3 is pre-signal)
+  synthetic G4 + A's p3 + live p1/p2/p4, p2 as LOCAL (Argus C2c as written): rc=1 GATE RED: local bundle profiel-2 has family-cloud
+  ok     -> RED: live p2 carries the pre-signal family-cloud (blocker B-1, see report)
+  same, p2 DORMANT without an Argus ack: rc=1 GATE RED: profiel-2 carries family-cloud; dormant role needs --dormant-ack (Argus)
+  ok     -> RED (dormant needs Argus' ack)
+      g1 pointer: limit 200, payment_method ok
+      cloud profiel-3: plugin 99fb4183, budget_usd 99, price_confirmed true, workspace ok
+      local profiel-1: no family-cloud
+      local profiel-4: no family-cloud
+      dormant profiel-2: pre-signal 82fafe60 (acknowledged 2026-11-24T06:37:10Z)
+      g4 event 2026-11-24T06:38:10Z: shape exact, evidence ok, age 0s
+      GATE GREEN (g1)
+  ok     same, p2 DORMANT + a (synthetic) ack -> GATE GREEN (g1) on the REAL bundles + real pointer
+  same with the LIVE (dark-less, pre-signal) p3 as cloud: rc=1 GATE RED: cloud bundle family-cloud/__init__.py != pin 99fb4183
+  ok     -> RED (live p3 is not the go bundle)
+== dry-run: in-pod helpers, read-only commands
+  ok   p2 'seen' runs (shared off state visible check): off_seen false today
+  ok   p3 'routes' runs (records in the last 24 h are readable; count only)
+  ok   p3 'import' REFUSES today (deployed plugin is pre-signal: fail-closed pin guard)
+  ok   p3 state unchanged by the dry-run (no off file, same ledger usd)
+== dry-run: Hubble live capture (F8)
+  info Hubble capture dry started: pid 15536 -> hubble-dry.json (stderr hubble-dry.err, 0600)
+  ok   p3 -> Studio 172.16.2.200:443 connects (Hubble positive control)
+  ok   p3 cannot reach api.anthropic.com:443 (kube-dns + DROPPED flows for the capture, info)
+  info Hubble capture stopped: alive at the stop 1; 195 lines; stderr 0 lines
+  info Hubble dry-run capture: {"lines":195,"alive":true,"stderr_lines":0,"flows":195,"p3_egress_in_window":{"DROPPED 10.42.0.157:53":8,"FORWARDED 10.42.0.157:53":2,"FORWARDED 172.16.2.200:443":5,"FORWARDED 172.16.2.82:36540":2,"REDIRECTED 10.42.0.157:53":2},"positive_control":"p3 -> 172.16.2.200:443 FORWARDED (the driver tcp test)","positive_control_flows":5,"pass":true}
+  info positive control used: the driver's p3 -> Studio 172.16.2.200:443 tcp test (p3 cannot reach the API before B)
+  ok   R3 Hubble sees p3 live (F8): capture alive until the stop, stderr empty, >= 1 line, >= 1 FORWARDED p3 -> 172.16.2.200:443 in the test window
+RESULT dry-run GREEN (no writes; the go needs the items in the report)

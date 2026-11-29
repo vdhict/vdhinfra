@@ -1,0 +1,4 @@
+# first job results (forge DB read-only + decompressed task logs; failing lines only)
+406 gezin-dashboard ci.yml 'controle': steps 0-3 success (tools 52s, checkout, syft/grype, node pkgs), step 4 'Tests...' FAIL: Error: Cannot find module '/workspace/VDHICT/gezin-dashboard/test'
+439 passkey-point-docs docs.yml 'docs': step 0 checkout success, step 1 'Fetch the application code at the ref' FAIL: fatal: could not read Username for 'https://forge.bluejungle.net': No such device or address, exitcode 128; later steps skipped
+both: job-level failures inside the workflows; runner side ran each job in its own fresh VM and destroyed it (journal 'destroying VM')

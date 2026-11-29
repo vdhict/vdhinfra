@@ -1,0 +1,16 @@
+# chg-2026-11-24-002 Mack 184310 tsk-2026-11-24-103 measured 20261124T174358Z: sha256 MATCH, bundle verify ok, ff 03dc954..31e3e5e 1 commit, gitleaks clean, client filter v2 (rotated list, count=375) hit=False
+remote mack/2026-11-24-ci-test-cmd before: 03dc954bf0c034ce044b490321e1401fc082265b
+minted admforgejo token chg-2026-11-24-002-push-20261124174359 (write:repository), value not shown
+restricted token id 192 to repo id 30: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  remote: 
+  remote: Create a new pull request for 'mack/2026-11-24-ci-test-cmd':        
+  remote:   https://forge.bluejungle.net/VDHICT/gezin-dashboard/compare/main...mack/2026-11-24-ci-test-cmd        
+  remote: 
+  To https://forge.bluejungle.net/VDHICT/gezin-dashboard.git
+     03dc954..31e3e5e  mack/2026-11-24-ci-test-cmd -> mack/2026-11-24-ci-test-cmd
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-24-ci-test-cmd after: 31e3e5ef7eae876e53680e2544a550a4f2ade5ac (expected 31e3e5ef7eae876e53680e2544a550a4f2ade5ac) MATCH
+exit 0

@@ -1,0 +1,13 @@
+# chg-2026-11-24-003 B2 rerun C3c+C3d+C9, k8s-engineer, measured 20261127T070539Z (date -u)
+C3c 07:04:59Z taint vdhclu01node03 pp-ci=run:NoSchedule; readback taints: [{"effect":"NoSchedule","key":"pp-ci","value":"run"}]
+C3c regex pods Running on node03 before eviction: 1 (database/dragonfly-2; the others stayed on node01/02 after the 07:00 rollback)
+C3c 07:05:04Z Eviction API (PDB-respecting): database/dragonfly-2 accepted
+C3c readback 07:05:31Z: sensitive-regex pods Running on node03 count=0
+C3d none of the five on node03 at 07:05Z (stayed where 113 moved them) -> no delete needed; readback 07:05:31Z:
+  network/external-dns-cloudflare-external vdhclu01node02 Running ready=true
+  network/external-dns-cloudflare-internal vdhclu01node02 Running ready=true
+  network/external-dns-unifi vdhclu01node02 Running ready=true
+  cursus-gast/cloudflared x2 vdhclu01node02 + vdhclu01node01 Running ready=true
+  observability/unifi-exporter vdhclu01node01 Running ready=true
+dragonfly: dragonfly-0 master node01 Running, dragonfly-1 replica node02 Running, dragonfly-2 Pending until untaint (same as 113, expected)
+C9 07:05:39Z node03 cpu allocatable=7950m requested=4391m free=3559m need=3500m -> PASS (kubectl describe: 4391m (55%))

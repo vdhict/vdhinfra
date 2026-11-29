@@ -1,0 +1,12 @@
+Alert cards 2026-11-24-901..905, 2026-11-25-901..902 (read-only triage, Prometheus measured at write time; 2026-11-24-906 = ortho, covered earlier)
+card | alertname | verdict | proof | date
+24-901 | CephOSDTimeoutsPublicNetwork (OSD_SLOW_PING_TIME_FRONT) | CLOSE | resolved 24-11 02:28; ALERTS not firing; ceph_health_detail OSD_SLOW_PING_TIME_FRONT=0 | -
+24-902 | CephOSDTimeoutsClusterNetwork (OSD_SLOW_PING_TIME_BACK) | CLOSE | resolved 02:28; ceph_health_detail=0; same blip as 901 | -
+24-903 | KubeAggregatedAPIDown v1beta1.metrics.k8s.io | CLOSE | resolved 02:17; aggregator_unavailable_apiservice=0 on all 3 apiservers; not firing | -
+24-904 | CephHealthWarning | CLOSE | resolved 02:27; ceph_health_status=0 (HEALTH_OK) | -
+24-905 | HAConfigEntryNotLoaded opentherm_gw (setup_retry) | CLOSE | resolved 03:09; not in ALERTS now (other HA domains firing now are separate cards, not these) | -
+25-901 | ZigbeeCoordinatorTcpDown slzb-06 :6638 | CLOSE | resolved 01:02; probe_success=1 now | -
+25-902 | UnifiExporterDown | CLOSE | resolved 01:10; up{job=observability/unifi-exporter}=1 | -
+Note: 24-901..905 fired together 02:08-03:09 (one short cluster/network blip, no node rebooted in last 3 days); root cause not identified, nothing persisting. 25-901/902 fired 00:57-01:10, inside the 01:00-06:00 network window, self-resolved.
+Note: HAConfigEntryNotLoaded is firing NOW for mealie (setup_error), powercalc (not_loaded), fully_kiosk (setup_retry): no cards examined here; OPEN for Atlas/ha to look at.
+COUNTS: CLOSE 7, ACCEPTED 0, OPEN 0

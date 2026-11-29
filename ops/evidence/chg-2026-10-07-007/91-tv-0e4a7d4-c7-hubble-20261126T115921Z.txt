@@ -1,0 +1,5 @@
+# chg-2026-10-07-007 Hubble egress of pod travel-vdh-stage-0e4a7d4-202611261158-rzgx6 (node vdhclu01node03, agent cilium-48n2l), 20261126T115921Z; verdict destination port, counts only
+   452 FORWARDED kube-system coredns 53
+   185 FORWARDED graph.microsoft.com  443
+   148 REDIRECTED kube-system coredns 53
+     6 FORWARDED devtools forgejo 2222

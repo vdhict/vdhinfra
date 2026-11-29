@@ -1,0 +1,98 @@
+measured 2026-11-27T00:08:32Z (Mini)
+== nc
+Connection to 172.16.3.205 port 22 [tcp/ssh] succeeded!
+box 22 open
+box 2222 closed
+Connection to 127.0.0.1 port 22 [tcp/ssh] succeeded!
+control 127.0.0.1:22 open
+box date 2026-11-27T00:08:35Z
+== /run/team-boot
+started_by=team
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+via=initramfs-ssh-unlock
+uptime_at_unlock=27.77
+== boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef
+== uptime 45128.91
+== sessions
+ 1 1000 sheijden seat0 1556  user    tty1 no -
+10 1001 agent    -     37512 user    -    no -
+11 1001 agent    -     37517 manager -    no -
+ 2 1000 sheijden -     1576  manager -    no -
+-- 1
+Name=sheijden
+Timestamp=Thu 2026-11-26 12:36:56 CET
+TimestampMonotonic=29711462
+Seat=seat0
+TTY=tty1
+Remote=no
+Service=sddm-autologin
+Class=user
+State=active
+-- 10
+Name=agent
+Timestamp=Fri 2026-11-27 01:08:35 CET
+TimestampMonotonic=45128809571
+Seat=
+TTY=
+Remote=yes
+Service=sshd
+Class=user
+State=active
+-- 11
+Name=agent
+Timestamp=Fri 2026-11-27 01:08:35 CET
+TimestampMonotonic=45128837889
+Seat=
+TTY=
+Remote=no
+Service=systemd-user
+Class=manager
+State=active
+-- 2
+Name=sheijden
+Timestamp=Thu 2026-11-26 12:36:56 CET
+TimestampMonotonic=29779028
+Seat=
+TTY=
+Remote=no
+Service=systemd-user
+Class=manager
+State=active
+== .runner
+registered
+== is-active timer/sampler/runner
+active
+inactive
+active
+== systemctl status idle-poweroff.timer
+● idle-poweroff.timer - Check every 5 min whether a team-started boot may power off
+     Loaded: loaded (/etc/systemd/system/idle-poweroff.timer; enabled; preset: disabled)
+     Active: active (waiting) since Thu 2026-11-26 12:36:55 CET; 12h ago
+ Invocation: 50b45400bee8424ca07a481e1bd14376
+    Trigger: Fri 2026-11-27 01:10:06 CET; 1min 30s left
+   Triggers: ● idle-poweroff.service
+
+Warning: some journal files were not opened due to insufficient permissions.
+== systemctl cat idle-poweroff.service | head -30
+# /etc/systemd/system/idle-poweroff.service
+# vdhwslin01 (chg-2026-10-05-031): AGR-114/115 idle power-off of team boots only.
+[Unit]
+Description=Power off an idle team-started boot (never a boot Sander started)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/vdh-runner/idle-poweroff
+SyslogIdentifier=idle-poweroff
+== journalctl -u idle-poweroff.service --since -2h | tail -30
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal', 'wheel' can see all messages.
+      Pass -q to turn off this notice.
+-- No entries --
+== /run/vdh-input
+ls: cannot access '/run/vdh-input': No such file or directory
+ls: cannot access '/run/vdh-input-state': No such file or directory
+== installed provision sha
+3e46ce6b4dd51d829a20ab3f2b878be08ad64ad51fc958922305c2e8f45e1d07  /usr/local/sbin/vdh-provision.sh
+f66506ecf6b982c6985c38b11a5f992029f47c5be4143ca23a2c46343190fb47  /usr/local/sbin/vdh-provision-tonight
+== unit file states
+idle-poweroff.timer enabled disabled

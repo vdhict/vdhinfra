@@ -1,0 +1,70 @@
+Argus (security-engineer) review - chg-2026-11-28-106: (A) forge-pg no-prune guard + alerts, (B) MinIO image mirror,
+route choice. written: 20261128T174312Z (date -u). Read-only: repo + origin/main; no cluster, registry, 1Password access.
+inputs: 03-minio-upgrade-design-20261128T174026Z.md, 02-retention-cause-20261128T114222Z.txt, argus-20261128T113907Z.txt;
+origin/main .renovaterc.json5, devtools/forge-pg/app/cluster.yaml, storage/minio/app/helmrelease.yaml,
+devtools/forgejo/app/{httproute,helmrelease}.yaml. AGR-109: tests are the gate.
+
+(A) GUARD 14d->120d + CNPGRetentionNotPruning (122d) + CNPGRetentionGuardExpiring (110d): GO WITH CONDITIONS (A1-A6)
+- Storage: no new cost vs today. Retention has deleted nothing for 66 d (02-...txt), so 120d = status quo until
+  2027-01-22. forge-backups is 1.2 GiB for 66 d (03 sec.4 step 3) -> ~2.3 GiB at 120 d. Negligible on the NAS.
+- Owner 16-12 purge: no conflict. 120d deletes nothing before 2027-01-22 and does not block a purge if he says yes.
+  The only way it would decide for him is by LAPSING: on 2027-01-22 a working prune would delete the backlog unasked.
+  Hence A1. T1 plaintext exposure (argus-...113907Z sec.5) is unchanged, not reduced: that stays the owner question.
+- Renovate: correction to 03 sec.1: kubernetes/main/apps/devtools/** IS in the no-automerge list (origin/main
+  .renovaterc.json5, rule "Disable auto-merge for critical infra paths"). So no unattended bump; the risk is a HUMAN
+  merging a forge-pg image PR (AGR-029 "PRs get worked") or the plugin migration before the guard. After the guard is
+  live, barman >=3.16 is safe until 2027-01-22 (no obsolete backup -> no DeleteObjects). Before it: up to ~56 backups gone.
+- Alerts: expressions are sound (>0 filter, per-job thresholds, no ${} for Flux). 110d fires ~2027-01-11, 12 d warning.
+A1 The guard's expiry is never the default action. If no owner answer by the 110d alert, Atlas raises the guard
+   (e.g. 180d) - reversible, deletes nothing - instead of letting it run out. Write this in the cluster.yaml comment.
+A2 Guard + alert commits land and are read back live (retentionPolicy=120d from origin/main sha) BEFORE any barman>=3.16
+   reaches forge-pg: no forge-pg operand-image PR and no plugin-migration step merges until A2 and A3 pass.
+A3 Step-2 dry run is part of the guard's post-check, not optional: 0 backup IDs AND 0 WAL objects listed for deletion,
+   list count = Backup CR count. Scoped forge-pg identity (or -ro if it exists), never root; credentials only via env,
+   no `env`/`set -x`/argv secrets in logs; pod with chg-104 labels/netpol, removed by its reviewed teardown script.
+A4 Plugin migration must carry 120d in ObjectStore.spec.retentionPolicy (as 03 says); the enc1 chain's "one real prune"
+   proof (C10) is consequently postponed to after the owner decision - record that, do not mark C10 done.
+A5 Add a Renovate rule (or PR label) on the forge-pg imageName: "do not merge before chg-106 guard is live" - cheap belt.
+A6 Change-log line per commit; rollback = git revert + Flux (a revert to 14d while barman is still 3.14 deletes nothing).
+
+(B) MIRROR RUNNING MinIO DIGEST INTO FORGE REGISTRY: GO WITH CONDITIONS (B1-B7)
+- Integrity: copy is content-addressed; if the registry returns the same manifest digest and every layer digest
+  verifies, the bytes are identical to what quay served. No signature exists to check (MinIO did not cosign these).
+- Licence: AGPLv3. An unmodified copy in a private registry for our own use is not conveying to third parties. The forge
+  is envoy-internal only (httproute.yaml) with REQUIRE_SIGNIN_VIEW: true. Keep it that way for this package (B4).
+- Switch now vs on failure: switch NOW. The protection only exists if the ref points at the mirror; switching after an
+  ImagePullBackOff means changing the shared backup store under outage pressure. Same digest = same bytes, so the risk is
+  only the pull path (pull secret / forge availability), which the canary proves first.
+- New risk introduced: DR circularity. Forge data restores from MinIO (forge-pg, forge-volsync); MinIO would then pull
+  from the forge. Full rebuild with Ceph lost = deadlock. Hence B6.
+B1 Source digest = pod status imageID of the RUNNING minio container (kubectl get pod -o jsonpath), recorded with the
+   helmrelease tag@sha256:1ca1b68b.... If that digest is an INDEX and the node cache (Spegel) lacks other-platform
+   manifests, the copy fails or is partial: then copy the linux/amd64 manifest by digest, pin THAT digest, and record
+   index digest -> platform digest mapping. Never re-tag, never rebuild, never crane mutate/flatten.
+B2 After push: `crane digest <forge ref>` == source digest (byte-equal string compare in the evidence), and
+   `crane validate --remote <forge ref>` (layers re-hashed) PASS. Write-once evidence file.
+B3 Pull secret: a READ-ONLY, package-scoped (read:package) forge token for a non-human account, via ExternalSecret in
+   storage ns (no admin/personal token, no token in Git, never printed); push uses a separate short-lived write token,
+   revoked after the push and the revocation read back.
+B4 Package private (not anonymous-pullable, verified: anonymous manifest GET = 401); record "unmodified upstream
+   RELEASE.2024-09-09T16-59-28Z, AGPLv3, source github.com/minio/minio tag" in the package description/evidence.
+B5 Canary before the switch: throw-away pod in storage ns with the mirror ref + pull secret on a node, `minio --version`,
+   pull event shows the forge host; then the HelmRelease switch at a quiet minute (not 02:30-03:40, 04:30, :00/:15) with
+   the chg-109 post-check script; auto-rollback = git revert to the quay ref (works while the cache lives).
+B6 Offline copy outside the cluster: `crane pull --format=oci` of the same digest to the Mini (not the NAS), sha256 of
+   the tarball recorded; disaster-recovery.md gets "MinIO image: load from offline OCI copy, before forge" in rebuild order.
+B7 Renovate must not touch the mirrored ref (storage/minio is NOT in no-automerge): disable updates for that package.
+
+ROUTE CHOICE (later, own change)
+- T5 barman >=3.16 via plugin (3.20.1): preferred for the prune bug; vendor images, no MinIO change. Must still be
+  proven in canary under the guard. Owner: none for the code; the PRUNE it unblocks is the owner question (A1/C11).
+- T3 AIStor Free: OWNER decision - licence acceptance/registration = speaking for him, possible money, telemetry;
+  licence + single-node support unreviewed; it is a different product, not a vendor upgrade path we can test-revert
+  (no MinIO downgrades). Argus review of the licence/telemetry required before it is even proposed.
+- T4 replace MinIO (RGW/Garage/...): the real answer to an archived, unpatched backup store (no fixes after 2025-10-15,
+  2024-09-09 never trivy-scanned, L1). High risk, own design + Argus review; owner only if it costs money.
+- T2 self-build: conflicts with vendor-images-only; owner exception needed; not recommended.
+Owner questions: forge-pg retention + backlog prune (before 2027-01-11 alert), T3 if chosen, T2 if chosen.
+
+Client data: none. Names no client or person. No secret values.
+-- Argus

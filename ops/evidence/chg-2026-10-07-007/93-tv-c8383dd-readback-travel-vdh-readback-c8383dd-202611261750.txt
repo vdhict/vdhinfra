@@ -1,0 +1,6 @@
+state data dir /var/lib/wire/state/pka-travel-vdh/data on PVC True exists True
+known-exceptions.json sha256 785b383b67cc3fd5 mode 0o600 uid 10001 size 482
+stay-corrections.json sha256 585e441d9f43369e mode 0o600 uid 10001 size 395
+sender-deny.json sha256 0ff23a3f3dfc66b8 mode 0o600 uid 10001 size 198
+legacy-origins.json sha256 7048b06379a3b3a5 mode 0o600 uid 10001 size 11
+entries 4

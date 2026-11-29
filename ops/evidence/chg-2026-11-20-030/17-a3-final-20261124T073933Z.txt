@@ -1,0 +1,12 @@
+attempt 3 final state 2026-11-24T07:39:33Z, origin/main 98d606fa
+pods:
+hermes-profiel-1-69b8899cc5-cr94t             446a0c6a-de50-4698-af59-2e6255b308b7   0     true    2026-11-24T07:37:03Z
+hermes-profiel-2-6ff4968bbb-85mbg             02910867-1b06-4458-9e67-480a99991d7f   0     true    2026-11-17T11:28:49Z
+hermes-profiel-3-65db987f96-kkz7l             f4b00a44-5a19-42bf-bc3e-cf7b0bdab2fe   0     true    2026-11-24T06:41:32Z
+hermes-profiel-4-6bb5849cbf-pps92             ac74ecdd-8df7-4c3a-9ced-0593335aaf29   0     true    2026-11-13T11:33:43Z
+p4 webeerlijk: feffcb0e441e5e686447486e8783390d860702b724dfd6724f852138b7cdae4a
+p3 CNP hermes-profiel-3-cloud spec sha256: 75e93c2f3a039319b6a00c891667f61f3450a99e03090a3ff20b7cd028dd985f gen 1
+probe CronJob family-cloud-probe spec sha256: 3c3fbe530ef63648d456f9e5df3e680c8f085b21684e60907f90c0f2230912a9 gen 7
+alert CronJob MONEY_TO_OWNER: false
+p1 Traceback in errors.log: 0
+family-ai-hermes	refs/heads/main@sha1:98d606fa	False    	True 	Applied revision: refs/heads/main@sha1:98d606fa	

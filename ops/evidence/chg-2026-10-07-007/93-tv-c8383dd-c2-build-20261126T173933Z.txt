@@ -1,0 +1,28 @@
+== C2 k8s-engineer 20261126T173933Z host vdhmini01 podman 6.1.3/6.1.3
+tree cluster-wires c5703a0c43201d02da94e6ed6afdff441bccf837; image/ delta vs 73c860a: image/sources.lock 
+-- test target linux/arm64
+  rc 0 (17:39:34Z-17:40:55Z), log sha256 b1ab3daf23ca0c9f8c8ed27be73af0ccba49f4ed14375d2e5da1b7e20bc40764
+  Ran 119 tests in 0.289s
+  OK
+  Ran 38 tests in 0.026s
+  OK
+-- travel-vdh suite in the built test image, own venv, --network none
+  rc 0, Ran 119 tests in 0.263s OK
+-- tennis suite in the built test image (as v13)
+  rc 0, '251 passed in 2.25s' (v13: 251 passed)
+-- runtime target linux/amd64 + linux/arm64 -> localhost/cluster-wires:stage-travel-c8383dd
+  rc 0 (17:40:59Z-17:46:58Z), log sha256 41bdade2626a551d8a541d909cab78c6dbd31c0284bddf2dc01714b314a7bf44
+  amd64 child sha256:60519c540f5c81ccbf9b9384842fa8cbef335e9f7b97ede3920c02775e0585e6 id 88a0563fb74d06e6d6dadd02fa70d51dffe5b5b8a226b01883ab487bbdfa3953: arch amd64 user 10001 entrypoint [/opt/cluster-wires/bin/wire-run]
+  arm64 child sha256:e5e1336bac4675192352fd4ab54b0fec9bb672dd4adcf879cbde7e19a03b596a id 6056736653be03d61c40aab7368181f95cf10df39b1651412834ddf3c1f78e82: arch arm64 user 10001 entrypoint [/opt/cluster-wires/bin/wire-run]
+-- loopback registry (registry:2 in the podman VM, 127.0.0.1:5058), push, read-back
+  pushed index sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735
+  index read-back re-hash sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735 OK
+  amd64 sha256:84a2fd6ba5a133f9764813aeb832081080bf2a363fad1ce1b5fa15a18ec8e32c re-hash OK, config sha256:88a0563fb74d06e6d6dadd02fa70d51dffe5b5b8a226b01883ab487bbdfa3953 = built image id
+  amd64 /opt/wires: files 368, symlinks 6
+  arm64 sha256:2c857902bdd57ce9a3d98f2c9d833b1286eb5084d5d354f845633658249e8141 re-hash OK, config sha256:6056736653be03d61c40aab7368181f95cf10df39b1651412834ddf3c1f78e82 = built image id
+  arm64 /opt/wires: files 368, symlinks 6
+  amd64 list == arm64 list
+  /opt/wires files (368) == build/src (path + sha256)
+-- amd64 smoke (qemu, --network none --read-only): travel-vdh module imports in its venv
+  import ok cryptography 50.0.2
+== C2 build done 20261126T174755Z; WANT=sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735

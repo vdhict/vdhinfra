@@ -1,0 +1,29 @@
+# wq-077 Argus chg-005 C8 dry run (final script); sha256 e6ab8b1e40d47aa91b3051c14103d59bd98f9e1aed8070eeea52ef868c15f7bc
+[2026-11-29T06:15:08Z] mode=dry pod=home-assistant-56bbdd7f75-89wtp
+G1 HA health:
+  api='API running.' state=RUNNING check_config=valid
+  G1 PASS
+G2 volsync: lastSyncTime=2026-11-29T06:00:44Z result=Successful restic_snapshot=fa57d1e8 age_s=864
+  G2 PASS
+G3 live powercalc+flightradar24 present: PASS
+  live     "version": "v1.27.0"
+  live   "version": "v2.6.0"
+G4 bak dir content = expected 26 entries: PASS
+PVC targets:
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0606Z
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0607Z
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0615Z
+  [would delete] 4.0K  /config/.cc-stage-chg-2026-11-22-005-20261122T0619Z
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0625Z-60825
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0625Z-62673
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0626Z-63127
+  [would delete] 4.0K  /config/.cc-stage-chg-2026-11-22-005-20261122T0626Z-64172
+  [would delete] 5.8M  /config/.cc-stage-chg-2026-11-22-005-20261122T0648Z-84702
+  [would delete] 4.0K  /config/.cc-stage-chg-2026-11-22-005-20261122T0648Z-85484
+  [would delete] 116M  /config/custom_components.bak-chg-2026-11-22-005
+VolumeSnapshots:
+  [would delete] snapshot ha-config-pre-chg005-20261122t061543z (home-assistant-config ready=true restoreSize=75Gi created=2026-11-22T06:15:43Z)
+  [would delete] snapshot ha-config-pre-chg005b-20261122t062644z (home-assistant-config ready=true restoreSize=75Gi created=2026-11-22T06:26:44Z)
+  [would delete] snapshot ha-config-pre-chg005c-20261122t064849z (home-assistant-config ready=true restoreSize=75Gi created=2026-11-22T06:48:49Z)
+[2026-11-29T06:15:17Z] RESULT mode=dry PASS
+exit=0

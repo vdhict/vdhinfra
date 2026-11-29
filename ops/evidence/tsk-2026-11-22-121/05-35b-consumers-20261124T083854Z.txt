@@ -1,0 +1,46 @@
+tsk-2026-11-22-121 / chg-2026-11-24-001 (local id; renumber at commit) — Larry 093452 (AGR-120): all 35B work only on :11435.
+Written 20261124T083854Z (date -u). Household serve log read for model loads/endpoints/counts only (no prompt content). Synthetic canaries.
+
+1. CONSUMERS OF 30B+ ON :11434 (household log 2026-11-17T01:05+01:00 .. now; client IP is always 127.0.0.1, so attribution
+   is by schedule + config)
+- 35B loads in 7 days: 79 (requests use keep_alive 0, so every call reloads). Endpoints: /api/chat 75, /api/generate 2 (Atlas
+  canaries 24-11), /v1/chat/completions 1 (Atlas 24-11), /v1/messages 1 (22-11 21:52, ad-hoc agent session).
+  Sessions: daily 12:40 and 18:40 local (4-12 loads each, 17-11..23-11) + 21-11 06:40 = wispr-drop schedule exactly.
+- a) wispr-drop (Studio ~/pka-wispr, launchd 06:40/12:40/18:40): config model qwen3.6:35b-a3b-mtp-q4_K_M, ollama_url :11434.
+     Owner: team (owner's meeting transcripts; SPEC: client content expected). ~2-3 sessions/day, 75 of 79 loads.
+- b) plaud-drop (Studio ~/pka-plaud, launchd 06:20 daily + hourly monitor): same model, :11434. Owner: team (owner's
+     recordings, client content not allowed but classified). 0 loads in 7 days (no new recordings).
+- c) ad-hoc agent sessions (herdr / Claude-style /v1/messages, Codex /v1/responses): no config file; model chosen per launch.
+     1 load in 7 days (22-11). Team. Use qwen3.6:35b-a3b-mtp-64k on http://127.0.0.1:11435.
+- d) estate route "pka-run <client flag> -- ollama run <model>" on the Studio: login shell has no OLLAMA_HOST, so the CLI hits
+     :11434. Team/client. 0 attributable 35B loads in 7 days. NOT switched (estate is a shared wire; see proposals).
+- e) client document wires: moved to :11435 earlier (evidence 04). qwen3:30b-a3b on :11434: only Atlas's rollback proof 24-11.
+- Below threshold / not 35B: qwen3.8:27b 1 load 23-11 08:39 (27B); beeper digest qwen3.5:9b; ha-voice qwen3.5:9b;
+  studiemateriaal + owui-bijlagen qwen3-vl:8b / glm-ocr (family, small); mailcontrole + mail-drop-local already :11435.
+- FAMILY: no family consumer requests a 35B from :11434. Family chat = Caddy -> MTPLX :8765 (Caddyfile.active line 117).
+  vdhinfra kubernetes/main/apps/family-ai: no 11434 reference. Nothing to propose for family; nothing changed there.
+
+2. SWITCHES (one at a time, config only; backups in Studio ~/.team-trash/2026-11-24/*.before-tsk121)
+- wispr-drop 08:36:30Z: ~/pka-wispr/config.json ollama_url :11434 -> http://127.0.0.1:11435/api/chat. Readback via load_config:
+  model qwen3.6:35b-a3b-mtp-q4_K_M url :11435. No wire process running. Own canary tests/live_canary.py (synthetic, fake MCP,
+  real local inference): {"requests":2,"private_routes":1,"inbox":0,"cards":0}; :11435 2x POST /api/chat 09:36:35/09:36:39 local;
+  :11434 0 POST. Pressure 1. Repo pka-wires/wispr-drop 0adcef3 (repo config == Studio config).
+- plaud-drop 08:36:47Z: ~/pka-plaud/config.json same change; its live_canary asserted the literal :11434 URL, changed to :11435
+  (repo + Studio). Readback url :11435. Canary: {"pass":true,"endpoint":"http://127.0.0.1:11435/api/chat","requests":1,
+  "private_routes":1,"inbox":0,"cards":0,"num_ctx":32768}; :11435 1x POST 09:36:53 local; :11434 0 POST. Repo c490232.
+- Rollback each: cp ~/.team-trash/2026-11-24/pka-<wire>-config.json.before-tsk121 ~/pka-<wire>/config.json (Studio) and
+  git revert 0adcef3 (wispr-drop) / c490232 (plaud-drop). No restart needed (config read per run).
+
+3. WATCHER — built (minimal, existing alert path)
+- hack/ops/studio/hh-bigmodel-watch.sh -> Studio ~/.local/libexec/pka-hh-bigmodel-watch/ (0700); LaunchAgent
+  com.sander.pka-hh-bigmodel-watch (StartInterval 300, RunAtLoad). Reads :11434 /api/ps; 30B+ (parameter_size >= 30 or name
+  30b-99b) -> log line + "pka-alert --info hh-bigmodel-watch ..." = TEAM channel, ntfy priority 2 (no sound), pka-alert throttle
+  + quiet-hours clamp. Otherwise log-only (~/Library/Logs/pka-hh-bigmodel-watch.log).
+- Dry tests 08:38:03Z (stub JSON, DRY=1; the two BIG lines at 08:38:03Z in the log are these tests): 35B -> alert, 30B -> alert,
+  8B+27B -> none. Live first run: "ok none". pka-alert --selftest: channel OK, nothing published.
+- Rollback: launchctl bootout gui/$(id -u)/com.sander.pka-hh-bigmodel-watch; mv the plist to ~/.team-trash.
+- Not added to wires.conf (no heartbeat row): a dead watcher is silent. Proposal: row vdhllmsrv01|hh-bigmodel-watch via --ok.
+
+PROPOSALS (not applied)
+- d) estate: for Studio "ollama run" commands set OLLAMA_HOST=127.0.0.1:11435 (estate_lib, with test), or OLLAMA_HOST in the
+  Studio login env — the latter also moves every ad-hoc ollama CLI call, so estate is the narrower fix. Owner of estate decides.

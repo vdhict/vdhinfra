@@ -1,0 +1,19 @@
+# wq-080 Argus A5 baseline BEFORE Flux applies env removal; script sha256 b06e879360359ff026a8f6b40a548b556aa19474f991c63fd23b34374640a034
+[2026-11-29T06:17:51Z] a5-postcheck
+C1 pod=home-assistant-56bbdd7f75-89wtp started=2026-11-22T00:43:38Z ready=true state=RUNNING
+  PASS C1
+C2 check_config=valid
+  PASS C2
+C3 effective={"tp": ["10.42.0.0/16"], "xff": true, "pending": false, "yaml_migration_done": true}
+  PASS C3
+C4 host=hass.bluejungle.net providers=200 login_flow_step=init
+  PASS C4 hass.bluejungle.net
+C4 host=keuken.bluejungle.net providers=200 login_flow_step=init
+  PASS C4 keuken.bluejungle.net
+C4 host=kantoor.bluejungle.net providers=200 login_flow_step=init
+  PASS C4 kantoor.bluejungle.net
+C5 direct no-token /api/=401
+  PASS C5
+C6 HASS_HTTP_TRUSTED_PROXY_* env in app container: 3 (3 before Flux applies wq-080, 0 after)
+[2026-11-29T06:17:51Z] RESULT PASS
+exit=0

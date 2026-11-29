@@ -1,0 +1,37 @@
+=== n7 step3 post-reboot readback + M5 offer poll (read-only) start 2026-11-29T01:47:30Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_eetkamer 01:47:30Z: {"state":"on","last_changed":"2026-11-29T01:47:27.342565+00:00"}
+  EXPECT ok: HA switch.sonos_eetkamer on
+HA update.sonos_eetkamer_firmware 01:47:30Z: {"state":"off","installed":"2.0.0","latest":"2.0.0","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:47:31Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+  EXPECT ok: ver 2.0.0, auth_en false
+RPC sys [Sys.GetStatus] 01:47:31Z try=1: {"uptime":8,"restart_required":false,"cfg_rev":25,"reset_reason":3,"available_updates":{}}
+  EXPECT ok: uptime<900, restart_required false
+RPC switchcfg [Switch.GetConfig?id=0] 01:47:31Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+  EXPECT ok: initial_state match_input, in_mode follow
+RPC switch [Switch.GetStatus?id=0] 01:47:31Z try=1: {"output":true,"source":"init","apower":3.0}
+  EXPECT ok: output true
+RPC input [Input.GetStatus?id=0] 01:47:31Z try=1: {"state":false}
+  EXPECT ok: input false
+RPC wifi [Wifi.GetStatus] 01:47:31Z try=1: {"rssi":-66,"status":"got ip"}
+offer poll 01:47:31Z HA={"i":"2.0.0","l":"2.0.0","p":false}
+offer poll 01:47:41Z HA={"i":"2.0.0","l":"2.1.1","p":false}
+OFFER BACK 2026-11-29T01:47:41Z
+--- M5 final readback 2026-11-29T01:47:41Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_eetkamer 01:47:41Z: {"state":"on","last_changed":"2026-11-29T01:47:27.342565+00:00"}
+  EXPECT ok: HA switch.sonos_eetkamer on
+HA update.sonos_eetkamer_firmware 01:47:41Z: {"state":"on","installed":"2.0.0","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:47:41Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+  EXPECT ok: ver 2.0.0, auth_en false
+RPC sys [Sys.GetStatus] 01:47:41Z try=1: {"uptime":18,"restart_required":false,"cfg_rev":25,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+  EXPECT ok: uptime<900, restart_required false
+RPC switchcfg [Switch.GetConfig?id=0] 01:47:41Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+  EXPECT ok: initial_state match_input, in_mode follow
+RPC switch [Switch.GetStatus?id=0] 01:47:41Z try=1: {"output":true,"source":"init","apower":2.9}
+  EXPECT ok: output true
+RPC input [Input.GetStatus?id=0] 01:47:41Z try=1: {"state":false}
+  EXPECT ok: input false
+RPC wifi [Wifi.GetStatus] 01:47:41Z try=1: {"rssi":-66,"status":"got ip"}
+OFFER=1 FAILS=0 DEVIATIONS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/72-n7-m5-readback-offer-20261129T014730Z.txt

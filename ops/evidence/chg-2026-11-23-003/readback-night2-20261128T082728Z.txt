@@ -1,0 +1,5 @@
+chg-2026-11-23-003 / tsk-2026-11-26-105 readback overlay night 2, measured 20261128T082728Z (HA REST history, read-only)
+climate.woonkamer current_temperature 2026-11-28 01:00-08:00Z: minimum 19.0 (value held since 00:44:32Z, step function, 22 points), hours below 18.8 = 0.0
+target: 19.0 -> 19.5 at 01:00:03Z, 19.5 -> 19.0 at 08:00:05Z, hvac heat throughout
+outside sensor.thuis_buitentemperatuur 01:00-08:00Z: min -3.89 (05:15Z), max -2.63 (01:00Z)
+verdict: no dip below 18.8 on night 2 (night 1 also 0 h); per Larry 123316 change A not proposed; night 3 readback 29-11 09:27

@@ -1,0 +1,8 @@
+retry with an unrestricted short-lived token (restricted one gave 403 owner/admin message), Heph
+pre: 1 sched, 1 spec, actions unit rows 1
+pre has_actions: True HTTP 200
+PATCH HTTP 200 has_actions: False msg: None
+readback has_actions: False HTTP 200
+token rows left: 0 ; after delete GET /user HTTP 401
+post: 0 sched, 0 spec, actions unit rows 0
+Rollback: same script with arg true (PATCH has_actions=true on repo 23)

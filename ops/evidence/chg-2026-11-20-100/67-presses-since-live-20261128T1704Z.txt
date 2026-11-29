@@ -1,0 +1,7 @@
+# chg-2026-11-20-100 read-only count, v2 live 2026-11-28T16:55:26Z; canary window 16:55:26-16:55:40Z excluded; pod open-webui (container app) log read 2026-11-28T17:04:37Z
+presses (OWUI log, after canary): maak_document.word 200 x1; maak_document.pdf 200 x1; other statuses 0
+per model id: NOT derivable (OWUI log has no model id or user id on action lines; 2 presses, per profile unknown)
+refusals: geweigerd geen_recht x2; other geweigerd types 0; other "maak_document: <fmt> <ErrorType>" lines 0; successful build lines 0
+files/<id>/content GET after canary: 0 (all statuses)
+presser group: not derivable from logs (no user id hash in log); would need DB/audit, not done
+note: both presses answered 200 by the Action with a geen_recht refusal in text

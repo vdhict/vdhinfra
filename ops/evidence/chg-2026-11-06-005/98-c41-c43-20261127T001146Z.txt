@@ -1,0 +1,31 @@
+measured 2026-11-27T00:11:46Z (Mini)
+box 2026-11-27T00:11:46Z boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef uptime 45319.90
+== C4.1
+xhci_hcd rows: 1
+is-active: active
+ActiveEnterTimestamp=Fri 2026-11-27 01:11:05 CET
+MainPID=39240
+CapabilityBoundingSet=
+User=vdh-sampler
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+MainPID user/pid: vdh-sam+   39240
+systemd-analyze: → Overall exposure level for vdh-input-sampler.service: 2.3 OK :-)
+== C4.2
+vdh-sampler vdh-sampler 755 /run/vdh-input
+vdh-sampler vdh-sampler 644 /run/vdh-input/state
+-- read 1 at 2026-11-27T00:11:46Z
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=45319
+since=45279
+last_input=
+-- read 2 at 2026-11-27T00:11:51Z
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=45323
+since=45279
+last_input=
+== C4.3
+PCM status files: 15
+== installed idle-poweroff
+70a106508f60fee769ef10b469b6ad3657f979bb75bc36d73e89e90c81962a34  /usr/local/libexec/vdh-runner/idle-poweroff
+1

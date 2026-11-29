@@ -1,0 +1,305 @@
+== chg-2026-11-24-003 .NET desk c3b9b59 push + sign (B0 runtime re-pin; Larry 051909 point 2 + 123404; Argus GO-wc 2026-11-26T11:41:24Z), started 2026-11-26T11:49:49Z by k8s-engineer (Heph) for Atlas
+script /Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/chg-2026-11-24-003-desk-c3b9b59-sign.sh sha256 a1cf3db02d43045d09341c4eb9d05c3046c27ce4ab93f6e3f534eab9ec10f6aa
+TMPDIR /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF (fresh, under the scratch dir; Argus C4); macOS per-user temp dir /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T (extra scan root)
+source https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet commit c3b9b596e467d235ab4082b9c82cf076523b5c30; target forge.bluejungle.net/palamedes/passkey-point-dotnet:desk-c3b9b59
+host vdhmini01; podman machine podman-machine-default applehv
+tools: podman client 6.1.3 server 6.1.3; cosign v3.1.3
+AGR-109: tests are the gate; no pin change, no cluster apply, no git push
+-- C2 pattern self-check (stdin only, no file): sigstore/cosign/encrypted forms must match, OPENSSH must not
+   pattern self-check OK
+C1: record builder equals this host's builder string exactly: podman 6.1.3 on vdhmini01, machine podman-machine-default applehv
+B1: record commit c3b9b596e467d235ab4082b9c82cf076523b5c30 tree 53e1ae7d41630bdac4e2e86007fd53b90ab4bf58 image base registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154; build script sha256 ef1d4475c905ef0bc2e8763017d76f8e86f67773beea5233878e2f180f9fe2f1
+local amd64 child sha256:ddd5d710d5c863b0ec9b2109fd6ecef6597e87c1e7ab9d3392212476375b4145 image id c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a = build record
+local arm64 child sha256:41060ffca90198c3c85d67219beaca9efce09c5053ee09d7aeb073e8233811a9 image id 5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da = build record
+== grype 0.121.0 re-gate amd64 on recorded 106-sbom-desk-c3b9b59-20261126T114644Z-amd64.cdx.json (before key fetch and push; desk gate + B2, no exception)
+grype db built 2026-11-26T06:22:34Z; by severity: High=2 Low=7 Medium=11; Highs: CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=; CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+B2 amd64: Critical or High other than CVE-2026-107494-without-fix: 0
+matches 20, gate hits 0
+grype gate sign-amd64 PASS
+== grype 0.121.0 re-gate arm64 on recorded 106-sbom-desk-c3b9b59-20261126T114644Z-arm64.cdx.json (before key fetch and push; desk gate + B2, no exception)
+grype db built 2026-11-26T06:22:34Z; by severity: High=2 Low=7 Medium=11; Highs: CVE-2026-107494 openssl-fips-provider-upstream@1:3.5.9-0.5.hum1 fix=; CVE-2026-107494 openssl-libs@1:3.5.9-0.5.hum1 fix=
+B2 arm64: Critical or High other than CVE-2026-107494-without-fix: 0
+matches 20, gate hits 0
+grype gate sign-arm64 PASS
+-- C2 TCC pre-walk (before-key-fetch) 2026-11-26T11:49:52Z: read-only opendir walk of /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T (no symlinks, no file contents); TMPDIR /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF is inside /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.icloud.searchpartyuseragent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.amsengagementd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imdpersistence.IMDPersistenceAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.familycircled/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imagent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.homeeventsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.donotdisturbd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.pluginkit/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.quicklook.ThumbnailsAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/homed/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bird/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bluetoothuserd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.sharingd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.identityservicesd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsecd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/duetexpertd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.remindd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.calaccessd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.chrono/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.passd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.fileproviderd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.tipsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsec-fbf/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imtransferservices.IMTransferAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appstoreagent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.ap.promotedcontentd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.triald/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.jetpackassetd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.transparencyd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.systempreferences.SpotlightIndexExtension/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.syncdefaultsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appleaccountd/TemporaryItems
+   pre-walk done 2026-11-26T11:53:31Z: dirs opened 273415, blocked 33; excluded (macOS temp dir only): 33
+-- C2 key-header scan (before-key-fetch) 2026-11-26T11:53:31Z: grep -rIlE -D skip [--exclude-dir x33] -- '-----BEGIN [A-Z ]*(SIGSTORE|COSIGN) PRIVATE KEY-----' /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T, then rule v2 per file
+   grep error lines by class: [No such file or directory]=1 [Permission denied]=57 
+   grep error lines by class and root: code=0 scratch=9 macos-temp=49; non-Permission-denied under ~/Code or scratch (REAL): 0
+   grep rc=2 candidate files=20 real-hit files=0 synthetic blocks=20 error lines=58 (paths only, never content)
+   synthetic (logged, not a fail): /Users/sheijden/Code/pka-wires/passkey-point-ts-ref/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-tap-adapter/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-app/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-3ccfbab/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-clientpkg/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-ef59c24-palamedes/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-pk2/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-8e24b22/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-aee4e84/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-ac1358d/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-displayname/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-combined/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-base-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-1f-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-bootstrap/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/gate-v13c-20261126/e2e/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-e2e-8f16166-wt/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-demo-src/test/review-sc-scripts.test.ts synthetic=1
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-y_dft3n_/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-pr-xg4lri64/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-lock-drill-f39bzkm6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-drill-dnrt2i5g/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-gsnsqvi6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-h8_sat97/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-pr-p41vlv99/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-pr-vufv1mrz/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-crore0fl/cloud-transitions.jsonl: Permission denied
+   err: grep: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/c011-lock-drill-56dsmyeq/cloud-transitions.jsonl: Permission denied
+   C2 scan (before-key-fetch) done 2026-11-26T11:57:47Z: real=0 synthetic=20, PASS
+== registry auth (palamedes, token from ~/.config/pka/mack-dev-forge-package, not printed)
+Getting image list signatures
+Copying 2 images generated from 2 images in list
+Copying image sha256:ddd5d710d5c863b0ec9b2109fd6ecef6597e87c1e7ab9d3392212476375b4145 (1/2)
+Getting image source signatures
+Copying blob sha256:8fe25687cbe614b1dfb6e6d8200f28e325f0e4f66391dfe5a9c796a32b7c8961
+Copying blob sha256:2488ee42101f71a2759a17042799ad666b2e37490b44c70b3f8fd0ea24ffabe8
+Copying blob sha256:5a926af014f5df0f90c5e0ed8a4ed813f711678485c2258f250a6941d8101abd
+Copying blob sha256:c86d82cfb7664204360bf14d71346bab3515d74cdeb8867ebef08372fa6a78c5
+Copying blob sha256:8fec79cf1f6724f2f7938008854fdbe012efdb89be768f83f87b84d85502b762
+Copying blob sha256:c83e9e475cdfe924af5fe460a008294fb650ba47ff9028789c11761a0b96ac33
+Copying blob sha256:4e48ec877f33c1b19a9932949a8592edad6129e55c0762cac5a0e71db2c53f89
+Copying blob sha256:90b7be0468ca26bd93492581a25823453723d4be7445d37efcbec8b28aa5ce9a
+Copying blob sha256:33e9eebe52cfba3a7ee07c2a5af5dee6d42983484f8d7d967acd6389d8ec9cea
+Copying blob sha256:87cb03bc0b8e21cca7456d83223ac7f5b52f6172db3aaaf449d6b2e3b8764060
+Copying blob sha256:97de03a8b773884360ed09d98fd041c585dda4f8c8af8d188a75ae9dfe3bd612
+Copying blob sha256:e79abd4370963a370fa67c4c6aa71a3a5c3f1d6eb66d643fad1f1a24652b02cf
+Copying blob sha256:c5a09d625a35df80333d63e2e1a8fc4026dd80a62c3bf13087e55b5ea84b6b63
+Copying blob sha256:a1c974bbe4e4d2a74bce83827c9a130b28f03c36dfc278713350e602ff0f3e93
+Copying blob sha256:cb5766cd5587d78bb4886142be437c3ea8f4458fae58c2f0dbc589a6254a1a9e
+Copying blob sha256:b45e9207b2f707258f930f101b2c828caca8bd4510d9047cd00c3f7e29d859b6
+Copying blob sha256:b86b1b6c4735d432dd67ee7d4c0cb1cf95f1d792c777d1e382e6f11664bf9871
+Copying blob sha256:bd641f71638c633d1d354c9a07d948d5e60369c0e364ea3a572b7a62e4cbf1fe
+Copying blob sha256:f6a321d1d4da3398b71c65f5e2a51044470208fa52a6803b401680233dd7061c
+Copying blob sha256:2deabeaa011f95cd43b721b4f8f97c9be299ca9a7c6149f0a2c333392becc5eb
+Copying blob sha256:87061a4d525906508a5f9c9c88ee1227eccb82bc3f59d26ebbe5aade0fdc9013
+Copying blob sha256:781655a7aa72dea7a0739d09e29cef2a60f960d26aaac9a98f057ebbae506e1b
+Copying blob sha256:a26570d27d0195d78b0a360f34b90247990d50c45ae23fa54f07b13d563ecd18
+Copying blob sha256:eb3979eb5d1a2a6f354367cc20d1eef452956ce2ed5f13535fdb9d66cf155417
+Copying blob sha256:99a8586fd5e1400d9d0b0ff8c7f8a579c431a7cd410622a2fc90311d88d3dd69
+Copying blob sha256:e7b7608c39644fca91d5738d77e63d7fad9c4e0e8e6a8aadf7e3555d8cdeae11
+Copying blob sha256:34f8286a26f6f2a20b6ebe4db331f4aa97ed96e397e82610b4ccf20278a857fc
+Copying blob sha256:2e0ec52446e515ec7a9b010db31bf8abe1d79cdad511c9b31cc226e7656ffef8
+Copying config sha256:c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a
+Writing manifest to image destination
+Copying image sha256:41060ffca90198c3c85d67219beaca9efce09c5053ee09d7aeb073e8233811a9 (2/2)
+Getting image source signatures
+Copying blob sha256:a73a5dbc52c87f0714e2d6fe37efee2b0c34ae3f057c3adf9fb27ff44bc17909
+Copying blob sha256:5a926af014f5df0f90c5e0ed8a4ed813f711678485c2258f250a6941d8101abd
+Copying blob sha256:255968683bcc428d02781c50053519885845f94c23760540934fd7d602692b8d
+Copying blob sha256:f4026cf0e40690da40ccec538fc2e0838090db6d8c2d88cf9af8c1742c20d574
+Copying blob sha256:64f54a90ec549100e884bfc453cf85893bb66e190112438ea1fd11f35e391587
+Copying blob sha256:69279034c56c7ba185a431cd8fa98200a60a9e742db704438ed9a89abd01b568
+Copying blob sha256:9274c72927d8a31523c2bbf6373c796e8d2f8682aa82a77fd0b392ec2a5896f7
+Copying blob sha256:13853f4473e2de96ca653609412c8a02626615b004b07fae2a6d60be91075b47
+Copying blob sha256:4dbef2da8e86602b32257dcc383cace8add00accda1f226a12fd44b580982c3f
+Copying blob sha256:7a4315b45ade57a8d700913423ecf88ca7e25df33268ee9f6dbcfd8c8ea48c52
+Copying blob sha256:7af81d71c4a43e500f9d8367995b8aa40c84f22aad7bebfdab67451eceaf3187
+Copying blob sha256:89291a704d6b32d305db8e76569d5425f657f933291e409a19d123654d38aed4
+Copying blob sha256:e22cc342828f64dec04558cb7ee980b62529bd45236e4c0d0eb4242a7fcd422b
+Copying blob sha256:49525de48a012ab0b2a41f48b4737c1f4a205d907d56280cba0f4acd56ae887f
+Copying blob sha256:cea3905a52949ed6b11788410848ba87c5db527315b4c95e9c7456897b697405
+Copying blob sha256:b45e9207b2f707258f930f101b2c828caca8bd4510d9047cd00c3f7e29d859b6
+Copying blob sha256:b86b1b6c4735d432dd67ee7d4c0cb1cf95f1d792c777d1e382e6f11664bf9871
+Copying blob sha256:bd641f71638c633d1d354c9a07d948d5e60369c0e364ea3a572b7a62e4cbf1fe
+Copying blob sha256:f54adc726a0f533d5b94b9309b78f503b0096df1a094b76d98982bfe51bfba49
+Copying blob sha256:ffa85b04bfdf23de07931f1764b5ea0d9027afe5fa9a9c12699bbeb343135ccf
+Copying blob sha256:5f313cb32131381ae5e602545ee367dc1368952cf6bcac003bf60dddd17591df
+Copying blob sha256:ed71d226b85c3c8a7140dac7fbd630da3491099f24918e6487a03a6f899022a2
+Copying blob sha256:a26570d27d0195d78b0a360f34b90247990d50c45ae23fa54f07b13d563ecd18
+Copying blob sha256:6582dffe988f4ba159874441636599395ecdae25bbd2271a6a26101770e10b7e
+Copying blob sha256:e60678634a8626c4a6167016fbd20028e4e4452b2580db6e6c6652f1f8be9732
+Copying blob sha256:066f9a792c9a9e5589fbea552616455ce8b15178dbd965c7f51e8be7eb75bf30
+Copying blob sha256:8a2894612a22635ead8cbea53d473244f26b5d16ba73652b7a1a5166a422b467
+Copying blob sha256:463c07a22e99f43b704fc8246ae4246d8ba455300a9b1b678bf1bcf71cea4057
+Copying config sha256:5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da
+Writing manifest to image destination
+Writing manifest list to image destination
+Storing list signatures
+pushed forge.bluejungle.net/palamedes/passkey-point-dotnet:desk-c3b9b59 sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d (list)
+== registry children (by digest): config digest must be the recorded image id
+amd64 child sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0 config sha256:c833b225122b7248b446c00546eb9494b84d0e6baef8c7e65c2b905d6150641a = recorded image id
+arm64 child sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db config sha256:5486c04250ccdc7207c0e5426edcc73c74d57fae86ec13b287a21337860c84da = recorded image id
+== B3 readback from the PUSHED children (before any key fetch): crane config + syft 1.55.0 on registry:forge.bluejungle.net/palamedes/passkey-point-dotnet@<child>
+amd64 child sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0: architecture=amd64 user=65532 revision=c3b9b596e467d235ab4082b9c82cf076523b5c30 base.digest=sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 sbom components=2877 dotnet-runtime-10.0=10.0.15-1.hum1 openssl-libs=1:3.5.9-0.5.hum1
+B3 amd64 OK
+arm64 child sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db: architecture=arm64 user=65532 revision=c3b9b596e467d235ab4082b9c82cf076523b5c30 base.digest=sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154 sbom components=2877 dotnet-runtime-10.0=10.0.15-1.hum1 openssl-libs=1:3.5.9-0.5.hum1
+B3 arm64 OK
+B3 readback -> ops/evidence/chg-2026-11-24-003/107-B3-readback-desk-c3b9b59-20261126T114949Z.txt
+== provenance predicate (SLSA v1; desk shape, both arches). C1: builder.id = exact string
+prov-desk.json sha256 5c55b213537396e37423cdfaf50192d90395367cb6fb7356ff9bbab88c69d974 builder.id: vdhinfra hack/ops/chg-2026-11-24-003-desk-c3b9b59-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)
+F3: signing config /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/scripts/release/signing-config.no-tlog.json sha256 6a7a661ba892f8ef2fad0929704287187b4dc302ae07176f524669d1d98e4912 (pinned), rekorTlogUrls empty
+== cosign key via 1Password Connect (PP_COSIGN_SOURCE=connect path of sign-images.sh; values never printed)
+derived public key matches out-of-band key (DER sha256 6ad2a90a972cf633d34ac03640220cf0790d59e1e0e238294fa2760d31ad66e9)
+== sign + attest desk forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
+Signing artifact...
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Signing artifact...
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Pushing signature to: forge.bluejungle.net/palamedes/passkey-point-dotnet
+Signing artifact...
+Using payload from: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-desk-sign.1Y7hnb/prov-desk.json
+Signing artifact...
+== key file removed; no key material left in the run's temp directory
+-- C2 TCC pre-walk (after-key-removal) 2026-11-26T11:57:58Z: read-only opendir walk of /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T (no symlinks, no file contents); TMPDIR /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tmpdir-desk-c3b9b59.S6c4cF is inside /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.icloud.searchpartyuseragent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.amsengagementd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imdpersistence.IMDPersistenceAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.familycircled/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imagent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.homeeventsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.donotdisturbd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.pluginkit/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.quicklook.ThumbnailsAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/homed/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bird/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bluetoothuserd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.sharingd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.identityservicesd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsecd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/duetexpertd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.remindd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.calaccessd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.chrono/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.passd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.fileproviderd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.tipsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsec-fbf/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imtransferservices.IMTransferAgent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appstoreagent/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.ap.promotedcontentd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.triald/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.jetpackassetd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.transparencyd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.systempreferences.SpotlightIndexExtension/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.syncdefaultsd/TemporaryItems
+   TCC-blocked in the macOS temp dir, not scanned: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appleaccountd/TemporaryItems
+   pre-walk done 2026-11-26T12:01:34Z: dirs opened 273471, blocked 33; excluded (macOS temp dir only): 33
+-- C2 key-header scan (after-key-removal) 2026-11-26T12:01:34Z: grep -rIlE -D skip [--exclude-dir x33] -- '-----BEGIN [A-Z ]*(SIGSTORE|COSIGN) PRIVATE KEY-----' /Users/sheijden/Code /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T, then rule v2 per file
+   grep error lines by class: [Permission denied]=57 
+   grep error lines by class and root: code=0 scratch=9 macos-temp=48; non-Permission-denied under ~/Code or scratch (REAL): 0
+   grep rc=2 candidate files=20 real-hit files=0 synthetic blocks=20 error lines=57 (paths only, never content)
+   synthetic (logged, not a fail): /Users/sheijden/Code/pka-wires/passkey-point-ts-ref/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-passkeys/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-tap-adapter/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-app/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-3ccfbab/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-clientpkg/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-ef59c24-palamedes/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/passkey-point-pk2/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-8e24b22/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-e2e-aee4e84/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/homelab-migration/pp-devtenant-ac1358d/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-displayname/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-combined/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-base-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/pp-ts-1f-1104/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /Users/sheijden/Code/scratch/passkey-point-2026-10-21-bootstrap/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/gate-v13c-20261126/e2e/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-e2e-8f16166-wt/test/review-sc-scripts.test.ts synthetic=1
+   synthetic (logged, not a fail): /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/pp-demo-src/test/review-sc-scripts.test.ts synthetic=1
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-y_dft3n_/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-pr-xg4lri64/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-lock-drill-f39bzkm6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/f7-20261122T071956Z/t2/c011-alert-drill-dnrt2i5g/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-gsnsqvi6/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-lock-drill-h8_sat97/cloud-transitions.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-pr-p41vlv99/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-pr-vufv1mrz/cloud-probe-results.jsonl: Permission denied
+   err: grep: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/c011-alert-drill-crore0fl/cloud-transitions.jsonl: Permission denied
+   err: grep: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/c011-lock-drill-56dsmyeq/cloud-transitions.jsonl: Permission denied
+   C2 scan (after-key-removal) done 2026-11-26T12:04:02Z: real=0 synthetic=20, PASS
+== verify against the out-of-band key /Users/sheijden/Code/homelab-migration/passkey-point-cosign.pub
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d","digest":"sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d","type":"https://slsa.dev/provenance/v1"}
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d","digest":"sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0 (amd64 child, signed by sign --recursive)
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0","digest":"sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db (arm64 child, signed by sign --recursive)
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"ref":"forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db","digest":"sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db","type":"https://sigstore.dev/cosign/sign/v1"}
+-- cosign verify-attestation --type slsaprovenance1 forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the attestation.
+
+Verification for forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+{"subject":[{"name":"forge.bluejungle.net/palamedes/passkey-point-dotnet","digest":{"sha256":"4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d"}}],"commit":"c3b9b596e467d235ab4082b9c82cf076523b5c30","target":"desk","builder_id":"vdhinfra hack/ops/chg-2026-11-24-003-desk-c3b9b59-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)"}
+C1 OK: every verified slsaprovenance1 attestation for desk has builder.id exactly "vdhinfra hack/ops/chg-2026-11-24-003-desk-c3b9b59-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)" (host vdhmini01, machine podman-machine-default applehv)
+== RESULT
+desk forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d  (tag forge.bluejungle.net/palamedes/passkey-point-dotnet:desk-c3b9b59)
+DIGESTS -> ops/evidence/chg-2026-11-24-003/107-DIGESTS-desk-c3b9b59-20261126T114949Z.txt: forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
+amd64 forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:8d64376af616aa4178e50e55818cf41e2a7f1500cd3f059ba2427f1df1bd0bf0
+arm64 forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:0e548608cd5ce2f41c79bc412c29dca6c8b1241fcefcbd961f657fb7ec8322db
+provenance predicate -> ops/evidence/chg-2026-11-24-003/107-prov-desk-c3b9b59-20261126T114949Z.json sha256 5c55b213537396e37423cdfaf50192d90395367cb6fb7356ff9bbab88c69d974
+VERIFY OK
+auth file reset: {"auths":{}}
+EXIT 0 2026-11-26T12:04:02Z

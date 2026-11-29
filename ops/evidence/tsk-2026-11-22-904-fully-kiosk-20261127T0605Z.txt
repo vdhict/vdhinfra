@@ -1,0 +1,14 @@
+tsk-2026-11-22-904 fully_kiosk setup_retry diagnosis (read-only), 2026-11-27 ~06:03Z
+1. Entry 01JPTM45KA64HB43XARF94E91D title "thinksmart_kantoor", state setup_retry, host 172.16.3.100:2323.
+   Reason: Cannot connect to host 172.16.3.100:2323 (connect call failed). Last modified 2025-04-?? (entry untouched).
+   Device: Lenovo StarView (ThinkSmartView), user name "Kantoor ThinkSmart FKB", area kantoor, FKB 1.61.1-play,
+   MACs 80:30:49:10:58:CB / 82:30:49:10:58:CB. 33 entities (kantoor_thinksmart_fkb_*). Other entry: Pixel Tablet (loaded).
+2. nc -z -G 3 172.16.3.100 2323 -> closed/unreachable (exit 1); control 172.16.2.1:443 -> open.
+   UniFi stat/sta (active, 111 clients): not present. stat/alluser: known client hostname tsvkantoor, MAC 80:30:49:10:58:cb,
+   fixed IP 172.16.3.100 (so IP did not change), wireless, last_seen 2026-08-16 15:08:53 local (offline ~103 days).
+3. Exception list ha-config-entry-exceptions: 0 fully_kiosk entries (not excepted).
+   References: automations/scripts/scenes/configuration.yaml 0; lovelace storage: only panel_maintenance (100 string hits, kiosk list), no other dashboards.
+4. Conclusion: (c) device offline/unpowered since 2026-08-16 (not (b): fixed IP matches; (a) unconfirmed - needs owner to say if retired).
+   Physical step: owner/household check the office ThinkSmartView has power and Wi-Fi; if retired, Atlas decides to delete the entry
+   (and drop from panel_maintenance) or add a dated exception.
+No writes performed.

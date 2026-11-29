@@ -1,0 +1,24 @@
+T1 rules chg-2026-10-05-031, stamp 20261127T113621Z, apply=True. Heph.
+plan VDHICT/passkey-point-docs: main=keep existing  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan mypka-bot/passkey-point-dotnet: main=['sheijden', 'mypka-bot']  **=['sheijden', 'mypka-bot', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/cluster-wires: main=keep existing  **=['sheijden', 'admforgejo']  tag*=keep existing
+G2 minted token chg-2026-10-05-031-t1r-20261127113621 (admforgejo, write:repository), value not shown
+G1 snapshot written: t1-rules-snap-20261127T113621Z.json (9 repos)
+  VDHICT/passkey-point-docs POST branch rule ** -> 201 (db id 41)
+  VDHICT/passkey-point-docs POST tag rule * -> 201 (id 34)
+  VDHICT/passkey-point-docs readback: branch rules [('main', ['docs-bot', 'admforgejo'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(34, '*', ['sheijden'])]
+  VDHICT/passkey-point-docs readback diff: CLEAN
+  mypka-bot/passkey-point-dotnet POST branch rule main -> 201 (db id 42)
+  mypka-bot/passkey-point-dotnet POST branch rule ** -> 201 (db id 43)
+  mypka-bot/passkey-point-dotnet POST tag rule * -> 201 (id 35)
+  mypka-bot/passkey-point-dotnet readback: branch rules [('main', ['mypka-bot'], True), ('**', ['mypka-bot'], True)]; tag rules [(35, '*', [])]
+  mypka-bot/passkey-point-dotnet DIFF NOT EMPTY: ["main: users=['mypka-bot']", "**: users=['mypka-bot']", "tag rule diff [{'id': 35, 'name_pattern': '*', 'whitelist_usernames': [], 'whitelist_teams': [], 'created_at': '2026-11-27T11:36:24Z', 'updated_at': '2026-11-27T11:36:24Z'}]"] -> rollback
+  rollback DELETE branch rule ** -> 204
+  rollback DELETE branch rule main -> 204
+  rollback DELETE tag rule 35 -> 204
+  VDHICT/cluster-wires POST branch rule ** -> 201 (db id 44)
+  VDHICT/cluster-wires readback: branch rules [('main', ['sheijden'], True), ('cutover/**', ['sheijden'], True), ('main-pre-*', ['sheijden'], True), ('runner/**', ['sheijden'], True), ('teamregie/**', ['sheijden'], True), ('**', ['sheijden', 'admforgejo'], True)]; tag rules [(2, '*', ['sheijden'])]
+  VDHICT/cluster-wires readback diff: CLEAN
+G2 token rows left: 0; after delete GET /user -> HTTP 401
+rollback file: t1-rules-rollback-20261127T113621Z.txt
+results: {"VDHICT/passkey-point-docs": "clean", "mypka-bot/passkey-point-dotnet": "rolled back", "VDHICT/cluster-wires": "clean"}

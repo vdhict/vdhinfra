@@ -1,0 +1,65 @@
+# chg-2026-10-07-007 staging publish, k8s-engineer, 20261126T205137Z, WANT sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e
+local list localhost/cluster-wires:stage-travel-0560ded present
+== routeA wake 20:51:37Z
+bot.pass mode 600 len 48
+change-password: success line present
+HTTP 200
+{"login":"wires-publisher","id":7,"is_admin":false,"restricted":true,"visibility":"private"}
+-- wake rc 0
+== routeA mint 20:51:37Z
+HTTP 201
+{"id":213,"name":"cluster-wires-stage-travel-0560ded-routeA-20261126","scopes":["write:package"]}
+auth/bot.token mode 600 size 41
+auth/wires-publisher-auth.json mode 600 size 123
+auth/token.resp mode 600 size 0
+# token 213 scope tests 20261126T205138Z
+/api/v1/user -> 403
+/api/v1/user/repos -> 403
+/api/v1/packages/wires-publisher?type=container -> 200
+/api/v1/packages/VDHICT?type=container -> 403
+/api/v1/repos/VDHICT/passkey-point -> 403
+/api/v1/admin/users -> 403
+# versions before 20261126T205138Z
+[{"name":"cluster-wires","version":"stage-travel-c8383dd","created_at":"2026-11-26T17:49:07Z"},{"name":"cluster-wires","version":"sha256:84a2fd6ba5a133f9764813aeb832081080bf2a363fad1ce1b5fa15a18ec8e32c","created_at":"2026-11-26T17:49:07Z"},{"name":"cluster-wires","version":"sha256:2c857902bdd57ce9a3d98f2c9d833b1286eb5084d5d354f845633658249e8141","created_at":"2026-11-26T17:48:53Z"},{"name":"cluster-wires","version":"stage-travel-d33085b","created_at":"2026-11-26T14:49:49Z"},{"name":"cluster-wires","version":"sha256:b28b043bd2381766415b3c7a824fd21e9dfab6cd02153cd881a5dd70e220c994","created_at":"2026-11-26T14:49:49Z"},{"name":"cluster-wires","version":"sha256:a8d767f00136e39571512f333ffa37efb13eea3eb4836201e996d741d290c95c","created_at":"2026-11-26T14:49:35Z"},{"name":"cluster-wires","version":"stage-travel-0e4a7d4","created_at":"2026-11-26T11:57:15Z"},{"name":"cluster-wires","version":"sha256:19958253fda52149cf3e847ff30ba24cbb97b4b84bb7e9471aa37386eac3cc7f","created_at":"2026-11-26T11:57:15Z"},{"name":"cluster-wires","version":"sha256:583b9f22d2c38b6a603763d218fcfaa592dc7a5b657dff5dbd96c5d77aeeab68","created_at":"2026-11-26T11:57:00Z"},{"name":"cluster-wires","version":"stage-travel-b98eae4","created_at":"2026-11-26T08:52:19Z"},{"name":"cluster-wires","version":"sha256:a58f6e6ac37b887f11eedfdf556a68e95265117d612d62499002453285c6332b","created_at":"2026-11-26T08:52:19Z"},{"name":"cluster-wires","version":"sha256:bf5139497dfa620f1b35e0bbc6c8ef087dcea69d93c087f28ded3ab68d0fee52","created_at":"2026-11-26T08:52:04Z"},{"name":"print3d","version":"print3d-v1-4ac29fb","created_at":"2026-11-20T07:22:18Z"},{"name":"print3d","version":"sha256:58c77a2402220b4e74a9a15da3d0fc6a4cc2a54cb5b97868bd357324d74f90c5","created_at":"2026-11-20T07:22:18Z"},{"name":"cluster-wires","version":"v13-f230ac4","created_at":"2026-11-06T18:01:11Z"},{"name":"cluster-wires","version":"sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5","created_at":"2026-11-06T18:01:11Z"},{"name":"cluster-wires","version":"sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347","created_at":"2026-11-06T18:00:55Z"},{"name":"cluster-wires","version":"v12-de869ba","created_at":"2026-11-06T08:53:51Z"},{"name":"cluster-wires","version":"sha256:a5030581f881027d9c42b7ed3bab43e76bf7b8d92ce9f053f5645736b33743b8","created_at":"2026-11-06T08:53:51Z"},{"name":"cluster-wires","version":"sha256:8745b236ac356204e10645dd27d701a2877a61fa4b5323e3e1e91ca2baadc26e","created_at":"2026-11-06T08:53:34Z"},{"name":"teamregie","version":"v1-01b6e00","created_at":"2026-10-30T11:51:03Z"},{"name":"teamregie","version":"sha256:3359d7876967a47e2c789051f073b8062ade1608be17d0b4b05d673890622aa6","created_at":"2026-10-30T11:51:03Z"},{"name":"teamregie","version":"sha256:48bd625b4526db7e35456eb8f59e7d324569940e25d6d8d71fa1812fbae5f909","created_at":"2026-10-30T11:51:02Z"},{"name":"teamregie","version":"v1-adae4ac","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"sha256:92de1601e9632456d28cc522e4925603f71b4748d3013a79c0ecce959eb26afe","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"sha256:81076e1ad9f8d744450432d03df3a88f4d7f7b02d575d0221ea4b7517a909618","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"v1-2e8fabd","created_at":"2026-10-30T07:47:13Z"},{"name":"teamregie","version":"sha256:73d0e3d3a676ac98d3ae0d888669067cae5e671dfd04ab726e9bb8a756c33c7e","created_at":"2026-10-30T07:47:13Z"},{"name":"teamregie","version":"sha256:f398a5a02d3519a1365284f12e144c8e1173dba245c20dc7c56c84001abaf520","created_at":"2026-10-30T07:47:13Z"},{"name":"teamregie","version":"v1-cb1f03c","created_at":"2026-10-30T07:37:53Z"}]
+OK token scope as v8
+-- mint rc 0
+== routeA push 20:51:38Z
+/api/v1/packages/wires-publisher?type=container -> 200
+owner visibility private
+pushed index sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e
+[{"a":"amd64","d":"sha256:5f8f60d0835adbae19f9491f297e8b239a6a09f2d564b1e1f84c86b609b31fa8"},{"a":"arm64","d":"sha256:4a3b61ed407bffdada6984c583cdfb037eafc70f95189d812800948d1868406e"}]
+readback index hash OK sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e
+readback amd64 hash OK sha256:5f8f60d0835adbae19f9491f297e8b239a6a09f2d564b1e1f84c86b609b31fa8
+readback arm64 hash OK sha256:4a3b61ed407bffdada6984c583cdfb037eafc70f95189d812800948d1868406e
+pull amd64 sha256:5f8f60d0835adbae19f9491f297e8b239a6a09f2d564b1e1f84c86b609b31fa8 crane validate rc 0 (PASS: forge.bluejungle.net/wires-publisher/cluster-wires@sha256:5f8f60d0835adbae19f9491f297e8b239a6a09f2d564b1e1f84c86b609b31fa8), config sha256:e96124ebc894fdf9c56dabfc7ff84dba6758dfa94fd584524d1e7ede4053a40f
+pull arm64 sha256:4a3b61ed407bffdada6984c583cdfb037eafc70f95189d812800948d1868406e crane validate rc 0 (PASS: forge.bluejungle.net/wires-publisher/cluster-wires@sha256:4a3b61ed407bffdada6984c583cdfb037eafc70f95189d812800948d1868406e), config sha256:f794d3e4d5fba683bf9f00e28a35c41c5b365817f05149635e8094945822c7ac
+tag stage-travel-0560ded resolves to sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e
+tag v13-f230ac4 resolves to sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+v13-f230ac4 child sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347 re-hash sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347
+v13-f230ac4 child sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5 re-hash sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5
+# versions after 20261126T205138Z
+[{"name":"cluster-wires","version":"stage-travel-0560ded","created_at":"2026-11-26T20:52:06Z"},{"name":"cluster-wires","version":"sha256:4a3b61ed407bffdada6984c583cdfb037eafc70f95189d812800948d1868406e","created_at":"2026-11-26T20:52:06Z"},{"name":"cluster-wires","version":"sha256:5f8f60d0835adbae19f9491f297e8b239a6a09f2d564b1e1f84c86b609b31fa8","created_at":"2026-11-26T20:51:51Z"},{"name":"cluster-wires","version":"stage-travel-c8383dd","created_at":"2026-11-26T17:49:07Z"},{"name":"cluster-wires","version":"sha256:84a2fd6ba5a133f9764813aeb832081080bf2a363fad1ce1b5fa15a18ec8e32c","created_at":"2026-11-26T17:49:07Z"},{"name":"cluster-wires","version":"sha256:2c857902bdd57ce9a3d98f2c9d833b1286eb5084d5d354f845633658249e8141","created_at":"2026-11-26T17:48:53Z"},{"name":"cluster-wires","version":"stage-travel-d33085b","created_at":"2026-11-26T14:49:49Z"},{"name":"cluster-wires","version":"sha256:b28b043bd2381766415b3c7a824fd21e9dfab6cd02153cd881a5dd70e220c994","created_at":"2026-11-26T14:49:49Z"},{"name":"cluster-wires","version":"sha256:a8d767f00136e39571512f333ffa37efb13eea3eb4836201e996d741d290c95c","created_at":"2026-11-26T14:49:35Z"},{"name":"cluster-wires","version":"stage-travel-0e4a7d4","created_at":"2026-11-26T11:57:15Z"},{"name":"cluster-wires","version":"sha256:19958253fda52149cf3e847ff30ba24cbb97b4b84bb7e9471aa37386eac3cc7f","created_at":"2026-11-26T11:57:15Z"},{"name":"cluster-wires","version":"sha256:583b9f22d2c38b6a603763d218fcfaa592dc7a5b657dff5dbd96c5d77aeeab68","created_at":"2026-11-26T11:57:00Z"},{"name":"cluster-wires","version":"stage-travel-b98eae4","created_at":"2026-11-26T08:52:19Z"},{"name":"cluster-wires","version":"sha256:a58f6e6ac37b887f11eedfdf556a68e95265117d612d62499002453285c6332b","created_at":"2026-11-26T08:52:19Z"},{"name":"cluster-wires","version":"sha256:bf5139497dfa620f1b35e0bbc6c8ef087dcea69d93c087f28ded3ab68d0fee52","created_at":"2026-11-26T08:52:04Z"},{"name":"print3d","version":"print3d-v1-4ac29fb","created_at":"2026-11-20T07:22:18Z"},{"name":"print3d","version":"sha256:58c77a2402220b4e74a9a15da3d0fc6a4cc2a54cb5b97868bd357324d74f90c5","created_at":"2026-11-20T07:22:18Z"},{"name":"cluster-wires","version":"v13-f230ac4","created_at":"2026-11-06T18:01:11Z"},{"name":"cluster-wires","version":"sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5","created_at":"2026-11-06T18:01:11Z"},{"name":"cluster-wires","version":"sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347","created_at":"2026-11-06T18:00:55Z"},{"name":"cluster-wires","version":"v12-de869ba","created_at":"2026-11-06T08:53:51Z"},{"name":"cluster-wires","version":"sha256:a5030581f881027d9c42b7ed3bab43e76bf7b8d92ce9f053f5645736b33743b8","created_at":"2026-11-06T08:53:51Z"},{"name":"cluster-wires","version":"sha256:8745b236ac356204e10645dd27d701a2877a61fa4b5323e3e1e91ca2baadc26e","created_at":"2026-11-06T08:53:34Z"},{"name":"teamregie","version":"v1-01b6e00","created_at":"2026-10-30T11:51:03Z"},{"name":"teamregie","version":"sha256:3359d7876967a47e2c789051f073b8062ade1608be17d0b4b05d673890622aa6","created_at":"2026-10-30T11:51:03Z"},{"name":"teamregie","version":"sha256:48bd625b4526db7e35456eb8f59e7d324569940e25d6d8d71fa1812fbae5f909","created_at":"2026-10-30T11:51:02Z"},{"name":"teamregie","version":"v1-adae4ac","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"sha256:92de1601e9632456d28cc522e4925603f71b4748d3013a79c0ecce959eb26afe","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"sha256:81076e1ad9f8d744450432d03df3a88f4d7f7b02d575d0221ea4b7517a909618","created_at":"2026-10-30T08:35:52Z"},{"name":"teamregie","version":"v1-2e8fabd","created_at":"2026-10-30T07:47:13Z"}]
+OK stage-travel-0560ded on forge: wires-publisher/cluster-wires@sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e (evidence /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-056/routeA/stage-travel-0560deda/*-20261126T205138Z.*)
+-- push rc 0
+== routeA revoke 20:52:46Z
+DELETE tokens/213 -> HTTP 204
+token /api/v1/user -> 401
+token /v2/token -> 401
+token list -> [{"id":42,"name":"cluster-pull-v8-20261022"}]
+auth/bot.token 0
+auth/wires-publisher-auth.json 0
+auth/stage-travel-0560ded-docker/config.json 0
+OK token 213 dead, local copies emptied
+-- revoke rc 0
+== routeA dormant 20:52:46Z
+change-password (in-pod random): success
+previous password GET /api/v1/user -> HTTP 401
+auth/bot.pass 0
+auth/bot.curlcfg 0
+auth/bot.token 0
+auth/tok.hdr 0
+auth/wires-publisher-auth.json 0
+auth/token.resp 0
+cli list: id 7 user wires-publisher active true admin false 2fa false
+-- dormant rc 0
+# publish done 20261126T205247Z: push 0 revoke 0 dormant 0

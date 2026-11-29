@@ -1,0 +1,9 @@
+# chg-2026-10-07-007 stage checks 20261126T083947Z, k8s-engineer, host vdhmini01
+## cluster-wires 3966db9a35e1df21eb14a3379d0a483cc57c4221 parent 73c860ad758651c29efd63eb69a8dbbdb9654667
+  cluster-wires unittest rc=0 Ran 156 tests in 46.517s OK
+  client filter v2 (count=373) range 73c860a..HEAD plus_lines=4 hit=False
+  client filter v2 (count=373) range b510f6a..b98eae4 plus_lines=5843 hit=True
+  gitleaks cw 73c860a..HEAD rc=0 9:40AM INF 1 commits scanned. 9:40AM INF no leaks found 
+  gitleaks travel-vdh b510f6a..b98eae4 rc=0 9:40AM INF 12 commits scanned. 9:40AM INF no leaks found 
+  travel-vdh tests (py 3.13.15 venv from requirements.lock --require-hashes): rc=0 Ran 105 tests in 0.235s OK at 20261126T083801Z
+  host python 3.15.2 without deps (for the record): Ran 105, FAILED errors=2, both ModuleNotFoundError cryptography

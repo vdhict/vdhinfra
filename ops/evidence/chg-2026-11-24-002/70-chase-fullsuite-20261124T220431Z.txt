@@ -1,0 +1,10 @@
+chase full suite, chg-2026-11-24-002, measured 20261124T220431Z (start, UTC)
+commit: 8bcf48a3a1c3da3d6cc4e3821182d59417370b92 (merge of 3a7a6b2 + 088fb44)
+command: PATH=/opt/homebrew/bin:$PATH PKA_CHASE_HOOK=~/mypka-larry/vault/.claude/hooks/atlas-changes-since.py sh tests/run.sh (hard limit 1200 s via perl alarm)
+interpreter: tests/run.sh default (uv cpython 3.14); python3 on PATH: /opt/homebrew/bin/python3
+note: hook override because ~/Documents/PKA hook copy blocks in open() on this host (TCC/File Provider); with it the suite hung in Export, without it it completes
+exit: 0
+result lines (literal):
+Ran 98 tests in 12.297s
+OK
+end: 20261124T220444Z

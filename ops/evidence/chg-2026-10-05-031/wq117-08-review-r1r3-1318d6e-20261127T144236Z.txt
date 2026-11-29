@@ -1,0 +1,14 @@
+chg-2026-10-05-031 wq-117: review of R1+R3 commit 1318d6e (Mack). Measured 2026-11-27T14:42:36Z. AGR-109: tests are the gate. Heph.
+Binding: argus-wq117-run279-20261127T114635Z.txt (+ erratum). Brief scope: prove-socket-build.sh, compliance.yml, run.ts (FAILING TEST log line only), PROOF-CHECKLIST.
+Input: bundle ~/mypka-handoff/2026-11-27/mack-pp-wq117-r1r3-1318d6e.bundle sha256 7e2926e954b457f7772f6c4cbef0434ab8df866212be9469edbe4459a775edad (match);
+  git bundle verify okay; head 1318d6e805fdb5f71103b013eb0ff3ed501a9c33, parent 09467c0f68c0447ab5a35c0b567c480e0aeec26b (= forge branch head via forge-read), 1 commit, fast-forward.
+DIFF 09467c0..1318d6e (--stat): 4 files +35/-15: .forgejo/workflows/compliance.yml, scripts/ci/PROOF-CHECKLIST.md, scripts/ci/prove-socket-build.sh, scripts/compliance/run.ts
+SCOPE: IN SCOPE. run.ts hunk = 2 lines (comment + loop logging "FAILING TEST: <name>" per failing case via the existing log()); nothing else in run.ts.
+R1 prove-socket-build.sh push-probe: loops over refs/heads/probe/t3-<run> AND refs/tags/probe-t3-<run>. Per ref: exit 0 -> FAIL; non-zero without
+   "hook declined"|"protected branch" (grep -iE) -> FAIL; then ls-remote with the job token must exit 0 (else FAIL) and return empty (else FAIL);
+   only then PASS. Any FAIL -> exit 1. Token only in http.extraHeader, output redacted, tail -3: PASS
+R3 compliance.yml S1: [ "$name" = "vdh-job-vm" ] || fail closed; docker info error still fails: PASS
+   note: the separate empty/host denylist lines were removed; the exact match subsumes them (empty and vdhwslin01 both != vdh-job-vm). Argus asked to keep it as a second check; logically redundant, flagged for Argus.
+Other: S2/S3/S4/T2/C2 steps untouched by the diff; header comments and PROOF-CHECKLIST text only otherwise.
+Local: sh -n prove-socket-build.sh ok; compliance.yml YAML parse ok (ruby).
+RESULT: PASS, proceed to push.

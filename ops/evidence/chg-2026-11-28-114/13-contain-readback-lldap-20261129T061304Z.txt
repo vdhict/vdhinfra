@@ -1,0 +1,6 @@
+chg-2026-11-28-112 lldap teamtest 2026-11-29T06:13:05Z
+-- dry
+gezin group exists: True | test groups exist: {'owui-profiel-test': False, 'owui-profiel-test-kind': False} | test users exist: {'teamtest-v': False, 'teamtest-k': False}
+test group member counts: {'owui-profiel-test': 0, 'owui-profiel-test-kind': 0}
+VERIFY 0 fouten
+EXIT 0

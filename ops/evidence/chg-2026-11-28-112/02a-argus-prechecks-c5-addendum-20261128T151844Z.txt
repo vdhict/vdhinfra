@@ -1,0 +1,3 @@
+# chg-2026-11-28-112 02a: addendum to 02-argus-prechecks-20261128T151751Z.txt (write-once; 02 is not edited). 2026-11-28T15:18:44Z
+C5 profile 3 SOUL, precise: 18 DISTINCT lines carry a relationship/age/school/place marker (02 gave the category sum 19, which counted one line twice). With probable-name lines: 30. Answer stays: yes, 18 lines with personal facts (up to 30).
+-- Heph

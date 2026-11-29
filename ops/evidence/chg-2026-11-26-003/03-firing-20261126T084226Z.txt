@@ -1,0 +1,6 @@
+# 20261126T084226Z ALERTS{alertname=ExternalSecretSyncError} (3 reads, 2 replicas)
+[{"ns":"observability","name":"airmax-backup","state":"firing","severity":"warning"},{"ns":"dispatcharr","name":"dispatcharr-provider-server","state":"firing","severity":"warning"}]
+[{"ns":"dispatcharr","name":"dispatcharr-provider-server","state":"firing","severity":"warning"},{"ns":"observability","name":"airmax-backup","state":"firing","severity":"warning"}]
+[{"ns":"dispatcharr","name":"dispatcharr-provider-server","state":"firing","severity":"warning"},{"ns":"observability","name":"airmax-backup","state":"firing","severity":"warning"}]
+# Alertmanager v2 alerts for this rule (receivers)
+[{"ns":"observability","name":"airmax-backup","state":"active","receivers":["cards"]},{"ns":"dispatcharr","name":"dispatcharr-provider-server","state":"active","receivers":["cards"]}]

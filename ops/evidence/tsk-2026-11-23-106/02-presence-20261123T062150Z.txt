@@ -1,0 +1,30 @@
+tsk-2026-11-23-106 follow-up (presence, recorder, travel zones); ha-engineer; written 20261123T062150Z; zone change chg-2026-11-23-004. Names masked; no coordinates; no travel destinations or dates.
+
+== 1. Partner tracker
+The id in the follow-up (a55_van_ + first name) does not exist in the entity registry. The attached tracker is the only A55 tracker in HA (unifi, router-based, state home): same phone; its object id has a 2-letter prefix before the name. person.<partner> has exactly 1 tracker.
+
+== 2. Tado mobile trackers
+HA 2026.11.2 tado integration PLATFORMS = binary_sensor, climate, select, sensor, switch, water_heater; no device_tracker.py; 0 tado device_tracker entities in the registry (enabled or disabled); options flow has no tracker option. Nothing to enable.
+
+== 3. Recorder
+recorder config is exclude-only (domains automation, updater; sensor.weather_*, Tesla location/route globs, a few single entities, call_service). Nothing the regime uses is excluded; no change made, no restart needed.
+regime inputs: binary_sensor.iemand_thuis, zone.home, binary_sensor.presence_woonkamer, climate.woonkamer, binary_sensor.woonkamer_overlay (persons via zone.home). sensor.woonkamer_tado_mode is NOT used.
+history API since 2026-11-23T06:00Z: binary_sensor.iemand_thuis 1 row, child B router tracker 2 rows -> recorded. Empty history seen earlier = these entities were created/enabled at 06:16-06:17Z today. recorder/info: recording true, backlog 0.
+
+== 4. Travel zones
+2 travel zones, city level, radius 15 km, passive true, icon mdi:city-variant-outline, created via WS zone/create (storage).
+2026-11-23T06:21:26Z zone/create travel zone 1 success True None
+2026-11-23T06:21:26Z zone/create travel zone 2 success True None
+storage zones after 5 new 2 all radius 15000 True all passive True icons ['mdi:city-variant-outline']
+baseline 2026-11-23T06:21:35Z (booleans only): BASELINE galaxy_fold_8_ultra: latitude attr present: True | longitude attr present: True | gps_accuracy present: True | state is home/not_home/zone-name: True
+
+== 5. Recorder retention (read-only, DB replica postgres16-1, numbers only)
+entities with recorded latitude attributes (rows / rows with latitude / span days):
+  device_tracker.galaxy_fold_8_ultra (owner phone) 1811 / 1811 / 10
+  device_tracker.galaxy_tab_s10 14 / 14 / 2
+  device_tracker.motorola_edge_50_neo 14 / 14 / 2
+  device_tracker.motorola_edge_50_neo_<n4> 14 / 14 / 2
+  person.<child A> 28 / 28 / 2
+  person.<child B> 30 / 29 / 2
+  person.<owner> 1269 / 1269 / 10
+purge_keep_days: not set in configuration.yaml -> HA default 10 days (oldest coordinate rows are 10 days old). Nothing deleted.

@@ -1,0 +1,45 @@
+[06:19:28Z] chg=chg-2026-11-22-010 batch=b4 mode=dry run=20261124T061928Z-1206 main_pid=1206 bash=3.2.57(1)-release
+[06:19:28Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/40-b4-dry-20261124T061928Z-1206.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261124T061928Z-1206 pod-work=/tmp/chg-2026-11-22-010-dry-20261124T061928Z-1206 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.NqOK1N
+[06:19:28Z] script sha256=89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923
+[06:19:28Z] HA version 2026.11.2 state RUNNING
+[06:19:30Z] FWSELFTEST ok: b4 in_progress false + target (installed=2.1.1 latest=2.1.1 in_progress=false target=2.1.1 newer=0) -> PASS (want PASS)
+[06:19:30Z] FWSELFTEST ok: b4 in_progress true (installed=2.0.0 latest=2.1.1 in_progress=true target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST ok: b4 in_progress null (installed=2.0.0 latest=2.1.1 in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST ok: b4 in_progress absent (installed=2.1.1 latest=2.1.1 in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST ok: b4 in_progress percent (installed=2.0.0 latest=2.1.1 in_progress=40 target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST ok: b4 older (installed=2.0.0 latest=2.1.1 in_progress=false target=2.1.1 newer=0) -> FAIL (want FAIL)
+[06:19:30Z] FWSELFTEST ok: b4 newer (strict) (installed=2.2.1 latest=2.2.1 in_progress=false target=2.1.1 newer=0) -> FAIL (want FAIL)
+[06:19:30Z] FWSELFTEST ok: b5 newer = latest (installed=423900805 latest=423900805 in_progress=false target=423114373 newer=1) -> PASS (want PASS)
+[06:19:30Z] FWSELFTEST ok: b5 newer != latest (installed=423900805 latest=424000000 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:30Z] FWSELFTEST ok: b5 older (installed=421410437 latest=423114373 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:30Z] FWSELFTEST ok: b5 target (installed=423114373 latest=423114373 in_progress=false target=423114373 newer=1) -> PASS (want PASS)
+[06:19:30Z] FWSELFTEST ok: b5 newer in progress (installed=423900805 latest=423900805 in_progress=true target=423114373 newer=1) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST ok: b5 non-numeric (installed=x9 latest=x9 in_progress=false target=423114373 newer=1) -> FAIL (want FAIL)
+[06:19:30Z] FWSELFTEST ok: empty state {} (installed=? latest=? in_progress=? target=2.1.1 newer=0) -> WAIT (want WAIT)
+[06:19:30Z] FWSELFTEST v3 regression: old expr on in_progress=false gives '?', v4 gives 'false'
+[06:19:30Z] FWSELFTEST PASS: 14 of 14 cases
+[06:19:30Z] [update.verlichting_schuur_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.verlichting_schuur pre-state=off
+[06:19:30Z] [update.verlichting_schuur_firmware] already on 2.1.1 - nothing to do
+[06:19:30Z] [update.sonos_play_1_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_play_1 pre-state=on
+[06:19:30Z] DRY: would call update.install on update.sonos_play_1_firmware 
+[06:19:30Z] [update.sonos_achtertuin_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_achtertuin pre-state=on
+[06:19:30Z] DRY: would call update.install on update.sonos_achtertuin_firmware 
+[06:19:30Z] [update.sonos_surround_linksachter_firmware] installed=2.0.1 latest=2.1.1 in_progress=false switch=switch.sonos_surround_linksachter pre-state=on
+[06:19:30Z] DRY: would call update.install on update.sonos_surround_linksachter_firmware 
+[06:19:30Z] [update.sonos_surround_rechtsachter_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_surround_rechtsachter pre-state=on
+[06:19:30Z] DRY: would call update.install on update.sonos_surround_rechtsachter_firmware 
+[06:19:30Z] [update.sonos_sub_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_sub pre-state=on
+[06:19:30Z] DRY: would call update.install on update.sonos_sub_firmware 
+[06:19:31Z] [update.sonos_eetkamer_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_eetkamer pre-state=on
+[06:19:31Z] DRY: would call update.install on update.sonos_eetkamer_firmware 
+[06:19:31Z] [update.sonos_bartafel_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_bartafel pre-state=on
+[06:19:31Z] DRY: would call update.install on update.sonos_bartafel_firmware 
+[06:19:31Z] [update.sonos_keuken_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_keuken pre-state=on
+[06:19:31Z] DRY: would call update.install on update.sonos_keuken_firmware 
+[06:19:31Z] [update.sonos_arc_ultra_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_arc_ultra pre-state=on
+[06:19:31Z] DRY: would call update.install on update.sonos_arc_ultra_firmware 
+[06:19:31Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[06:19:31Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[06:19:31Z] SELFTEST >| rewrite under noclobber OK
+[06:19:31Z] RESULT b4 dry-run=PASS
+[06:19:31Z] done (20261124T061931Z)

@@ -1,0 +1,44 @@
+# pre-state 20261126T063114Z
+== Prometheus CR enableAdminAPI
+kube-prometheus-stack enableAdminAPI=true
+== prometheus pods
+prometheus-kube-prometheus-stack-0   2/2   Running   1 (2d4h ago)   50d    10.42.4.102   vdhclu01node01   <none>   <none>
+prometheus-kube-prometheus-stack-1   2/2   Running   2 (2d4h ago)   163d   10.42.2.30    vdhclu01node03   <none>   <none>
+== ingresses
+database        influxdb-influxdb2                   internal   influx.bluejungle.net                          80, 443   235d
+observability   kube-prometheus-stack-alertmanager   internal   alertmanager.bluejungle.net                    80        235d
+observability   kube-prometheus-stack-prometheus     internal   prometheus.bluejungle.net                      80        235d
+storage         minio                                internal   minio.bluejungle.net,s3.bluejungle.net         80        232d
+== HRs
+NAME                 	REVISION	SUSPENDED	READY	MESSAGE                                                                                                            
+kube-prometheus-stack	78.5.0  	False    	True 	Helm upgrade succeeded for release observability/kube-prometheus-stack.v16 with chart kube-prometheus-stack@78.5.0	
+NAME    	REVISION	SUSPENDED	READY	MESSAGE                                                                             
+influxdb	2.1.2   	False    	True 	Helm upgrade succeeded for release database/influxdb.v15 with chart influxdb2@2.1.2	
+NAME 	REVISION	SUSPENDED	READY	MESSAGE                                                                           
+minio	3.7.3   	False    	True 	Helm upgrade succeeded for release storage/minio.v9 with chart app-template@3.7.3	
+== firing alerts
+CronJobNoRecentSuccess mypka warning
+HAConfigEntryNotLoaded - warning
+HAConfigEntryNotLoaded - warning
+InfoInhibitor devtools none
+InfoInhibitor lab-passkey none
+InfoInhibitor lab-passkey none
+InfoInhibitor lab-passkey-dotnet none
+InfoInhibitor lab-passkey-dotnet-maxsession none
+KubeJobFailed mypka warning
+KubeJobFailed mypka warning
+KubeQuotaFullyUsed devtools info
+KubeQuotaFullyUsed lab-passkey info
+KubeQuotaFullyUsed lab-passkey info
+KubeQuotaFullyUsed lab-passkey-dotnet info
+KubeQuotaFullyUsed lab-passkey-dotnet-maxsession info
+MypkaJobFailed mypka warning
+MypkaWireStale mypka warning
+NtfyNoSubscribers - critical
+Watchdog - none
+== prometheus PVC / volsync
+alertmanager-kube-prometheus-stack-db-alertmanager-kube-prometheus-stack-0   Bound   pvc-f99fff8b-6f15-4962-930f-e1dd2e1db583   1Gi    RWO   rook-ceph-block        <unset>   235d
+alertmanager-kube-prometheus-stack-db-alertmanager-kube-prometheus-stack-1   Bound   pvc-61309b81-9e73-463c-bb71-16c73ccbd448   1Gi    RWO   rook-ceph-block        <unset>   235d
+prometheus-kube-prometheus-stack-db-prometheus-kube-prometheus-stack-0       Bound   pvc-ecfd8b02-0f51-478c-bfbf-ed490c9357ad   75Gi   RWO   rook-ceph-block        <unset>   235d
+prometheus-kube-prometheus-stack-db-prometheus-kube-prometheus-stack-1       Bound   pvc-1e1a3122-81c0-441a-887d-848f3d61a492   75Gi   RWO   rook-ceph-block        <unset>   235d
+volsync sources for prometheus: 0

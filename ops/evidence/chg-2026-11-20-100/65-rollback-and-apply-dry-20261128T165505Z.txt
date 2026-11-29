@@ -1,0 +1,21 @@
+# chg-2026-11-20-100 dry runs before the single switch (Argus addendum 165407Z). rollback worktree d49d5d2, apply worktree 0a86b93.
+admin JWT minted in-pod 2026-11-28T16:55:08Z for the existing admin user, expires +30 min, env only, length 247
+## pre state 2026-11-28T16:55:08Z
+function sha256 8617d45deb7fd28ee472bd89e98b79e1ad28042e038b7ee089b92743094d6984 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 e23629ae7292
+hermes-agent-profiel-2 carries_action True block_sha256 1bf1db4614fb
+hermes-agent-profiel-3 carries_action True block_sha256 92697a70cbf4
+hermes-agent-profiel-4 carries_action False block_sha256 None
+models_total 5 carriers_total 3
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+## rollback DRY from d49d5d2 (d49d5d2, source 8617d45deb7f)
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+rollback dry exit=0
+## apply DRY from 0a86b93 (source 09ac130b67fd)
+DRY POST /api/v1/functions/id/maak_document/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+apply dry exit=0

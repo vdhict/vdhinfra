@@ -1,0 +1,22 @@
+=== n6 step5 post readback all 10 b4 entities + .27 (read-only, labelled) measured 2026-11-28T01:51:43Z
+update.verlichting_schuur_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.verlichting_schuur=off
+update.sonos_play_1_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_play_1=on
+update.sonos_achtertuin_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_achtertuin=on
+update.sonos_surround_linksachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_surround_linksachter=on
+update.sonos_surround_rechtsachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_surround_rechtsachter=on
+update.sonos_sub_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_sub=on
+update.sonos_eetkamer_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_eetkamer=on
+update.sonos_bartafel_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_bartafel=on
+update.sonos_keuken_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_keuken=on
+update.sonos_arc_ultra_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_arc_ultra=on
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_sub 01:51:43Z: {"state":"on","last_changed":"2026-11-28T01:50:23.593765+00:00"}
+HA update.sonos_sub_firmware 01:51:43Z: {"state":"on","installed":"2.1.1","latest":"2.2.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:51:43Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.1.1","fw_id":"20261026-151135/2.1.1-g07e9ad2","auth_en":false}
+RPC sys [Sys.GetStatus] 01:51:43Z try=1: {"uptime":139,"restart_required":false,"cfg_rev":26,"reset_reason":3,"available_updates":{"stable":{"version":"2.2.1"}}}
+RPC switchcfg [Switch.GetConfig?id=0] 01:51:43Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+RPC switch [Switch.GetStatus?id=0] 01:51:43Z try=1: {"output":true,"source":"init","apower":1.9}
+RPC input [Input.GetStatus?id=0] 01:51:43Z try=1: {"state":false}
+RPC wifi [Wifi.GetStatus] 01:51:43Z try=1: {"rssi":-66,"status":"got ip"}
+FAILS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/69-n6-post-readback-20261128T015143Z.txt

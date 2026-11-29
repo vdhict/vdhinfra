@@ -1,0 +1,50 @@
+# post-verify 20261126T063303Z main=18828b0ad4946743bb635e1a936eb685058e6274
+== CR
+enableAdminAPI=false
+== pod args contain web.enable-admin-api?
+pod-0: 0
+pod-1: 0
+== query up via prometheus-operated
+status=success series=139 up1=139
+== query per pod
+pod-0 status=success count(up)=139
+pod-1 status=success count(up)=143
+== NEGATIVE: POST admin/tsdb/snapshot (must fail)
+Error from server (InternalError): an error on the server ("unknown") has prevented the request from succeeding
+exit=0
+-- pod-0 snapshot:
+Error from server (InternalError): an error on the server ("unknown") has prevented the request from succeeding
+-- pod-1 snapshot:
+Error from server (InternalError): an error on the server ("unknown") has prevented the request from succeeding
+-- pod-0 delete_series:
+Error from server (InternalError): an error on the server ("unknown") has prevented the request from succeeding
+== ingresses (cluster-wide)
+No resources found
+count=0
+== alertmanager HTTPRoute still present
+alertmanager-heartbeat   ["alertmanager.bluejungle.net"]   44d
+== HRs
+kube-prometheus-stack	78.5.0	False	True	Helm upgrade succeeded for release observability/kube-prometheus-stack.v17 with chart kube-prometheus-stack@78.5.0	
+influxdb	2.1.2	False	True	Helm upgrade succeeded for release database/influxdb.v16 with chart influxdb2@2.1.2	
+minio	3.7.3	False	True	Helm upgrade succeeded for release storage/minio.v10 with chart app-template@3.7.3	
+== firing alerts
+CronJobNoRecentSuccess mypka warning
+HAConfigEntryNotLoaded - warning
+HAConfigEntryNotLoaded - warning
+InfoInhibitor devtools none
+InfoInhibitor flux-system none
+InfoInhibitor lab-passkey none
+InfoInhibitor lab-passkey none
+InfoInhibitor lab-passkey-dotnet none
+InfoInhibitor lab-passkey-dotnet-maxsession none
+KubeJobFailed mypka warning
+KubeJobFailed mypka warning
+KubeQuotaFullyUsed devtools info
+KubeQuotaFullyUsed lab-passkey info
+KubeQuotaFullyUsed lab-passkey info
+KubeQuotaFullyUsed lab-passkey-dotnet info
+KubeQuotaFullyUsed lab-passkey-dotnet-maxsession info
+MypkaJobFailed mypka warning
+MypkaWireStale mypka warning
+NtfyNoSubscribers - critical
+Watchdog - none

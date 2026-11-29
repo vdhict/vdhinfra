@@ -1,0 +1,6 @@
+# chg-2026-11-22-001 Argus C2 check 20261122T002252Z
+unifi platform entities in registry: 949
+references in automations/scripts/scenes/configuration/packages: 11 (10 shelly trackers in description text only, vdhws01 in conditions of 5 disabled automations + 2 descriptions)
+templates iterating states.device_tracker or integration_entities(unifi): 0
+persons with a unifi tracker: 0
+=> no automation acts on unifi entities leaving unavailable; nothing to switch off

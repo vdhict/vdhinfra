@@ -1,0 +1,68 @@
+Argus delta review: wq-157 fix (chg-2026-11-06-005, card tsk-2026-11-04-901)
+Commit 3c161679b3b55929ab183aaeabc1f396ea9f1a72, branch fix/wq-157-idle-poweroff (not on main, box untouched).
+AGR-109: tests are the gate. This is the one review of the changed guard.
+
+VERDICT: GO (qa_passed) for the code. Conditions W1-W3 apply to the night re-run. I1 is NOT a blocker for C4.5.
+
+Re-run evidence (Argus, worktree at 3c161679):
+- bash tests/idle-poweroff.test.sh -> "idle-poweroff tests: 57 passed, 0 failed"
+- bash tests/idle-poweroff.mutation.sh -> "6 killed, 0 survived" (no-inhibitor-section 9 red, no-shutdown-keep 4,
+  block-weak-ignored 1, inhibit-failure-ignored 1, check-inhibitors-yes 2, refusal-not-caught 1)
+- shasum -a 256 provision.sh = 493920901a796e65... = PROV_SHA256 in install-window.sh and vdh-provision-tonight;
+  shasum vdh-provision-tonight = 6e44004b160c5113... = WRAP_SHA256; DROPIN_SHA256 unchanged (108c432d...).
+- git show 3c161679 -- src/idle-poweroff.sh: hunks only in the header comment, the test seam (INHIBIT), rule 5 (new)
+  and rule 6 (=yes -> =no). Rule 4a (session guard) has NO hunk.
+
+Q1. Inhibitor check, then --check-inhibitors=no: ACCEPTABLE.
+- Equivalence: with =yes the inhibitor check was ALSO client-side (systemctl), and logind grants root the ignore-inhibit
+  polkit action for block locks anyway. So the script's own check is the same strength as before, and the
+  check-then-call race (ms) existed before as well. Accepted, no condition.
+- Delay locks still honoured by logind with =no (not bypassable). block-weak treated as KEEP: stricter than logind. Good.
+- Fail-closed paths verified by tests: listing fails, header not "WHO...MODE", unknown mode, empty output, logind refusal.
+- Session guard: NO regression against C1/C2. Rule 4a unchanged (seat0, Remote=no, Class user*, start <= 180 s, a
+  second early session -> KEEP, others only agent/runner). systemctl's "other users logged in" check is dropped, but it
+  was never a C-condition; it refused on the tty1 autologin and would never have passed (evidence 101). Rule 4a is the
+  real bound, as I wrote in the C1-C3 verdict.
+- Low L-W1: `--list --mode=block` is only tested against a fake that ignores --mode. On the real systemd the filter may
+  (a) be ignored (fine, the parser drops delay rows), (b) hide block-weak rows (the block-weak KEEP is then dead code on
+  the box; logind ignores block-weak for root anyway, so this is only lost extra strictness), or (c) be rejected
+  (-> "cannot list" -> KEEP forever; fail safe, but C4.5 would not power off). Covered by W1. Follow-up, not blocking:
+  drop --mode=block and let the parser filter.
+
+Q2. I1 (pka-run job on the box can be powered off): NOT a go-live blocker for C4.5. It IS a precondition for unattended use
+with long pka-run jobs. Classification unchanged: low, availability of team work, no owner or client data at risk.
+- Preferred mechanism: pka-run wraps the remote job in a block lock:
+    systemd-inhibit --what=shutdown --mode=block --who=pka-run --why="job <id>" -- <job>
+  Rule 5 already KEEPs on it (test "block lock on shutdown -> keep" + mutant no-shutdown-keep). The lock dies with the
+  process, so it cannot go stale. A /run claim file needs a dir design, write rights, expiry parsing and a stale-claim
+  rule: more surface, more to get wrong. REJECT the claim file. Choose the lock.
+- Conditions for the lock route (I1 fix, own short review when it is built):
+  L1 polkit: org.freedesktop.login1.inhibit-block-shutdown is very likely allow_any=no by default, so the agent over ssh
+     (not a local active session) is likely refused. Measure it first on the box (as agent over ssh:
+     systemd-inhibit --what=shutdown --mode=block --who=t --why=t true; record exit code + message). If refused, the
+     smallest grant is a polkit rule for user "agent" ONLY, action inhibit-block-shutdown ONLY (not
+     inhibit-handle-*, not power-off*, not ignore-inhibit), shipped via provision with a pin.
+  L2 For --tmux jobs the lock must wrap the command INSIDE the tmux session, not the ssh call, or it ends at detach.
+  L3 A hung job holds the box on: the fail-safe direction (power cost only). Optional cap: timeout <N h> inside the lock.
+  L4 Test: a pka-run test that asserts the remote argv begins with systemd-inhibit --what=shutdown --mode=block; plus one
+     on-box readback showing rule 5 logging "block inhibitor on shutdown held by pka-run" while a job runs.
+- Until the I1 fix: on a team/waker boot either no pka-run job longer than ~2 h without local input, or disable the timer
+  for that boot (systemctl stop idle-poweroff.timer, back at the next boot).
+
+Q3. Conditions for the night re-run (C4.0-C4.5 as restated 26-11, with these deltas):
+  W1 C4.0 now means: merge 3c161679 to origin/main as is (re-pin only, as in the commit), re-run tests/run-all.sh,
+     pin.sh --check, build.sh --check on the merged tree; provision ONLY from that origin/main commit. After provision,
+     on the box as root: sha256sum /usr/local/sbin/vdh-provision.sh = 49392090...; and the installed idle-poweroff
+     sha256 = 2c593c919e340c91... (provision.sh header comment).
+  W2 New C4.x readback before C4.5, as root: `systemd-inhibit --list --mode=block --no-pager; echo rc=$?` and
+     `systemd-inhibit --version | head -1`. Required: rc=0 and a header WHO...MODE (or "No inhibitors."). Record which of
+     L-W1 (a)/(b)/(c) holds. Case (c) = stop: box stays on, fix the flag, no C4.5 that night.
+  W3 C4.5 preconditions as before (one early seat0 user session, Remote=no, <= 180 s; no PCM RUNNING; input >= 60 min
+     quiet; runner idle >= 60 min) PLUS: no pka-run job and no other agent work on the box during the slot (I1 open).
+     Pass = journal POWEROFF line, no "KEEP: systemctl poweroff refused" after it, box off (ssh port closed with a
+     known-open control port open, nc -z), then a WoL/waker wake proven. 01:00-06:00 local or an agreed moment; no sound.
+  Rollback unchanged: systemctl disable --now idle-poweroff.timer, or provision --uninstall.
+
+Findings: 0 critical, 0 high, 0 medium, 2 low (L-W1 mode filter untested on real systemd; I1 still open, mechanism chosen).
+
+-- Argus

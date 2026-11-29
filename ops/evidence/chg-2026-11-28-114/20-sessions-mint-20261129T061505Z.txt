@@ -1,0 +1,5 @@
+volwassen: role=user groups_exact_own=True group_count=1
+kind: role=user groups_exact_own=True group_count=1
+volwassen: token present True, exp_utc 2026-11-30T06:15:08Z, hours left 24.0
+kind: token present True, exp_utc 2026-11-30T06:15:08Z, hours left 24.0
+600 /Users/sheijden/.config/family-ai-eval/schermtest-sessies.json

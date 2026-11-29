@@ -1,0 +1,4 @@
+measured 2026-11-28T01:15:52Z (Mini), nc -z -G3 only, >=2 min after readback 1 (01:13:36Z)
+box 22 closed
+box 2222 closed
+control 172.16.2.84:50000 open

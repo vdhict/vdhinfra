@@ -1,0 +1,23 @@
+chg-2026-10-05-031 wq-117: review of socket-build commit 09467c0 (Mack). Measured 2026-11-27T11:39:51Z. AGR-109: tests are the gate. Heph.
+Binding: argus-wq117-run278-20261127T085932Z.txt, argus-t1-rules-20261127T090325Z.txt; brief scope = CI files only (workflow, scripts/ci/*, run.ts build route).
+Input: bundle ~/mypka-handoff/2026-11-27/mack-pp-socket-build-09467c0.bundle sha256 50994cc9593405ef10a755c24ab9a391236b07a93499c3c3b90d6bb7252b1fa4 (match);
+  git bundle verify okay; head 09467c0f68c0447ab5a35c0b567c480e0aeec26b, parent 34590bcb2e2d73fd50703176f9269b5520f02306 (= forge branch head via forge-read), fast-forward, 1 commit.
+DIFF 34590bc..09467c0 (--stat): 7 files +149/-135
+  .forgejo/workflows/compliance.yml, scripts/ci/PROOF-CHECKLIST.md, scripts/ci/prove-rootless.sh (deleted), scripts/ci/prove-socket-build.sh (new),
+  scripts/ci/scratch-privileged-test.yml (deleted), scripts/compliance/run.ts, compliance/README.md
+SCOPE: DEVIATION. compliance/README.md is outside the allowed set (1 line, prose only: "podman ... OCI archives" -> "docker buildx ... no archive written"). Brief: any deviation = stop.
+CHECKS (all on 09467c0)
+  S1 step "S1 daemon is the job VM, not the host": docker info Name; fails on docker info error, empty Name, vdhwslin01/VDHWSLIN01; first step that runs docker (prior step only installs CLI): PASS
+     note: Name is only checked against the host name, not positively against the VM hostname (Argus S1 text "matches VM hostname").
+     note: credential count line prints "0" twice when the config file exists with 0 matches (grep -c exit 1 -> || echo 0); cosmetic.
+  S2 runs-on docker; container image only, no options/volumes/services/host label; no DOCKER_HOST anywhere: PASS
+  S3 no login, no --push, no --output in workflow or run.ts build route; S1 prints credential count: PASS
+  S4 docker buildx build --load; podman save/oci-archive removed; syft scans docker:<ref>; image rm after; step "S4 no image archive" if: always() fails on any *.oci.tar in workspace or /tmp; artifact excludes docs/**/*.oci.tar: PASS
+  T2 checkout persist-credentials: false; GITHUB_TOKEN/FORGEJO_TOKEN/GITEA_TOKEN/ACTIONS_RUNTIME_TOKEN/ACTIONS_ID_TOKEN_REQUEST_TOKEN "" on "Install dependencies" and "Compliance report": PASS
+     note: the pinned actions (checkout, upload-artifact) still get the runner token by design; packages step runs no token env override (only downloads/installs).
+  T3 prove-socket-build.sh push-probe: real push HEAD:refs/heads/probe/t3-<run id>, token in http.extraHeader, output redacted, tail -3; exit 0 -> job fails: PASS
+  C2 v2-probe: GET /v2/ schemes token+Bearer, only 401/403 accepted: PASS
+  PINS independently hashed on the Mini (download now): docker-29.10.1.tgz 061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 = pinned;
+       buildx-v0.39.1.linux-amd64 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4 = pinned = release checksums.txt: PASS
+  run.ts read for localImageSboms command lines only.
+RESULT: all technical checks PASS; STOP on scope (compliance/README.md). NOT pushed; no run triggered; no S5. Awaiting Atlas: waive the README line, or Mack drops it.

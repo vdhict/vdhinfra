@@ -1,0 +1,41 @@
+chg-2026-11-23-009 / tsk-2026-10-21-009 — Node-RED 5.x flows/palette compatibility check (read-only)
+Measured 2026-11-23 ~08:08Z from pod node-red-54467b54bc-d44pw (home-automation), via kubectl exec + GET on 127.0.0.1:1880 (no writes).
+
+CURRENT
+- image docker.io/nodered/node-red:4.1.12@sha256:c81912d6...; runtime 4.1.12; node v20.20.2 (EOL)
+- userDir /data (PVC node-red-config). settings.js: flowFile 'flows.json', projects env NODE_RED_ENABLE_PROJECTS=true (no project present; /data/projects holds only .sshkeys dir),
+  functionExternalModules true, externalModules {}, context store memory only, adminAuth UNSET, httpNodeAuth UNSET.
+- No credentials file contents read or printed.
+
+FLOWS
+- /data/flows.json: DOES NOT EXIST. No project flows either. /data/lib/flows: empty dir.
+- Runtime GET /flows returns [] -> 0 tabs, 0 subflows, 0 nodes. Nodes per type: none.
+- Diagnostics: flows state "start", modules {"node-red":"4.1.12"} only.
+- HA side: no nodered custom_component, 0 nodered config entries -> nothing in HA depends on Node-RED.
+
+PALETTE
+- /data/package.json: no dependencies. /data/node_modules: empty.
+- GET /nodes: 37 node sets, 50 types, all module "node-red" 4.1.12 (core only).
+
+| package            | current | 5.x-compatible | required action |
+|--------------------|---------|----------------|-----------------|
+| node-red (core)    | 4.1.12  | yes            | bump image to 5.0.10-24 (node 24); engines node>=22.9 met |
+| contrib packages   | none    | n/a            | none |
+| function ext. mods | none    | n/a            | none |
+
+CORE-NODE ISSUES
+- None: no nodes in use. 5.0.0 release notes: requires node >=22.9 (24 recommended); creds file location change
+  (new creds next to flows file, only if none exist in userdir) -> no impact, no flows/creds; default admin CORS rules
+  removed -> no impact (same-origin editor only); rest is editor UX. Image tags 5.0.10 / 5.0.10-24 exist on Docker Hub.
+- npm dist-tags: latest 5.0.10, v4-maintenance 4.1.18 (running 4.1.12 is also 6 patches behind on 4.x).
+
+SIDE FINDINGS (not changed, out of this chg's scope)
+- adminAuth UNSET: editor + admin API unauthenticated on node-red.<domain> via envoy-internal (LAN). Low exposure while
+  there are 0 flows, but anyone on LAN can deploy flows (incl. function nodes with external modules).
+- Instance is idle: running deployment + PVC with zero flows for 232d.
+
+THROWAWAY 5.0.10 POD: skipped — no flows/palette to exercise, static check is conclusive.
+
+RECOMMENDATION: GO for a later upgrade to nodered/node-red:5.0.10-24 (pin digest), risk low — no flows, no contrib
+palette, no HA dependency. Snapshot/VolSync of node-red-config first per AGR-099. Alternative worth deciding first:
+decommission Node-RED (unused), or set adminAuth if it is kept.

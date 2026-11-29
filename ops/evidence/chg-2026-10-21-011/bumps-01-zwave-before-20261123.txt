@@ -1,0 +1,5 @@
+2026-11-23T08:08:38Z
+new image ghcr.io/zwave-js/zwave-js-ui:11.27.0@sha256:0f3ad23ccf5ff2256ad8cc060ab0fc987b8f52a8427eac337f93b058fa628f35 (OCI index; linux/amd64+arm64)
+node --version in NEW image (throwaway pod nodever-zwave, removed): v24.22.1 (>= 24.22.1 OK)
+running pod zwave-js-ui-0 11.25.1 node v24.22.1
+before (zwave-js-server ws 3000 start_listening): server 3.11.0 driver 15.31.2 success=true nodes=29 ready=29 notDead=28

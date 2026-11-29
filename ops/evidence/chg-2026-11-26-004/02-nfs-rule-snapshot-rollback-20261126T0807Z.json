@@ -1,0 +1,26 @@
+{
+  "measured": "2026-11-26T08:07:54Z",
+  "source": "SYNO.Core.FileServ.NFS.SharePrivilege v1 load share_name=minio (atlas-ops)",
+  "rollback": "save share_name=minio rule=<this rule array>",
+  "reply": {
+    "data": {
+      "rule": [
+        {
+          "async": true,
+          "client": "*",
+          "crossmnt": true,
+          "insecure": true,
+          "privilege": "rw",
+          "root_squash": "root",
+          "security_flavor": {
+            "kerberos": false,
+            "kerberos_integrity": false,
+            "kerberos_privacy": false,
+            "sys": true
+          }
+        }
+      ]
+    },
+    "success": true
+  }
+}

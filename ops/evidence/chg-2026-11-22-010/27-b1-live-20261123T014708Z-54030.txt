@@ -1,0 +1,173 @@
+[01:47:08Z] chg=chg-2026-11-22-010 batch=b1 mode=live run=20261123T014708Z-54030 main_pid=54030 bash=3.2.57(1)-release
+[01:47:08Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/27-b1-live-20261123T014708Z-54030.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014708Z-54030 pod-work=/config/.chg-2026-11-22-010/20261123T014708Z-54030 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.HsqjM3
+[01:47:08Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:47:08Z] window OK (local 02:47)
+[01:47:08Z] HA version 2026.11.2 state RUNNING
+[01:47:09Z] [marq24/ha-evcc] 2026.11.2 published 2026-11-17T13:08:41Z (5 d old), not prerelease/draft
+[01:47:11Z] [evcc_intg] asset sha256 + GitHub digest OK 346ad55a96b3e1353676e52df2df8ab60c6756eed74dd9c5e2f4d1e88bcde369
+[evcc_intg] extracted 28 files
+[01:47:11Z] [evcc_intg] component tree hash OK (45c82bed170623b3104529db96e8a57ca791c89eddcf7cb38b56a49426584108 28 files)
+[evcc_intg] manifest domain=evcc_intg version=2026.11.2 requirements=[] dependencies=['websocket_api']
+[evcc_intg] hacs.json homeassistant min 2026.9.0 running 2026.11
+[01:47:12Z] [fsaris/home-assistant-zonneplan-one] 2026.10.0 published 2026-10-28T18:07:13Z (25 d old), not prerelease/draft
+[01:47:13Z] [zonneplan_one] tarball sha256 OK c44a623df8df25e4fd5138e201083c37b465a5da3bcb3ad663359a54a2c517b6
+[zonneplan_one] extracted 42 files
+[01:47:13Z] [zonneplan_one] component tree hash OK (15ff50381ecbe81b5fba78abbc1431817948730b3b8c946ac60d389ebcd29c5b 42 files)
+[zonneplan_one] manifest domain=zonneplan_one version=2026.10.0 requirements=[] dependencies=['recorder']
+[zonneplan_one] hacs.json homeassistant min 2026.7.0 running 2026.11
+[01:47:14Z] [pippyn/Home-Assistant-Sensor-Afvalbeheer] v6.5.41 published 2026-11-11T07:52:16Z (11 d old), not prerelease/draft
+[01:47:16Z] [afvalbeheer] tarball sha256 OK 404642422c80f1a1a617d07067005c57c20c54a81b19e7ec6f6f4064f28e9bc9
+[afvalbeheer] extracted 49 files
+[01:47:16Z] [afvalbeheer] component tree hash OK (feb7ddc7edc772e73f47886a3ad7646b8b122e3905eef173869722f756a189ae 49 files)
+[afvalbeheer] manifest domain=afvalbeheer version=6.5.41 requirements=[] dependencies=['http']
+[afvalbeheer] hacs.json homeassistant min 0 running 2026.11
+[01:47:17Z] [jcwillox/hass-auto-backup] v1.9.1 published 2026-10-07T07:55:03Z (46 d old), not prerelease/draft
+[01:47:18Z] [auto_backup] asset sha256 + GitHub digest OK e224c1eee87d56626987036e5826c3bce9a61849fc4229603efb1aec67eca495
+[auto_backup] extracted 18 files
+[01:47:18Z] [auto_backup] component tree hash OK (961bef78d5686f47882c732206c033ab7582b19506c09c8b06e77270fb3b7ff0 18 files)
+[auto_backup] manifest domain=auto_backup version=1.9.1 requirements=[] dependencies=[]
+[auto_backup] hacs.json homeassistant min 2025.1.0 running 2026.11
+[01:47:19Z] [droans/mass_queue] 0.11.0 published 2026-11-17T18:38:46Z (5 d old), not prerelease/draft
+[01:47:21Z] [mass_queue] tarball sha256 OK f68a6e3a9e705fa4fb3f1d6e4d996d41023f0981101dd806eb5dc33acd5a3bfd
+[mass_queue] extracted 21 files
+[01:47:21Z] [mass_queue] component tree hash OK (10836e514a7da239660d1607fd4d137dfca3d3e5c7e8b106c8e741a91de6862b 21 files)
+[mass_queue] manifest domain=mass_queue version=0.11.0 requirements=['music-assistant-client', 'aiocache'] dependencies=['auth', 'music_assistant']
+[mass_queue] hacs.json homeassistant min 2026.11 running 2026.11
+[01:47:21Z] registry hint from brief: evcc_intg=221 zonneplan_one=69 afvalbeheer=7 auto_backup=9 mass_queue=0
+[baseline entry] afvalbeheer 01K1X6Z1 loaded
+[baseline entry] auto_backup 01JD8B8M loaded
+[baseline entry] evcc_intg 01KQW1XR loaded
+[baseline entry] mass_queue 01KJ7QEX loaded
+[baseline entry] zonneplan_one 01J5XZ19 loaded
+[baseline registry/available] evcc_intg 221 100
+[baseline registry/available] zonneplan_one 69 16
+[baseline registry/available] afvalbeheer 7 7
+[baseline registry/available] auto_backup 9 7
+[baseline registry/available] mass_queue 0 0
+[01:47:23Z] .storage versions recorded (72 files):
+  [.storage] afvalbeheer.bar_2993ca_14__auth 1 1
+  [.storage] androidtv_remote_cert.pem n/a n/a
+  [.storage] androidtv_remote_key.pem n/a n/a
+  [.storage] application_credentials 1 1
+  [.storage] assist_pipeline.pipelines 1 2
+  [.storage] auth 1 1
+  [.storage] auth.bak.1778566282 1 1
+  [.storage] auth.bak.1778566449 1 1
+  [.storage] auth.bak.1778566951 1 1
+  [.storage] auth_provider.homeassistant 1 1
+  [.storage] auto_backup.snapshots_expiry 1 1
+  [.storage] backup 1 9
+  [.storage] bluetooth.passive_update_processor 1 1
+  [.storage] cloud 1 4
+  [.storage] cookies_evcc_intg_01KQW1XREQN8QT20S2C1BCC35C.txt n/a n/a
+  [.storage] core.analytics 1 1
+  [.storage] core.area_registry 1 9
+  [.storage] core.category_registry 1 2
+  [.storage] core.config 1 4
+  [.storage] core.config_entries 1 5
+  [.storage] core.config_entries.pre-chg-2026-11-22-001 1 5
+  [.storage] core.device_registry 3 4
+  [.storage] core.device_registry.20260805_194430.migration_backup 1 12
+  [.storage] core.device_registry.pre-chg-2026-11-22-001 3 4
+  [.storage] core.entity_registry 1 24
+  [.storage] core.entity_registry.pre-chg-2026-11-22-001 1 23
+  [.storage] core.floor_registry 1 3
+  [.storage] core.label_registry 1 2
+  [.storage] core.logger 1 1
+  [.storage] core.restore_state 1 1
+  [.storage] core.uuid 1 1
+  [.storage] counter 1 1
+  [.storage] energy 1 3
+  [.storage] esphome.01J5WDSAZECYFKMYQQESDCMXM3 1 1
+  [.storage] frontend.system_data 1 1
+  [.storage] frontend.user_data_2c4ca20498a8408ea78cb5eb8f84b5cd 1 1
+  [.storage] frontend.user_data_3cafe14704604d4189351619287d90cb 1 1
+  [.storage] frontend.user_data_4832674707834e04876a87611922a62b 1 1
+  [.storage] frontend.user_data_7773346390a44410abfdbc39bcbb1ffb 1 1
+  [.storage] frontend.user_data_bc85261dc44c49e3890a0abc6e8c395e 1 1
+  [.storage] google.01JJRCC20STCDYWT0K86SCC585 1 1
+  [.storage] homeassistant.exposed_entities 1 1
+  [.storage] homekit_controller-entity-map 1 1
+  [.storage] http 3 1
+  [.storage] http.auth 1 1
+  [.storage] http.pre-chg-2026-11-22-007 3 1
+  [.storage] image 1 1
+  [.storage] input_boolean 1 1
+  [.storage] input_datetime 1 1
+  [.storage] input_number 1 1
+  [.storage] input_text 1 1
+  [.storage] lovelace.dashboard_keuken 1 1
+  [.storage] lovelace.dashboard_keuken.bak.1778564187 1 1
+  [.storage] lovelace.dashboard_ruimtes 1 1
+  [.storage] lovelace.dashboard_tsv 1 1
+  [.storage] lovelace.map 1 1
+  [.storage] lovelace.panel_maintenance 1 1
+  [.storage] lovelace_dashboards 1 1
+  [.storage] lovelace_resources 1 1
+  [.storage] map 1 1
+  [.storage] marketplace.common 1 1
+  [.storage] marketplace.critical 1 1
+  [.storage] marketplace.repositories 1 1
+  [.storage] mobile_app 1 2
+  [.storage] onboarding 4 1
+  [.storage] person 2 1
+  [.storage] repairs.issue_registry 1 3
+  [.storage] smartthings 1 1
+  [.storage] timer 1 1
+  [.storage] trace.saved_traces 1 1
+  [.storage] unifi_data 1 1
+  [.storage] zone 1 1
+  [entry version] zonneplan_one 01J5XZ19 1 1
+  [entry version] auto_backup 01JD8B8M 1 1
+  [entry version] afvalbeheer 01K1X6Z1 3 2
+  [entry version] mass_queue 01KJ7QEX 1 1
+  [entry version] evcc_intg 01KQW1XR 2 0
+[01:47:24Z] ERROR lines in current log: total 345; these domains: 0
+[01:47:24Z] [evcc_intg] installed now: 2026.10.2
+[01:47:24Z] [zonneplan_one] installed now: 2026.8.1
+[01:47:24Z] [afvalbeheer] installed now: 6.5.40
+[01:47:25Z] [auto_backup] installed now: 1.9.0
+[01:47:25Z] [mass_queue] installed now: 0.10.3
+[01:47:25Z] REMOVE integrations are pending a restart: this b1 restart covers them
+[01:47:25Z] backup manager state=idle next automatic backup=2026-11-23T04:25:33+00:00
+[snapshot] volumesnapshot.snapshot.storage.k8s.io/ha-config-pre-chg010-b1-20261123t014708z created
+[01:47:31Z] snapshot ha-config-pre-chg010-b1-20261123t014708z readyToUse=true
+[01:47:32Z] pre-copy /config/custom_components/evcc_intg -> /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy/evcc_intg verified (5bd9d07d1f4e4baa6beb8cb5164119e03fa80eb5affad0a9e436eea1e8cec092 21)
+[01:47:32Z] staged + verified /config/.chg-2026-11-22-010/20261123T014708Z-54030/stage/evcc_intg (45c82bed170623b3104529db96e8a57ca791c89eddcf7cb38b56a49426584108 28)
+[01:47:33Z] pre-copy /config/custom_components/zonneplan_one -> /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy/zonneplan_one verified (638c9268bbe72f3e2d89f52f845a427d1efb1071fe9121b6794992fe5d668ad9 42)
+[01:47:34Z] staged + verified /config/.chg-2026-11-22-010/20261123T014708Z-54030/stage/zonneplan_one (15ff50381ecbe81b5fba78abbc1431817948730b3b8c946ac60d389ebcd29c5b 42)
+[01:47:35Z] pre-copy /config/custom_components/afvalbeheer -> /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy/afvalbeheer verified (247aac4d9447ecd576f7891e6d3a053616c575a6e8c2dac811f76bdc106d2bb3 49)
+[01:47:36Z] staged + verified /config/.chg-2026-11-22-010/20261123T014708Z-54030/stage/afvalbeheer (feb7ddc7edc772e73f47886a3ad7646b8b122e3905eef173869722f756a189ae 49)
+[01:47:37Z] pre-copy /config/custom_components/auto_backup -> /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy/auto_backup verified (e5c600761ac1b11bc993a04e761bd8cfab572f3f3a891d6ab5dba44893c36c4c 18)
+[01:47:38Z] staged + verified /config/.chg-2026-11-22-010/20261123T014708Z-54030/stage/auto_backup (961bef78d5686f47882c732206c033ab7582b19506c09c8b06e77270fb3b7ff0 18)
+[01:47:39Z] pre-copy /config/custom_components/mass_queue -> /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy/mass_queue verified (e6262de28e74787b6e61a2206b5b3fa31035fd31539682f78ab8d8cbbb2ebfe9 15)
+[01:47:39Z] staged + verified /config/.chg-2026-11-22-010/20261123T014708Z-54030/stage/mass_queue (10836e514a7da239660d1607fd4d137dfca3d3e5c7e8b106c8e741a91de6862b 21)
+[01:47:39Z] gate self-test: identical state PASS
+[01:47:40Z] gate self-test: synthetic 10% availability drop FAIL (as required)
+[01:47:40Z] [evcc_intg] swapped (old kept at /config/.chg-2026-11-22-010/20261123T014708Z-54030/old/evcc_intg)
+[01:47:41Z] [zonneplan_one] swapped (old kept at /config/.chg-2026-11-22-010/20261123T014708Z-54030/old/zonneplan_one)
+[01:47:41Z] [afvalbeheer] swapped (old kept at /config/.chg-2026-11-22-010/20261123T014708Z-54030/old/afvalbeheer)
+[01:47:42Z] [auto_backup] swapped (old kept at /config/.chg-2026-11-22-010/20261123T014708Z-54030/old/auto_backup)
+[01:47:42Z] [mass_queue] swapped (old kept at /config/.chg-2026-11-22-010/20261123T014708Z-54030/old/mass_queue)
+[01:48:24Z] HA restarted: start stamp 2026-11-22T07:12:40+00:00 -> 2026-11-23T01:48:24+00:00
+[01:48:50Z] gate RUNNING after 26s
+[01:48:50Z] entity/entry gate: poll every 30s up to 900s
+[01:48:52Z] t=2s
+  evcc_intg registry 221->226 available 100->103 (tolerance -5) OK
+  zonneplan_one registry 69->69 available 16->16 (tolerance -1) OK
+  afvalbeheer registry 7->7 available 7->7 (tolerance -1) OK
+  auto_backup registry 9->9 available 7->7 (tolerance -1) OK
+  mass_queue registry 0->0 available 0->0 (tolerance -0) OK
+  all baseline-loaded entries loaded
+[01:48:52Z] check_config: valid
+[01:48:52Z] ERROR lines for these domains since restart: 0
+[01:48:53Z] .storage versions moved: none; entry versions: unchanged
+[01:48:54Z] [evcc_intg] installed now: 2026.11.2
+[01:48:54Z] [zonneplan_one] installed now: 2026.10.0
+[01:48:54Z] [afvalbeheer] installed now: 6.5.41
+[01:48:55Z] [auto_backup] installed now: 1.9.1
+[01:48:55Z] [mass_queue] installed now: 0.11.0
+[01:48:55Z] REMOVE (deferred) check: ERROR lines for removed integrations: 0
+[01:48:55Z] REMOVE restart covered: marker -> restart-done-20261123T014708Z-54030
+[01:48:55Z] RESULT b1 live=PASS (snapshot ha-config-pre-chg010-b1-20261123t014708z; old dirs /config/.chg-2026-11-22-010/20261123T014708Z-54030/old; pre-copies /config/.chg-2026-11-22-010/20261123T014708Z-54030/precopy)
+[01:48:55Z] done (20261123T014855Z)

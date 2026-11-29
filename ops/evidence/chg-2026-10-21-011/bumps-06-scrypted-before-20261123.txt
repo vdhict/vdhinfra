@@ -1,0 +1,9 @@
+2026-11-23T08:15:42Z
+go from Atlas: bump scrypted to v0.148.6-noble-full@sha256:e0d30a771aed73c3c530758046ef7669c26aaf03665f485f9ccb639a57669e1d
+AGR-126 age: npm @scrypted/server 0.148.6 published 2026-11-18T06:40:16Z; image config created 2026-11-18T07:06:16Z (5 days >= 2) OK; no GitHub release/tag exists for 0.148.x (upstream tags only odd-numbered releases)
+new image node --version (throwaway pod, removed): v22.23.4
+rollback material: VolumeSnapshot home-automation/scrypted-config-pre-chg011-20261123 class csi-ceph-blockpool source PVC scrypted-config (rook-ceph-block 5Gi) readyToUse=true created 2026-11-23T08:14:56Z
+running: pod scrypted-58c44d7df5-l95wz image v0.144.1-noble-full imageID sha256:25440767192b0d4a0709f50388d14cdf365ba6bff59d04e40a41ca2b7b9a6b70 node v22.21.0 restarts=0
+web UI in-pod: http://127.0.0.1:11080/ 302, https://127.0.0.1:10443/ 302
+device count (read-only, from a COPY of scrypted.db via classic-level): PluginDevice=17 types Builtin 3, Internal 8, API 5, Automation 1; VideoCamera-interface devices = 0; Plugin=1
+recordings NFS /recs (nas /volume1/cluster/scrypted): 0 files, dir mtime Jan 26 2025 -> nothing writes recordings; mtime-advance check not applicable

@@ -1,0 +1,8 @@
+Rollback chg-2026-10-05-031 T1 rules 20261127T113747Z (Heph). Branch rules: DELETE /api/v1/repos/<repo>/branch_protections/<rule_name> (url-encode * as %2A); tag rules: DELETE /api/v1/repos/<repo>/tag_protections/<id>.
+VDHICT/passkey-point status=clean branch=[{"rule_name": "main", "id": 45}, {"rule_name": "**", "id": 46}] tag=[{"name_pattern": "*", "id": 36}]
+VDHICT/gezin-dashboard status=clean branch=[{"rule_name": "main", "id": 47}, {"rule_name": "**", "id": 48}] tag=[{"name_pattern": "*", "id": 37}]
+VDHICT/print3d status=clean branch=[{"rule_name": "main", "id": 49}, {"rule_name": "**", "id": 50}] tag=[{"name_pattern": "*", "id": 38}]
+VDHICT/print3d-mini status=clean branch=[{"rule_name": "main", "id": 51}, {"rule_name": "**", "id": 52}] tag=[{"name_pattern": "*", "id": 39}]
+VDHICT/doc-extract-local status=clean branch=[{"rule_name": "main", "id": 53}, {"rule_name": "**", "id": 54}] tag=[{"name_pattern": "*", "id": 40}]
+VDHICT/secure-access-mobile-app status=clean branch=[{"rule_name": "main", "id": 55}, {"rule_name": "**", "id": 56}] tag=[{"name_pattern": "*", "id": 41}]
+mypka-bot/passkey-point-dotnet status=clean branch=[{"rule_name": "main", "id": 57}, {"rule_name": "**", "id": 58}] tag=[{"name_pattern": "*", "id": 42}]

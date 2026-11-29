@@ -1,0 +1,13 @@
+tsk-2026-11-20-118 read-only proposal, one phone per person (2026-11-23)
+person    | proposed phone              | trackers                                                   | known since
+owner     | Samsung Galaxy Fold 8 Ultra (SM-F976B) | companion app (gps, home) + UniFi router client ..18:d4 | 2026-10-27 (older phones in HA: SM-N975F 2025-04, SM-G975F 2025-04, S25 Ultra ..ca:14 last seen 2026-10-27)
+          confidence HIGH: single tracker on person, app+UniFi both home, created same day.
+partner   | iPhone15,5 (private)        | companion app deb54786 (gps, home, created 2026-11-23); UniFi 'iPhone' client likely ..03:d0 (private-MAC, since 2026-08-08, active, .3.250) UNCONFIRMED link | app today; Wi-Fi client since 2026-08-08 (unproven)
+          confidence HIGH for the app device (stated by owner/registration); MEDIUM for the UniFi MAC (no hostname/mac link; many 'iPhone' clients exist, ..03:d0 is the only one active+matching)
+          ambiguity: A55 (UniFi ..f0:22, since 2025-10-02, router tracker on person) is the WORK phone -> drop from person trackers; person currently has both.
+child A   | Motorola Edge 50 Neo        | companion app 'Motorola Edge 50 Neo' (mobile_app 65d54d72, created 2025-10-15, currently not_home/stale) + UniFi router client ..17:55 '<child-A-name>-phone' (since 2025-10-01, home, .3.24) | 2025-10-01
+          confidence MEDIUM-HIGH: router client is home and named after child A; app tracker is not_home (stale app/location), so router tracker is the reliable one.
+          ambiguity: older UniFi clients ..6a:80 same name (2026-06 to 11-09, prior MAC), Note10 ..ee:cb (2026-10-20, old); also a 3rd tracker motorola_edge_50_neo_4 (not_home) exists, unassigned.
+child B   | Motorola Edge 50 Neo        | companion app mobile_app e18af819 (created 2026-11-04, gps, home) + UniFi router client ..5a:22 'motorola-edge-50-neo' (since 2025-10-01, active, .3.71) | 2025-10-01 (UniFi), app 2026-11-04
+          confidence MEDIUM: same model as child A; ..5a:22 assigned by elimination (default hostname, A's phone is ..17:55) - no direct proof. Ask owner to confirm.
+other persons in HA (no phones): Node Red, Kantoor Dashboard, Keuken Dashboard, Music Assistant (service/kiosk users).

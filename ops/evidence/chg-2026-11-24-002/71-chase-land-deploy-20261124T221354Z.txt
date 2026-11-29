@@ -1,0 +1,12 @@
+chg-2026-11-24-002 land + deploy + G2 readback, 20261124T221354Z. Counts/paths only.
+bundle sha256 match: yes; fetched 088fb44 = mack/2026-11-24-v2-c1-c4
+chase main: 3a7a6b2 -> 8bcf48a3a1c3 (merge, parents 3a7a6b2 088fb44; ff push to mini remote ~/backups/pka-wires-chase.git; readback bare main = 8bcf48a3a1c3da3d6cc4e3821182d59417370b92)
+merge also sets PKA_CHASE_CLIENT_TERMS in launchd/com.sander.pka-chase.plist (G2)
+targeted tests on merge: rotate + fence Build/BuildShortNames/Hmac/Matcher: Ran 17 tests, OK; full suite: see 70-chase-fullsuite-*
+deploy: sh deploy-to-mini.sh --no-load from worktree at 8bcf48a: rc=0; ~/pka-chase/DEPLOYED_FROM=8bcf48a; bin/ + prompt/ == repo tree
+com.sander.pka-chase: PKA_CHASE_CLIENT_TERMS => ~/.config/pka-chase/v2/client-terms.sha256
+com.sander.pka-chase-c1: C1_TERMS => ~/.config/pka-chase/v2/client-terms.sha256
+repo copies: chase launchd plist (in 8bcf48a); vdhinfra hack/ops/com.sander.pka-chase-c1.plist.staged (untracked file in main worktree, edited in place)
+v1 list: default path absent=yes; retired file present=yes
+v2 trio modes: client-terms.sha256=-rw------- hmac-key=-rw------- sentinel=-rw------- 
+rollback material: scratch copies of ~/pka-chase (3a7a6b2) and both pre-change plists

@@ -1,0 +1,10 @@
+# addendum 20261126T085503Z to c7-hubble-20261126T085445Z.txt (write-once; original kept)
+The query in that file returned NO flow lines: the node's Hubble ring buffer had rotated past the run (a retry at 20261126T085503Z with
+--since 30m and --last 1000 also returns 0 flows for the pod). Its 'reading' line therefore has no data under it in that file.
+The one query that did return flows ran in-session between 20261126T085414Z and 20261126T085445Z (same command, --since 15m),
+output transcribed here, not re-measurable:
+  36 FORWARDED kube-system coredns 53
+  12 REDIRECTED kube-system coredns 53
+  11 FORWARDED graph.microsoft.com 443
+   6 FORWARDED devtools forgejo 2222
+No other destination, 0 DROPPED. Stronger proof of read-only is in-process: shadow_guard_loaded, no shadow_guard_tripped, run_end mode=shadow exit=0, 'dry run: nothing written' (c6 counts file).

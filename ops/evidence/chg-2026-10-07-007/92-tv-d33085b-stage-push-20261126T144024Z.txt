@@ -1,0 +1,24 @@
+# chg-2026-10-07-007 staging branch push 20261126T144024Z, k8s-engineer. STAGE ONLY: main and the vdhinfra pin NOT moved.
+## commit 88d8f135a5cede2396f5ee685fe470415f757d60 parent 73c860ad758651c29efd63eb69a8dbbdb9654667 (= forge main 73c860a); files: image/sources.lock 
+## push (hack/ops/forge-push-cli-token.py, control VDHICT/cycle)
+  remote atlas/2026-11-26-travel-d33085b-bump before: absent
+  minted admforgejo token chg-2026-10-07-007-push-20261126144025 (write:repository), value not shown
+  restricted token id 208 to repo id 20: rows 1
+  control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+  git push exit 0
+    remote: 
+    remote: Create a new pull request for 'atlas/2026-11-26-travel-d33085b-bump':        
+    remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...atlas/2026-11-26-travel-d33085b-bump        
+    remote: 
+    To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     * [new branch]      atlas/2026-11-26-travel-d33085b-bump -> atlas/2026-11-26-travel-d33085b-bump
+  token rows left: 0; restriction rows left: 0
+  token after delete: GET /api/v1/user -> HTTP 401
+  remote atlas/2026-11-26-travel-d33085b-bump after: 88d8f135a5cede2396f5ee685fe470415f757d60 (expected 88d8f135a5cede2396f5ee685fe470415f757d60) MATCH
+  helper exit 0
+## readback ls-remote (forge-read) 20261126T144028Z
+  14b48d1987a64d74b85c2b8d4cd3b790ab61f7c7	refs/heads/atlas/2026-11-26-travel-0e4a7d4-bump
+  3966db9a35e1df21eb14a3379d0a483cc57c4221	refs/heads/atlas/2026-11-26-travel-b98eae4-bump
+  88d8f135a5cede2396f5ee685fe470415f757d60	refs/heads/atlas/2026-11-26-travel-d33085b-bump
+  73c860ad758651c29efd63eb69a8dbbdb9654667	refs/heads/main
+  012e632d34866541f681c1145fe62705966bfefb	refs/heads/main-pre-v10-2026-10-28

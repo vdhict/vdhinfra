@@ -1,0 +1,49 @@
+Argus (security-engineer) post-hoc review - chg-2026-11-28-104 G1 row k forge restore drill: deviations D1 + seccomp fix,
+teardown proof, VolSync restart, publication hygiene.
+written: 20261128T074709Z (date -u). Read-only: repo files only, no cluster/forge/MinIO access. AGR-109: tests are the gate.
+inputs: ops/evidence/chg-2026-11-28-104/03..08, hack/ops/chg-2026-11-28-104-*.sh, -compare.py, hack/ops/chg-2026-11-28-104/00..06.
+
+VERDICT: PASS (deviations accepted; safe to commit to the public repo). 0 high, 0 medium, 4 low (L1-L4, non-blocking).
+
+D1 write:user drill token (departure from C3 "repository+issue") - ACCEPTED.
+- Root cause is real and narrow: 06 line 19, 403 at POST /api/v1/user/repos (v1.tokenRequiresScopes); Forgejo needs write:user
+  for a user-owned repo. read:user was declared before the run (03 row C3) for C2's in-pod GET /api/v1/user.
+- Blast radius is the scratch instance only: token minted on the DRILL DB via in-pod redirect (06 l.19), drill Forgejo egress
+  measured = forge-drill pg:5432 + kube-dns:53 only (07 P9 final: 96 + 286 flows, nothing else); isolation 45/45 PASS (05);
+  live access_token 8 -> 8, repository 45 -> 45, issues 0 -> 0 (04 vs 06 step 8). No live token, no restored repo written.
+- Removal proven: DB PV pvc-1a3c../pvc-ec50.. pv=gone rbd_ls=0 rbd_trash=0, pods 0, ns gone (07); /tmp was an emptyDir.
+- The intent of C3 (no token through the kubectl stream, no live token, least scope for the job) held; the extra scope only
+  widened power over a throw-away copy. A re-review before minting was not proportionate under AGR-109.
+seccompProfile RuntimeDefault on moverSecurityContext - ACCEPTED. Privilege-reducing, required by the ns PSA restricted label
+  (00-namespace.yaml); the rejected movers never started (PSA admission), so no partial restore; RD then Successful (06 P1).
+
+Teardown (C6) - PASS: order scale0 -> Cluster+RD delete -> 0 pods -> ns delete (07; script l.337-346); 3 PVs recorded with
+  pool/image first; both rbd images absent from rbd ls AND rbd trash ls; openebs PV gone; "ns forge-drill gone"; TEARDOWN PASS;
+  08 re-reads ns NotFound at 07:45:51Z.
+VolSync restart (C10) - PASS: minute=47 (in :40-:54), active_jobs=0, after plex :45 run ended 06:46:22Z; rollout done before
+  06:49:03Z, ntfy :50 run 06:50:15Z Successful; 17 series from the new pod, stale series 0; restartedAt not reverted (08).
+  08: next run of all 17 ReplicationSources after 06:48:04Z Successful, lastPruned null; forge-pg WAL C4 -> D4, failed_count 1
+  unchanged, ScheduledBackup intact. (My C10 said "6 today"; 17 is the measured number, Heph was right to cover all.)
+
+Publication hygiene - PASS:
+- No repo, org or ref names in evidence: P5/P6 print counts and org#ordinals only (compare.py l.434-439); no HMAC digests are
+  even written to evidence. The only hash literal is the public RFC 4231 test vector. "drill-canary" is the drill's own repo.
+- No secret values: 02-externalsecrets references 1Password item/property names only; tokens/keys only as byte counts.
+- Checks run now: client-term filter (~/.config/pka-chase/v2/client-terms.sha256 present, 24355 B) over all 23 evidence/script
+  files -> 0 hits; gitleaks detect --no-git --redact over a scratch copy of the same files -> "no leaks found".
+- What is exposed is already public in this repo: RFC1918 IPs, namespace/PV/pod names, bucket and 1Password item names.
+
+Low findings (fix in the scripts before the next drill; none blocks the commit)
+L1 hack/ops/chg-2026-11-28-104-inpod-token.sh l.260 still mints read:user only; the second (write:user) mint that P8 actually
+   used was ad hoc and is not in the repo, so the drill is not reproducible as committed. Put the scope set the run used in the
+   script (one token, write:repository,write:issue,write:user, drill DB only) and note it in the plan.
+L2 07 shows "rc=" empty after TEARDOWN PASS: the exit code was not captured. PASS is only printed when left=0, so the result
+   stands, but record rc next time.
+L3 openebs proof is weak: cleanup_pods_not_succeeded=0 is also true if no cleanup pod ever ran; it does not prove the hostpath
+   dir is gone on the node. Content is a restic cache (repository-encrypted). Next drill: read back the path absent on the node.
+L4 volsync-restart.sh post line printed the OLD pod (vx85h, still terminating); the new pod was confirmed by hand at 06:49:03Z.
+   Wait for the old pod to be gone before the post readback. Also 06 P1: reapply second "not recorded" - record it.
+Standing follow-up from 061717Z point 1 is unchanged: RO MinIO identities for forge-volsync/forge-backups before the next drill.
+
+Client data: this file names no repo, org, ref, client or person; counts only.
+-- Argus

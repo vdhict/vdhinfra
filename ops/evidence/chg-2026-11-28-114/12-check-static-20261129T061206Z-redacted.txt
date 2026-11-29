@@ -1,0 +1,63 @@
+chg-2026-11-28-114 check static 20261129T061206Z
+PASS hermes-profiel-test ready
+PASS hermes-profiel-test-kind ready
+PASS claims hermes-profiel-test == own only (no cloud-spend ledger)
+PASS claims hermes-profiel-test-kind == own only (no cloud-spend ledger)
+PASS family hermes-profiel-1 claims untouched
+PASS family hermes-profiel-2 claims untouched
+PASS family hermes-profiel-3 claims untouched
+PASS B1 hermes-profiel-test /opt/data/SOUL.md sha 88fae54b exit 0 (termen=63 term_treffers=0 patroon_treffers=0 regels_met_treffer=0 email=0 telefoon=0 postcode=0 datum=0 leeftijd=0 klas=0)
+PASS B1 hermes-profiel-test-kind /opt/data/SOUL.md sha 140b2e29 exit 0 (termen=63 term_treffers=0 patroon_treffers=0 regels_met_treffer=0 email=0 telefoon=0 postcode=0 datum=0 leeftijd=0 klas=0)
+PASS B1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md sha bdbaf604 exit 0 (termen=63 term_treffers=0 patroon_treffers=0 regels_met_treffer=0 email=0 telefoon=0 postcode=0 datum=0 leeftijd=0 klas=0)
+FAIL B1 hermes-profiel-test has 58 SKILL.md files outside plugins (unchecked)
+B1-POD PASS
+B2 hermes-profiel-test memory+session files / state.db: 0 1
+PASS B2 hermes-profiel-test memory empty
+B2 hermes-profiel-test-kind memory+session files / state.db: 0 1
+PASS B2 hermes-profiel-test-kind memory empty
+PASS B4 test-kind settings: person exact True workspace_id empty True budget_usd==99 True
+PASS B4 hermes-profiel-test: no CLOUD_API_KEY, no CLOUD_SPEND_PATH, no /cloud-spend mount
+PASS B4 hermes-profiel-test-kind: no CLOUD_API_KEY, no CLOUD_SPEND_PATH, no /cloud-spend mount
+FAIL B4 test-kind pod env carries CLOUD_API_KEY
+PASS B5 hermes-profiel-test toolsets == memory,session_search,kennis,web (no terminal/file/code)
+PASS B5 hermes-profiel-test-kind toolsets == memory,gezin (no terminal/file/code)
+PASS kennis hermes-profiel-test vakkennis-test -> 200
+PASS kennis hermes-profiel-test a family member -> 403
+PASS kennis hermes-profiel-test lesstof-profiel-3 -> 403
+PASS kennis hermes-profiel-test lesstof-profiel-test-kind -> 403
+PASS kennis hermes-profiel-test huiswerk-profiel-3 -> 403
+PASS kennis hermes-profiel-test-kind lesstof-profiel-test-kind -> 200
+PASS kennis hermes-profiel-test-kind lesstof-profiel-3 -> 403
+PASS kennis hermes-profiel-test-kind a family member -> 403
+PASS kennis hermes-profiel-test-kind vakkennis-test -> 403
+PASS kennis hermes-profiel-test-kind huiswerk-profiel-3 -> 403
+PASS B8 KENNIS_TOEGANG test tokens exact one collection each
+PASS B8 no /prive dir named vakkennis-test or lesstof-profiel-test-kind
+PASS kennis family collections unchanged vs pre-push baseline: 5 collections
+PASS kennis vakkennis-test units 9 extra(/prive) 0
+PASS kennis lesstof-profiel-test-kind units 6 extra(/prive) 0
+PASS B11 hermes-profiel-2 lesstof/__init__.py 372a47ad unchanged
+PASS B11 hermes-profiel-3 lesstof/__init__.py 372a47ad unchanged
+PASS B11 hermes-profiel-2 model-providers/family-cloud/__init__.py 82fafe60 unchanged
+PASS B11 hermes-profiel-3 model-providers/family-cloud/__init__.py 99fb4183 unchanged
+PASS test-kind lesstof 940681ce (Mack exact names)
+PASS squid 3135 denies http://172.16.2.1/
+PASS squid 3135 denies http://kennisdienst.family-ai.svc.cluster.local:8088/gezond
+PASS OWUI verify (C1-C3 static, C2 task model), see check-owui-20261129T061206Z.txt
+PASS lldap verify, see check-lldap-20261129T061206Z.txt
+PASS C8 teamtest-v second factors: 0
+PASS C8 teamtest-k second factors: 0
+PASS family hermes-profiel-1 ready
+PASS family hermes-profiel-2 ready
+PASS family hermes-profiel-3 ready
+PASS family open-webui ready
+PASS family kennisdienst ready
+PASS family gezinsdienst ready
+PASS family egress-proxy ready
+PASS chat /health via 172.16.2.241
+PASS chat /health via 172.16.2.253
+C12: FAIL -> deactivating and removing both test accounts before anything else
+sessions revoke exit 0
+lldap containment exit 0
+OWUI containment exit 0
+EXIT 1

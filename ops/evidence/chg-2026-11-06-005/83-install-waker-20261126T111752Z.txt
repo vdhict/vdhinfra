@@ -1,0 +1,43 @@
+# step D install-waker.sh 955c3b0e (no --load) 2026-11-26T11:17:52Z
+installed /Users/sheijden/.local/libexec/vdhwslin01-waker/vdhwslin01-waker.py sha256 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f from 955c3b0e25e05c5f46df9c76519134714efc2b0c; plist /Users/sheijden/.local/libexec/vdhwslin01-waker/net.vdhict.vdhwslin01-waker.plist (not in LaunchAgents, not loaded)
+install rc=0
+-- INSTALLED
+commit=955c3b0e25e05c5f46df9c76519134714efc2b0c
+sha256=2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f
+kubectl=/Users/sheijden/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl/1.36.2/kubectl
+changes_log=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/changes.jsonl
+installed_utc=2026-11-26T11:17:53Z
+total 64
+-r--r--r--@ 1 sheijden  staff    334 Nov 26 12:17 INSTALLED
+-rw-r--r--@ 1 sheijden  staff   1266 Nov 26 12:17 net.vdhict.vdhwslin01-waker.plist
+-r-xr-xr-x@ 1 sheijden  staff  23238 Nov 26 12:17 vdhwslin01-waker.py
+ls: /Users/sheijden/Library/LaunchAgents/net.vdhict.vdhwslin01-waker.plist: No such file or directory
+not loaded
+
+# step E dry tick of installed copy, pins from INSTALLED 2026-11-26T11:17:58Z
+2026-11-26T11:17:58Z waker: box=up jobs=2 oldest=96004s wakes_today=0 action=stuck: box up but a job has waited 96004s: runner not taking jobs
+dry rc=0
+# wrong pin (expect rc 3, no line)
+2026-11-26T11:17:58Z waker: SELF-CHECK FAILED: sha256 2627c95e6d3e1e0c != pin 0000000000000000; refusing to act
+wrongpin rc=3
+
+# step F install-waker.sh 955c3b0e --load 2026-11-26T11:20:59Z
+installed /Users/sheijden/.local/libexec/vdhwslin01-waker/vdhwslin01-waker.py sha256 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f from 955c3b0e25e05c5f46df9c76519134714efc2b0c; plist /Users/sheijden/.local/libexec/vdhwslin01-waker/net.vdhict.vdhwslin01-waker.plist (not in LaunchAgents, not loaded)
+	state = not running
+	run interval = 120 seconds
+load rc=0
+GO-LIVE (bootstrap) 2026-11-26T11:21:00Z
+kickstart rc=0 2026-11-26T11:21:00Z
+# first launchd tick log + launchctl print 2026-11-26T11:21:03Z
+	state = running
+	runs = 1
+	last exit code = (never exited)
+		state = active
+		state = active
+	run interval = 120 seconds
+-rw-r--r--@ 1 sheijden  staff  1266 Nov 26 12:21 /Users/sheijden/Library/LaunchAgents/net.vdhict.vdhwslin01-waker.plist
+waker lines in changes.jsonl since go-live: 0
+# first tick finished 2026-11-26T11:21:09Z
+2026-11-26T11:21:06Z waker: box=off jobs=0 oldest=0s wakes_today=0 action=none: no waiting jobs
+	runs = 1
+	last exit code = 0

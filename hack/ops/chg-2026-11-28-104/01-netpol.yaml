@@ -1,0 +1,78 @@
+# chg-2026-11-28-104 isolation. Cilium: any endpoint selected by a policy with
+# an egress section is default-deny for egress; drill-baseline selects EVERY
+# pod in the namespace (CNPG recovery Job pods, VolSync movers, isolation
+# test pods), so the union of allows below is the complete list.
+# egressDeny wins over any allow.
+# C5 (Argus 061717Z): DNS only for names under cluster.local. Cilium's "*"
+# matches within one label, so the patterns are spelled out per depth; they
+# cover every search-list expansion of the cluster names the drill uses.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: drill-baseline, namespace: forge-drill}
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: forge-drill}
+  egress:
+    - toEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns}
+      toPorts:
+        - ports: [{port: "53", protocol: ANY}]
+          rules:
+            dns:
+              - matchPattern: "*.cluster.local"
+              - matchPattern: "*.*.cluster.local"
+              - matchPattern: "*.*.*.cluster.local"
+              - matchPattern: "*.*.*.*.cluster.local"
+              - matchPattern: "*.*.*.*.*.cluster.local"
+              - matchPattern: "*.*.*.*.*.*.cluster.local"
+              - matchPattern: "*.*.*.*.*.*.*.cluster.local"
+              - matchPattern: "*.*.*.*.*.*.*.*.cluster.local"
+  egressDeny:
+    - toEntities: [world]
+    - toEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: devtools}
+    - toCIDR: [172.16.2.248/32]          # live forge SSH LB IP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: drill-pg, namespace: forge-drill}
+spec:
+  endpointSelector:
+    matchLabels: {cnpg.io/cluster: forge-drill-pg}
+  ingress:
+    - fromEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: database, app.kubernetes.io/name: cloudnative-pg}
+      toPorts: [{ports: [{port: "8000", protocol: TCP}]}]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts: [{ports: [{port: "6443", protocol: TCP}]}]
+    - toEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: storage, app.kubernetes.io/name: minio}
+      toPorts: [{ports: [{port: "9000", protocol: TCP}]}]
+    - toEndpoints:
+        - matchLabels: {cnpg.io/cluster: forge-drill-pg}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: drill-volsync-mover, namespace: forge-drill}
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/created-by: volsync}
+  egress:
+    - toEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: storage, app.kubernetes.io/name: minio}
+      toPorts: [{ports: [{port: "9000", protocol: TCP}]}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: drill-forgejo, namespace: forge-drill}
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: forgejo-drill}
+  egress:
+    - toEndpoints:
+        - matchLabels: {cnpg.io/cluster: forge-drill-pg, cnpg.io/instanceRole: primary}
+      toPorts: [{ports: [{port: "5432", protocol: TCP}]}]

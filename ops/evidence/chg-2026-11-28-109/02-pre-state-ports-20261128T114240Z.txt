@@ -1,0 +1,8 @@
+chg-2026-11-28-109 pre-state ports (corrected), written 20261128T114240Z (date -u), host vdhmini01
+NOTE: 01-pre-state-20261128T114228Z.txt port lines are INVALID (zsh did not word-split host/port, nc got no port; control also read closed). Service lines in 01 remain valid.
+nc -z -G3 172.16.2.245 9000 -> open
+nc -z -G3 172.16.2.245 9001 -> open
+nc -z -G3 172.16.2.241 443 -> open
+(172.16.2.241:443 = envoy-internal, control port)
+curl http://172.16.2.245:9000/minio/health/live -> 200
+curl http://172.16.2.245:9001/ (console) -> 200

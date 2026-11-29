@@ -1,0 +1,13 @@
+== c6 place dry k8s-engineer 20261126T115758Z job travel-vdh-place-0e4a7d4-202611261157 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:2da9b089f323691b17c854173254faf1add1dba675f97fe4f8fbb239e430a398
+cronjob suspend before: true
+running pods on travel-vdh-data: 0
+-- source hashes (sha256 prefix 16)
+  known-exceptions.json 785b383b67cc3fd5 482 B
+  stay-corrections.json 585e441d9f43369e 395 B
+  sender-deny.json 0ff23a3f3dfc66b8 198 B
+  legacy-origins.json 7048b06379a3b3a5 11 B
+  helper: image sha256:2da9b089f323691b17c854173254faf1add1dba675f97fe4f8fbb239e430a398, sa cluster-wires, volumes ["data","tmp","shm"], mounts ["data:/var/lib/wire","tmp:/tmp","shm:/dev/shm"], podSC {"runAsUser":10001,"runAsGroup":10001,"runAsNonRoot":true,"fsGroup":10001,"fsGroupChangePolicy":"OnRootMismatch","seccompProfile":{"type":"RuntimeDefault"}}, containerSC {"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false}
+-- server dry run
+  volumesnapshot.snapshot.storage.k8s.io/travel-vdh-data-pre-travel-vdh-place-0e4a7d4-202611261157 created (server dry run)
+  job.batch/travel-vdh-place-0e4a7d4-202611261157 created (server dry run)
+== dry only

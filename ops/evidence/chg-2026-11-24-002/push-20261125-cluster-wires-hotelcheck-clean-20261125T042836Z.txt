@@ -1,0 +1,16 @@
+# chg-2026-11-24-002 Mack bundle a20f3a5 measured 20261125T042836Z: sha256 MATCH, bundle verify ok, ff of 066dbb6 (edfc47b, 8405853, a20f3a5), gitleaks (mise, vdhmini01) clean, client filter v2 (count=373) hit=False
+remote mack/2026-11-25-hotelcheck-clean before: absent
+minted admforgejo token chg-2026-11-24-002-push-20261125042837 (write:repository), value not shown
+restricted token id 194 to repo id 20: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  remote: 
+  remote: Create a new pull request for 'mack/2026-11-25-hotelcheck-clean':        
+  remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...mack/2026-11-25-hotelcheck-clean        
+  remote: 
+  To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+   * [new branch]      mack/2026-11-25-hotelcheck-clean -> mack/2026-11-25-hotelcheck-clean
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-25-hotelcheck-clean after: a20f3a50d5a6dd19985a8b6b0c2831bd226b3655 (expected a20f3a50d5a6dd19985a8b6b0c2831bd226b3655) MATCH
+exit 0

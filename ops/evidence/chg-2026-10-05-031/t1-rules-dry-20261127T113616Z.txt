@@ -1,0 +1,4 @@
+T1 rules chg-2026-10-05-031, stamp 20261127T113616Z, apply=False. Heph.
+plan VDHICT/passkey-point-docs: main=keep existing  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan mypka-bot/passkey-point-dotnet: main=['sheijden', 'mypka-bot']  **=['sheijden', 'mypka-bot', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/cluster-wires: main=keep existing  **=['sheijden', 'admforgejo']  tag*=keep existing

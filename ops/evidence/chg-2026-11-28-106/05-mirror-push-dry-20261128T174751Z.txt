@@ -1,0 +1,2 @@
+layout manifest sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9 platform {'architecture': 'amd64', 'os': 'linux'}
+anonymous manifest GET before: HTTP 401

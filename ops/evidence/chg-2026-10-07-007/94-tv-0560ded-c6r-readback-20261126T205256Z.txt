@@ -1,0 +1,21 @@
+== c6r readback run k8s-engineer 20261126T205256Z job travel-vdh-readback-0560ded-202611262052 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:4edc890d5630cdd0ef76804bb7d5d1eadcded84e1d4892d07205f87fa63bf52e
+cronjob suspend before: true
+running pods on travel-vdh-data: 0
+  helper: volumes ["data","tmp","shm"], mounts ["data:/var/lib/wire","tmp:/tmp","shm:/dev/shm"], envFrom dropped, sa cluster-wires
+-- server dry run
+  job.batch/travel-vdh-readback-0560ded-202611262052 created (server dry run)
+  job.batch/travel-vdh-readback-0560ded-202611262052 created
+  state data dir /var/lib/wire/state/pka-travel-vdh/data on PVC True exists True
+  known-exceptions.json sha256 785b383b67cc3fd5 mode 0o600 uid 10001 size 482
+  stay-corrections.json sha256 585e441d9f43369e mode 0o600 uid 10001 size 395
+  sender-deny.json sha256 0ff23a3f3dfc66b8 mode 0o600 uid 10001 size 198
+  legacy-origins.json sha256 7048b06379a3b3a5 mode 0o600 uid 10001 size 11
+  entries 4
+  known-exceptions.json: PVC hash == placed source (785b383b67cc3fd5), 0600 OK
+  stay-corrections.json: PVC hash == placed source (585e441d9f43369e), 0600 OK
+  sender-deny.json: PVC hash == placed source (0ff23a3f3dfc66b8), 0600 OK
+  legacy-origins.json: PVC hash == placed source (7048b06379a3b3a5), 0600 OK
+  job succeeded=1 failed=0 start 2026-11-26T20:52:56Z end 2026-11-26T20:53:28Z
+cronjob suspend after: true
+READBACK_OK=1
+== c6r done 20261126T205328Z

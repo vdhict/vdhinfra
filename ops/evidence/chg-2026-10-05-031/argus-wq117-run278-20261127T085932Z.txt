@@ -1,0 +1,47 @@
+Argus verdict wq-117 follow-up: run #278 (id 456, sha 34590bc) on vdhwslin01. Measured 2026-11-27T08:59:32Z (date -u). AGR-109: tests are the gate.
+Read-only review; writes = this file + one change line. Inputs: wq117-01-review-push-20261127T085518Z.txt, wq117-02-run278-proof-20261127T085553Z.txt,
+origin/main hack/forgejo-runner/vdhwslin01/provision.sh runner_yaml() (privileged false; options --add-host only; valid_volumes []; docker_host
+unix:///run/forgejo-runner/docker.sock) + provision.sh:75 labels docker/x86-linux = docker://JOB_IMAGE; forgejo/runner source tag v13.2.1 (code.forgejo.org);
+hack/ops/forge-push-cli-token.py (working tree); forge appVersion 15.0.9 (kubernetes/main/apps/devtools/forgejo/app/ocirepository.yaml:13).
+
+Q1 RUNNER SEMANTICS (source-proven, not a config bug)
+- act/container/docker/run.go v13.2.1: mergeJobOptions() takes ONLY healthcheck, --volume (then filtered by valid_volumes in sanitizeConfig),
+  --tmpfs, --memory (<= runner value), --hostname, --user, --group-add from jobs.<id>.container.options. --security-opt, --device, --cap-add,
+  namespaces are dropped silently, no log line. mergeConfigOptions() (runner config container.options) merges the FULL HostConfig, only
+  Privileged forced false. No runner-config key whitelists job options. => W2 can never take effect from the workflow on this runner version.
+- Scoping: labels carry only schema+image (internal/pkg/labels), no options. config container.options = every job of that runner process.
+  The only narrower scope is a SECOND runner registration (own config + .runner, registered at REPO level to that one repo, own label), dispatched
+  through the same per-job VM. Runner-wide on the existing org runner is NOT accepted.
+- VM boundary for all jobs: holds (per-job fresh overlay, destroyed; capacity 1) and today every job already has root on its VM via the mounted
+  socket, so seccomp/apparmor unconfined adds no reach beyond the VM. This holds ONLY while the socket stays mounted; the two are coupled.
+  Not needed if Q2 is taken -> no runner-config change recommended.
+
+Q2 SOCKET BUILD: YES, preferred. C1 (03-11) is AMENDED for this runner only: "no socket" was to keep builds off a shared/persistent daemon; measured
+fact is that the socket in the job is the per-job ephemeral VM dockerd, already exposed to every job. docker build/buildx on it = zero config change,
+no widening, same risk as today. Rootless podman + W1-W6 is withdrawn (W5/C2/C4 stay).
+ S1 Before the build, record docker info Name/ID and prove it is the job VM (Name != vdhwslin01; matches VM hostname) -> else stop.
+ S2 Build only with docker build/buildx against the mounted socket; no docker run --privileged/-v / /--pid host, no DOCKER_HOST to anything else, no
+    ssh:// or tcp:// daemon. prove-rootless.sh replaced by a prove-vm-daemon check (S1 + socket path + no host label).
+ S3 Unchanged: no registry login/push (C2), no *.oci.tar in artifact (C4), no :host label (W5), privileged false, valid_volumes [].
+ S4 Host post-check per run: VM overlay gone, runner.yaml sha unchanged, nft vdh_runner drop counters, no RFC1918 accepts.
+ S5 Socket mount for ALL jobs is an accepted, recorded property of this runner (P3 now measured). Any move to a persistent/shared daemon, a host
+    label or a non-ephemeral VM = new review.
+
+Q3 JOB TOKEN PUSH: MEDIUM (not a runner fault; Forgejo design). forge 15 docs: the automatic token has write on its own repo for push events
+(read-only only for fork PRs); no documented workflow `permissions:` key or repo/org default-permission setting -> do not rely on either.
+Reach: any step (npm deps, semgrep, actions/checkout persisted creds) can push branches/tags to that repo incl. main; pushes do not trigger workflows
+but land for the next human-triggered run. BEFORE ANY FURTHER CI RUN on this repo:
+ T1 Branch protection rule "*" (or main + release/* + mack/*) with push whitelist = named humans/deploy key only, actions bot NOT listed;
+    protected tags "*" same. Readback via API GET.
+ T2 actions/checkout with persist-credentials: false; steps that run third-party code get env FORGEJO_TOKEN/GITHUB_TOKEN set to "".
+ T3 Proof in the next run: real push of a throwaway ref (refs/heads/ci-probe-<run>) with the job token -> REJECTED by protection (not a receive-pack
+    info/refs GET, which only proves auth). Plus the still-open C2 /v2 push probe -> 401/403.
+ Same for every VDHICT repo with Actions enabled: T1 before its first run; T2/T3 in its workflow.
+
+PUSH ROUTE (forge-push-cli-token.py): acceptable as INTERIM for non-default branch pushes to client repos, under: write-check negative probe on a
+control repo before push (done: exit 128), fast-forward only, delete+401 readback after (done), one change line each. Known residue: token is site-admin
+with resource_all_repos patched by hand in the DB, and admin READ on all repos stays during the window (script line 108). Not for main or tags.
+Switch to the deploy-key route (wq-140) as soon as it is live; then retire this one.
+
+VERDICT run 278: FAIL (expected: options cannot apply on runner v13.2.1; token push not refused). Next: route Q2 under S1-S5, after T1-T2; proof per T3.
+— Argus

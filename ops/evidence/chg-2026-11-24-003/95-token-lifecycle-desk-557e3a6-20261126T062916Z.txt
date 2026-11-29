@@ -1,0 +1,10 @@
+palamedes token rows before: 2
+token file exists, 0 bytes, mode 600 (truncated by run4): reused in place
+minted palamedes token chg-2026-11-24-003-desk-557e3a6-20261126062916, value not shown, length 40
+scope readback (forge DB): write:package
+token file written mode 600
+sign run exit 1 (log ops/evidence/chg-2026-11-24-003/94-desk-557e3a6-20261126T062916Z-sign.log)
+token file truncated to 0 bytes
+token rows left with name chg-2026-11-24-003-desk-557e3a6-20261126062916: 0
+palamedes token rows after: 2 (before 2): EQUAL
+token after delete: GET /api/v1/user -> HTTP 401

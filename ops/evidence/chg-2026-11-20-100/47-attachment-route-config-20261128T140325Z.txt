@@ -1,0 +1,14 @@
+# 47 which model id answers an attachment turn; config only, measured 2026-11-28T14:03:25Z
+## OWUI (origin/main e684af58, kubernetes/main/apps/family-ai/open-webui)
+OPENAI_API_BASE_URLS = hermes-profiel-1/2/3:8642/v1 + api.bluejungle.net/v1 ; OWUI_ATTACHMENT_VISION_BACKEND=local-studio ; BYPASS_MODEL_ACCESS_CONTROL=false
+middleware hook: service.owui_bijlagen.prepare_payload/finish_payload (groups owui-profiel-1..4) inline file text as 'Bijlage (brontekst):' into the user message; form_data['model'] is NOT changed -> the attachment turn is answered by the selected model id hermes-agent-profiel-N
+limits (owui_bijlagen): MAX_BYTES 25 MiB, MAX_TEXT 200000 chars/message, MAX_PDF_PAGES 40, FILE_WAIT_S 240, worker client budget 280 s, CONTEXT_COMPACTION_TOKEN_THRESHOLD 80000 (config.py default)
+OWUI functions on hermes-agent-profiel-1/2/3: filter gezin_voortgang, action maak_document (see 46). No pipe.
+## Hermes live config (/opt/data/config.yaml keys + plugins dir, masked script)
+profiel-1:  provider: "custom"  default: "${FAMILY_LLM_MODEL}" plugins:  cloud-route {('studio', 'private_context', 'chatcmpl-'): 1} plugins ['kennis', 'model-providers', 'webeerlijk'] 
+profiel-2:  provider: "family-cloud"  default: "claude-sonnet-5-5" plugins:   provider: "custom:family-studio" cloud-route {('studio', 'cloud_failed', 'chatcmpl-'): 1, ('cloud', 'cloud_ok', 'msg_'): 1, ('studio', 'private_context', 'chatcmpl-'): 8, ('studio', 'not_interactive', 'chatcmpl-'): 12, ('studio', 'not_interactive', 'none'): 3, ('studio', 'owui_task', 'chatcmpl-'): 14, ('studio', 'history_not_cloud', 'chatcmpl-'): 1} plugins ['gezin', 'huiswerk', 'lesstof', 'model-providers'] 
+profiel-3:  provider: "family-cloud"  default: "claude-sonnet-5-5" plugins:   provider: "custom:family-studio" cloud-route {('studio', 'not_interactive', 'chatcmpl-'): 16, ('studio', 'cloud_failed', 'chatcmpl-'): 3, ('studio', 'history_not_cloud', 'chatcmpl-'): 5, ('cloud', 'cloud_ok', 'msg_'): 19, ('studio', 'private_context', 'chatcmpl-'): 42, ('studio', 'owui_task', 'chatcmpl-'): 15, ('studio', 'private_context', 'none'): 2, ('studio', 'cloud_off', 'chatcmpl-'): 4} plugins ['gezin', 'huiswerk', 'lesstof', 'model-providers'] 
+family-cloud router (p2/p3): turns with 'Bijlage(n) (brontekst):' or attachment parts -> rule private_context -> Studio (local), unless school_attachments_cloud; Studio timeout 120 s; custom provider max_tokens 4096
+maak_document limits: MAX_TEKENS 80000 chars (refused), MAX_BYTES 2000000, MAX_SECONDEN 20, MAX_PER_UUR 40, MAX_BLOKKEN 6000, MAX_KOLOMMEN 30, MAX_CELLEN 3000
+verzoek (request counter, category bestanden): NOT installed on profiel-1/2/3 (plugins dir) and no verzoek table in gezinsdienst /data/gezin.db -> counter not deployed
+answer: the attachment turn is answered by OWUI model id hermes-agent-profiel-N (inside Hermes p2/p3 by the Studio route); the action IS attached to that model id.

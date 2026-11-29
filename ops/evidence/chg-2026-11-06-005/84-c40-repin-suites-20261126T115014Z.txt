@@ -1,0 +1,152 @@
+# vdhwslin01 suites, host vdhmini01, start 2026-11-26T11:50:14Z
+# git HEAD b1f3aa17ddbb25b98865cfe402469b6442737f71, dirty files: 3
+# provision.sh sha256 8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c
+sudo-window/install-window.sh:13:PROV_SHA256=8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c
+sudo-window/install-window.sh:14:WRAP_SHA256=2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7
+sudo-window/install-window.sh:15:DROPIN_SHA256=108c432d900bc4ed877df49877c3407152a4a1bde6fa35c5723eefc1c19b356b
+sudo-window/vdh-provision-tonight:20:PROV_SHA256=8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c
+# wrapper sha256 2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7
+===== BEGIN build-check: ./build.sh --check (11:50:14Z)
+provision.sh is in sync
+===== END build-check rc=0
+===== BEGIN pin-check: sudo-window/pin.sh --check (11:50:15Z)
+install-window.sh pins in sync
+===== END pin-check rc=0
+===== BEGIN idle-poweroff: bash tests/idle-poweroff.test.sh (11:50:15Z)
+ok   all conditions hold -> poweroff
+ok   poweroff respects inhibitors
+ok   Sander boot (no marker) -> keep
+ok   marker from another boot -> keep
+ok   marker not team -> keep
+ok   uptime < 2h -> keep
+ok   job running -> keep
+ok   last job 30 min ago -> keep
+ok   no job this boot, all idle -> poweroff
+ok   only the autologin (35 s after boot, never idle) -> poweroff
+ok   session at exactly 180 s is still the autologin -> poweroff
+ok   session 180.000001 s after boot is a login -> keep
+ok   autologin plus a later local login -> keep
+ok   user-incomplete session counts -> keep
+ok   user-light session counts -> keep
+ok   two early seat0 sessions -> keep
+ok   early session with seat empty -> keep
+ok   early session with seat seat1 -> keep
+ok   remote session (even early) -> keep
+ok   session without start time -> keep
+ok   session without Remote property -> keep
+ok   audio status 'state: RUNNING' -> keep
+ok   audio status 'RUNNING' -> keep
+ok   PCM stream prepared -> poweroff
+ok   unreadable PCM status -> keep
+ok   state without last_input key -> keep
+ok   input 10 min ago -> keep
+ok   input 3599 s ago -> keep
+ok   input exactly 60 min ago -> poweroff
+ok   no input ever seen, sampler up since boot -> poweroff
+ok   sampler only watched 8 min -> keep
+ok   no sampler state -> keep
+ok   sampler heartbeat 100 s old -> keep
+ok   state from another boot -> keep
+ok   unreadable state -> keep
+ok   state is a symlink -> keep
+ok   runner user session never blocks -> poweroff
+ok   greeter session ignored -> poweroff
+ok   logind unreadable -> keep
+ok   unreadable uptime -> keep
+ok   unreadable last-job-end -> keep
+ok   symlink in runner-owned /run/forgejo-runner -> keep
+ok   test seam inert without VDH_IDLE_TEST=1
+idle-poweroff tests: 43 passed, 0 failed
+===== END idle-poweroff rc=0
+===== BEGIN input-sampler: bash tests/input-sampler.test.sh (11:50:17Z)
+ok   idle at 4/s -> no input recorded
+ok   state carries boot_id, heartbeat 1080 and since 1000
+ok   state present, no temp file left
+ok   burst of 200 in 2 s -> last_input at that tick
+ok   wobble 14 per tick is not input
+ok   restart keeps last_input and restarts the window (since = now)
+ok   other boot's state ignored
+ok   sustained input stays input (baseline ignores input samples)
+ok   no xhci_hcd row -> no state, no fake heartbeat
+ok   unit uses the dedicated user and runtime directory
+input-sampler tests: 10 passed, 0 failed
+===== END input-sampler rc=0
+===== BEGIN sudo-check: bash tests/sudo-check.test.sh (11:50:25Z)
+ok   deny-only rule (asdcontrol, measured 2026-11-23) -> pass
+ok   deny-only, two negated commands -> pass
+ok   not allowed to run sudo -> pass
+ok   real ALL rule -> refuse
+ok   NOPASSWD positive rule -> refuse
+ok   NOPASSWD: ALL -> refuse
+ok   mixed rule (deny + allow, one line) -> refuse
+ok   mixed rules (deny line + allow line) -> refuse
+ok   deny-only listing but positive probe -> refuse
+ok   unparsable: empty output -> refuse
+ok   unparsable: error text -> refuse
+ok   unparsable: may-run header, no entries -> refuse
+ok   unparsable: entry without runas -> refuse
+ok   unparsable: unindented line after block -> refuse
+RESULT: pass=14 fail=0
+===== END sudo-check rc=0
+===== BEGIN nft-guard: bash tests/nft-guard.test.sh (11:50:25Z)
+ok   check passes with the full table
+ok   guard leaves a running runner alone when the table is fine
+ok   check fails when the table is gone
+ok   guard STOPS the runner when the table is gone
+ok   guard says why
+ok   check fails on a flushed (empty-chain) table
+ok   guard stops the runner on a flushed table
+ok   check fails when the IPv6 drop is missing
+ok   check fails when the final catch-all drop is gone
+ok   guard does not call stop when the runner is already stopped
+ok   test seam inert without VDH_GUARD_TEST=1 (real nft absent/denied -> check fails)
+nft-guard tests: 11 passed, 0 failed
+===== END nft-guard rc=0
+===== BEGIN remote-unlock: bash tests/remote-unlock.test.sh (11:50:25Z)
+== 1 remote-unlock accepted
+ok   1 exit 0
+ok   1 detects remote-unlock + key path
+== 2 neither hook -> refuse (encryptssh only)
+ok   2 refuses
+ok   2 says no dropbear/tinyssh/remote-unlock hook
+== 3 refusals around remote-unlock
+ok   3a host key missing -> refuse
+ok   3b authorized_keys missing -> refuse
+ok   3c authorized_keys empty -> refuse
+ok   3d two ssh hooks (ambiguous) -> refuse
+== 4 key appended, idempotent, existing keys preserved, mode kept
+ok   4 exit 0
+ok   4 controller key present exactly once
+ok   4 restricted options on controller line
+ok   4 existing keys preserved byte-identical (first 2 lines)
+ok   4 file mode preserved 640
+ok   4 backup of the original taken, equals original
+ok   4 no extra file in the hook input dir
+ok   4 initramfs rebuilt via the script's own function
+ok   4 host key line derived (known_hosts format)
+ok   4 hook input files untouched
+== 5 no trailing newline in existing file: keys not glued together
+ok   5 exit 0
+ok   5 sander line intact on its own line
+ok   5 two lines
+== 6 post-check restores on key loss
+ok   6 refuses
+ok   6 original key restored
+== 7 uninstall removes only our line
+ok   7 controller line gone
+ok   7 both original keys remain
+== 8 the box as measured 2026-11-03 + the Mini unlock key already present (owner, 27-10)
+ok   8 exit 0
+ok   8 order check passes on the real line + appended vdh-teamboot (after encryptssh, after resume)
+ok   8 detects remote-unlock on the real HOOKS line
+ok   8 key already present -> said so
+ok   8 authorized_keys byte-identical (nothing appended)
+ok   8 no backup needed, none taken
+ok   8 uninstall leaves the owner-added Mini key alone
+RESULT: pass=32 fail=0
+===== END remote-unlock rc=0
+===== BEGIN run-all: bash tests/run-all.sh (11:50:25Z)
+== shellcheck
+tests/run-all.sh: line 7: shellcheck: command not found
+===== END run-all rc=127
+# end 2026-11-26T11:50:25Z overall_fail=1

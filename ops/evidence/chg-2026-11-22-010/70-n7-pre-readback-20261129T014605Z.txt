@@ -1,0 +1,20 @@
+=== n7 step1 pre-readback eetkamer 172.16.4.28 (read-only, every RPC labelled, 3 tries, misses fail loud) measured 2026-11-29T01:46:05Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_eetkamer 01:46:05Z: {"state":"on","last_changed":"2026-11-28T17:05:24.828363+00:00"}
+  EXPECT ok: HA switch.sonos_eetkamer on
+HA update.sonos_eetkamer_firmware 01:46:05Z: {"state":"on","installed":"2.0.0","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:46:05Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+  EXPECT ok: ver 2.0.0, auth_en false
+RPC sys [Sys.GetStatus] 01:46:05Z try=1: {"uptime":11637099,"restart_required":true,"cfg_rev":25,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+  EXPECT ok: restart_required true, cfg_rev 25
+RPC switchcfg [Switch.GetConfig?id=0] 01:46:05Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+  EXPECT ok: initial_state match_input, in_mode follow
+RPC switch [Switch.GetStatus?id=0] 01:46:05Z try=1: {"output":true,"source":"init","apower":3.0}
+  EXPECT ok: output true
+RPC input [Input.GetStatus?id=0] 01:46:05Z try=1: {"state":false}
+  EXPECT ok: input false
+RPC wifi [Wifi.GetStatus] 01:46:08Z try=1: {"rssi":-66,"status":"got ip"}
+HA update.sonos_eetkamer_firmware 01:46:08Z: {"installed":"2.0.0","latest":"2.1.1","in_progress":false}
+  EXPECT ok: HA update installed 2.0.0 latest 2.1.1 in_progress false
+FAILS=0 DEVIATIONS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/70-n7-pre-readback-20261129T014605Z.txt

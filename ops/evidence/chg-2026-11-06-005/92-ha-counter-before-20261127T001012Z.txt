@@ -1,0 +1,2 @@
+measured 2026-11-27T00:10:12Z (Mini), REST GET only
+counter.vdhwslin01_team_boots state=0 last_changed=2026-11-26T23:00:00.495688+00:00

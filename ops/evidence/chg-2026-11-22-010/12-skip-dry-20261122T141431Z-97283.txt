@@ -1,0 +1,18 @@
+[14:14:31Z] chg=chg-2026-11-22-010 batch=skip mode=dry run=20261122T141431Z-97283 main_pid=97283 bash=3.2.57(1)-release
+[14:14:31Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/12-skip-dry-20261122T141431Z-97283.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261122T141431Z-97283 pod-work=/tmp/chg-2026-11-22-010-dry-20261122T141431Z-97283 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.QC753Z
+[14:14:31Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[14:14:31Z] HA version 2026.11.2 state RUNNING
+[14:14:32Z] [update.0xa4c138909e11e8e9] state=on installed=421410437 latest=423114373 skipped=null platform=mqtt
+[14:14:32Z] [update.0xa4c138909e11e8e9] reason: feeds the cluster/server UPS - never OTA -> skip 423114373
+[14:14:32Z] DRY: would send WS [{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.0xa4c138909e11e8e9"}}]
+[14:14:33Z] [update.0xa4c138bdc1d57e65] state=on installed=421410437 latest=423114373 skipped=null platform=mqtt
+[14:14:33Z] [update.0xa4c138bdc1d57e65] reason: feeds the cluster/server UPS - never OTA -> skip 423114373
+[14:14:33Z] DRY: would send WS [{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.0xa4c138bdc1d57e65"}}]
+[14:14:33Z] [update.powercalc_update] state=on installed=v1.26.0 latest=v1.27.0 skipped=null platform=marketplace
+[14:14:33Z] [update.powercalc_update] on-disk manifest v1.27.0 == latest v1.27.0: stale marketplace bookkeeping -> skip
+[14:14:33Z] DRY: would send WS [{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.powercalc_update"}}]
+[14:14:33Z] [update.flightradar24_update] state=on installed=v2.3.0 latest=v2.6.0 skipped=null platform=marketplace
+[14:14:33Z] [update.flightradar24_update] on-disk manifest v2.6.0 == latest v2.6.0: stale marketplace bookkeeping -> skip
+[14:14:33Z] DRY: would send WS [{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.flightradar24_update"}}]
+[14:14:33Z] RESULT skip dry-run=PASS
+[14:14:33Z] done (20261122T141433Z)

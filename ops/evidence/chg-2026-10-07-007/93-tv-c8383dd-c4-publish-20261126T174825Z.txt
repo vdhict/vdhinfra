@@ -1,0 +1,1 @@
+/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c4-publish.sh: line 6: 4: parameter null or not set

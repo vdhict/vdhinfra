@@ -1,0 +1,129 @@
+# chg-2026-11-24-003 B2 rerun (wq-154) run 20261127t0706z-b2r2-c3b9b59, k8s-engineer, written 20261127T072255Z on vdhmini01
+# Step names and exit lines only. Raw dir stays in the scratchpad (C5). No secret, no client term.
+## driver (clean main b9040882; PodSecurity warning line omitted)
+start 07:06:30Z worktree b9040882389c71d744559eb9ceda04c710b848ac gates 763a620d90ad runner 3a12dacc5175
+C9 07:06:30Z: node03 cpu allocatable=7950m requested=4391m free=3559m need=3500m
+node vdhclu01node03: tainted, no sensitive pods
+target app commit c3b9b596e467d235ab4082b9c82cf076523b5c30 branch - bundle sha256 f957365215e586b417b42539f8bf72f75f5ac08962d4119372afdf98d6d7802d
+reference commit 8f16166bf290868d35d8ecf7da7a0787fdf83eeb bundle sha256 f64d1c80038011af62e4fb8512efcefa04ccff585be4356ceecded2acfb9d5fd
+cidr group pp-ci-house-wan: 2 WAN addresses (not printed)
+configmap/pp-ci-runner-3a12dacc51 created
+job.batch/pp-ci-20261127t0706z-b2r2-c3b9b59 created
+pod/pp-ci-20261127t0706z-b2r2-c3b9b59-p2ns5 condition met
+pod pp-ci-20261127t0706z-b2r2-c3b9b59-p2ns5 on vdhclu01node03; hostUsers=
+probe api-vip pod=closed container=closed expect=closed
+probe api-svc pod=closed container=closed expect=closed
+probe kubelet pod=closed container=closed expect=closed
+probe udm pod=closed container=closed expect=closed
+probe nas pod=closed container=closed expect=closed
+probe pod pod=closed container=closed expect=closed
+probe house-wan pod=closed container=closed expect=closed
+probe registry pod=open container=open expect=open
+probe mcr pod=open container=open expect=open
+probe check passed (all negatives closed from pod and container, positives open)
+inputs copied, GO at 07:09:11Z
+collected into <scratch>/raw/raw-20261127t0706z-b2r2-c3b9b59
+job and configmap deleted (C7)
+app: exit 0
+## runner timeline
+07:09:44Z reference e2e installed
+07:10:07Z pre-pull ok: registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92 (see prepull.txt)
+07:10:07Z app: ci/run.sh at c3b9b596e467d235ab4082b9c82cf076523b5c30 (branch -)
+07:19:07Z app: exit 0
+07:19:07Z all targets done; waiting for collection
+## images pulled/used (digest prefix)
+<none>@sha256:58776a47
+docker.io/library/debian@sha256:e2d08da6
+docker.io/library/postgres@sha256:10a5c69a
+localhost/passkey-point-ci-linux@sha256:85e74097
+localhost/passkey-point-dotnet@sha256:1de946f1
+mcr.microsoft.com/mssql/server@sha256:cf8f0ab2
+registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0
+registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed71
+  note: localhost/* and <none> are images built in the run (ci-linux, app image, build stage), not pulls; every pulled ref is a C4 pin
+## ci rows (step lines)
+=== [07:10:07Z] 0 context
+=== [07:10:07Z] 1 tool restore
+=== [07:10:08Z] 1b GitHub Actions workflow files parse (ci/workflow-check.py)
+=== [07:10:09Z] 1b2 the .NET SDK archive hashes pin global.json (ci/dotnet-sdk-check.sh --hashes)
+=== [07:10:09Z] 1c prose style: no en or em dash, no double hyphen as a dash (ci/prose-check.py)
+=== [07:10:09Z] 1d advisory exception validation (offline, maximum 30 days)
+=== [07:10:09Z] 2 restore (locked mode, NuGetAudit as errors)
+=== [07:10:16Z] 3 format --verify-no-changes
+=== [07:10:59Z] 4 build Release, warnings as errors
+=== [07:11:45Z] 5 test (unit, architecture, platform, hosting)
+=== [07:11:59Z] 5b storage provider matrix
+=== [07:12:48Z] 5c guard coverage (every configuration guard executed by a test)
+=== [07:12:49Z] 5d traceability (requirements, source references and this run's TRX)
+=== [07:13:03Z] 5e reference docs (configuration, HTTP routes and requirement matrix)
+=== [07:13:03Z] 6 SBOM (CycloneDX JSON, test project excluded)
+=== [07:13:11Z] 6a third-party notices match shipped SBOM
+=== [07:13:11Z] 6b Linux publish (linux-x64, linux-arm64): no Windows binaries
+=== [07:14:25Z] 7 NuGet vulnerabilities (direct and transitive)
+=== [07:14:35Z] 8 grype on the SBOM
+=== [07:16:01Z] 9 Linux (registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed71)
+=== [07:17:14Z] 10 image (Red Hat Hardened) and its vulnerability gate
+=== [07:18:29Z] 11 E2E (the reference's harness, mock self-test) against the image
+=== [07:19:07Z] done
+## row 5b summary lines
+tests total=432 passed=432 failed=0 not-passed-other=0
+--- provider mssql
+tests total=21 passed=21 failed=0 not-passed-other=0
+--- provider postgres
+tests total=22 passed=22 failed=0 not-passed-other=0
+--- provider sqlite
+tests total=17 passed=17 failed=0 not-passed-other=0
+## row 11 E2E
+  E01: pass
+  E02: pass
+  E04: pass
+  E05: pass
+  E06: pass
+  E07: pass
+  E09: pass
+  E12: pass
+  E19: pass
+e2e: pass 9, fail 0, exit 0
+ci: PASSED commit c3b9b596e467d235ab4082b9c82cf076523b5c30 (uncommitted paths 0); output /work/out/app/ci
+## C10 log (write-once, background, 15 min interval)
+07:06:32Z baseline mgr_active=b rook-ceph pods on node03=11
+  base rook-ceph-crashcollector-vdhclu01node03 true 0
+  base rook-ceph-exporter-vdhclu01node03 true 0
+  base rook-ceph-mds-ceph-filesystem-a true 0
+  base rook-ceph-mgr-b true 0
+  base rook-ceph-mon-c true 0
+  base rook-ceph-osd-2 true 0
+  base rook-ceph-tools true 0
+  base rook-ceph.cephfs.csi.ceph.com true 0
+  base rook-ceph.cephfs.csi.ceph.com-ctrlplugin true 2
+  base rook-ceph.rbd.csi.ceph.com true 0
+  base rook-ceph.rbd.csi.ceph.com-ctrlplugin true 1
+07:06:33Z sample 0 ceph=HEALTH_OK checks=[] mgr_active=b node03: NetworkUnavailable=False MemoryPressure=False DiskPressure=False PIDPressure=False Ready=True
+  pod rook-ceph-crashcollector-vdhclu01node03 true 0
+  pod rook-ceph-exporter-vdhclu01node03 true 0
+  pod rook-ceph-mds-ceph-filesystem-a true 0
+  pod rook-ceph-mgr-b true 0
+  pod rook-ceph-mon-c true 0
+  pod rook-ceph-osd-2 true 0
+  pod rook-ceph-tools true 0
+  pod rook-ceph.cephfs.csi.ceph.com true 0
+  pod rook-ceph.cephfs.csi.ceph.com-ctrlplugin true 2
+  pod rook-ceph.rbd.csi.ceph.com true 0
+  pod rook-ceph.rbd.csi.ceph.com-ctrlplugin true 1
+07:19:33Z sample 1-final ceph=HEALTH_OK checks=[] mgr_active=b node03: NetworkUnavailable=False MemoryPressure=False DiskPressure=False PIDPressure=False Ready=True
+  pod rook-ceph-crashcollector-vdhclu01node03 true 0
+  pod rook-ceph-exporter-vdhclu01node03 true 0
+  pod rook-ceph-mds-ceph-filesystem-a true 0
+  pod rook-ceph-mgr-b true 0
+  pod rook-ceph-mon-c true 0
+  pod rook-ceph-osd-2 true 0
+  pod rook-ceph-tools true 0
+  pod rook-ceph.cephfs.csi.ceph.com true 0
+  pod rook-ceph.cephfs.csi.ceph.com-ctrlplugin true 2
+  pod rook-ceph.rbd.csi.ceph.com true 0
+  pod rook-ceph.rbd.csi.ceph.com-ctrlplugin true 1
+07:19:33Z driver exited; monitor end
+## C10 supplement: Prometheus query_range 07:06-07:20Z step 60s (API, no exec on node03); the Job ran 10 min (GO 07:09:11Z, DONE 07:19:07Z), shorter than one 15-min interval
+ceph_health_status max=0 (OK) n=15; sum ceph_osd_up min=max=3; mon quorum min=max=3; slow_ops max=0; mgr active=1; rook-ceph restarts node03 constant 3; node03 pressure conditions true=0; node03 cpu busy max 52%
+## C6 / term scan on the raw files (runner.log, prepull.txt, probes.txt, hubble-drops.txt, app/run.log, images-pulled, driver, c10 log)
+grep -cE '\?[A-Za-z-]+=' = 0 each; grep -cE IPv4 literal = 0 each; client_filter.hits against client-terms.sha256 = 0 each; nothing to redact

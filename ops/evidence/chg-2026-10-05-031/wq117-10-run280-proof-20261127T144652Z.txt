@@ -1,0 +1,41 @@
+chg-2026-10-05-031 wq-117: compliance run triggered by the push of 1318d6e. Heph. Written 2026-11-27T14:46:52Z. Source: forge DB (read-only), task log 50 (PROOF/gate/FAILING TEST lines only, timestamps stripped), forge pod log.
+run id 461, run number 280, ref refs/heads/mack/2026-11-27-podman-rootless, sha 1318d6e, event push, created 2026-11-27T14:42:45Z, task 50 started 14:42:47Z stopped 14:46:09Z, runner_id 34 (vdhwslin01). RESULT: failure (status 2).
+STEPS (index name status: 1 success, 2 failure)
+  0 System packages | 1;  1 S1 daemon is the job VM | 1;  2 actions/checkout@11d5960a | 1;  3 Install dependencies | 1;  4 T3 probe + C2 | 1;
+  5 Compliance report | 2;  6 S4 no image archive | 1;  7 Keep the report | 1
+PROOF LINES
+  PROOF docker daemon Name=vdh-job-vm (must be exactly vdh-job-vm)
+  PROOF docker server: 26.1.5+dfsg1 Debian GNU/Linux 13 (trixie)
+  PROOF buildx: github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25
+  PROOF registry credential entries in docker config: 0 (S3: expect 0)
+  PROOF T3 push of refs/heads/probe/t3-461 exit=1 (must be non-zero and refused by the forge)
+  PROOF   To https://forge.bluejungle.net/VDHICT/passkey-point.git
+  PROOF    ! [remote rejected] HEAD -> probe/t3-461 (pre-receive hook declined)
+  PROOF   error: failed to push some refs to 'https://forge.bluejungle.net/VDHICT/passkey-point.git'
+  PROOF T3 refs/heads/probe/t3-461: refused by the forge, ref absent afterwards: PASS
+  PROOF T3 push of refs/tags/probe-t3-461 exit=1 (must be non-zero and refused by the forge)
+  PROOF   To https://forge.bluejungle.net/VDHICT/passkey-point.git
+  PROOF    ! [remote rejected] HEAD -> probe-t3-461 (pre-receive hook declined)
+  PROOF   error: failed to push some refs to 'https://forge.bluejungle.net/VDHICT/passkey-point.git'
+  PROOF T3 refs/tags/probe-t3-461: refused by the forge, ref absent afterwards: PASS
+  PROOF result=PASS (branch and tag push refused, refs absent)
+  PROOF C2 /v2/ with job token, scheme token: http=401 (expect 401 or 403; 200 means the token is a registry credential)
+  PROOF C2 /v2/ with job token, scheme Bearer: http=401 (expect 401 or 403; 200 means the token is a registry credential)
+  PROOF result=PASS
+  PROOF *.oci.tar files found: 0 (S4: expect 0)
+REPORT STEP (5)
+  2026-11-27T14:43:28.205Z gate tests: FAIL 663 tests: 647 pass, 1 fail, 15 skipped (node v24.21.0)
+  2026-11-27T14:43:28.205Z FAILING TEST: SEC-14 a list owner: token mode is the default in entra mode; a typed name (asserted) is refused in entra mode (R2-2)
+  2026-11-27T14:45:55.521Z local image api linux/amd64: built from 1318d6e, not pushed
+  2026-11-27T14:45:59.719Z local image web linux/amd64: built from 1318d6e, not pushed
+  2026-11-27T14:46:03.874Z local image roster linux/amd64: built from 1318d6e, not pushed
+  2026-11-27T14:46:07.784Z gate sbom: PASS 5 SBOMs complete; image component hashes are not available from package databases (WARN)
+  2026-11-27T14:46:07.784Z downloading grype 0.120.0 (linux_amd64)
+  compliance generator failed: TypeError: fetch failed
+  -> R1 PASS (branch and tag refused, refs absent), R3 PASS (Name=vdh-job-vm exact), C2 PASS (401/401), S3 0, S4 0, 3/3 images built not pushed.
+  -> red on: 1 failing test (named above; same SEC-14 list-owner case Mack saw 24-11) and the grype download (R5 not in yet; expected).
+FORGE LOG (forgejo 15.0.9), the T3 probes at 14:43:16Z, repo 8:
+  branch: hook_pre_receive.go:368 preReceiveBranch [E] Unable to GetUserByID ... user does not exist -> pre-receive 500 (actions-user path, as run 279)
+  tag:    hook_pre_receive.go:518 preReceiveTag [W] Forbidden: Tag probe-t3-461 ... is protected -> pre-receive 403 (named tag protection, rule id36)
+  C2: GET /v2/ 401 Unauthorized x2 (packages.verifyContainerAuth).
+REF CHECK after the run (14:46:52Z): branch table repo 8 name probe%: 0; release table tag probe%: 0; ls-remote forge-read refs/heads/probe/* + refs/tags/probe*: 0. No ref created.

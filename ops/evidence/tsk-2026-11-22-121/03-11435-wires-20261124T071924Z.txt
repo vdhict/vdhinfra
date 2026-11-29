@@ -1,0 +1,36 @@
+tsk-2026-11-22-121 / chg-2026-11-24-001 (local id; renumber at commit) — Larry 081436 (AGR-120): 64k on :11435, move client
+document wires to :11435, then cap + keep_alive. Written 20261124T071924Z (date -u). Synthetic fixtures only (wire tests/fixtures.py,
+marker ZEBRA-MARKER-7731); no client data opened. Wire A = client-named document wire; wire B = doc-extract-local.
+
+1. 64k TAG ON :11435 — DONE (no write needed)
+- Both plists: OLLAMA_MODELS=/Users/sheijden/.ollama/models (shared store). The tag created at 07:05:54Z on :11434 is the
+  same manifest, so :11435 already lists it: api/tags qwen3.6:35b-a3b-mtp-64k 2ca98bfaca6e (base c7bd058dd977, shared blob).
+  07:19:00Z ollama show --parameters on :11435: num_ctx 65536.
+- Agents pass model "qwen3.6:35b-a3b-mtp-64k" with base URL http://127.0.0.1:11435.
+
+2. WIRES -> :11435 — ROLLED BACK (wire B failed canary; wire A not run, reverted)
+- Before (both, cli.py/ollama.py/pipeline.py default): http://127.0.0.1:11434. Models on :11435: qwen3:30b-a3b ad815644918f
+  and qwen3-vl:8b 901cae732162 present (shared store); nothing pulled.
+- Change: default -> http://127.0.0.1:11435 (+README row). Wire A Mini commit ddb001d; wire B Mini 8b8a93b, Studio 8b50088
+  (wire A is NOT installed on the Studio: ~/Code/pka-wires/<wire A> absent; its Studio route cannot run today, pre-existing).
+  Unit tests OK on both.
+- Canary wire B via Mini->Studio wrapper, synthetic docx, 07:16:12Z-07:16:56Z: exit 0, but Answers section EMPTY and image
+  description EMPTY (missed the document). :11435 log: 2x POST /api/chat 08:16:27/08:16:55 local; :11434 got none from it.
+  Cause: :11435 has no OLLAMA_CONTEXT_LENGTH, so requests without num_ctx load qwen3:30b-a3b at the model maximum:
+  runner -c 262144, n_ctx_slot 262144, KV buffer 24576 + 36864 MiB, api/ps size 42919 MiB.
+  MEMORY: 07:16:5xZ kern.memorystatus_vm_pressure_level 2, swap used 5614 MB (was 409 MB).
+  07:17:14Z unloaded via keep_alive 0 (API, no kill); pressure 1 from 07:17:19Z; swap 2247 MB after.
+- Rollback: git revert in both wires: wire A Mini f2f9afb; wire B Mini 4ebd4bc, Studio e5296c1. Defaults back to :11434.
+- Rollback proof, wire B on :11434 (OLLAMA_CONTEXT_LENGTH 32768), same synthetic docx, 07:18:07Z-07:18:50Z: exit 0,
+  answer contains the marker, image described. 30B+VL unloaded afterwards (keep_alive 0) to restore idle state.
+
+3. CAP + KEEP_ALIVE — NOT APPLIED (gate "after both wires are proven on :11435" not met)
+- household OLLAMA_MAX_LOADED_MODELS still 2; local-bench OLLAMA_KEEP_ALIVE still 5m. No bootout/bootstrap run.
+
+4. MEASUREMENT — see 2: a single qwen3:30b-a3b at default ctx on :11435 = 42.9 GB -> pressure 2 + 5.2 GB swap growth,
+  with only MTPLX (~20 GB) also resident. Two 35B copies were not measured (no 35B load on :11435 in this run).
+  Final 07:19:00Z: :11434 and :11435 api/ps empty, pressure 1, swap 2055 MB; MTPLX :8765 HTTP 401 (up, auth) throughout.
+
+PROPOSAL (not applied, needs decision): before moving any wire, give local-bench OLLAMA_CONTEXT_LENGTH=32768 (and
+  KV_CACHE_TYPE q8_0 + FLASH_ATTENTION 1 like household), or pin num_ctx 32768 per request in both wires; then re-run 2-4.
+  Mailcontrole (num_ctx 16384) and the 64k tag (num_ctx 65536) set their own ctx and are not affected.

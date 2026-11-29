@@ -1,0 +1,22 @@
+tsk-2026-11-20-118 reconcile vs tsk-2026-11-23-106/03 (read-only, ha-engineer). Names masked, MACs = last 2 octets.
+
+(a) Motorola registrations, source: core.config_entries (data.user_id) mapped via person store (person.user_id)
+ entry ..4QTQPG  created 2026-07-09T14:21Z  app 2026.6.5-full   user -> person X ; tracker device_tracker.motorola_edge_50_neo (gps) not_home, last update 2026-11-23T01:48:20Z
+ entry ..C2Z1PN  created 2026-11-04T19:46Z  app 2026.10.1-full  user -> person Y ; tracker device_tracker.motorola_edge_50_neo_<y> (gps) home,     last update 2026-11-23T01:48:20Z
+ Both tracker updates = 01:48:20Z, identical second = HA restart/restored stamp, not a phone report.
+ Which of X/Y is "child A/B": the 07-09 / 2026.6.5 registration is the one the morning file calls child B (user with 0 refresh tokens, silent). So X = child B, Y = child A.
+ My first proposal had A and B SWAPPED (I used my own labelling, and I read the device-registry created_at 2025-10-15 for ..4QTQPG instead of the config entry created_at). Corrected here: the morning file is right.
+ Consequence: the UniFi client ..17:55 (renamed, router tracker motorola_edge_50_neo_2, home, last change 06:17:21Z) sits on person X = child B, together with the stale app. ..5a:22 (default hostname, since 2025-10-01) is therefore child A's by elimination (medium; matches app Y's home state, not proven).
+ Child B's app tracker is therefore NOT a valid presence source; use the router tracker until the app is re-logged-in.
+
+(b) iPhone ..03:d0
+ first_seen 2026-08-08T07:32Z: UniFi client record field first_seen (rest/user and stat/sta agree). last_seen in rest/user: 2026-09-06T15:44Z (disconnect 09-06T15:50Z); stat/sta now: assoc_time = latest_assoc_time 2026-11-22T11:43Z, last_seen 2026-11-23T07:46Z, uptime 72146 s.
+ My proposal's "since 2026-08-08" read first_seen (client first ever known); the morning read assoc/sessions (current online since 11-22 11:43-11:45Z, absent 09-06 15:50Z to 11-22). Both correct; the useful one for "in use now" is the morning one. stat/session query returned 0 rows (it omits the open session), so no per-session pattern.
+ HA tracker for ..03:d0: home since 2026-11-22T11:44:00Z, no changes after. Partner iPhone app tracker (iphone_<x>, gps): first state home at 2026-11-23T07:44:10Z (registered 07:12Z), no history earlier, no off/on yet.
+ Pattern match: NOT determinable. ..03:d0 has been continuously online ~20 h (no sleep-gaps; a phone that cycles Wi-Fi would show), app tracker has 1 sample. Also ..03:d0 appeared at 11-22 11:43Z, i.e. before the app existed. Weak support only; decisive check remains the Wi-Fi Address on the phone, or an app tracker not_home / away transition compared with ..03:d0 dropping.
+
+Corrected table
+ owner   | Galaxy Fold 8 Ultra   | app + ..18:d4               | high
+ partner | iPhone15,5 (app only) | app deb54786 (home 07:44Z); ..03:d0 UNCONFIRMED (candidates ..03:d0, ..ae:55, ..33:92) ; drop A55 ..f0:22 (work) | high app / low UniFi
+ child A | Motorola Edge 50 Neo  | app ..C2Z1PN (2026-11-04, 2026.10.1) + UniFi ..5a:22 by elimination | medium
+ child B | Motorola Edge 50 Neo  | UniFi ..17:55 router tracker only; app ..4QTQPG (2026-07-09, 2026.6.5) logged out, silent | medium-high (router), app unusable

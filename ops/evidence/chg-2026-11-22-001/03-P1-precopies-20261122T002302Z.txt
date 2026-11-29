@@ -1,0 +1,3 @@
+core.config_entries live=251b733262782a00 copy=251b733262782a00 same 644
+core.entity_registry live=b231daf5ed6c6ce6 copy=b231daf5ed6c6ce6 same 644
+core.device_registry live=08b26dcc8a86fc01 copy=08b26dcc8a86fc01 same 644

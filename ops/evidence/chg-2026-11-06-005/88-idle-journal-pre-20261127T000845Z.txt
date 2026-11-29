@@ -1,0 +1,41 @@
+measured 2026-11-27T00:08:45Z (Mini)
+== sudo journalctl -u idle-poweroff.service --since -2h | tail -30
+2026-11-27T00:29:00+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:29:00+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T00:34:20+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T00:34:20+01:00 vdhwslin01 idle-poweroff[35808]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T00:34:20+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:34:20+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T00:39:30+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T00:39:30+01:00 vdhwslin01 idle-poweroff[36215]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T00:39:30+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:39:30+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T00:44:52+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T00:44:52+01:00 vdhwslin01 idle-poweroff[36364]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T00:44:52+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:44:52+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T00:50:00+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T00:50:00+01:00 vdhwslin01 idle-poweroff[36592]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T00:50:00+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:50:00+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T00:55:04+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T00:55:04+01:00 vdhwslin01 idle-poweroff[36862]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T00:55:04+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T00:55:04+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:00:05+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:00:05+01:00 vdhwslin01 idle-poweroff[37012]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T01:00:05+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:00:05+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:05:06+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:05:06+01:00 vdhwslin01 idle-poweroff[37165]: idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+2026-11-27T01:05:06+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:05:06+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+== count KEEP lines this boot
+145
+== distinct reasons this boot
+    123 idle-poweroff: KEEP: seat0 IdleHint=no (someone is using the desktop)
+     22 idle-poweroff: KEEP: uptime Ns < Ns
+== installed idle-poweroff state path refs
+2756d954205ac7d2816b5931d7614a3a989f92fb38ac09e77e36a94f7a722eec  /usr/local/libexec/vdh-runner/idle-poweroff
+== sampler unit
+No files found for vdh-input-sampler.service.

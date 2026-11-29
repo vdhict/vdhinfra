@@ -1,0 +1,104 @@
+# chg-2026-11-20-100 R3 extra: scratch copy of b90ffbb bin/acceptatie-document (sha256 c9dccbb48331) -> acceptatie-r3.py (sha256 77f99e7429dc). Adds: Excel+PowerPoint press and byte read-back (xl/workbook.xml, ppt/presentation.xml), account C in no profile group pressing on its own chat (no link, 0 files), C cleanup. Synthetic text only. Ran AFTER the reviewed script per profile; for Mack to fold into bin/acceptatie-document.
+# R4 classifier: r4check.py prints counts per class only.
+--- /Users/sheijden/.team-work/merged-949-b90ffbb/bin/acceptatie-document	2026-11-29 05:25:25
++++ /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/dlfix-v2/tools/acceptatie-r3.py	2026-11-29 05:26:23
+@@ -78,7 +78,7 @@
+     tok = {}
+     try:
+         groepen = {g["name"]: g["id"] for g in http(U + "/api/v1/groups/", token=key)[1]}
+-        for naam, profiel in (("a", a.profiel), ("b", anders)):
++        for naam, profiel in (("a", a.profiel), ("b", anders), ("c", None)):
+             email = f"acceptatie-doc-{naam}-{tag}@acceptatie.invalid"
+             s, d, _ = http(U + "/api/v1/auths/add", "POST", key, {"name": f"acceptatie-doc-{naam}", "email": email,
+                                                                    "password": pw, "role": "user"})
+@@ -86,7 +86,7 @@
+                 punt(f"account {naam} aanmaken", False, (s, d))
+                 return 1
+             gesloten["users"].append(d["id"])
+-            http(f"{U}/api/v1/groups/id/{groepen[f'owui-profiel-{profiel}']}/users/add", "POST", key, {"user_ids": [d["id"]]})
++            if profiel is not None: http(f"{U}/api/v1/groups/id/{groepen[f'owui-profiel-{profiel}']}/users/add", "POST", key, {"user_ids": [d["id"]]})
+             s, d, _ = http(U + "/api/v1/auths/signin", "POST", body={"email": email, "password": pw})
+             tok[naam] = d["token"]
+         zien = {m["id"]: sorted(x["id"] for x in (m.get("actions") or [])) for m in http(U + "/api/models", token=tok["a"])[1]["data"]}
+@@ -105,7 +105,7 @@
+             "title": "acceptatie-document", "models": [mid], "history": hist, "messages": [hist["messages"][u1], hist["messages"][a1]]}})
+         gesloten["chat"] = d["id"]
+         chat = d["id"]
+-        for sub in ("word", "pdf"):
++        for sub in ("word", "pdf", "excel", "powerpoint"):
+             s, d, _ = http(f"{U}/api/chat/actions/maak_document.{sub}", "POST", tok["a"], {
+                 "model": mid, "messages": [{"id": u1, "role": "user", "content": "test"}, {"id": a1, "role": "assistant", "content": tekst}],
+                 "chat_id": chat, "session_id": "acceptatie", "id": a1})
+@@ -115,8 +115,8 @@
+         # what the 0.11.4 page renders: the text of the message items in `output` when present
+         zichtbaar = "\n".join(c.get("text", "") for o in opgeslagen.get("output", []) if o.get("type") == "message" for c in o.get("content", []))
+         links = [(x[0], x[1], x[2]) for x in re.findall(
+-            r"\[Download (Word|PDF): [^\]]+\]\((/api/v1/files/([0-9a-f-]{36})/content\?attachment=true)\)", zichtbaar)]
+-        punt("twee linkregels in de getoonde tekst (output, wat de pagina toont)", [x[0] for x in links] == ["Word", "PDF"], zichtbaar[-300:])
++            r"\[Download (Word|PDF|Excel|PowerPoint): [^\]]+\]\((/api/v1/files/([0-9a-f-]{36})/content\?attachment=true)\)", zichtbaar)]
++        punt("vier linkregels in de getoonde tekst (output, wat de pagina toont)", [x[0] for x in links] == ["Word", "PDF", "Excel", "PowerPoint"], zichtbaar[-300:])
+         punt("opgeslagen tekst en getoonde tekst zijn gelijk en beginnen met het antwoord",
+              opgeslagen["content"] == zichtbaar and zichtbaar.startswith(tekst), opgeslagen["content"][-200:])
+         gesloten["files"] = [x[2] for x in links]
+@@ -128,8 +128,13 @@
+                     ok = ok and "word/document.xml" in zipfile.ZipFile(io.BytesIO(b)).namelist()
+                 except Exception:
+                     ok = False
+-            else:
++            elif soort == "PDF":
+                 ok = ok and b[:5] == b"%PDF-" and b.rstrip().endswith(b"%%EOF")
++            else:
++                try:
++                    ok = ok and {"Excel": "xl/workbook.xml", "PowerPoint": "ppt/presentation.xml"}[soort] in zipfile.ZipFile(io.BytesIO(b)).namelist()
++                except Exception:
++                    ok = False
+             punt(f"A downloadt het {soort}-bestand met alleen de sessiecookie", ok, (s, h.get("content-disposition"), b[:6]))
+             s, _, _ = http(U + pad, cookie=tok["b"], raw=True)
+             punt(f"B krijgt het {soort}-bestand niet (404)", s == 404, s)
+@@ -139,11 +144,28 @@
+             "model": mid, "messages": [{"id": a1, "role": "assistant", "content": tekst}], "chat_id": chat,
+             "session_id": "acceptatie-b", "id": a1})
+         punt("B kan de knop niet op het gesprek van A drukken", s != 200, s)
++        # R3 extra: account C in NO profile group presses Word on its OWN chat -> no link in the answer, no file
++        s, d, _ = http(U + "/api/v1/chats/new", "POST", tok["c"], {"chat": {
++            "title": "acceptatie-document", "models": [mid], "history": hist, "messages": [hist["messages"][u1], hist["messages"][a1]]}})
++        chat_c = d.get("id") if isinstance(d, dict) else None
++        punt("C (geen profielgroep) maakt een eigen testgesprek", s == 200 and bool(chat_c), s)
++        s, d, _ = http(f"{U}/api/chat/actions/maak_document.word", "POST", tok["c"], {
++            "model": mid, "messages": [{"id": u1, "role": "user", "content": "test"}, {"id": a1, "role": "assistant", "content": tekst}],
++            "chat_id": chat_c, "session_id": "acceptatie-c", "id": a1})
++        s2, ch2, _ = http(f"{U}/api/v1/chats/{chat_c}", token=tok["c"])
++        opg = (((ch2 or {}).get("chat") or {}).get("history") or {}).get("messages", {}).get(a1, {})
++        s3, d3, _ = http(U + "/api/v1/files/", token=tok["c"])
++        items = d3.get("items", d3) if isinstance(d3, dict) else d3
++        n_c = len(items) if (s3 == 200 and isinstance(items, list)) else -1
++        punt(f"C buiten de groepen: geweigerd, geen link, geen bestand (actie-HTTP {s})",
++             "/api/v1/files/" not in (opg.get("content") or "") + json.dumps(opg.get("output") or []) and n_c == 0, (s, s2, n_c))
++        s, d, _ = http(f"{U}/api/v1/chats/{chat_c}", "DELETE", tok["c"])
++        punt("opruimen: gesprek van C verwijderd", s == 200, s)
+     finally:
+         # team-made test data only: the synthetic chat, every file of the two accounts, then the accounts (C5: results are
+         # checked, the files go BEFORE the users because deleting a user leaves his files behind, and the final check looks at files too)
+         ids = set(gesloten["files"])
+-        for naam in ("a", "b"):
++        for naam in ("a", "b", "c"):
+             if tok.get(naam):
+                 s, d, _ = http(U + "/api/v1/files/", token=tok[naam])
+                 items = d.get("items", d) if isinstance(d, dict) else d
+## r4check.py
+# R4: classify maak_document log lines (stdin = OWUI app log since live). Prints counts per class only, never a line.
+import re, sys, collections
+c = collections.Counter(); bad = 0
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+for line in sys.stdin:
+    i = line.find("maak_document: ")
+    if i < 0: continue
+    rest = line[i + len("maak_document: "):].rstrip("\n")
+    m = re.fullmatch(r"(word|pdf|excel|powerpoint) \d+ bytes model=(hermes-agent-profiel-[1-4])", rest)
+    if m: c[f"build {m.group(1)} {m.group(2)}"] += 1; continue
+    if re.fullmatch(r"geweigerd [a-z_]+", rest): c["refusal " + rest.split()[1]] += 1; continue
+    if re.fullmatch(r"(word|pdf|excel|powerpoint) \d+ bytes model=.*", rest): c["build line with UNEXPECTED model value"] += 1; bad += 1; continue
+    c["other shape (len %d, uuid %s)" % (len(rest), bool(UUID.search(rest)))] += 1; bad += 1
+for k in sorted(c): print(f"  {k}: {c[k]}")
+builds = sum(v for k, v in c.items() if k.startswith("build ") and "UNEXPECTED" not in k)
+print(f"R4 builds_with_model={builds} unexpected={bad}"); sys.exit(0 if builds > 0 and bad == 0 else 1)

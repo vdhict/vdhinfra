@@ -1,0 +1,22 @@
+"""Map 'parse refused' unparsed lines of ONE allowlisted domain to the source raise-ValueError template they match.
+Prints only: count per (source file:line, template with placeholders) or 'no template match'. Never the runtime message.
+usage: refused_tpl.py <src-tree> <domain> <log>"""
+import ast, collections, re, sys
+from pathlib import Path
+src, want, log = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+tpls = []
+for f in sorted((src / "pka_travel_vdh").glob("*.py")):
+    for n in ast.walk(ast.parse(f.read_text())):
+        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and getattr(n.exc.func, "id", "") == "ValueError" and n.exc.args:
+            a = n.exc.args[0]; t = a.left if isinstance(a, ast.BinOp) else a
+            if isinstance(t, ast.Constant) and isinstance(t.value, str):
+                rx = "^" + re.sub(r"%[sdr]|%\d*d", ".*?", re.escape(t.value).replace(r"\%", "%")) + "$"
+                tpls.append(("%s:%d" % (f.name, n.lineno), t.value, re.compile(rx, re.S)))
+c = collections.Counter()
+for l in open(log, errors="replace"):
+    m = re.match(r"\s*unparsed \S* (\S+): parse refused: (.*)$", l.rstrip("\n"))
+    if not m or m[1].lower() != want: continue
+    hit = [(loc, t) for loc, t, rx in tpls if rx.match(m[2])]
+    c[hit[0] if len(hit) == 1 else ("ambiguous (%d templates)" % len(hit), "") if hit else ("no template match", "")] += 1
+print("  %s parse refused (%d): %s" % (want, sum(c.values()), "; ".join("%d x %s %s" % (v, k[0], repr(k[1]) if k[1] else "") for k, v in c.items())))
+print("  (templates known: %d raise ValueError sites with a literal message)" % len(tpls))

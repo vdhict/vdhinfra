@@ -1,0 +1,39 @@
+# chg-2026-11-28-104 G1 row k forge restore drill - SCRATCH ONLY, applied with
+# kubectl (not Flux) in phase 2 after Argus review. Removed by
+# hack/ops/chg-2026-11-28-104-teardown.sh.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forge-drill
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    vdh.drill/chg: chg-2026-11-28-104
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: forge-drill
+  namespace: forge-drill
+spec:
+  hard:
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.memory: 8Gi
+    pods: "8"
+    persistentvolumeclaims: "5"
+    requests.storage: 80Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: forge-drill
+  namespace: forge-drill
+spec:
+  limits:
+    - type: Container
+      default: {memory: 1Gi}
+      defaultRequest: {cpu: 50m, memory: 128Mi}

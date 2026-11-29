@@ -1,0 +1,53 @@
+ARGUS delta review - chg-2026-11-22-010 subcommand `pcremove` (11 orphan powercalc config entries / 22 entities)
+VERDICT: GO-with-conditions
+Reviewed:
+  base  hack/ops/chg-2026-11-22-010-ha-updates.sh  sha256 1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667 (1086 l)
+  v2    scratchpad .../pc/chg-2026-11-22-010-ha-updates.v2.sh  sha256 57506b2871310e95ec2386fc6f59503464271fd8d63cc988fe511859328e1a85 (1317 l)
+  diff: +3 usage lines, case list +pcremove (l.114), +run_pcremove block (l.1085-1311), dispatch +1 line. No other batch logic changed.
+  dry-run evidence 18 (old refscan, substring false positives) and 19 (script sha 57506b28..., bash 3.2.57, RESULT pcremove dry-run=PASS).
+Method: full read of the delta; independent read-only kubectl exec reading .storage in the HA pod (no token, no API write);
+  /bin/bash 3.2.57 `bash -n` = OK; grep for rm/unlink/-delete/set -x; leak grep of ev 18/19.
+
+SCOPE (can live delete more than the 11?) - NO, with this sha:
+- Delete set = $WORK/pc-entries.txt, built only from config_entry_id of the 22 entity_ids in the sha-pinned export
+  (raw sha 64f410c1...373b re-measured = match). RED-abort on: entity missing, platform!=powercalc, no entry, source back,
+  distinct entries !=11, entry domain!=powercalc, title "global configuration", entry owning any entity outside the 22,
+  any statistics row (hour+5minute), private full-entry copy !=11. Delete targets are fixed entry ids; loop stops on first failure.
+- Independent readback (this review, pod .storage): the 11 ids from ev19 are present, all domain powercalc, own exactly 22
+  entities, 0 device-registry devices link to them, 0 foreign config-entry references (exact-token regex). Ev19 refscan = 0 hits;
+  ev18's 8 hits were substring artefacts (bartafel_power_2, calcpwr_20..29), fixed by the (?<![\w.])..(?![\w]) regex.
+- The 19 other not_loaded powercalc entries (01JFFEF.../EM.../ES...) are NOT in the delete set (ev19 DRY lines = 11 ids).
+
+RESTORE MATERIAL - sufficient: VolumeSnapshot readyToUse (waits <=300s, dies otherwise) BEFORE any write; then pod copy of
+  core.config_entries + core.entity_registry, private copy, sha256 pod==local compared BEFORE CHANGE_STARTED; plus
+  pc-entries-get/full.json (11 each, ev19). Rollback is manual-print only (deleted entries cannot be re-added while HA runs) -
+  accepted: 0 statistics, sources gone, snapshot exists. Gap (low): core.device_registry not copied; moot today (0 linked devices).
+TOKEN: no new path. New calls use api() (-H @<(printf), builtin) and ws1() (token via stdin into pod). Ev18/19 grep for
+  eyJ|bearer|password|secret|api_key|token|person.|device_tracker.|@ = 0/0. No set -x. No rm/unlink/find -delete (grep).
+WINDOW: window_guard first in run_pcremove; live only 02:30-05:45 local. No restart, no notification, no network interruption.
+WRITE-ONCE: evidence numbered + [ -e ] die + noclobber (base, unchanged); new private files written with `>` into a fresh per-run dir.
+NAMES: titles/entity ids/baseline list = rooms and device types only; no person or client names.
+BASH 3.2: syntax OK; ev19 ran under 3.2.57 incl. trap self-tests. No 4.x constructs found ($'\t', <<<, --rawfile = jq, OK).
+
+CONDITIONS (binding for the live run)
+C1 Install exactly sha 57506b28...0e85 at hack/ops/chg-2026-11-22-010-ha-updates.sh (it replaces 1c8df3e1 for ALL batches; the
+   delta does not touch them, so the 22-11 conditions C1-C3 carry over unchanged). The live evidence must show that sha. Any further
+   edit = new delta review. FORCE_WINDOW unset.
+C2 In the window, immediately before live: one fresh `pcremove --dry-run` with the same sha. It must be GREEN, list the SAME 11
+   entry ids as ev19, show 0 `[refs, informational]` hit lines and 0 statistics rows. Any difference = do not run live.
+C3 Run pcremove on its own: not while another batch runs, not during a b1/remove restart, and not while the HA backup manager is
+   not idle. Run detached (tmux/nohup/run_in_background), as in C2 of 22-11.
+C4 If any `deleted <id> (...)` line shows require_restart:true, or the result is FAIL: do no further HA work that night. Log the
+   manual-restore block to the morning summary. Do not hand-restore .storage while HA runs.
+
+FINDINGS (non-blocking follow-ups)
+F1 low - private local copy of the full core.config_entries (all integration credentials, plaintext) on vdhmini01 under uid 501,
+   which myPKA shares. Incremental exposure is small: the same uid already holds kubeconfig/exec and the HA token. Follow-up:
+   age-encrypt it or keep only pc-entries-full.json + the pod copy + the snapshot.
+F2 low - the ownership check is not repeated after the snapshot wait (<=300s TOCTOU). Re-assert "11 entries own exactly the 22"
+   right before the delete loop in a later version.
+F3 low - DELETE response require_restart is logged but not evaluated (covered operationally by C4).
+F4 low - core.device_registry is not in the pod/private backup or the restore steps (0 linked devices measured today).
+F5 info - the post-gate counts a baseline sensor that goes unavailable for an unrelated reason at night as FAIL. That fails
+   safe (manual-print only).
+-- Argus

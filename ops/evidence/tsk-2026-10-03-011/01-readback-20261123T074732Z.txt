@@ -1,0 +1,14 @@
+tsk-2026-10-03-011 readback (read-only), HA REST, 2026-11-23
+Card evidence: only chg-2026-11-02-011 (FP300 x2: LED identify + spatial learning, closed 2026-11-02, validated). Resource ha.sensor.slaapkamer-fp300.
+FP300 sensors (bedroom A / bedroom B; mapping kind_1/kind_2 to rooms not verified):
+sensor.slaapkamer_kind_1_temperature 15.95 C  last_updated 2026-11-23T07:34:59Z
+sensor.slaapkamer_kind_1_humidity    55.37 %  last_updated 2026-11-23T07:15:29Z
+sensor.slaapkamer_kind_1_illuminance 19 lx    2026-11-23T07:41:00Z
+sensor.slaapkamer_kind_1_battery 100 %; binary_sensor.slaapkamer_kind_1_presence off 07:47:21Z
+sensor.slaapkamer_kind_2_temperature 16.6 C   last_updated 2026-11-23T07:11:51Z
+sensor.slaapkamer_kind_2_humidity    69.39 %  last_updated 2026-11-23T06:52:21Z
+sensor.slaapkamer_kind_2_illuminance 40 lx    2026-11-23T07:46:57Z
+sensor.slaapkamer_kind_2_battery 100 %; binary_sensor.slaapkamer_kind_2_presence on 07:45:16Z
+Z2M devices 0x54ef441001655d74 / 0x54ef441001655d9e: update entities off, voltage ~2.99 V, reporting interval 3600 s / threshold 1 C.
+Other (not the kids rooms, presumably the main bedroom): sensor.slaapkamer_temperatuur 9.16 C, sensor.slaapkamer_luchtvochtigheid 58.6 %, climate.slaapkamer auto (Tado, updated 07:42:43Z). 9.16 C looks implausibly low, unverified.
+No entities for the kids' Tado zones matched the filter (slaapkamer/fp300/bedroom): consistent with deletion.

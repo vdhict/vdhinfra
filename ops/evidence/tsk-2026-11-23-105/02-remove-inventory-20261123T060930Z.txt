@@ -1,0 +1,59 @@
+tsk-2026-11-23-105 removal inventory (read-only), 20261123T060930Z, ha-engineer. Names masked as <A>/<B>.
+Reason (relayed by Atlas from Larry 070751): radiators of bedroom A/B removed ahead of air conditioning; tado zones 5/7 and valves gone from the tado account.
+
+devices:
+  449c790792f4817eaf2411a256c04d53 Slaapkamer <A> Zone entries ['01KJ3H6FWQ3KVP2S6ZEA604NTS'] area slaapkamer_<A>
+  2adc990132a4c2ff694cf8998b976e50 Slaapkamer <B> Zone entries ['01KJ3H6FWQ3KVP2S6ZEA604NTS'] area slaapkamer_<B>
+  e6e8ac652db57a8b0b34c728fb00c287 VA2328697088 VA02 entries ['01KJ3H6FWQ3KVP2S6ZEA604NTS'] area slaapkamer_<A>
+  6e4d26c75acff5def1de90b43080be59 VA2815236352 VA02 entries ['01KJ3H6FWQ3KVP2S6ZEA604NTS'] area slaapkamer_<B>
+entities: 28
+  binary_sensor.slaapkamer_<A>_connectiviteit tado link 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  binary_sensor.slaapkamer_<A>_overlay tado overlay 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  binary_sensor.slaapkamer_<A>_raam tado open window 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  binary_sensor.slaapkamer_<A>_vermogen tado power 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  binary_sensor.slaapkamer_<A>_vroege_start tado early start 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  binary_sensor.slaapkamer_<B>_connectiviteit tado link 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  binary_sensor.slaapkamer_<B>_overlay tado overlay 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  binary_sensor.slaapkamer_<B>_raam tado open window 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  binary_sensor.slaapkamer_<B>_vermogen tado power 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  binary_sensor.slaapkamer_<B>_vroege_start tado early start 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  binary_sensor.va2328697088_batterij tado battery state VA2328697088 467328 dev e6e8ac652db57a8b0b34c728fb00c287 state unavailable disabled None
+  binary_sensor.va2328697088_connectiestatus tado connection state VA2328697088 467328 dev e6e8ac652db57a8b0b34c728fb00c287 state unavailable disabled None
+  binary_sensor.va2815236352_batterij tado battery state VA2815236352 467328 dev 6e4d26c75acff5def1de90b43080be59 state unavailable disabled None
+  binary_sensor.va2815236352_connectiestatus tado connection state VA2815236352 467328 dev 6e4d26c75acff5def1de90b43080be59 state unavailable disabled None
+  climate.slaapkamer_<A> tado HEATING 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  climate.slaapkamer_<B> tado HEATING 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  select.slaapkamer_<A>_slaapkamer_<A>_verwarmingscircuit tado 5 467328 heating_circuit dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  select.slaapkamer_<B>_slaapkamer_<B>_verwarmingscircuit tado 7 467328 heating_circuit dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  sensor.slaapkamer_<A>_luchtvochtigheid tado humidity 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  sensor.slaapkamer_<A>_tado_mode tado tado mode 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  sensor.slaapkamer_<A>_temperatuur tado temperature 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  sensor.slaapkamer_<A>_verwarmen tado heating 5 467328 dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  sensor.slaapkamer_<B>_luchtvochtigheid tado humidity 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  sensor.slaapkamer_<B>_tado_mode tado tado mode 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  sensor.slaapkamer_<B>_temperatuur tado temperature 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  sensor.slaapkamer_<B>_verwarmen tado heating 7 467328 dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+  switch.slaapkamer_<A>_kinderslot tado 5 467328 child-lock dev 449c790792f4817eaf2411a256c04d53 state unavailable disabled None
+  switch.slaapkamer_<B>_kinderslot tado 7 467328 child-lock dev 2adc990132a4c2ff694cf8998b976e50 state unavailable disabled None
+
+== References (grep of entity_ids, device ids, entity registry ids)
+automations.yaml: 0   scripts.yaml: 0   scenes.yaml: 0   configuration.yaml + packages/: 0   blueprints: 0
+.storage hits: core.entity_registry, core.device_registry (the targets themselves), homeassistant.exposed_entities (voice exposure), lovelace.dashboard_keuken; plus old backups (*.pre-chg-2026-11-22-001, *.migration_backup, lovelace.dashboard_keuken.bak.1778564187), left alone
+other dashboards (map, panel-maintenance, dashboard-ruimtes, dashboard-tsv, default): 0
+
+== dashboard-keuken (title Keuken), view 0, card [6] vertical-stack-in-card > conditional (input_boolean.room_toggle_secondary=off) > horizontal-stack: two shared room cards
+/views[0]/cards[6]/cards[0]/card/cards[0] custom:stack-in-card  hits 4 nested ['cards'] size 3259
+/views[0]/cards[6]/cards[0]/card/cards[0]/cards[0] vertical-stack  hits 3 nested ['cards'] size 1135
+/views[0]/cards[6]/cards[0]/card/cards[0]/cards[0]/cards[0] custom:mushroom-template-card  hits 3 nested [] size 502
+/views[0]/cards[6]/cards[0]/card/cards[0]/cards[1] custom:mushroom-chips-card  hits 2 nested [] size 1650
+/views[0]/cards[6]/cards[0]/card/cards[0]/cards[1]/chips[0] template  hits 1 nested [] size 427
+/views[0]/cards[6]/cards[0]/card/cards[0]/cards[1]/chips[2] template  hits 1 nested [] size 559
+/views[0]/cards[6]/cards[0]/card/cards[1] custom:stack-in-card  hits 4 nested ['cards'] size 3245
+/views[0]/cards[6]/cards[0]/card/cards[1]/cards[0] vertical-stack  hits 3 nested ['cards'] size 1129
+/views[0]/cards[6]/cards[0]/card/cards[1]/cards[0]/cards[0] custom:mushroom-template-card  hits 3 nested [] size 498
+/views[0]/cards[6]/cards[0]/card/cards[1]/cards[1] custom:mushroom-chips-card  hits 2 nested [] size 1643
+/views[0]/cards[6]/cards[0]/card/cards[1]/cards[1]/chips[0] template  hits 1 nested [] size 425
+/views[0]/cards[6]/cards[0]/card/cards[1]/cards[1]/chips[2] template  hits 1 nested [] size 556
+Each room card also shows light.slaapkamer_<A|B> (kept). Planned per room card: background no longer driven by the temperature sensor (static #CDE3DB), template card loses climate entity + temp/humidity secondary, heating chip and window chip removed, light chip kept.
+
+Not in scope, left alone: 54 non-tado entities whose id contains the room name (hue lights/buttons, sonos, music_assistant, xbox, roborock, smartthings, zwave power block, unifi trackers).

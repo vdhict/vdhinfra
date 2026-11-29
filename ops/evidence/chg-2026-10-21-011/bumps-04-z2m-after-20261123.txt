@@ -1,0 +1,6 @@
+2026-11-23T08:12:42Z
+commit e6bf5d02 on origin/main; flux ks zigbee2mqtt applied main@sha1:e6bf5d02; hr applied 3.7.3
+pod zigbee2mqtt-7c4958d49d-8p85m Ready=true imageID ghcr.io/koenkk/zigbee2mqtt@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
+node --version in running pod: v24.22.1
+after: bridge_state=online devices_total=21 devices_excl_coordinator=20 interview_completed=19 (identical to before)
+verdict: PASS

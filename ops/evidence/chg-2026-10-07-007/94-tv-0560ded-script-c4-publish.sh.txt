@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh 0560ded publish of a STAGING tag via hack/ops/chg-2026-10-07-007-routeA.sh (wake/mint/push/revoke/dormant).
+# Same as the v13 wrapper minus the VM proxy file (the VM reaches the forge directly, measured 26-11 /v2/ 401).
+# usage: c4-publish.sh <WANT> <WANT_AMD> <WANT_ARM> <CFG_AMD> <CFG_ARM>
+set -uo pipefail
+export WANT=${1:?} WANT_AMD=${2:?} WANT_ARM=${3:?} CFG_AMD=${4:?} CFG_ARM=${5:?}
+export VER=stage-travel-0560ded TAG=stage-travel-0560ded
+export PREV_TAG=v13-f230ac4 PREV_IDX=sha256:3bf1cee4e58b20df42c3da935ad3deea9e11518af3ad201fa389c92d452e280f
+export PREV_CHILDREN="sha256:8a2acc51a288664583a24baec7a374fe43f56c4b52e6065263879dc57736f347 sha256:1fd103fe0cadb6a9c84a8abc920bf9df15b858d9791316a05156a80390e94df5"
+export ROUTEA_WORK=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-056/routeA
+export PATH="$HOME/.local/opt/podman-6.1.3/bin:$PATH"
+RA=/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/chg-2026-10-07-007-routeA.sh
+mkdir -p "$ROUTEA_WORK"; chmod 700 "$ROUTEA_WORK"
+step() { echo "== routeA $1 $(date -u +%H:%M:%SZ)"; "$RA" "$1"; r=$?; echo "-- $1 rc $r"; return $r; }
+echo "# chg-2026-10-07-007 staging publish, k8s-engineer, $(date -u +%Y%m%dT%H%M%SZ), WANT $WANT"
+podman manifest exists "localhost/cluster-wires:$TAG" && echo "local list localhost/cluster-wires:$TAG present" || { echo "STOP local list missing"; exit 1; }
+step wake || exit 1
+step mint || { step revoke; step dormant; exit 1; }
+step push; PR=$?
+step revoke; RR=$?
+step dormant; DR=$?
+echo "# publish done $(date -u +%Y%m%dT%H%M%SZ): push $PR revoke $RR dormant $DR"
+[ $PR = 0 ] && [ $RR = 0 ] && [ $DR = 0 ]

@@ -1,0 +1,24 @@
+=== n6 step3 post-reboot readback + M5 offer poll (read-only) start 2026-11-28T01:47:57Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_sub 01:47:57Z: {"state":"on","last_changed":"2026-11-28T01:31:17.454288+00:00"}
+HA update.sonos_sub_firmware 01:47:57Z: {"state":"on","installed":"2.0.0","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:47:57Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+RPC sys [Sys.GetStatus] 01:47:57Z try=1: {"uptime":29,"restart_required":false,"cfg_rev":24,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+RPC switchcfg [Switch.GetConfig?id=0] 01:47:57Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+RPC switch [Switch.GetStatus?id=0] 01:47:57Z try=1: {"output":true,"source":"init","apower":1.8}
+RPC input [Input.GetStatus?id=0] 01:47:57Z try=1: {"state":false}
+RPC wifi [Wifi.GetStatus] 01:47:57Z try=1: {"rssi":-65,"status":"got ip"}
+offer poll 01:47:57Z HA={"i":"2.0.0","l":"2.1.1","p":false}
+OFFER BACK 2026-11-28T01:47:57Z
+--- M5 final readback 2026-11-28T01:47:57Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_sub 01:47:57Z: {"state":"on","last_changed":"2026-11-28T01:31:17.454288+00:00"}
+HA update.sonos_sub_firmware 01:47:57Z: {"state":"on","installed":"2.0.0","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:47:57Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+RPC sys [Sys.GetStatus] 01:47:57Z try=1: {"uptime":30,"restart_required":false,"cfg_rev":24,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+RPC switchcfg [Switch.GetConfig?id=0] 01:47:57Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+RPC switch [Switch.GetStatus?id=0] 01:47:57Z try=1: {"output":true,"source":"init","apower":1.8}
+RPC input [Input.GetStatus?id=0] 01:47:58Z try=1: {"state":false}
+RPC wifi [Wifi.GetStatus] 01:47:58Z try=1: {"rssi":-66,"status":"got ip"}
+OFFER=1 FAILS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/66-n6-m5-readback-offer-20261128T014757Z.txt

@@ -1,0 +1,1 @@
+local mini/2026-11-24-mack-2026-11-03-ngws-sim-steps is 2a80c5932f54d782a8f12efbed12bdd0061dd53e, expected 2a80c5932f54d782a8f12efbed12bdd0061dd53e mini/2026-11-24-sec-reqs-2026-10-01=b3ed3f6d2433478034e3eaaa43e6b98d3ec27d00 ; refusing

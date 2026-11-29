@@ -1,0 +1,36 @@
+measured 2026-11-28T06:17:19Z (Mini); tooling from /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/prov101/wt (origin/main 2e8667d7)
+== rotate
+deactivated vdhict tokens: 1
+new token generated (value discarded)
+rotation ok: 1 active vdhict token, id 46 > previous max 45
+rotate rc=0
+== token prompt occurrences in provision real log 07 (expect 0: register skipped, token never sent)
+0
+== sweep-count
+count 0  /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-28-101
+count 0  /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-06-005
+count 0  /Users/sheijden/.zsh_history
+count 0  /Users/sheijden/.bash_history
+count 0  /Users/sheijden/.claude/projects/-Users-sheijden-Code-homelab-migration-vdhinfra
+count 0  /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/tasks
+count 0  /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad
+TOTAL 0 (expected 0)
+sweep rc=0
+== scope
+34 | vdhwslin01 | vdhict | 0 | ["docker","x86-linux"] | v13.2.1 | 2026-11-28 06:18:24+00
+1 | vdhict |  | f
+2 | - | 27 | f
+3 | - | 27 | f
+4 | vdhict |  | f
+5 | - | 27 | t
+6 | vdhict |  | f
+7 | vdhict |  | f
+8 | vdhict |  | f
+41 | vdhict |  | f
+42 | vdhict |  | f
+43 | vdhict |  | f
+44 | vdhict |  | f
+45 | vdhict |  | f
+46 | vdhict |  | t
+expect: one runner 'vdhwslin01' owner=vdhict repo_id=0 labels docker,x86-linux; stale id 1 deleted; org token rotated (only the newest active)
+scope rc=0

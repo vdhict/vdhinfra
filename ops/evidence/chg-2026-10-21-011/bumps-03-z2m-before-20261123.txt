@@ -1,0 +1,6 @@
+2026-11-23T08:10:41Z
+new image ghcr.io/koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a (OCI index; linux/amd64+arm64)
+node --version in NEW image (throwaway pod nodever-z2m, removed): v24.22.1 (>= 24.22.1 OK)
+running 2.14.2 node v24.18.1
+before (frontend ws /api): bridge_state=online devices_total=21 devices_excl_coordinator=20 interview_completed=19
+VolSync zigbee2mqtt last sync 2026-11-23T08:00:22Z Successful

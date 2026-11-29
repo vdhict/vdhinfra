@@ -1,0 +1,13 @@
+chg-2026-11-28-106 A3 retention dry run, 2026-11-28T17:53:54Z (date -u), Heph. AGR-109: tests are the gate.
+origin/main 6e6edb0f retentionPolicy=120d; live=120d
+live imageName=ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab; manifest image=ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+completed forge-pg Backup CRs: 70
+ciliumnetworkpolicy.cilium.io/chg-2026-11-28-106-retention-dryrun created
+pod/chg-2026-11-28-106-retention-dryrun created
+pod phase: Succeeded node=vdhclu01node03
+BARMAN_VERSION barman-cloud-backup-list 3.14.0
+LIST exit=0 backup ids=70 (Backup CRs completed=70)
+GUARD_120D exit=0 lines mentioning delet=0; full output follows:
+CONTROL_14D exit=0 lines mentioning delet=987 (count only)
+A3 PASS: 120d deletions=0 (must be 0), list=70 vs CRs=70 (must be equal), control deletions=987 (must be >0)
+next: hack/ops/chg-2026-11-28-106-retention-dryrun-teardown.sh (own call)

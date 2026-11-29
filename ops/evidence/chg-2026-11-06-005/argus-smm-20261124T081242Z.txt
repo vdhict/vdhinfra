@@ -1,0 +1,26 @@
+# Argus delta review chg-2026-11-06-005 golden boot loop fix (smm=off, -no-reboot), 20261124T081242Z
+# Read-only. No push, no box, no rm. AGR-109: tests are the gate.
+VERDICT: GO with conditions. New C1 = hack/forgejo-runner/vdhwslin01/provision.sh sha256 d2f365afe74bc40dab64d8f2df2d27c67de19af838b9f79e77bf258a89c4724a (commit f97f41ba434be8673411602473533901826cc548), wrapper vdh-provision-tonight be4e259f702b27ed68ba54a5d8485d878cdd6e5d5a9b563947e19defdc77b5db. Supersedes 2add295d.../fa70bb15... (argus-sudocheck-20261123T192029Z.txt).
+
+Evidence:
+- git merge-base 98d606fa f97f41ba = 98d606fa; origin/main = 98d606fa586a at review time (fast-forward possible).
+- git show f97f41ba:provision.sh | shasum -a 256 = d2f365af...724a; vdh-provision-tonight = be4e259f...77b5db; install-window.sh = e39772cf7f7e4feb9a2190b87e1930010fc3c8ed538badd02ccf487717681a67 (PROV_SHA256/WRAP_SHA256 re-pinned, DROPIN_SHA256 unchanged 108c432d...).
+- git diff --name-only 98d606fa f97f41ba: 6 files, all hack/forgejo-runner/vdhwslin01/ (provision.sh, src/vm-dispatch.sh, src/vm-golden-build.sh, sudo-window/install-window.sh, sudo-window/vdh-provision-tonight, tests/run-all.sh). provision.sh delta = exactly the two src deltas plus the two embedded src sha headers. No secret-like + lines.
+- tests/run-all.sh re-run by Argus (shellcheck 0.11.0 from mise): rc=0, ALL GREEN. Negative: smm=off removed from a copy of vm-dispatch.sh -> new check exits 1 ("a -machine without smm=off (0 of 1)").
+- No -bios/-pflash/OVMF in either script: guest boots QEMU default SeaBIOS + GRUB. Device set unchanged (virtio blk/net/rng, slirp, hostfwd 127.0.0.1 only, -sandbox on with all deny flags, no vsock/9p/virtiofs).
+- Repro matrix 17-.../matrix-20261124T075959Z.txt: TCG smm on = 1 GRUB boot, 0 kernel banners at 150 s (hang); smm=off = kernel banner at 4 s.
+
+Q1 smm=off: acceptable. SMM's guest security role is to protect firmware (OVMF SMM build: authenticated UEFI variable store, Secure Boot keys, flash write lock) from the guest OS's own ring 0. These VMs use SeaBIOS: no Secure Boot, no UEFI var store, no pflash, so smm=off removes no control that exists today. What it weakens inside the guest: no SMRAM-protected firmware region, and Secure Boot via OVMF could not be added later without turning SMM back on. Untrusted workflows already have root in the guest (docker), so ring-0 vs firmware separation inside the guest has no value here; the guest overlay is discarded per job. Guest-host isolation: unchanged (KVM, qemu -sandbox); if anything smaller attack surface (no SMM emulation path). Note: the TCG repro showed a hang, the box showed a reset loop under KVM; SMM is the likely common cause but is not proven on KVM -> C5.
+Q2 -no-reboot: correct. A guest reset/triple-fault now ends qemu; job fails, loop runs cleanup_vm (kill qemu, rm job.qcow2 literal path) and the EXIT trap does the same. The golden is a read-only backing file and is sha-checked before every VM. Before the change a guest reboot kept the same overlay within that one job; now it cannot, so state carry-over is reduced, not increased. INFO (not blocking): a VM that dies while idle in 'one-job --wait' is not noticed until a job is taken; that job fails (availability, not state). Recommend a liveness check of qemu.pid in the wait.
+Q3: no scope creep. Only the stated files and pins, plus diagnostic logging and the 120 s guard. Log line prints kernel/CPU/qemu version only, no secrets.
+Q4: C1 approved for exactly provision.sh d2f365af...724a with wrapper be4e259f...b5db.
+
+Conditions for today's team boot (provisioning + registration, then power-off):
+C1  Stage provision.sh d2f365af...724a and wrapper be4e259f...b5db; install-window.sh at e39772cf...1a67 (pins refuse other bytes). Anything pinned to 2add295d/fa70bb15/c366a460 is void.
+C1b Fast-forward push f97f41ba to vdhinfra main (base 98d606fa); re-check 'git diff --name-only origin/main f97f41ba' and + lines right before the push. If main moved, stage by sha (git show f97f41ba:path). Never from the worktree.
+C2  Unchanged from 04-11.
+C3  Unchanged: nsswitch 'sudoers' absent or 'files' only, else stop.
+C4  Unchanged: post-run-checks + fresh 'LC_ALL=C sudo -l -U runner' readback into write-once evidence.
+C5  Golden build log into evidence: pass 1 >= 120 s, exactly 1 GRUB boot and >= 1 kernel banner, verify boot green. On FAIL (guard fires or verify fails): stop, power off, no retry loop and no further qemu flag change (no OVMF, no dropping -sandbox, no accel change) without a new review.
+C6  First job VM after registration: vm-console.log shows 1 GRUB boot and a kernel banner; job.qcow2 absent after the job/power-off.
+— Argus

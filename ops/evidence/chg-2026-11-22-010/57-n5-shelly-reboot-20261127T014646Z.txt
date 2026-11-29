@@ -1,0 +1,5 @@
+=== n5 step2 device restart under team decision Larry 070706 (Argus n5). ONE Shelly.Reboot via local RPC. No button, no SetConfig, no Update.
+reboot sent 2026-11-27T01:46:46Z
+null rc=0
+reachable again 2026-11-27T01:46:52Z {"uptime":4,"restart_required":false}
+switch 2026-11-27T01:46:52Z {"output":true,"source":"init"}

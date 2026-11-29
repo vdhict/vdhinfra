@@ -1,0 +1,13 @@
+wake start 2026-11-24T11:51:52Z
+pre 22 closed
+pre 2222 closed
+vdhwslin01: unlock sent, waiting for sshd
+vdhwslin01: up
+boot_id=e957d769-ad34-430e-a68c-2299c0d60e50
+2026-11-24T11:53:14Z
+team-boot-marker=present
+session-users= 3 agent 2 sheijden
+active
+active
+vdhwslin01 stays on; turn it off with: pka-run --off vdhwslin01
+pka-run rc=0

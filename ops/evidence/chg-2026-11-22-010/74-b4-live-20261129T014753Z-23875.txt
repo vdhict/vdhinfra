@@ -1,0 +1,24 @@
+[01:47:53Z] chg=chg-2026-11-22-010 batch=b4 mode=live run=20261129T014753Z-23875 main_pid=23875 bash=3.2.57(1)-release
+[01:47:53Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/74-b4-live-20261129T014753Z-23875.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261129T014753Z-23875 pod-work=/config/.chg-2026-11-22-010/20261129T014753Z-23875 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.VMvq0m
+[01:47:53Z] script sha256=2f85e8c7e360c92871f71f4eeb2d7ac5714224a92f6ebadbd162c3ba6e9c6419
+[01:47:53Z] window OK (local 02:47)
+[01:47:53Z] HA version 2026.11.2 state RUNNING
+[01:47:55Z] [update.verlichting_schuur_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.verlichting_schuur pre-state=off
+[01:47:55Z] [update.verlichting_schuur_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_play_1_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_play_1 pre-state=on
+[01:47:55Z] [update.sonos_play_1_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_achtertuin_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_achtertuin pre-state=on
+[01:47:55Z] [update.sonos_achtertuin_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_surround_linksachter_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_surround_linksachter pre-state=on
+[01:47:55Z] [update.sonos_surround_linksachter_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_surround_rechtsachter_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_surround_rechtsachter pre-state=on
+[01:47:55Z] [update.sonos_surround_rechtsachter_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_sub_firmware] installed=2.1.1 latest=2.2.1 in_progress=false switch=switch.sonos_sub pre-state=on
+[01:47:55Z] [update.sonos_sub_firmware] already on 2.1.1 - nothing to do
+[01:47:55Z] [update.sonos_eetkamer_firmware] installed=2.0.0 latest=2.1.1 in_progress=false switch=switch.sonos_eetkamer pre-state=on
+[01:49:11Z] [update.sonos_eetkamer_firmware] OK after 76s: installed=2.1.1 latest=2.1.1 switch=on
+[01:49:11Z] [update.sonos_bartafel_firmware] SKIPPED by operator
+[01:49:11Z] [update.sonos_keuken_firmware] SKIPPED by operator
+[01:49:11Z] [update.sonos_arc_ultra_firmware] SKIPPED by operator
+[01:49:11Z] RESULT b4 live=PASS skipped: update.sonos_bartafel_firmware update.sonos_keuken_firmware update.sonos_arc_ultra_firmware
+[01:49:11Z] done (20261129T014911Z)

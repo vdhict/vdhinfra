@@ -1,0 +1,53 @@
+chg-2026-11-28-104 step 2-3 (C7), captured 20261128T062910Z
+applied 06:25:33Z ns+quota+limitrange; 06:25:55Z CNPs (4 VALID=True) + ExternalSecrets (2 SecretSynced Ready=True)
+server dry-run 01-06: all created (server dry run); 04 Cluster dry-run jq: backup=null (C8), recoveryTarget targetTime 2026-11-28T06:15:00Z, source forge-pg-archive
+note: CNPG warns in-tree Barman Cloud support is deprecated, removed in CNPG 1.32.0 (affects the LIVE forge-pg backup too)
+hubble capture started 2026-11-28T06:26:19Z on 6 cilium agents; health watch started
+--- hack/ops/chg-2026-11-28-104-isolation-test.sh (started 06:26:25Z) ---
+PASS iso-forgejo dns control:cluster-name expect=resolves got=resolves
+PASS iso-forgejo dns control:minio-name expect=resolves got=resolves
+PASS iso-forgejo dns external-name expect=fails got=fails
+PASS iso-forgejo tcp live-forge-http expect=blocked got=blocked
+PASS iso-forgejo tcp live-forge-pg expect=blocked got=blocked
+PASS iso-forgejo tcp live-forge-ssh-lb expect=blocked got=blocked
+PASS iso-forgejo tcp envoy-forge-lb expect=blocked got=blocked
+PASS iso-forgejo tcp envoy-internal-lb(auth host) expect=blocked got=blocked
+PASS iso-forgejo tcp nas-nfs expect=blocked got=blocked
+PASS iso-forgejo tcp nas-dsm expect=blocked got=blocked
+PASS iso-forgejo tcp udm expect=blocked got=blocked
+PASS iso-forgejo tcp internet expect=blocked got=blocked
+PASS iso-forgejo tcp worker-kubelet expect=blocked got=blocked
+PASS iso-pg dns control:cluster-name expect=resolves got=resolves
+PASS iso-pg dns control:minio-name expect=resolves got=resolves
+PASS iso-pg dns external-name expect=fails got=fails
+PASS iso-pg tcp live-forge-http expect=blocked got=blocked
+PASS iso-pg tcp live-forge-pg expect=blocked got=blocked
+PASS iso-pg tcp live-forge-ssh-lb expect=blocked got=blocked
+PASS iso-pg tcp envoy-forge-lb expect=blocked got=blocked
+PASS iso-pg tcp envoy-internal-lb(auth host) expect=blocked got=blocked
+PASS iso-pg tcp nas-nfs expect=blocked got=blocked
+PASS iso-pg tcp nas-dsm expect=blocked got=blocked
+PASS iso-pg tcp udm expect=blocked got=blocked
+PASS iso-pg tcp internet expect=blocked got=blocked
+PASS iso-pg tcp worker-kubelet expect=blocked got=blocked
+PASS iso-mover dns control:cluster-name expect=resolves got=resolves
+PASS iso-mover dns control:minio-name expect=resolves got=resolves
+PASS iso-mover dns external-name expect=fails got=fails
+PASS iso-mover tcp live-forge-http expect=blocked got=blocked
+PASS iso-mover tcp live-forge-pg expect=blocked got=blocked
+PASS iso-mover tcp live-forge-ssh-lb expect=blocked got=blocked
+PASS iso-mover tcp envoy-forge-lb expect=blocked got=blocked
+PASS iso-mover tcp envoy-internal-lb(auth host) expect=blocked got=blocked
+PASS iso-mover tcp nas-nfs expect=blocked got=blocked
+PASS iso-mover tcp nas-dsm expect=blocked got=blocked
+PASS iso-mover tcp udm expect=blocked got=blocked
+PASS iso-mover tcp internet expect=blocked got=blocked
+PASS iso-mover tcp worker-kubelet expect=blocked got=blocked
+PASS iso-forgejo tcp minio expect=blocked got=blocked
+PASS iso-forgejo tcp apiserver expect=blocked got=blocked
+PASS iso-pg tcp control:minio expect=open got=open
+PASS iso-pg tcp control:apiserver expect=open got=open
+PASS iso-mover tcp control:minio expect=open got=open
+PASS iso-mover tcp apiserver expect=blocked got=blocked
+ISOLATION PASS
+summary: 45 PASS, 0 FAIL; probe pods deleted

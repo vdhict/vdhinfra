@@ -1,0 +1,80 @@
+{
+  "buildDefinition": {
+    "buildType": "https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet/Containerfile@v1",
+    "externalParameters": {
+      "target": "desk",
+      "commit": "557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7",
+      "tagSuffix": "557e3a6",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    "internalParameters": {
+      "buildArgs": {
+        "linux/amd64": {
+          "SDK_IMAGE": "registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0"
+        },
+        "linux/arm64": {}
+      }
+    },
+    "resolvedDependencies": [
+      {
+        "uri": "git+https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet@557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7",
+        "digest": {
+          "gitCommit": "557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7"
+        }
+      },
+      {
+        "uri": "pkg:docker/registry.access.redhat.com/hi/dotnet-sdk",
+        "name": "registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92",
+        "digest": {
+          "sha256": "1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92"
+        }
+      },
+      {
+        "uri": "pkg:docker/registry.access.redhat.com/hi/dotnet-sdk?arch=arm64",
+        "name": "registry.access.redhat.com/hi/dotnet-sdk@sha256:8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0",
+        "digest": {
+          "sha256": "8560424ab2b19d82bc88a1d0bfdd7367066642afa7c6ef9b17264c89f4e189d0"
+        },
+        "annotations": {
+          "role": "build stage actually run for both arches (native arm64; amd64 cross-publishes linux-x64)"
+        }
+      },
+      {
+        "uri": "pkg:docker/registry.access.redhat.com/hi/aspnet-runtime",
+        "name": "registry.access.redhat.com/hi/aspnet-runtime@sha256:7efd2bb3433d68d6fde5b26ee7a4975a7967e253bc94da07a520e76a63312de4",
+        "digest": {
+          "sha256": "7efd2bb3433d68d6fde5b26ee7a4975a7967e253bc94da07a520e76a63312de4"
+        }
+      }
+    ]
+  },
+  "runDetails": {
+    "builder": {
+      "id": "vdhinfra hack/ops/chg-2026-11-24-003-desk-557e3a6-build.sh + -sign.sh (podman 6.1.3 on vdhmini01, machine podman-machine-default applehv)"
+    },
+    "metadata": {
+      "invocationId": "557e3a6-557e3a6-desk",
+      "startedOn": "2026-11-26T06:22:19Z",
+      "finishedOn": "2026-11-26T06:24:48Z"
+    },
+    "byproducts": [
+      {
+        "name": "92-sbom-desk-557e3a6-20261126T062215Z-amd64.cdx.json",
+        "mediaType": "application/vnd.cyclonedx+json",
+        "digest": {
+          "sha256": "8a5277cc03b369c9331786fff5f7e5d93b7ff666732f74638fcb2ef49cbfd5df"
+        }
+      },
+      {
+        "name": "92-sbom-desk-557e3a6-20261126T062215Z-arm64.cdx.json",
+        "mediaType": "application/vnd.cyclonedx+json",
+        "digest": {
+          "sha256": "ed2cb3e69662a97665e9ab8c8b4159c13ad7244ca4f1bb38f70593ed84cc33ef"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+step 3 rollback: revert ad004679c9184df16cc0fdf9672d5cf822433256 pushed to main 2026-11-26T06:40:06Z
+  ks family-ai-network-policies Ready at ad004679; CNP hermes-profiel-3-cloud live .spec md5 2a099458e29209cdb6008489205ac679 == origin/main file == pre-test snapshot
+  CNPs now:
+    chat-retention            1
+    default-deny              1
+    egress-proxy              2
+    family-cloud-alert-job    1
+    family-cloud-digest-job   1
+    family-cloud-lock-job     1
+    family-cloud-probe-job    1
+    gezinsdienst              1
+    hermes                    2
+    hermes-profiel-1-kennis   1
+    hermes-profiel-2-kennis   1
+    hermes-profiel-3-cloud    1
+    hermes-profiel-3-kennis   1
+    huiswerk-refresh          1
+    kennis-prive-vullen       1
+    kennisdienst              2
+    open-webui                3
+    searxng-ingress           1
+    searxng-web-extract       3
+    volsync-mover             1
+    web-extract-ingress       1
+step 4 canary 2 start 2026-11-26T06:40:45Z
+  TURNSTART 1795675246.16
+  TURNEND 1795675248.764
+  PASS fallback-canary2: turn http=200 chars=102 secs=2.6
+  PASS synthetic account deleted
+  RESULT GREEN
+  route records p3 in [TURNSTART-2, TURNEND+5]:
+    {"routes": [["cloud", "cloud_ok"]]}
+  p3 state after:
+    {"month":"2026-11","usd":0.47295400000000004,"p3_usd":0.4727740000000001,"p2_usd":0.0,"off":false,"off_files_n":7,"plugin_sha":"99fb4183deb1793c","settings_sha":"f91318cd801b73a7"}
+  p3 failure log lines last 3 min (count):
+    1
+  pods:
+    hermes-profiel-1-69b8899cc5-cr94t   446a0c6a-de50-4698-af59-2e6255b308b7   true   0
+    hermes-profiel-2-6ff4968bbb-85mbg   02910867-1b06-4458-9e67-480a99991d7f   true   0
+    hermes-profiel-3-65db987f96-kkz7l   f4b00a44-5a19-42bf-bc3e-cf7b0bdab2fe   true   0
+    hermes-profiel-4-6bb5849cbf-pps92   ac74ecdd-8df7-4c3a-9ced-0593335aaf29   true   0
+end 2026-11-26T06:40:49Z

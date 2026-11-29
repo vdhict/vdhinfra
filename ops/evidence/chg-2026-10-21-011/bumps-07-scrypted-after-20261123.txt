@@ -1,0 +1,9 @@
+2026-11-23T08:22:43Z
+commit 38f0c134 on origin/main; flux ks scrypted applied main@sha1:38f0c134; hr scrypted applied 3.7.3; rollout complete 08:17:09Z
+pod scrypted-f578d9656-dmn8x Ready=true imageID ghcr.io/koush/scrypted@sha256:e0d30a771aed73c3c530758046ef7669c26aaf03665f485f9ccb639a57669e1d
+node --version in running pod: v22.23.4
+web UI: in-pod http 11080 302, https 10443 302 -> followed 200 /endpoint/@scrypted/core/public/; via Service scrypted:11080 302 (same as before)
+device count from DB copy after start: PluginDevice=17 (Builtin 3, Internal 8, API 5, Automation 1), VideoCamera=0 -> unchanged
+crashloop: started 08:16:56Z, at 08:22:43Z restarts=0 ready=true (>5 min); error/exception lines in first 3m of logs: 0
+recordings: /recs was empty before (no camera, dir mtime Jan 2025); mtime-advance check not applicable
+verdict: PASS; snapshot scrypted-config-pre-chg011-20261123 kept as rollback material

@@ -1,0 +1,67 @@
+# chg-2026-11-28-101 DELTA security review (Argus). Written 2026-11-28T04:42:49Z (date -u) by security-engineer.
+Delta: db8ccce854cc12109186fb7a328684fe6744bc79 .. 0432e42ac5576eedd99d668c5b20a15bed778b2b (branch fix/vdhwslin01-provision-lock,
+base origin/main ee64dee8, re-fetched: unchanged, `git merge-base --is-ancestor origin/main HEAD` = true).
+Box NOT touched. Nothing pushed, merged or removed. Tests run offline on the Mac in the worktree.
+Earlier verdict: ops/evidence/chg-2026-11-28-101/argus-20261128T043600Z.txt (GO with conditions).
+
+VERDICT: GO (qa_passed). 0 critical, 0 high, 0 medium, 2 low (L2 pre-existing open; L6 new, test gap). C1 met. C2, C3 (updated), C4 stand.
+
+## Delta reviewed
+- Id rename: 10 files, hack/ only. `git grep chg-2026-11-28-001 -- hack/forgejo-runner` = 0 hits. origin/main ops/changes.jsonl
+  has 0 lines for chg-2026-11-28-101 (id free); local ops/changes.jsonl has 0 lines with "chg-2026-11-28-001" for this change,
+  5 lines under -101 incl. the renumber line (evidence 00-renumber-note-20261128T043725Z.txt). The branch does not touch
+  ops/changes.jsonl. C1 MET.
+- Hardening (src/idle-poweroff.sh rule 2b): only new `keep` exits added; no new POWEROFF path, no rule removed or reordered.
+  dir: exists-or-symlink -> must be a real dir (not -L) and -O (effective uid = root, unit runs as root) else KEEP.
+  lock: regular file not -L, -O, else KEEP. Empty boot_id -> KEEP "provisioning lock unreadable (boot_id)", checked BEFORE the
+  other-boot comparison, so a boot_id-less lock can no longer be read as "other-boot". L3, L4 CLOSED.
+  Writer side (provision.sh:1830 prov_lock_take) dies on empty boot_id/uptime before writing, so a legitimate run never
+  produces a boot_id-less lock; that KEEP is reachable only by a root writer. Fail direction remains power cost (box held until
+  reboot), not power loss. Accepted as before.
+  No other writer of /run/vdh-runner: grep of src/*.service, src/*.sh, provision.in.sh finds only PROV_LOCK; no
+  RuntimeDirectory=vdh-runner. So the new -O dir check cannot be tripped by a normal unit creating the dir as another user.
+- README + guard header (L5): now say a well-formed lock never holds the box for ever, and a malformed / symlinked / non-root
+  lock or dir keeps it on until a reboot clears /run. Matches the code. L5 CLOSED.
+- Pins (shasum -a 256 in the worktree, measured):
+  provision.sh 47c270a22abe69cdabd91f70d590e4d417e4c15ab69be0f3e4225576efcb7143 = PROV_SHA256 in vdh-provision-tonight:20 and
+  install-window.sh:13. vdh-provision-tonight 75d097634b7984a8b26179ed5f5b1264cfecaa0677a0c6d825ebebf09c293355 =
+  WRAP_SHA256 install-window.sh:14. install-window.sh 9925447a2d9dc13d376b9c40dd3ce55b275d439c8894027b8be83de583e2c8c5.
+  Drop-in 108c432d900bc4ed877df49877c3407152a4a1bde6fa35c5723eefc1c19b356b unchanged.
+  src/idle-poweroff.sh 406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53; the payload_idle_poweroff heredoc
+  extracted from provision.sh hashes to the same 406f5cc0... (payload == src). Wrapper diff = PROV pin line only.
+
+## Tests (re-run by Argus, offline)
+SHELLCHECK=~/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0/shellcheck (version: 0.11.0) bash tests/run-all.sh
+-> rc=0, last line "ALL GREEN"
+  idle-poweroff tests: 71 passed, 0 failed (was 66). "lock not owned by the guard's uid -> keep" RAN here (hard link succeeded on
+    macOS, not skipped); on Linux with protected_hardlinks it skips.
+  provision-lock tests: 23 passed, 0 failed (was 21); new: symlinked lock dir -> provision refuses, nothing written through it.
+  idle-poweroff mutation: 18 killed, 0 survived (was 14); new killed: prov-lock-owner-ignored, prov-lock-dir-symlink-followed,
+    prov-lock-no-boot-id-ignored, prov-dir-symlink-followed. The 6 wq-157 inhibitor mutants still killed.
+  input-sampler 10/0, nft-guard 11/0, golden console 15/0, qemu start 14/0, install-window pins in sync, no-secrets bundle: pass.
+
+## Findings (delta)
+L2 (low, pre-existing, OPEN) write_file rewrites the guard in place, not temp+rename. Unchanged by this delta. Follow-up.
+L6 (low, new, test gap) the dir -O check (`[[ -O "$prov_dir" ]] || keep "provisioning lock dir not owned by root"`) has no test
+   and no mutant: a foreign-owned dir cannot be made without root. Code is correct by reading; direction is KEEP only.
+   Follow-up: a root-run container test (tests/sudo-window-container.sh has the pattern). Not blocking.
+L1 (low) unchanged; carried by C2.
+
+## Conditions (GO holds only with these)
+C1 MET (see above).
+C2 CONFIRMED unchanged: installing run on a team boot with /proc/uptime < 6600 s, read back as the first command of the run;
+   else start within 60 s after a logged idle-poweroff tick and record payload-start vs next-tick timestamps; report an
+   unprotected run as such.
+C3 UPDATED: post-run readback on the box, all recorded: sha256 /usr/local/libexec/vdh-runner/idle-poweroff =
+   406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53 (replaces 18531239...); sha256
+   /usr/local/sbin/vdh-provision.sh = 47c270a2...7143; `test ! -e /run/vdh-runner/provisioning` after a successful run;
+   `stat -c '%U:%G %a' /run/vdh-runner` = root:root 755; the next idle-poweroff journal line carries provisioning=none
+   (POWEROFF) or a KEEP for another rule, and NOT "provisioning lock dir not owned by root" / "not a directory".
+C4 CONFIRMED: stage only via mini/team-stage.sh from the merged origin/main commit (enforces origin/main + both hashes).
+
+## Merge readiness
+Branch is READY to merge to main (fast-forward on ee64dee8, code + tests green, pins consistent). The ops/changes.jsonl lines and
+this evidence dir live in the main worktree, uncommitted; commit them separately, only the -101 lines/files, after a `+`-line
+check for names and secrets. Merge, push and staging are Atlas's call; Argus did none of them.
+
+— Argus

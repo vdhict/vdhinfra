@@ -1,0 +1,4 @@
+G4 proof b, fail closed, 20261124T221354Z. Same one-shot setup, PKA_CHASE_CLIENT_TERMS=/nonexistent-dir/client-terms.sha256.
+build failed line count: 1; events: ['fail']
+fail why prefix: AGR-073 fence; code 3; launchd last exit 3
+model call: none (no model event; out dir entries=0, no model-input.json)

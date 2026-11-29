@@ -1,0 +1,23 @@
+# Argus delta review chg-2026-11-06-005 runner sudo check, 20261123T192029Z
+# Read-only review. No push, no box writes, no cluster writes. AGR-109: tests are the gate.
+VERDICT: GO with conditions. New C1 = hack/forgejo-runner/vdhwslin01/provision.sh sha256 2add295d0239b1698cfafcfc6d0938e35bdbc2c7ed55da58da24c1ed74415f0d (commit fe259f647a5aa347b01c6e2506ac76be0cfa2f8d). Supersedes 8420c072...91b5.
+
+Evidence:
+- git merge-base: 38f0c134 == origin/main tip (38f0c1344268ce70e0e52d2e1476913eaacef36c) at review time.
+- git show fe259f64:.../provision.sh | shasum -a 256 = 2add295d...415f0d (also the worktree). vdh-provision-tonight = fa70bb15...cc42 (= WRAP_SHA256 in install-window.sh). DROPIN_SHA256 unchanged (108c432d...). install-window.sh itself is now c366a460c929810b98b409156ff22aa4ab5e89b4f09d58b30bd90c7cae62a336 (was bf3b608d...14fa).
+- git diff --name-only 38f0c134 fe259f64: 7 files, all under hack/forgejo-runner/vdhwslin01/. No other path. No secrets in + lines.
+- tests/sudo-check.test.sh: RESULT pass=14 fail=0 (re-run by Argus).
+- Extra Argus edge cases against sudo_list_deny_only (scratchpad argus-edge.sh): REFUSE for 'ALL, !/x', '!/x, ALL', '(ALL, !root) /x', positive alias, '!ALIAS', '!ALL', 'CWD=' option, 'NOPASSWD: !/a, PASSWD: /b', wrapped continuation line, escaped comma, digest, sudoedit. NO-RIGHT only for all-negated lists: '(ALL, !root) !/x', '!/usr/bin/*', CRLF '!/a'.
+
+Q1, fail-closed: yes. The check passes only when every command token starts with '!/', and the positive probe (sudo -n -l -U runner /usr/bin/true) is refused. 'ALL, !/x' is a right and is refused. A Cmnd_Alias (shown by name) is never '!/' and is refused, so a negated alias is a false refusal, which is safe. Runas negation does not matter: any positive command under any runas is refused. Defaults lines come before the 'may run' header and are ignored. They grant no command, and the runner is locked, so targetpw/rootpw do not matter. With LC_ALL=C forced, other-locale output does not parse and is refused. LDAP/sssd: sudo -l includes sss rules, but only when sssd answers. A rule from an unreachable source would be invisible at check time. That is a point-in-time gap, not a parser gap (C3). No real privilege slips through the parser.
+Q2: no. The delta is the parser, the call site, the two pins, the test plus run-all wiring, and the user-groups.test sudo stub. Nothing else.
+Q3: INFO, not blocking. 'ALL ALL=(ALL) !/usr/bin/asdcontrol' grants nothing. The real point is that owner desktop packages can drop /etc/sudoers.d files on the runner box (ar-017). Recommendation: post-run-checks.sh and a recurring check re-run runner_no_sudo, so a package update that grants runner a right is caught. Do not touch the owner's package.
+Q4: C1 approved for exactly sha 2add295d...415f0d.
+
+Conditions before the run:
+C1  Stage provision.sh with sha 2add295d...415f0d, and the wrapper with fa70bb15...cc42. The box-side pins must refuse any other bytes. Anything that pinned install-window.sh at bf3b608d must now use c366a460...a336.
+C1b Source: push fe259f64 to vdhinfra main as a fast-forward first (origin/main == 38f0c134, the base). The diff is hack/forgejo-runner only, so there are no family-ai paths and the Tue 07:37 go-live is unaffected. Re-check 'git diff --name-only origin/main fe259f64' and the + lines just before the push. Then stage from origin/main and read back the sha. If main has moved and a fast-forward is impossible, stage from commit fe259f64 by sha (git show fe259f64:path). The sha pin is the control, not the ref. Never stage from the worktree.
+C2  Unchanged from 04-11.
+C3  Read-only on the box before the provision run: 'grep -E "^sudoers" /etc/nsswitch.conf' must be absent or 'files' only. If it shows sss/ldap: stop, and get a new review.
+C4  After the run: post-run-checks plus a fresh 'LC_ALL=C sudo -l -U runner' readback into evidence (write-once).
+— Argus

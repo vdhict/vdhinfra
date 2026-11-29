@@ -1,0 +1,5 @@
+# chg-2026-11-28-114 08: set-password Job teamtest-lldap-setpw-20261129t061118z 20261129T061118Z (date -u); log = status lines only
+teamtest-v: password set
+teamtest-k: password set
+job complete: yes
+-- Heph

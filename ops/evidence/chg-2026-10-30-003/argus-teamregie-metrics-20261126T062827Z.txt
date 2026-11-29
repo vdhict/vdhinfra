@@ -1,0 +1,112 @@
+ARGUS VERDICT — design review teamregie metrics (Option C, push via ConfigMap)
+Card tsk-2026-10-30-122 | change chg-2026-10-30-003 | reviewer security-engineer (Argus) | 2026-11-26T06:28:27Z (date -u)
+Input: docs/design/teamregie-metrics-proxy.md sha256 a6aa7e76f6c569a0603e1f3062e2e357ab4ce6c45c61efad155ee2c115b73184 (verified, match)
+Method: read-only. git show origin/main:<path>, kubectl get / auth can-i only. No exec, no Prometheus query, no writes except this file + one change event.
+
+VERDICT: GO WITH CONDITIONS (C1..C9). Option C is the right shape; option A (prom-label-proxy) is correctly rejected.
+
+== 1. Claims verified ==
+V1 CCNP mypka-tenant-egress-boundary: live spec == origin/main spec (jq -S diff empty, "CCNP_LIVE_EQ_GIT"; gen 2).
+   egressDeny toEntities kube-apiserver/host/remote-node/health/ingress; toEndpoints namespace NotIn [kube-system,devtools,network,mypka]
+   -> observability is denied for every mypka pod. CONFIRMED.
+V2 VAP mypka-platform-objects (live): resourceRules = serviceaccounts + ciliumnetworkpolicies, ops UPDATE,DELETE only;
+   matchCondition username == system:serviceaccount:mypka:mypka-tenant; validation on oldObject label vdhinfra.io/boundary=platform.
+   configmaps NOT covered today; CREATE never covered. CONFIRMED as described.
+V3 teamregie CNP (live): egress kube-dns :53 UDP/TCP + devtools forgejo :2222 TCP only; ingress envoy-internal :8080. CONFIRMED.
+   Deployment teamregie: SA teamregie, automountServiceAccountToken=false, containers sync+web. CONFIRMED.
+V4 Prometheus CR observability/kube-prometheus-stack: spec.enableAdminAPI=true, replicas 2. CONFIRMED.
+   (helmrelease.yaml line 124 in the working tree; line 139 on origin/main.)
+V5 Ingress observability/kube-prometheus-stack-prometheus: class internal -> svc :9090, status.loadBalancer empty, Helm-managed.
+   Same dead pattern on kube-prometheus-stack-alertmanager, database/influxdb-influxdb2, storage/minio.
+   kubectl get ingressclass = "No resources found"; no ingress-nginx/traefik/haproxy pods; cilium-config has no ingress-controller
+   key; external-dns sources = crd/gateway-httproute/service, no ingress. -> No controller serves these Ingresses today. CONFIRMED.
+V6 Source series: namespace_cronjob:kube_job_failed_created_timestamp:max recorded in mypka-wires-alerts (prometheusrule.yaml:64). 9 CronJobs in mypka.
+   mac-node ScrapeConfig: static host labels vdhmini01 / vdhllmsrv01, honorLabels unset (false) -> host label is platform-set,
+   a textfile-supplied host label becomes exported_host and is dropped by max by (host). CONFIRMED.
+V7 Tenant RBAC (auth can-i as mypka-tenant): configmaps get/create/update/delete = yes; roles/rolebindings create = no;
+   serviceaccounts --subresource=token = no; pods --subresource=exec = no; get configmaps in observability = no.
+   Other mypka SAs (default, teamregie, cluster-wires, mypka-runner): update configmaps = no. Only RoleBinding in mypka: mypka-tenant.
+   Flux Kustomization mypka-wires impersonates serviceAccountName mypka-tenant -> the cluster-wires GitOps path IS covered by the VAP.
+V8 Today: kubectl -n mypka get cm -l vdhinfra.io/boundary=platform -> 0; cm teamregie-flows NotFound. ResourceQuota mypka configmaps 11/60.
+Doc inaccuracy (minor): the python:3.13.15-bookworm@sha256:227b6570... pin is NOT in devtools/vdhwslin01-waker on main (waker exists
+   only uncommitted in the working tree); the same digest IS pinned on main in family-ai (cloud-cutover, cloud-digest, huiswerk-refresh)
+   and vikunja-sync. Fix the reference in the doc.
+
+== 2. Threat model ==
+T1 In-cluster tenant (any mypka pod, or cluster-wires git via mypka-tenant):
+   - Network to Prometheus: denied by CCNP (unchanged). Good.
+   - ConfigMap: after C1/C2 cannot update/delete/create it. Can still lie only to its own page via its own sync code (accepted).
+   - RBAC: cannot touch Role/RoleBinding (no rbac verbs). Writer lives in observability: out of reach.
+   - Gap found: CREATE. Before the platform CM exists, or after it is ever pruned/deleted, the tenant can create cm teamregie-flows
+     itself (Role allows create; VAP matches only UPDATE/DELETE and resourceNames cannot restrict create). With Flux
+     ssa: IfNotPresent, Flux would then NOT overwrite it, and the writer's patch would land on a tenant-owned object. -> C2, C3.
+   - Quota DoS: tenant can fill configmaps quota (11/60) so Flux cannot create the CM -> page "onbekend". Fail-safe, low. Noted.
+   - Injection via Prometheus: the Mac textfile metrics are written by myPKA on the Mini. A textfile metric NAMED teamregie:<x>
+     would be scraped (colons are legal) and match {__name__=~"teamregie:.+"}; it carries job/instance/role -> writer exits 1
+     every run = page DoS + KubeJobFailed noise. Fails closed, but avoidable. -> C5.
+T2 myPKA as an actor (memory reference_mypka_agents_sa / inc-2026-10-25-002, still open: only "opened"+"investigated" events):
+   SA mypka-agents reads+edits all of 1Password home-infra, which holds the kubeconfig/talosconfig/age.key item, and uid 501 on the
+   Mini already holds ~/.kube/config (system:masters, chg-2026-10-13-004). Meaning for this design: the VAP, the Role and the CCNP
+   bind mypka WORKLOADS and the mypka-tenant GitOps identity only. They do NOT bind myPKA the agent: it can rewrite the ConfigMap,
+   the Role, the VAP, the writer CronJob, or query Prometheus directly. Option C does not make this worse (it adds no credential
+   myPKA lacks), but the doc's threat-model table must say the boundary is against in-cluster tenant code, not against myPKA, and
+   nothing may treat flows.json as trusted input. -> C8.
+T3 Writer token: rights = get/patch/update on configmaps/teamregie-flows in mypka only. Abuse = forge one 16 KiB display document.
+   Reachable only by someone who can exec/create pods in observability (already a stronger position). Low. Harden -> C4.
+   Writer compromise (e.g. image supply chain) also gets Prometheus full read + admin API (see side finding) — but every pod in
+   a namespace without default-deny already has that today (observability has 0 CNP/NetworkPolicy), so no new exposure.
+T4 Leakage in the ConfigMap: max by (cronjob|host) drops instance/role/job/file by construction. cronjob values (9 names, all
+   ^[a-z0-9-]{1,63}$, no personal names) are tenant-owned; host values vdhmini01/vdhllmsrv01 are platform-set and already in the
+   public repo. No paths, IPs or family names reach the CM if C5/C6 hold. Data is not secret from myPKA in any case (T2).
+
+== 3. Answers to Daedalus's open questions ==
+Q1 Platform writer pushing into a tenant namespace with a one-resourceName Role: ACCEPTABLE, with C1–C4. Pattern is sound because
+   the object is platform-owned and VAP-protected; get/patch/update honour resourceNames; do NOT add create/list/watch (create cannot be
+   name-restricted; list/watch only with fieldSelector). Option B carve-out not needed.
+Q2 Yes, add configmaps (UPDATE, DELETE) to mypka-platform-objects. And yes, block CREATE: add a tenant-matched rule for CREATE on
+   configmaps that denies object.metadata.name == 'teamregie-flows' and any object carrying vdhinfra.io/boundary=platform. (C2)
+Q3 Yes. CronJob names + suspend state are the tenant's own objects; measured names contain no personal names. Keep the label-value
+   regex AND an explicit host allowlist (C6).
+Q4 Security-neutral. 5 min writer / 15 min "onbekend" is about writer freshness and is fine. Per-wire stall grace is a separate
+   concern: compute it in teamregie from its own schedule. Do NOT widen kube-state-metrics with a cronjob annotations allowlist for
+   this (it would export tenant-controlled annotations cluster-wide and to every :9090 reader); if done anyway, scope to the needed
+   key only and in its own change.
+Q5 Confirmed: no controller serves any of the 4 Ingresses (V5). Yes, admin API off in its own change. See side findings.
+
+== 4. Conditions ==
+C1 VAP mypka-platform-objects gains configmaps UPDATE+DELETE in the SAME commit as (or before) the ConfigMap; N5 must show both
+   Forbidden via --dry-run=server as mypka-tenant, plus a control: an unlabelled tenant CM update stays allowed.
+C2 Tenant CREATE blocked: deny CREATE configmaps by mypka-tenant when name == teamregie-flows or label boundary=platform.
+   Add N5b: kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka create cm teamregie-flows --dry-run=server -> Forbidden
+   (run while the platform CM exists, and once against a temp name+label to exercise the label branch).
+C3 Writer refuses (exit 1, writes nothing) unless the GET'ed CM carries vdhinfra.io/boundary=platform and no
+   ownerReferences; it writes with update (PUT) carrying the read resourceVersion, or a patch of data.flows.json only — never
+   create, never server-side apply. Unit test in N4.
+C4 Writer SA automountServiceAccountToken: false; token via projected volume (expirationSeconds 600) mounted only in the writer
+   container. Role verbs exactly get, patch, update with resourceNames [teamregie-flows]; N6 also checks list/watch configmaps = no
+   and patch configmaps in any other namespace = no.
+C5 Writer query excludes scraped look-alikes: {__name__=~"teamregie:.+",job="",instance=""}; plus a metricRelabelings drop of
+   __name__=~"teamregie:.*" on ScrapeConfig mac-node. N4 fixture: a series teamregie:wires_heartbeat_stale{job="mac-node",...}
+   is ignored (not exit 1) after the filter.
+C6 Contract: host value must be in an explicit allowlist {vdhmini01, vdhllmsrv01} (config, not regex alone); cronjob value regex as
+   designed; JSON size/series caps as designed. N3 grep additionally for '172\.', 'vdh[a-z]*@', '/home', '/Users', 'exported_'.
+C7 Writer CNP: egress only Prometheus pods :9090 TCP, kube-apiserver :6443, kube-dns :53; ingress none — verified live with
+   cilium/hubble or a negative connect from a debug Job using the writer's labels (one target outside the allowlist must drop).
+   Image: keep the vendor digest pin, Renovate-tracked; securityContext as designed (runAsNonRoot, RO rootfs, drop ALL, RuntimeDefault).
+C8 Doc fix before merge: threat-model table states that the boundary holds against in-cluster tenant code and the mypka-tenant
+   GitOps path, not against myPKA on the Mini (inc-2026-10-25-002 open); flows.json is display-only and must never drive alerts,
+   silences or automation. Correct the waker image reference (V8 note).
+C9 Rollback/revert test: after the canary, confirm a revert prunes Role, RoleBinding and the VAP rule together (no window where the
+   CM exists without the VAP rule; order the commits so the VAP rule lands first and leaves last).
+
+== 5. Side findings (out of scope; own changes) ==
+SF1 MEDIUM — Prometheus enableAdminAPI=true (CR observability/kube-prometheus-stack, live) and observability has 0 CNP/NetworkPolicy;
+    services prometheus-operated / kube-prometheus-stack-prometheus are ClusterIP :9090. Any pod in a namespace without an egress
+    default-deny can call /api/v1/admin/tsdb/delete_series and /snapshot (evidence erasure, disk fill on 75Gi PVCs). Reachability not
+    probed (read-only review); based on config. Remediation: enableAdminAPI: false in its own change (HelmRelease remediation as
+    rollback); later an ingress CNP on Prometheus allowing known readers only.
+SF2 LOW — 4 dead Helm-managed Ingresses with class "internal" (observability prometheus + alertmanager, database/influxdb-influxdb2,
+    storage/minio). No IngressClass/controller exists today, so no exposure; latent risk if any controller with that class is ever
+    installed (Prometheus with admin API, minio console). Remediation: ingress.enabled: false in the three charts.
+
+— Argus

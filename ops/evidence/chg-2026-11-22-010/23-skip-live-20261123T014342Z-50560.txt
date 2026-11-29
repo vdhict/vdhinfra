@@ -1,0 +1,18 @@
+[01:43:42Z] chg=chg-2026-11-22-010 batch=skip mode=live run=20261123T014342Z-50560 main_pid=50560 bash=3.2.57(1)-release
+[01:43:42Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/23-skip-live-20261123T014342Z-50560.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014342Z-50560 pod-work=/config/.chg-2026-11-22-010/20261123T014342Z-50560 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.VyVW5Z
+[01:43:42Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:43:42Z] HA version 2026.11.2 state RUNNING
+[01:43:43Z] [update.0xa4c138909e11e8e9] state=on installed=421410437 latest=423114373 skipped=null platform=mqtt
+[01:43:43Z] [update.0xa4c138909e11e8e9] reason: feeds the cluster/server UPS - never OTA -> skip 423114373
+[01:43:46Z] [update.0xa4c138909e11e8e9] readback: skipped_version=423114373 state=off
+[01:43:46Z] [update.0xa4c138bdc1d57e65] state=on installed=421410437 latest=423114373 skipped=null platform=mqtt
+[01:43:46Z] [update.0xa4c138bdc1d57e65] reason: feeds the cluster/server UPS - never OTA -> skip 423114373
+[01:43:48Z] [update.0xa4c138bdc1d57e65] readback: skipped_version=423114373 state=off
+[01:43:48Z] [update.powercalc_update] state=on installed=v1.26.0 latest=v1.27.0 skipped=null platform=marketplace
+[01:43:49Z] [update.powercalc_update] on-disk manifest v1.27.0 == latest v1.27.0: stale marketplace bookkeeping -> skip
+[01:43:51Z] [update.powercalc_update] readback: skipped_version=v1.27.0 state=off
+[01:43:51Z] [update.flightradar24_update] state=on installed=v2.3.0 latest=v2.6.0 skipped=null platform=marketplace
+[01:43:51Z] [update.flightradar24_update] on-disk manifest v2.6.0 == latest v2.6.0: stale marketplace bookkeeping -> skip
+[01:43:54Z] [update.flightradar24_update] readback: skipped_version=v2.6.0 state=off
+[01:43:54Z] RESULT skip live=PASS
+[01:43:54Z] done (20261123T014354Z)

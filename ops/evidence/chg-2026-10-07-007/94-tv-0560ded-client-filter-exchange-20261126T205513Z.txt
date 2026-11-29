@@ -1,0 +1,13 @@
+# chg-2026-10-07-007 client filter v2 over the run report published to VDHICT/cluster-wires-exchange (read in the forge pod, main bfc63ed), 20261126T205514Z, k8s-engineer. Counts and field/line category only; no text, no term.
+  report files for 20261126T205400Z: 2
+    reports/travel-vdh/20261126T205400Z.json (0560ded) (json): 19 values/keys checked, 0 hits
+    reports/travel-vdh/20261126T205400Z.log (0560ded) (log): 27 lines checked, 0 hits
+    commit message of 20261126T205400Z (log): 2 lines checked, 0 hits
+  sha256 json 13fe4edc5506ed9e log ea01158dfa07788d (prefixes)
+    pod log of the 0560ded run (scratch) (log): 32 lines checked, 0 hits
+## this run's own artefacts
+    counts-20261126T205502Z.txt (log): 93 lines checked, 0 hits
+    c7-hubble-20261126T205452Z.txt (log): 52 lines checked, 0 hits
+    c5-shadow-20261126T205353Z.txt (log): 20 lines checked, 0 hits
+    stage-push-20261126T204249Z.txt (log): 26 lines checked, 0 hits
+    cluster-wires commit message fb2dd05 (log): 5 lines checked, 0 hits

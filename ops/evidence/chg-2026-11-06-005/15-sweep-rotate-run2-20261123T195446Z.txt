@@ -1,0 +1,14 @@
+# C3 sweep token id 7 (read by expect, never sent; prompt not reached); positive control 1; TOTAL 0
+count 0  /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wsl2311
+count 0  /Users/sheijden/.zsh_history
+count 0  /Users/sheijden/.bash_history
+count 0  /Users/sheijden/.claude/projects/-Users-sheijden-Code-homelab-migration-vdhinfra
+count 0  /var/log/vdh-provision-real-20261123T191406Z.log
+count 0  /var/log/vdh-provision-real-20261123T192258Z.log
+count 0  /var/log/sudo-agent.log
+count 0  /var/lib/vdh-runner-stage
+count 0  /var/lib/forgejo-runner
+count 0  journalctl -b
+deactivated vdhict tokens: 1
+new token generated (value discarded)
+rotation ok: 1 active vdhict token, id 8 > previous max 7

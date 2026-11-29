@@ -1,0 +1,71 @@
+chg-2026-11-24-003 / wq-121 v13c wake: Argus DELTA review of the v3 rebase + S0.5 checker (addendum 122-)
+security-engineer (Argus), 20261129T043418Z (date -u), vdhmini01. Read-only; nothing pushed, applied or deleted.
+Inputs: 120-wake-plan-v2-20261127T072809Z.md, 121-s0-preflight-20261128T221440Z.txt, 122-wake-plan-v3-addendum-20261129T042829Z.md.
+AGR-109: tests are the gate.
+
+VERDICT: GO WITH CONDITIONS (C1-C5). C4 is the 20:00 go/no-go re-check.
+
+1. Rebase (independent, scratch worktree on 6236d8f0, bundles fetched to refs/argus/*)
+   shasum -c SHA256SUMS-v3: OK (73456d38...cef72); SHA256SUMS (v1, v2): OK; git bundle verify: needs 6236d8f0.
+   v3 HEAD~2..HEAD = a0db27a4 / 3ae78f4d / c31415dd; parent of a0db27a4 = 6236d8f0; v2 parent = 35bf1489.
+   `git show --format=` old vs new, cmp: e3299846/a0db27a4 5274 B, c409af34/3ae78f4d 7025 B, ed9f2801/c31415dd 5077 B,
+     all BYTE-IDENTICAL; author, date and message identical (shasum of %an %ae %ad %B).
+   patch-id --stable: f31f9f08 / 44141d44 / 6fc724bf (matches addendum).
+   git diff 35bf1489 ed9f2801 == git diff 6236d8f0 c31415dd (cmp): identical. 12 files, +39/-20.
+   git log 35bf1489..6236d8f0 -- <12 wake files>: 0 commits.
+   35bf1489..6236d8f0 (24 commits, 84 files): no kubernetes/main/cluster, components, flux-system or PP path except
+     f76a4e29 alertmanager-secret.yaml (+23, forge-monitoring). KubeQuotaFullyUsed namespace=~"lab-passkey.*" -> null still present.
+   Render (kustomize 5.7.1, 9 dirs) of c31415dd vs ed9f2801: all rc=0, diff -r IDENTICAL.
+     Render digest (sha256 of `shasum -a 256 *.yaml` over the 9 files): c14176a4fae28a11.
+     passkey-point-dotnet@sha256:4ae7bb9a 6x.
+   e2e image 3-vs-2: CONFIRMED a counting note, not a change. The render has 3 lines with passkey-point-e2e@sha256:efdda5bc:
+     e2e-dotnet 2 (as in 120-) + devtenant/base e2e-nightly-cronjob 1 (pinned on 35bf1489 already; the "2 hits" in the
+     addendum is the source grep incl. a comment line). The wake diff changes only E2E_COMMIT/E2E_LAB_IMAGE_DIGEST env, no image line.
+
+2. S0.1 against the new base (bash, literal path list of 120- S0.1)
+   origin/main = 6236d8f0 at 20261129T0430Z; git log 6236d8f0..origin/main -- <list>: 0 (EMPTY).
+   Positive control: 35bf1489..6236d8f0 -- <list> = exactly f76a4e29. f76a4e29 is an ancestor of 6236d8f0.
+   Pinned inputs on origin/main: key-out.sh 23e507ed, k4.mjs 8061d644, wake runbook 15613655 (unchanged).
+   Pitfall found: in zsh an unquoted $P path variable is NOT word-split, so `git log ... -- $P` returns a FALSE EMPTY.
+
+3. S0.5 checker (scripts-v3, shasum -c OK: .sh de0020b5..., test d7d50e02...; identical to the vdhinfra working-tree copies)
+   Test suite: 13 ok / 0 wrong (14 with a real capture). Forbidden (line 6), API unreachable, timeout, partial ES/Secret,
+   users=1, suspend=false, extra line, rc 2, rc 0 all covered and FAIL.
+   Argus extra fixtures: Forbidden on the ES get -> FAIL; CRLF -> FAIL; rc 0 ES in/Secret NotFound -> FAIL; empty file -> FAIL;
+     missing file -> FAIL; "users:  0 <name>" -> FAIL.
+     X1 FAIL-OPEN: asleep shape + a 7th line WITHOUT a trailing newline -> "PASS (key out)" rc 0 (wc -l counts 6).
+     X5: rc 0 key-in with users 3 and suspend=false -> "PASS (key in)" (key-in branch checks no state lines).
+   Live `run` (read-only, admin@vdhinfra-local) 20261129T043356Z: dry rc=1, exact 6-line asleep shape,
+     "restore manifest: server dry-run ok (run by the S0.5 check)", "S0.5 key-out: PASS (key out)", rc 0.
+   Fail-closed otherwise: hash pin before running; an empty awk extract -> kubectl "no objects" -> FAIL; stderr is merged
+     into the classified file, so any extra kubectl/python error shifts the line count. Minor: the hash check and the awk
+     re-read of KEYOUT_SH are two reads of the same file (TOCTOU, local file, low).
+   Secrets: the checker prints only key-out.sh output (names, key NAMES, conditions); the restore manifest holds no secret
+     values; server dry-run output goes to /dev/null; temp file is mktemp 0600 and moved, not deleted.
+   gitleaks 8.30.1 `dir --redact` on scripts-v3: 1 hit, generic-api-key, check.sh line 31 = KEYOUT_SHA256, the public sha256 of a
+     public repo file. FALSE POSITIVE. gitleaks `git 6236d8f0..c31415dd --redact`: no leaks.
+
+4. Client-term check (373 terms): wake + lines (39 content), both scripts, addendum 122-: 0 hits. No names, no secrets.
+
+CONDITIONS
+C1 Before tonight, fix X1: count lines with `awk 'END{print NR}'` (or grep -c ''), add the X1 fixture as a test, rerun the suite
+   and record new sha256s in a NEW write-once sums file. Fallback if not fixed: the operator confirms in the S0 evidence that the
+   printed block between the `--- key-out.sh dry` and `---` markers is exactly 6 lines with a final newline.
+C2 Only "S0.5 key-out: PASS (key out)" counts as green tonight. "PASS (key in)" = red (it does not check users or suspend).
+C3 Run the checker by absolute path from scripts-v3 against key-out.sh in a fresh worktree on origin/main, after verifying both
+   scripts against the sha256s written in 122-/this file (or the C1 successors), not only against the sibling SHA256SUMS.
+C4 20:00 go/no-go must re-check (in bash, literal paths, never an unquoted zsh variable):
+   a. git fetch origin; record origin/main. S0.1: git log 6236d8f0..origin/main -- <full 120- S0.1 list> EMPTY, with the positive
+      control 35bf1489..6236d8f0 on the same list = f76a4e29 only.
+   b. Read the FULL `git diff --name-only 6236d8f0 origin/main`. Any hit in kubernetes/main/cluster, kubernetes/main/components,
+      kubernetes/main/flux*, the lab-passkey*/devtenant paths or the alertmanager-secret -> re-render and stop on any delta.
+      KubeQuotaFullyUsed lab-passkey.* null route still present; key-out.sh 23e507ed, k4.mjs 8061d644, runbook 15613655.
+   c. If origin/main != 6236d8f0, the v3 push is not a fast-forward: rebase in a fresh worktree (never force). The new SHAs need
+      no new Argus review ONLY if: 0 conflicts; per-commit `git show --format=` byte-identical to a0db27a4/3ae78f4d/c31415dd;
+      patch-ids f31f9f08/44141d44/6fc724bf; 9-dir render diff -r identical to the c31415dd render (digest c14176a4fae28a11);
+      gitleaks on the range clean; client-term check 0; a new write-once bundle + sums; S2/S3/S7/section 9 SHAs updated.
+      Any other result -> NO-GO.
+   d. Re-run S0.2-S0.6 live (state can drift during the day) incl. the C2 rule and shasum -c of SHA256SUMS-v3 + scripts-v3.
+C5 If the checker is ever committed, allowlist the line-31 hit by its gitleaks fingerprint in .gitleaksignore, not by path or rule.
+
+— Argus

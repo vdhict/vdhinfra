@@ -1,0 +1,10 @@
+chg-2026-11-27-004 wq-161 owner-alert-relay go-live (Atlas, measured UTC; no topic/token printed)
+install: 07:12:39Z --live from origin/main@2aee3454, libexec sha256 f99418c44dcd907bc0233676388bec0b6ed2a404412dab756e01fdf922a0c237
+check:   07:12:40Z OK sha == recorded == origin/main; plist runs pinned copy, no OWNER_RELAY_TEST (Argus C2, C3)
+launchd: net.vdhict.owner-alert-relay active, last exit 0
+test:    07:12:50Z POST TestOwnerAlertRoute (critical) via port-forward, endsAt 07:37:50Z (<=30 min), http 200
+day:     07:12:53Z OWNER_RELAY_TEST=1 one run -> SENT wire=sander-baaac374... pka_alert_ledger_id=Yy4i3nqfc1F7
+ledger:  Yy4i3nqfc1F7 found 1x in ~/.local/state/pka-alert/published.jsonl (real id, not none)
+night:   07:13:07Z dry-run --now 23:05 Europe/Amsterdam, fresh state -> HELD (night) TestOwnerAlertRoute, held=1, state files written 0
+dedupe:  07:12:58Z second day dry-run -> already-recorded=1, sent=0
+C1:      tests 61/61 incl. throttled->PENDING, failed->PENDING, refused->REFUSED once

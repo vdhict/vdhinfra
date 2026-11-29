@@ -1,0 +1,156 @@
+chg-2026-11-28-107 pre-push verification (Sibyl, observability-engineer). Read-only. Script: verify-pre.sh (session scratchpad).
+written: 2026-11-28T11:38:39Z
+measured_start: 2026-11-28T11:38:25Z
+branch: feat/forge-monitoring-107 worktree HEAD fc19e23a (uncommitted files under test)
+
+== 1. promtool check rules (rule spec extracted from the PrometheusRule)
+Checking /dev/stdin
+  SUCCESS: 6 rules found
+
+Checking /dev/stdin
+  SUCCESS: 2 rules found
+
+
+== 2. every alert expression, live, as written (expect empty = healthy now)
+# alert ForgeEndpointDown
+--- query: probe_success{target_role="code-forge"} == 0
+or
+absent_over_time(probe_success{target_role="code-forge", target_friendly="forgejo-https"}[10m])
+{target_friendly="forgejo-https", target_role="code-forge"} => 1 @[1795865906.384]
+--- (end; empty = no result)
+# alert ForgeVolsyncNoRecentSync
+--- query: (
+  sum by (obj_namespace, obj_name) (
+    increase(volsync_sync_duration_seconds_count{obj_namespace="devtools", obj_name="forgejo", role="source"}[26h])
+  ) == 0
+  and on (obj_namespace, obj_name)
+  max by (obj_namespace, obj_name) (
+    volsync_volume_out_of_sync{obj_namespace="devtools", obj_name="forgejo", role="source"}
+  ) == 1
+)
+or
+absent_over_time(volsync_sync_duration_seconds_count{obj_namespace="devtools", obj_name="forgejo", role="source"}[26h])
+
+--- (end; empty = no result)
+# alert ForgePgBackupStale
+--- query: (
+  time() - max by (namespace) (
+    max_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[27h])
+  ) > 26 * 3600
+)
+or
+absent_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[1h])
+
+--- (end; empty = no result)
+# alert ForgePgBackupFailed
+--- query: max by (namespace) (cnpg_collector_last_failed_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
+>
+max by (namespace) (cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
+
+--- (end; empty = no result)
+# alert ForgePgWalArchivingFailing
+--- query: max by (namespace) (cnpg_pg_stat_archiver_last_failed_time{namespace="devtools", job="devtools/forge-pg"})
+>
+max by (namespace) (cnpg_pg_stat_archiver_last_archived_time{namespace="devtools", job="devtools/forge-pg"})
+
+--- (end; empty = no result)
+# alert ForgePgWalArchivingStale
+--- query: max by (namespace) (cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="devtools", job="devtools/forge-pg"}) > 1800
+or
+absent_over_time(cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="devtools", job="devtools/forge-pg"}[15m])
+
+--- (end; empty = no result)
+# alert BlackboxProbeFailure
+--- query: probe_success{target_role!="code-forge"} == 0
+
+--- (end; empty = no result)
+# alert ZigbeeCoordinatorTcpDown
+--- query: probe_success{target_friendly="slzb-06"} == 0
+
+--- (end; empty = no result)
+
+== 3. data paths: the same expressions without their threshold (expect real values)
+--- query: probe_success{target_friendly=~"slzb-06|pikvm"}
+probe_success{instance="slzb.vdh.lan:6638", job="blackbox-tcp", namespace="observability", target_friendly="slzb-06", target_role="zigbee-coordinator"} => 1 @[1795865907.757]
+probe_success{instance="172.16.3.115", job="blackbox-pikvm-icmp", namespace="observability", target_friendly="pikvm", target_role="oob-console"} => 1 @[1795865907.757]
+probe_success{instance="https://pikvm.bluejungle.net/login/", job="blackbox-pikvm-https", namespace="observability", target_friendly="pikvm", target_role="oob-console"} => 1 @[1795865907.757]
+--- (end; empty = no result)
+--- query: sum by (obj_namespace, obj_name) (increase(volsync_sync_duration_seconds_count{obj_namespace="devtools", obj_name="forgejo", role="source"}[26h]))
+{obj_name="forgejo", obj_namespace="devtools"} => 26.02011671124854 @[1795865907.942]
+--- (end; empty = no result)
+--- query: max by (obj_namespace, obj_name) (volsync_volume_out_of_sync{obj_namespace="devtools", obj_name="forgejo", role="source"})
+{obj_name="forgejo", obj_namespace="devtools"} => 0 @[1795865908.148]
+--- (end; empty = no result)
+--- query: time() - max by (namespace) (max_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[27h]))
+{namespace="devtools"} => 30500.328999996185 @[1795865908.329]
+--- (end; empty = no result)
+--- query: max by (namespace) (cnpg_collector_last_failed_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
+{namespace="devtools"} => 0 @[1795865908.537]
+--- (end; empty = no result)
+--- query: max by (namespace) (cnpg_pg_stat_archiver_last_failed_time{namespace="devtools", job="devtools/forge-pg"}) - max by (namespace) (cnpg_pg_stat_archiver_last_archived_time{namespace="devtools", job="devtools/forge-pg"})
+{namespace="devtools"} => -379436.19565701485 @[1795865908.761]
+--- (end; empty = no result)
+--- query: max by (namespace) (cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="devtools", job="devtools/forge-pg"})
+{namespace="devtools"} => 251.766495 @[1795865908.967]
+--- (end; empty = no result)
+--- query: max_over_time(cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="devtools", job="devtools/forge-pg"}[7d])
+{instance="10.42.4.94:9187", job="devtools/forge-pg", namespace="devtools", pod="forge-pg-1"} => 433.383245 @[1795865909.123]
+{instance="10.42.5.188:9187", job="devtools/forge-pg", namespace="devtools", pod="forge-pg-2"} => 300.449312 @[1795865909.123]
+--- (end; empty = no result)
+
+== 4. threshold-inverted (proves each rule CAN fire on live data; expect a result)
+--- query: sum by (obj_namespace, obj_name) (increase(volsync_sync_duration_seconds_count{obj_namespace="devtools", obj_name="forgejo", role="source"}[26h])) > 0
+{obj_name="forgejo", obj_namespace="devtools"} => 26.020134246239166 @[1795865909.34]
+--- (end; empty = no result)
+--- query: (time() - max by (namespace) (max_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[27h]))) > 60
+{namespace="devtools"} => 30501.483000040054 @[1795865909.483]
+--- (end; empty = no result)
+--- query: max by (namespace) (cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="devtools", job="devtools/forge-pg"}) > 0
+{namespace="devtools"} => 251.766495 @[1795865909.635]
+--- (end; empty = no result)
+--- query: absent_over_time(probe_success{target_role="code-forge", target_friendly="forgejo-https"}[10m])
+{target_friendly="forgejo-https", target_role="code-forge"} => 1 @[1795865909.783]
+--- (end; empty = no result)
+(the last one is NON-empty before push: no forge probe exists yet, so ForgeEndpointDown's absent branch is live-proven; it clears once the Probe is scraped)
+
+== 5. Alertmanager: amtool check-config on the new config (alertmanager.yaml from the Secret)
+Checking '/dev/stdin'  SUCCESS
+Found:
+ - global config
+ - route
+ - 3 inhibit rules
+ - 8 receivers
+ - 0 templates
+
+== 6. amtool config routes test (route tree only; time intervals are evaluated at send time)
+--- labels: alertname=ForgeEndpointDown component=forge-monitoring severity=warning target_role=code-forge
+Matching routes:
+.
+└── default-route
+    └── {component="forge-monitoring"}
+        ├── {component="forge-monitoring"}  receiver: ntfy-team-day
+        └── {component="forge-monitoring"}  receiver: ntfy-team-night
+
+
+ntfy-team-day,ntfy-team-night
+--- labels: alertname=ForgePgBackupStale component=forge-monitoring severity=warning namespace=devtools
+Matching routes:
+.
+└── default-route
+    └── {component="forge-monitoring"}
+        ├── {component="forge-monitoring"}  receiver: ntfy-team-day
+        └── {component="forge-monitoring"}  receiver: ntfy-team-night
+
+
+ntfy-team-day,ntfy-team-night
+--- labels: alertname=BlackboxProbeFailure component=blackbox-exporter severity=warning target_friendly=pikvm
+Matching routes:
+.
+└── default-route
+    └── {host!~"vdhmini01|vdhllmsrv01",severity!="critical",target_friendly!~"vdhmini01|vdhllmsrv01"}  receiver: cards
+
+
+cards
+--- live config, same forge labels (before push; expect cards)
+cards
+measured_end: 2026-11-28T11:38:30Z

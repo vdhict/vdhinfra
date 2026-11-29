@@ -1,0 +1,45 @@
+# step C wake (pka-run --keep-on) chg-2026-11-06-005 wq-114
+wake start 2026-11-26T11:15:53Z
+pre 22 closed
+pre 2222 closed
+vdhwslin01: unlock sent, waiting for sshd
+vdhwslin01: up
+boot_id=222d4135-0a1b-4e65-b523-6bf2822fb134
+2026-11-26T11:17:11Z
+team-boot-marker=present
+session-users= 3 agent 2 sheijden
+active
+active
+vdhwslin01 stays on; turn it off with: pka-run --off vdhwslin01
+wake rc=0
+
+# ha-cap-readback.sh from 955c3b0e, dry 2026-11-26T11:17:15Z
+Connection to 172.16.3.205 port 22 [tcp/ssh] succeeded!
+counter before: 0
+dry: preconditions ok (box up, files present). Re-run with --run.
+dry rc=0
+
+# ha-cap-readback.sh --run 2026-11-26T11:17:19Z
+Connection to 172.16.3.205 port 22 [tcp/ssh] succeeded!
+counter before: 0
+POST 1: http 200, counter 1
+POST 2: http 200, counter 2
+POST 3: http 200, counter 3
+POST 4: http 200, counter 4
+POST 5: http 200, counter 4
+counter after 5 POSTs: 4 (expect 4); refusals in logbook: 1 (expect 1); counter after reset: 0
+C7 HA CAP PASS
+run rc=0
+
+# VDHICT jobs during the cap-readback boot (ids/status only; 5 waiting, 6 running, 2 failure)
+before 2026-11-26T11:17:44Z:
+run 452 | job 477 | repo_id 20 | job_status 5 | task 0
+run 453 | job 478 | repo_id 23 | job_status 5 | task 0
+after 2026-11-26T11:20:11Z:
+run 452 | job 477 | repo_id 20 | job_status 2 | task 41 | 11:19:26Z
+run 453 | job 478 | repo_id 23 | job_status 2 | task 42 | 11:19:54Z
+
+# pka-run --off vdhwslin01 at ~11:20:12Z (rc 0, no output); readback 2026-11-26T11:20:40Z
+22 closed
+2222 closed
+control Mini:22 open

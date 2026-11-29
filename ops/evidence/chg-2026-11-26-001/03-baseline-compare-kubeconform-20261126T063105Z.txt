@@ -1,0 +1,12 @@
+# baseline compare (02 file failed: zsh var-splitting) 20261126T063105Z
+== after
+stdin - Secret alertmanager-ntfy is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - Secret alertmanager-cards-token is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - Secret alertmanager-ha-webhook is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - HTTPRoute alertmanager-heartbeat is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json#'
+== before (origin/main)
+stdin - Secret alertmanager-ha-webhook is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - Secret alertmanager-ntfy is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - Secret alertmanager-cards-token is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/secret-v1.json#'
+stdin - HTTPRoute alertmanager-heartbeat is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json#'
+ 3 files changed, 5 insertions(+), 4 deletions(-)

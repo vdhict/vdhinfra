@@ -1,0 +1,37 @@
+# chg-2026-11-22-001 P0 pre-state 20261122T002000Z
+version 2026.10.2 state RUNNING
+entries 180 {'loaded': 149, 'setup_retry': 10, 'setup_error': 2, 'not_loaded': 19}
+  not-loaded ipp setup_retry 01JD75FX
+  not-loaded homewizard setup_retry 01JD87RX
+  not-loaded unifi setup_error 01JE19FZ
+  not-loaded homewizard setup_retry 01JEY8PM
+  not-loaded androidtv_remote setup_retry 01JEY8YK
+  not-loaded twinkly setup_retry 01JF2702
+  not-loaded twinkly setup_retry 01JF89ZH
+  not-loaded powercalc not_loaded 01JFFEFE
+  not-loaded powercalc not_loaded 01JFFEFJ
+  not-loaded powercalc not_loaded 01JFFEFM
+  not-loaded powercalc not_loaded 01JFFEFQ
+  not-loaded powercalc not_loaded 01JFFEFY
+  not-loaded powercalc not_loaded 01JFFEG0
+  not-loaded powercalc not_loaded 01JFFEG3
+  not-loaded powercalc not_loaded 01JFFEHM
+  not-loaded powercalc not_loaded 01JFFEM9
+  not-loaded powercalc not_loaded 01JFFEMD
+  not-loaded powercalc not_loaded 01JFFEMF
+  not-loaded powercalc not_loaded 01JFFERE
+  not-loaded powercalc not_loaded 01JFFEST
+  not-loaded powercalc not_loaded 01JFFESV
+  not-loaded powercalc not_loaded 01JFFESX
+  not-loaded powercalc not_loaded 01JFFET1
+  not-loaded androidtv_remote setup_retry 01JGXY33
+  not-loaded androidtv_remote setup_retry 01JGXY65
+  not-loaded mealie setup_error 01JK48CR
+  not-loaded music_assistant not_loaded 01JPT3NN
+  not-loaded fully_kiosk setup_retry 01JPTM45
+  not-loaded opentherm_gw setup_retry 01JQ4W11
+unifi 01JE19FZATZPVCZWB626NXPJXS setup_error unique_id 
+trackers {('mobile_app', 'home'): 3, ('mobile_app', 'not_home'): 1, ('unifi', 'unavailable'): 200}
+automations {'on': 41, 'off': 16}
+unavailable entities total 812 of 3589
+image=ghcr.io/home-operations/home-assistant:2026.10.2@sha256:0d289f21951f9ecf0bf8888089c6d43f379611c47fe84f13d3302e83daa3c8fa

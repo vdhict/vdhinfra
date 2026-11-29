@@ -1,0 +1,14 @@
+chg-2026-11-24-003 B5 advisory merge (k8s-engineer), 20261126T173703Z
+bundle advisory sha256 ec2fc254daec5e427a16a89eacb0c17d7c20efa941375957b0af8bb8df1678d6 : verified match
+local branches (repo ~/Code/pka-wires/passkey-point-dotnet): v13c/desk-c3b9b59=c3b9b59, v13c/desk-advisory=0e76ef4 (parent c3b9b59, verified)
+0e76ef4 files: compliance/advisory-exceptions.yaml, docs/runbooks/advisory-72h.md (decision history) only
+follow-up commit 3799765ce24e0ab315c05d2f07c178799145f869 (touches docs/runbooks/advisory-72h.md only): completes PENDING entry
+v13c/desk -> 3799765ce24e0ab315c05d2f07c178799145f869. Nothing pushed.
+checks (venv, PyYAML 6.0.3 from hash-pinned ci/requirements.txt, --require-hashes):
+ ci/advisory_check.py --validate-exceptions: {"exceptions":2,"maximumDays":30} rc=0
+ ci/docs.py --check: 3 reference files, 0 difference(s) rc=0
+ unittest ci/tests/test_advisory_check.py + test_docs.py: Ran 23 tests, OK
+ yaml.safe_load compliance/advisory-exceptions.yaml: 2 entries
+image context: Containerfile COPY scope = .editorconfig global.json Directory.Build.props Directory.Packages.props PasskeyPoint.slnx, src/, policy/, migrations/.
+ Diff c3b9b59..3799765 touches only compliance/ and docs/runbooks/: outside the context. No ARG/label carries a git revision. Build context
+ content identical, so signed desk-c3b9b59 image (sha256:4ae7bb9a...908d) stays valid for the new head. No rebuild.

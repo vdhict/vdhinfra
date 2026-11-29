@@ -1,0 +1,5 @@
+candidates (unit on, 0 runs): 34
+minted token chg-2026-10-05-031-t1-20261127090501 (write:repository), value not shown
+token restricted to 34 repos
+token rows left: 0; after delete GET /user -> HTTP 401
+snapshot failed VDHICT/pka-tennis-sync (200, 403, 403)

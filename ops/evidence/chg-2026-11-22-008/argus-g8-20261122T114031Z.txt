@@ -1,0 +1,87 @@
+chg-2026-11-22-008 Argus review G8 monthly digest (tsk-2026-11-20-124, wq-037). Read-only: no push, no cluster write.
+Inputs: family-ai-cluster 8e31f01 bin/cloud-digest sha256 4b9c75e2e54e23c8aae3470f10dee5951db283f932b6b3ff1c6572007c47a0ec,
+tests/test_cloud_digest.py; Atlas manifests wt-exc (detached origin/main bd7fdc6e) diff family-ai/kustomization.yaml +1 and
+untracked family-ai/cloud-digest/{install.yaml,app/kustomization.yaml,pvc.yaml,networkpolicy.yaml,cronjobs.yaml,files/cloud-digest}.
+`cmp files/cloud-digest 8e31f01:bin/cloud-digest` -> BYTE-IDENTICAL (sha 4b9c75e2).
+
+VERDICT: GO-with-conditions (qa_passed). Conditions C1-C4 below; C1 is a hard sequencing rule.
+
+== Tests
+`python3 -B -m unittest -v tests.test_cloud_digest` (Python 3.15.2, worktree at 8e31f01) -> Ran 11 tests, OK.
+(`python3 -I -B -m unittest tests/test_cloud_digest.py` -> ModuleNotFoundError 'tests': -I drops cwd from sys.path; invocation, not code.)
+Hostile probes (scratch g8probe/probe.sh, python3 -I -B, separate dirs): usd NaN/Infinity/true -> rc4 ValueError; usd 1e308 -> rc0;
+ledger month "../../etc", "2026-11\nprofiel-1", list -> rc4; input_tokens Infinity -> rc4 OverflowError, "profiel-1" -> rc4;
+--month ../../x and "2026-11\n" -> rc4 "bad --month"; month 0000-01/9999-12 -> rc4; no month.json -> rc4 FileNotFoundError;
+transitions ts 1e300 -> rc4 OverflowError, ts NaN -> rc4 ValueError; bad --max-age-hours -> rc2 (argparse).
+S-F5: transitions with person/class/kind = profiel-N + to=profiel-3 -> line "... USD 1.50, off 1, on 1, same-month-200 1 ...",
+`grep -c profiel out.json` = 0. Error output = exception class name only.
+Ledger untouched: ledger dir chmod 0555, `ls -ln` before/after identical (LEDGER-UNCHANGED); history -rw------- (0600).
+
+== Findings
+F1 MEDIUM (sequencing, chg-2026-11-17-011 interference). A push of this change to main moves origin/main. The go-live driver
+  (origin/main hack/ops/chg-2026-11-17-011-golive.sh sha de899da2) fetches MAIN once (l.220), step 0 needs is-ancestor MAIN A and
+  diff MAIN..A^ only hack/ops/chg-2026-11-17-011-* (l.223), and checks ks family-ai-hermes/-network-policies/-cloud-cutover
+  lastAppliedRevision == MAIN (l.247-248). The reviewed Monday sequence (argus-golive-f7-20261122T072229Z.txt) also expects
+  R0' "origin/main == 39491701 or a descendant touching no family-ai/cloud-cutover/p3 path" and R2' `git diff --name-only
+  341387af "$A"` = only the 3 F files. This change adds family-ai/kustomization.yaml + family-ai/cloud-digest/*: pushed before
+  R2' it breaks the R2' range check; pushed between R2' and the driver end it fails step 0 or the ks-at-MAIN check -> RED or an
+  R4 rollback that spends a go-live day. Content itself does not interfere: separate Flux ks, no file of the picks
+  (ce676846: p3 bundle.sops.yaml; 764e8558: probe-cronjob.yaml + network-policies kustomization) is touched.
+F2 LOW-MEDIUM (state integrity). save_history uses one fixed temp name cloud-digest-history.json.new with O_TRUNC and no lock;
+  snapshot (*/15) and digest both write it. Local race, 40x concurrent snapshot+digest: 8 runs rc4 FileNotFoundError; interleaved
+  writes can also corrupt the only copy of the closed month. In-cluster overlap needs a delayed start (digest
+  startingDeadlineSeconds 3600, backoffLimit 0) - rare, but the monthly run then has no retry.
+F3 LOW (confinement). The temp open follows symlinks: a symlink planted at cloud-digest-history.json.new -> outside file: snapshot
+  rc0, the outside target was overwritten with the history and kept mode 0644, and the history path became that symlink.
+  Exploitable only by a writer to the private state PVC (only these two jobs, uid 10000; hermes does not mount it).
+F4 LOW (robustness vs the semi-trusted ledger). transitions(): utc(ts) is outside the try, so one line with ts NaN or 1e300 makes
+  the whole digest exit 4, despite the comment "a broken line is skipped". Fails closed (no wrong number), but the month line is lost.
+F5 LOW (robustness). digest() snapshots first and exits 4 when month.json is missing or fails validation, although the history
+  already holds the closed month. Recommended: in digest mode continue from history and mark incomplete (exit 3).
+F6 INFO (accuracy, not security). The value is the ledger peak: up to ~15 min of spend between the last snapshot and the UTC reset
+  can be missed while the digest still says complete (max-age 26h); and the router reserves before a call and gives it back on a
+  refusal (plugin __init__.py ~l.1480), so a snapshot taken mid-call can keep a higher peak. "a month's usd only grows" is
+  not strictly true. Fine for a compare-with-console line; label it "ledger peak". usd 1e308 is accepted (309-digit line, cosmetic).
+F7 INFO (tests). test_negative_or_nan_usd_rejected tests only -1 and 'x'; NaN/Infinity/bool are rejected (verified above) but untested.
+F8 LOW (post-deploy check). Pod-level fsGroup 10000; `kubectl get csidriver` -> rook-ceph.cephfs.csi.ceph.com fsGroupPolicy File.
+  Kubelet skips fsGroup on read-only CSI mounts and the ledger is readOnly in both volumeMount and PVC source, so no chown is
+  expected; the cut-over alert/lock jobs carry no fsGroup. Prove it after the first run.
+F9 INFO. family-cloud-digest-state has prune disabled but no VolSync; losing it only makes the next digest say "USD unknown"
+  (exit 3). Acceptable; the posted line is the record.
+
+== Passed checks
+- Ledger read-only: cloud-spend mount readOnly:true + persistentVolumeClaim readOnly:true in both CronJobs; the script only
+  read_text()s month.json and cloud-transitions.jsonl; writes only state_dir/cloud-digest-history.json(.new).
+- No network: imports argparse, datetime, json, math, os, re, sys, pathlib only. CNP family-cloud-digest-job ingress [{}] /
+  egress [{}] = Cilium empty-rule default deny (same pattern as live default-deny, endpointSelector {}); no SA token,
+  enableServiceLinks false. Live family-ai CNP selectors listed: none select app.kubernetes.io/name family-cloud-digest; the
+  managed offgate/lock select app.kubernetes.io/instance in fixed lists (VAP), digest pods carry no instance label.
+- VAP family-cloud-lock-deny-only: matchConditions username == system:serviceaccount:family-ai:family-cloud-lock only; digest
+  objects are applied by Flux, not that SA -> no effect either way. Ledger PVC already mounted RO by alert + lock jobs, RW by
+  hermes p2/p3 + probe; no policy keys on the claim or on pod labels of ledger readers. Another RO reader is not a concern.
+- Pod hardening equals the cut-over jobs (same python image digest 227b6570..., uid/gid 10000 = hermes ledger owner, so the 0600
+  ledger files are readable) plus seccomp RuntimeDefault, drop ALL, no privilege escalation, RO rootfs, tmp emptyDir 8Mi,
+  128Mi limit, activeDeadlineSeconds 120, concurrencyPolicy Forbid, timeZone Etc/UTC. ConfigMap substitution disabled.
+- Output: line = validated month + "%.2f" usd + three ints + fixed notes (+ a strptime-validated seen stamp); no name path.
+- Failure visibility: KubeJobFailed/KubeJobNotCompleted (observability/kube-prometheus-stack-kubernetes-apps, warning) cover
+  exit 3/4; warnings go to ntfy silent at night.
+
+== Q3 output delivery
+Acceptable. stdout -> Loki and Atlas posts the `line` field to the team topic: totals only, no person/profile name (S-F5 met,
+proven above). It is information, not money moving or speaking for the owner. The run is 00:10 UTC = 01:10 local: the post
+must be silent (AGR-074), i.e. the morning summary.
+
+== Conditions
+C1 (F1) Do not push to main from now until the chg-2026-11-17-011 go-live has a RESULT (GREEN + its post-checks, or a finished
+   rollback / the track stood down). Never between R0' and the driver's end. Earlier only with a written re-baseline of the
+   R0'/R2' expected ranges reviewed by Argus. Nothing is lost by waiting: the ledger holds the cumulative month, so the first
+   snapshot only has to run before 2026-11-30T23:45Z.
+C2 (F2+F3) Before 2026-11-30: save_history writes a unique temp in state_dir (tempfile.mkstemp, or O_CREAT|O_EXCL|O_NOFOLLOW,
+   0600) under an fcntl.flock on a state-dir lock file held across load+save; tests: two concurrent writers + a planted
+   symlink at the temp/history name. Ships as a new reviewed script sha (byte-identical copy into files/); end-of-work review only.
+C3 (F4) Same commit: the ts conversion inside the try, with finite/range checks; tests for NaN/1e300 ts and NaN/Infinity/bool usd (F7).
+C4 (F8) Post-check after the first snapshot run: ledger files unchanged (owners 10000:10000, modes and count as in the R0'
+   helper readout), history 0600, Job Complete, log line {"result":"snapshot","month":"2026-11"}; then
+   `--month 2026-11 --now` dry digest via a one-off Job from the CronJob -> exit 3 "month not closed yet". Red -> git revert + Flux.
+Recommended (not blocking): F5 fallback to history; F6 label "ledger peak".
+— Argus

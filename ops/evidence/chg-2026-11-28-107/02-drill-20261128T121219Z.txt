@@ -1,0 +1,37 @@
+2026-11-28T12:12:19Z local time 1312 Europe/Amsterdam: inside the daytime window
+2026-11-28T12:12:19Z origin/main e684af58 carries the monitoring manifests
+prometheusrule.monitoring.coreos.com/forge-monitoring
+probe.monitoring.coreos.com/forgejo-http
+probe.monitoring.coreos.com/forgejo-ssh
+2026-11-28T12:12:19Z real forge probes succeeding: 3/3 (proves module http_forgejo_healthz is live)
+2026-11-28T12:12:20Z live Alertmanager route for component=forge-monitoring: ntfy-team-day,ntfy-team-night
+2026-11-28T12:12:20Z ntfy read access on pka-team: OK (HTTP 200)
+2026-11-28T12:12:20Z baseline: ntfy since=1795867940; ForgeEndpointDown(drill) firing=0
+probe.monitoring.coreos.com/forge-drill-closed-port created
+2026-11-28T12:12:20Z induced: temporary Probe devtools/forge-drill-closed-port applied (closed port 3999)
+2026-11-28T12:12:50Z waiting: pending=0 firing=0
+2026-11-28T12:13:21Z waiting: pending=0 firing=0
+2026-11-28T12:13:51Z waiting: pending=0 firing=0
+2026-11-28T12:14:21Z waiting: pending=0 firing=0
+2026-11-28T12:14:52Z waiting: pending=0 firing=0
+2026-11-28T12:15:22Z waiting: pending=0 firing=0
+2026-11-28T12:15:53Z waiting: pending=1 firing=0
+2026-11-28T12:16:23Z waiting: pending=1 firing=0
+2026-11-28T12:16:53Z waiting: pending=1 firing=0
+2026-11-28T12:17:24Z waiting: pending=1 firing=0
+2026-11-28T12:17:54Z waiting: pending=1 firing=0
+2026-11-28T12:18:24Z waiting: pending=1 firing=0
+2026-11-28T12:18:55Z waiting: pending=1 firing=0
+2026-11-28T12:19:25Z waiting: pending=1 firing=0
+2026-11-28T12:19:56Z waiting: pending=1 firing=0
+2026-11-28T12:20:26Z waiting: pending=1 firing=0
+2026-11-28T12:20:56Z Prometheus: ForgeEndpointDown{target_friendly=forge-drill-closed-port} FIRING
+{"alertname":"ForgeEndpointDown","target":"forge-drill-closed-port","state":"active","receivers":["ntfy-team-day","ntfy-team-night"],"startsAt":"2026-11-28T12:20:48.080Z"}
+2026-11-28T12:21:42Z DELIVERED (ntfy pka-team): {"id":"4ZqPHYAdrpHZ","time":1795868478,"topic":"pka-team","priority":3,"title":"[team] warning: ForgeEndpointDown","message":"FIRING ForgeEndpointDown ns=devtools http://forgejo-http.devtools.svc.cluster.local:3999/api/healthz: Forge endpoint down: forge-drill-closed-port (http://forgejo-http.devtools.svc.cluster.local:3999/api/healthz)"}
+2026-11-28T12:21:42Z priority 3 (day receiver ntfy-team-day): OK
+probe.monitoring.coreos.com "forge-drill-closed-port" deleted from devtools namespace
+2026-11-28T12:21:42Z cleanup: temporary Probe devtools/forge-drill-closed-port deleted
+2026-11-28T12:26:42Z RESOLVED delivered (ntfy pka-team): {"id":"gfoBOhQUyx3m","time":1795868778,"topic":"pka-team","priority":3,"title":"[team] resolved: ForgeEndpointDown"}
+2026-11-28T12:26:42Z post-cleanup: temporary probe present? no
+2026-11-28T12:26:42Z post-cleanup: ForgeEndpointDown(drill) firing=1
+2026-11-28T12:26:42Z DRILL PASS

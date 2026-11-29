@@ -1,0 +1,6 @@
+chg-2026-11-19-003 wq-064 office glide readback, workday evening Mon 2026-11-23 (window 15:40Z-20:00Z), read-only.
+History light.kantoor_plafond (api/history/period, full attributes): 2 rows: 15:40:00Z on (no color_temp_kelvin attribute in the row), 15:59:50Z off; off for the rest of the window.
+-> On-lamp glide UNOBSERVABLE: the lamp was off from 15:59:50Z, before the glide window (drop below 2700 K expected from ~17:30Z).
+Automation 1734200001012 (kantoor_adaptieve_verlichting), traces kept 5 (19:45Z..20:05Z), all finished at action/3/choose/3/sequence/2.
+Trace 20:00Z computes kelvin 2300 = the expected 20:00Z value (canary 19-11: 20:00=2394 local-time table; 21:00 local = 2300). So the curve computes right; it was not applied to a lit lamp.
+Verdict: unobservable on the lamp; computed value correct. Check moved to the next lit workday evening.

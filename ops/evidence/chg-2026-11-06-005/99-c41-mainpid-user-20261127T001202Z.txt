@@ -1,0 +1,2 @@
+measured 2026-11-27T00:12:02Z
+MainPID 39240 user vdh-sampler uid   957 ; id vdh-sampler

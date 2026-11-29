@@ -1,0 +1,71 @@
+chg-2026-11-17-011 Argus review of driver fix F8 (requirement: argus-golive-r3hubble-20261123T070850Z.txt Q3)
+Reviewed: commit 06b0a1cb (branch golive/chg-2026-11-17-011-f8), parent 38cde6c2 = origin/main. Read-only review; AGR-109: tests are the gate.
+
+VERDICT: GO with conditions, for DRIVER sha256 d59034024692442fb1d01c76d63b341ae6b5714fabb928df9d0351c8dad7dec2 only.
+
+Re-measured (2026-11-23 ~07:15-07:22Z):
+- sha256 of the worktree file and of git show 06b0a1cb:hack/ops/chg-2026-11-17-011-golive.sh = d5903402...dec2; 38cde6c2 version = de899da2f07f2f86...
+- Snippet suite, absolute driver path, PATH=/opt/homebrew/bin first: "DRIVER SNIPPET TESTS 139/139 passed", rc 0.
+- Mutation (same suite against the de899da2 driver from 38cde6c2): "94/139 passed", rc 1. 45 FAIL lines, 0 of them non-F8.
+- /opt/homebrew/bin/python3 -V = Python 3.15.2. HACK="$SRC/hack/ops" comes from git rev-parse, so it is absolute.
+- Live shape check (read-only hubble observe --last 400 --namespace family-ai -o json, hubble CLI 1.19.3):
+  - 525 lines, all keys [flow,node_name,time], stderr 0 bytes.
+  - p1 and p3 carry workloads[0].name "hermes-profiel-1" / "hermes-profiel-3" (Deployment).
+  - DNS L7 keys include query and ips.
+  - time is RFC3339 with nanoseconds; the stubbed shapes match.
+- Live 45 s follow capture (read-only): 432 lines, stderr 0, 0 lost_events, jq -s parsed after the kill (no truncated last line).
+- cilium-config: monitor-aggregation medium, flags all, interval 5s.
+- hubble 1.19.3 printer.go: jsonpb NODE_UNAVAILABLE and NODE_ERROR events go to STDERR, so they RED the run via stderr_lines. lost_events go to STDOUT, where F8 treats them as info only.
+
+Q3:
+- a) MET. The stream starts before the push of B and is gated before it (R3: alive, >= 1 line, stderr empty). It stops at TURN_E+30. RED if it died (HALIVE) or wrote 0 lines.
+- b) MET. FORWARDED p3 -> api.anthropic.com (by name or by DNS-answer IP) inside the tcp-test window AND inside the go turn.
+- c) MET as written. 0 FORWARDED from hermes-profiel-[124] to the name or to any IP labelled by a DNS answer. DROPPED is info only.
+- d) MET. No 2>/dev/null on any hubble observe. stderr goes to a 0600 file and any line is RED. The --since queries are gone.
+- e) MET in substance. The positive control is p3 -> Studio 172.16.2.200:443 FORWARDED (an L4 egress flow, stronger than a DNS flow), and the p3 egress kinds, kube-dns included, are logged.
+
+Fail-closed walk:
+- Capture dies mid-run: RED (HALIVE 0).
+- Relay or node error: stderr line, RED.
+- Port-forward dies: the hubble stream errors to stderr, or the stream stalls and the positive flows go missing. Both RED.
+- Non-JSON line or truncated line: jq error, empty HJ, RED.
+- Empty DNS answer: no IPs and only the name can match, so p3 has 0 flows, RED.
+- Missing TURNSTART: null window, RED.
+  - Only T0=null with T1 present would admit the tcp-test flows (jq: number >= null is true).
+  - The turn script cannot print TURNEND without TURNSTART, so this path is unreachable.
+- Residual fail-open #1: lost_events in the stream (Hubble ring buffer or perf ring) are only counted as info. A lost p1/p2/p4 FORWARDED flow would pass. -> C1.
+- Residual fail-open #2: a stream that stalls silently after the turn's p3 flows (half-open port-forward) is still "alive" at the stop. That makes the negative check blind for the 30 s tail. -> C2.
+
+Misattribution:
+- No path found that attributes p1/p2/p4 to p3. The workload name is an exact match (^hermes-profiel-[124]$), and the source namespace must be family-ai. Reply flows have a world source and are excluded.
+- Residual: p1/p2/p4 traffic to an API IP that is in no DNS answer in the capture, and has no destination_names, would not be seen.
+  - destination_names comes from the per-endpoint FQDN cache, so it is absent for p1/p2/p4.
+  - This is low risk: they are policy-blocked and tested as blocked at R3. Recommendation R1.
+
+Windows:
+- tcp test: HT0/HT1 come from the Mac clock and the flows from node clocks, so a 2 s slack is right. The tcp test and the turn are separated by 3 blocked tests (8 s timeout each) plus canary setup, so the slack cannot merge the two windows.
+- go turn: 0 s slack is correct. The Mac clock is NOT involved here.
+  - TURNSTART/TURNEND are time.time() in the open-webui pod (node clock, round 3 decimals). Hubble stamps on p3's node. Both are Talos nodes on NTP 162.159.200.1, so the skew is in milliseconds.
+  - The p3 SYN follows TURNSTART by at least one HTTP hop.
+  - Under medium aggregation the new connection's first packet is always traced.
+  - A p3 connection reused from before TURNSTART would give a false RED. That is fail-closed and not expected: there is no p3 app call between B and the turn.
+
+Other behaviour changes:
+- Every local python is now /opt/homebrew/bin/python3; the driver exits 2 if it is missing.
+- The dry run gains a blocked-check of p3 -> api.anthropic.com:443.
+- on_exit and rollback_core call hub_kill. The push-refused exit path goes through on_exit.
+- No other logic changed in the diff.
+
+CONDITIONS (they do not change the approved sha; check them before reporting the go done, and treat a fail as R3 RED -> revert B+A):
+- C1: In the evidence line "Hubble live capture (F8): {...}", lost_events_info must be 0.
+- C2: The capture's last flow time must be >= TURNEND + 20 s. Check:
+  jq -r 'select(.flow)|.flow.time' $CACHE/hubble-go.json | sort | tail -1   (compare with TURNEND in $CACHE/turn-go.txt)
+- C3: The driver's own "driver sha256" log line reads d5903402...dec2.
+
+RECOMMENDATIONS (next driver revision, review once):
+- R1: Fold C1 and C2 into HUB_JQ .pass.
+- R2: Add an info count of FORWARDED p1/p2/p4 -> world :443 outside RFC1918.
+- R3: Guard a null $t0 on its own.
+- R4: Log the port-forward log size at the stop.
+Open point accepted: the shapes of the name and DNS-answer fields after B are only stubbed. The live DNS keys (query, ips) match the stubs, and a shape drift fails closed (0 p3 flows).
+-- Argus

@@ -1,0 +1,10 @@
+# chg-2026-10-07-007 client filter v2 (count=373) over the run reports published to the private exchange repo VDHICT/cluster-wires-exchange (read in the forge pod, main dddddb3), 20261126T115949Z, k8s-engineer. Counts and field/line category only; no text, no term.
+  reports/travel-vdh/20261126T115849Z.json (noon 0e4a7d4) (json): 19 values/keys checked, 0 hits
+  reports/travel-vdh/20261126T115849Z.log (noon 0e4a7d4) (log): 28 lines checked, 0 hits
+  commit message of 20261126T115849Z (log): 2 lines checked, 0 hits
+  sha256 json 402ddcc10068c060 log 7b1bb49f901dfc03 (prefixes)
+  reports/travel-vdh/20261126T085334Z.json (morning b98eae4) (json): 19 values/keys checked, 0 hits
+  reports/travel-vdh/20261126T085334Z.log (morning b98eae4) (log): 31 lines checked, 0 hits
+  commit message of 20261126T085334Z (log): 2 lines checked, 0 hits
+  sha256 json 9a1a69a0ad0547f0 log e89aad336a8d0c45 (prefixes)
+  pod log of the noon run (scratch): pod log (log): 33 lines checked, 0 hits

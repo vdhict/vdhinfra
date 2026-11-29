@@ -1,0 +1,32 @@
+# Argus delta review chg-2026-11-06-005: qemu without -daemonize + strict console order (commit 063a48ef, base 704fd390 = origin/main)
+# Read-only. No push, no box, no rm. AGR-109: tests are the gate.
+VERDICT: GO with conditions. New C1 = hack/forgejo-runner/vdhwslin01/provision.sh sha256 3e46ce6b4dd51d829a20ab3f2b878be08ad64ad51fc958922305c2e8f45e1d07 (commit 063a48ef), wrapper vdh-provision-tonight f66506ecf6b982c6985c38b11a5f992029f47c5be4143ca23a2c46343190fb47, install-window.sh c65474c403e98005ca95a005e1eb5df97fa89e63ce5616f31340701707e02412 (DROPIN_SHA256 unchanged 108c432d...). Supersedes c22e8288.../8a96b687.../72f8881e... (argus-markers-20261124T083139Z.txt).
+
+Evidence:
+- git ls-remote origin refs/heads/main = 704fd3909fd0; git rev-parse 063a48ef^ = 704fd390.
+- git show 063a48ef:<path> | shasum -a 256: provision.sh 3e46ce6b...1d07, vdh-provision-tonight f66506ec...fb47, install-window.sh c65474c4...2412. Match the pins in the diff.
+- git diff --name-only 704fd390 063a48ef: 13 files, all under hack/forgejo-runner/vdhwslin01/ (grep -v of that prefix -> rc=1, nothing outside).
+- Argus re-run on git archive of 063a48ef, SHELLCHECK=shellcheck 0.11.0 (mise install): bash tests/run-all.sh rc=0; "golden console tests: 15 passed, 0 failed", "qemu start tests: 14 passed, 0 failed", ALL GREEN.
+- --check-console on real logs: run 3 (25-...log) "finished x1, power down x1, panic/restart x0, GRUB line 1, banner line 5, last kernel line 1470" rc=0; run 4 (35-...log) same shape, last kernel line 1457 = power down, rc=0.
+- Heph repro 40-.../repro-20261124T084223Z.txt: A (sandbox+spawn=deny+-daemonize) rc=1, no console, no pidfile, 0 stderr bytes; C (bash &) pidfile written, console exists; D (spawn allowed, elevateprivileges=deny) rc=1. Matches 39-pass2-diagnosis (vl.c: sandbox applied before os_daemonize fork/setsid).
+- New fixtures (5 F1 probes) grep for private keys, ssh pubkeys, SHA256 fingerprints, 172.16./192.168., forge domain -> no hits.
+
+Q1 Sandbox strength: unchanged. The -sandbox string is byte-identical context in both scripts (vm-dispatch start_vm line; vm-golden-build common[] array), and tests/qemu-start.test.sh asserts it per file. seccomp is installed by qemu on itself; the parent does not affect it. Privileges unchanged: -daemonize never changed uid (no -runas anywhere). vm-dispatch runs under forgejo-runner-vm.service User=runner, NoNewPrivileges=yes, CapabilityBoundingSet= (empty), KillMode=control-group (provision.sh lines 878-918); vm-golden-build runs via 'runuser -u runner --' (provision.sh line 1338). With -daemonize qemu would have stayed in the same uid and the same cgroup; the only process-tree delta is same session/pgid as the dispatcher and inherited stdout/stderr (stdin </dev/null) -> qemu stderr now reaches the journal: a diagnostic gain, no new privilege. No stdio chardev/monitor (-nodefaults, -display none, serial to file), so foreground stdio is not a control channel.
+Q2 Kill-by-pid: acceptable. qemu_pid/vpid come from $! (our own child, not the pidfile); qemu_started only accepts the pidfile when it equals $!, so a stale or foreign pidfile is never success (test c). Residual: bash reaps async children, so after qemu dies and before 'wait', the pid is free and a later kill could in theory hit a reused pid; that needs a full pid_max wrap within seconds, and the signaller is uid runner without capabilities, so only runner-owned processes are reachable. Informational (F4), no action today.
+Q3 F1: closed. Exactly one of each marker (ng/nk/nf/np == 1), strict line order grub < banner < finished < power down, power down == last '[ t ]' kernel line, zero 'Kernel panic'/'reboot: Restarting system' anywhere. All three Q2 probe shapes from the markers review plus panic and kernel-line-after-power-down are fixtures and fail; real run 3/4 logs pass.
+Q4 Scope: only the stated files; pins, sources, embedded provision.sh in sync (run-all "provision.sh in sync with sources" passed). Nothing touches sudoers drop-in, nft guard, or the unit.
+
+Findings (non-blocking):
+F2 low  (carried) pass 2 still does not prove cloud-init success or the job image; covered today by C5.
+F3 low  qemu writes -pidfile right after option parsing/daemonize stage, before backends and machine init, so qemu_started proves "qemu got past the sandbox", not "VM booted". A later qemu exit (e.g. KVM open failure) shows as "no ssh in the verify boot"/"VM ssh did not come up in 180s" without qemu's rc. Fix next touch: in the ssh wait loops, 'kill -0 $vpid || { wait; log rc + console tail; exit 1; }'.
+F4 info pid reuse window as in Q2; optionally check /proc/$pid/comm == qemu-system-x86 before kill.
+F5 info repro ran qemu 11.1.3, the box has 11.1.2 (39-pass2-diagnosis). The fix removes -daemonize entirely, so it does not depend on the version.
+
+Conditions for today's team boot (before 17:00 local):
+C1  Stage provision.sh 3e46ce6b...1d07, wrapper f66506ec...fb47, install-window.sh c65474c4...2412 (pins refuse other bytes). Anything pinned to c22e8288/8a96b687/72f8881e or older is void. Fast-forward push 063a48ef to main (base 704fd390); right before the push re-check 'git diff --name-only origin/main 063a48ef' and + lines. If main moved, stage by sha (git show 063a48ef:path), never from the worktree.
+C2  Unchanged from 04-11.
+C3  Unchanged: nsswitch 'sudoers' absent or 'files' only, else stop.
+C4  Unchanged: post-run-checks + fresh 'LC_ALL=C sudo -l -U runner' readback into write-once evidence.
+C5  As in markers: golden build log + build-console.log into evidence with the full pass 1 console line (now incl. "finished x1, power down x1, panic/restart x0 ... last kernel line M" with M = power down line), the node:24-bookworm@sha256:e7add2a4...d413 pull line in the build console, and the verify boot green; add verify-console.log to evidence. On FAIL: stop, power off, no retry loop and no further qemu flag change (no -daemonize, no dropping or loosening -sandbox, no OVMF, no accel change) without a new review.
+C6  Unchanged: first job VM after registration: vm-console.log shows 1 GRUB boot and a kernel banner; job.qcow2 absent after the job/power-off.
+— Argus

@@ -1,0 +1,12 @@
+"""Boolean-only client filter v2 over the + lines of a git range. Prints count of terms and hit=True/False only."""
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])          # ~/pka-chase/bin
+import client_filter as cf
+terms = cf.load_terms(sys.argv[2])
+gitdir, rng = sys.argv[3], sys.argv[4]
+d = subprocess.run(["git", "-C", gitdir, "diff", "--no-color", "-U0", rng], capture_output=True, text=True, check=True).stdout
+plus = [l[1:] for l in d.splitlines() if l.startswith("+") and not l.startswith("+++")]
+# also the commit messages of the range
+msgs = subprocess.run(["git", "-C", gitdir, "log", "--format=%B", rng], capture_output=True, text=True, check=True).stdout
+hit = any(cf.hits(t, terms) for t in plus + msgs.splitlines())
+print("client filter v2 (count=%d) range %s plus_lines=%d hit=%s" % (len(terms), rng, len(plus), hit))

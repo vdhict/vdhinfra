@@ -1,0 +1,8 @@
+chg-2026-11-22-004 C1 prestate 20261122T0524Z (account email, server id, sid stripped)
+Package OAuthService 1.3.0-0220: status=running, dependent_packages=null
+SYNO.OAUTH.Client list: total 0; SYNO.OAUTH.Token list: total 0
+SYNO.Core.OAuth.Server get: enabled=true (OAuthService token verify endpoint)
+SYNO.Core.Directory.OIDC.SSO: unconfigured (all empty); SSO.Setting sso_default_login=false
+QuickConnect: enabled=true, region=de, alias=VDHNAS01, relay_enabled=true
+QuickConnect.Permission: mobile_apps, cloudstation, file_sharing, dsm_portal all enabled
+Conclusion: no registered OAuth client/token/SSO use, no dependent package -> stop OAuthService (step 2)

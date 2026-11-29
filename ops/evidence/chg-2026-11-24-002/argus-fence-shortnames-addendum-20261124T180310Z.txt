@@ -1,0 +1,8 @@
+Argus addendum to argus-fence-shortnames-20261124T175556Z.txt. Written 20261124T180310Z. No term, name or digest.
+FINDING (high, rollout scope): the scheduled chase on the Mini is not on the v2 fence at all.
+- launchd com.sander.pka-chase (loaded, daily 09:13) runs /Users/sheijden/pka-chase/bin/run.sh, deployed copy dated 2026-10-12 (build_client_terms.py sha256 prefix a1a1eb8ed80d).
+- run.sh line 14-17 builds and uses ~/.config/pka-chase/client-terms.sha256; that file's header is "v1"; grep -c hmac in the deployed client_filter.py and build_client_terms.py = 0 (unkeyed digests, the scheme Argus chg-2026-11-02-002 F2 rejected).
+- So the rotation to ~/.config/pka-chase/v2 and 11087df do not reach the running chase; neither 8fb29ff/708a54b reached it either. Mack's working copy ~/.team-work/2026-11-24-chase-rotatie/bin/build_client_terms.py equals 11087df.
+- com.sander.pka-chase-c1 / -c2 also loaded; their term source not checked here.
+CONDITION C5 (added to the GO): "rolled out" means ~/pka-chase is replaced by main at the reviewed commit, run.sh points at ~/.config/pka-chase/v2/client-terms.sha256 with hmac-key+sentinel, the v1 file is moved to a retired dir, and one dry chase run shows the fence loaded (count only) and fails closed when the v2 list is moved away. Check c1/c2 the same way.
+— Argus

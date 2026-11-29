@@ -1,0 +1,21 @@
+# chg-2026-11-24-002 Larry 080542 Mack C2+C3 e09b6ed, verify. Measured 20261125T070845Z on vdhmini01. Read-only on the trip-autopilot repo.
+## chain
+e09b6ed = e09b6ed470e0bce31d6bfbc9f97e83f150afe198; parent a20f3a50d5a6dd19985a8b6b0c2831bd226b3655 (a20f3a5 full: a20f3a50d5a6dd19985a8b6b0c2831bd226b3655)
+rev-list a20f3a5..e09b6ed: e09b6ed470e0bce31d6bfbc9f97e83f150afe198 (1 commit); local branch mack/2026-11-25-deploy-hardening = e09b6ed470e0bce31d6bfbc9f97e83f150afe198
+   SPEC.md                     |  2 +-
+   deploy-to-mini.sh           | 13 +++++++------
+   tests/test_deploy_script.py | 40 ++++++++++++++++++++++++++++++----------
+   3 files changed, 38 insertions(+), 17 deletions(-)
+## suite (scratch git clone, detached at e09b6ed; PATH /opt/homebrew/bin first, Python 3.15.2, python3 -m unittest discover -s tests -t .)
+  Ran 68 tests in 0.249s
+  OK
+  note: on a plain git archive (no .git) the same suite gives Ran 68, FAILED (failures=2): test_deploy_script needs a git work tree (deploy-to-mini.sh runs git rev-parse). Not a code defect; the a20f3a5 archive run of 06:17Z predates these two tests.
+## C2/C3 read by hand
+  C3: deploy-to-mini.sh e09b6ed lines 12-15: TV ref guard (rev-parse --verify ^{commit}, exit 1) now BEFORE the first git archive|ssh write; both remote unittest runs use out=$(...) || { tail -15 >&2; exit 1; } instead of '| tail -1' (sh has no pipefail; the capture-and-test form is the equivalent fail-stop).
+  C2: SPEC.md 1 line changed (TA-20 wording).
+## client filter v2 (chase client_filter.load_terms, boolean only)
+  terms=373 range=a20f3a5..e09b6ed plus_lines=38 plus_hit=False msg_hit=False tree_files=55 tree_lines=5174 tree_hit=False tree_hit_locations=none
+  control (previous head): terms=373 range=d164dfc..a20f3a5 plus_lines=2753 plus_hit=False msg_hit=False tree_files=55 tree_lines=5153 tree_hit=True tree_hit_locations=SPEC.md:61
+  => the SPEC.md:61 tree hit Argus E4 recorded on a20f3a5 is gone on e09b6ed (full tree hit=False).
+## gitleaks
+  gitleaks 8.30.1 (mise) a20f3a5..e09b6ed: 1 commits scanned.;no leaks found;

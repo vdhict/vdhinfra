@@ -1,0 +1,4 @@
+wq-081 passive re-measure (counts only), 2026-11-24T09:17:50Z
+mobile_app refresh tokens 5 | used after 2026-11-22T00:44Z 3 | latest last_used_at 2026-11-24T07:18:59.097204+00:00
+HA log (current pod), counts:
+  invalid client id 0 | invalid_grant 0 | login attempt failed 4

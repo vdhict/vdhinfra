@@ -1,0 +1,93 @@
+# chg-2026-10-07-007 travel-vdh shadow counts, 20261126T205502Z, k8s-engineer. Counted by script (tools/count.py, c8383dd version; masked-domain hash suffix removed from this file) from the six pod logs kept in the Mini scratchpad (not in a repo). Counts, allowlisted sender domains (others masked) and fixed reason categories only. No model.
+## 21-11 travel-vdh-manual-202611211138 (v13 3bf1cee4, travel b510f6a)
+  summary: {'mode': 'dry run', 'listed': 1969, 'travel': 80, 'read': 80, 'parsed': 8, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 72, 'removed': 0}
+  dry run nothing written: True
+  runner: {'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: (line absent in this version)
+  legs: {'flight KL': 4}; items: {}; trips: {}
+  unparsed per domain (72): tripit.com 21, sg.booking.com 20, infos-klm.com 9, masked-domain-1 5, gmail.com 4, milesandsmiles.turkishairlines.com 3, booking.com 2, parkos.nl 2, news.parkos.com 2, parkos.com 2, onepagebooking.com 1, mail.turkishairlines.com 1
+  unparsed per reason: n/a (21-11 version logs the subject, not a reason)
+## 26-11 morning travel-vdh-stage-b98eae4-202611260853 (stage a1e45857, travel b98eae4)
+  summary: {'mode': 'dry run', 'listed': 2019, 'travel': 103, 'read': 23, 'parsed': 20, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 9, 'removed': 0}
+  dry run nothing written: True
+  runner: {'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: {'booking': 20, 'extras': 4, 'hotel_info': 3, 'marketing': 33, 'ops': 13, 'tripit': 24, 'unknown': 6}
+  legs: {'flight KL': 4, 'flight HV': 2}; items: {'train': 2, 'car': 1, 'hotel': 2}; trips: {'type=business mode=car': 1, 'type=business mode=flight': 2, 'type=business mode=train': 1, 'type=family mode=flight': 1}
+  unparsed per domain (9): gmail.com 3, mews.li 3, masked-domain-2 1, infos-klm.com 1, masked-domain-3 1
+  unparsed per reason (9): 6 no mail class for this sender and subject; 3 reply does not confirm the request
+  unparsed per domain x reason:
+    3 gmail.com | reply does not confirm the request
+    3 mews.li | no mail class for this sender and subject
+    1 masked-domain-2 | no mail class for this sender and subject
+    1 infos-klm.com | no mail class for this sender and subject
+    1 masked-domain-3 | no mail class for this sender and subject
+## 26-11 noon travel-vdh-stage-0e4a7d4-202611261158 (stage 2da9b089, travel 0e4a7d4)
+  summary: {'mode': 'dry run', 'listed': 2031, 'travel': 100, 'read': 19, 'parsed': 19, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 6, 'removed': 0}
+  dry run nothing written: True
+  runner: {'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: {'booking': 16, 'extras': 4, 'hotel_info': 3, 'marketing': 33, 'ops': 13, 'tripit': 25, 'unknown': 6}
+  legs: {'flight KL': 4, 'flight HV': 2}; items: {'train': 2, 'car': 1, 'hotel': 2}; trips: {'type=business mode=car': 1, 'type=business mode=flight': 2, 'type=business mode=train': 1, 'type=family mode=flight': 1}
+  unparsed per domain (6): mews.li 3, masked-domain-2 1, infos-klm.com 1, masked-domain-3 1
+  unparsed per reason (6): 6 no mail class for this sender and subject
+  unparsed per domain x reason:
+    3 mews.li | no mail class for this sender and subject
+    1 masked-domain-2 | no mail class for this sender and subject
+    1 infos-klm.com | no mail class for this sender and subject
+    1 masked-domain-3 | no mail class for this sender and subject
+## 26-11 afternoon travel-vdh-stage-d33085b-202611261450 (stage ce6e6494, travel d33085b)
+  summary: {'mode': 'dry run', 'listed': 2042, 'travel': 100, 'read': 21, 'parsed': 19, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 6, 'removed': 0}
+  dry run nothing written: True
+  runner: {'deny_list': 'configured, 8 domain lines, 1 label lines', 'stay_corrections_applied': 0, 'legacy_origin_matches': 0, 'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: {'booking': 18, 'extras': 4, 'hotel_info': 3, 'marketing': 33, 'ops': 13, 'tripit': 25, 'unknown': 4}
+  legs: {'flight KL': 4, 'flight HV': 2}; items: {'train': 2, 'car': 1, 'hotel': 2}; trips: {'type=business mode=car': 1, 'type=business mode=flight': 2, 'type=business mode=train': 1, 'type=family mode=flight': 1}
+  unparsed per domain (6): mews.li 3, masked-domain-2 1, infos-klm.com 1, masked-domain-3 1
+  unparsed per reason (6): 4 no mail class for this sender and subject; 2 parse refused: <exception, not shown>
+  unparsed per domain x reason:
+    2 mews.li | parse refused: <exception, not shown>
+    1 mews.li | no mail class for this sender and subject
+    1 masked-domain-2 | no mail class for this sender and subject
+    1 infos-klm.com | no mail class for this sender and subject
+    1 masked-domain-3 | no mail class for this sender and subject
+## 26-11 evening travel-vdh-stage-c8383dd-202611261750 (stage 0599787b, travel c8383dd)
+  summary: {'mode': 'dry run', 'listed': 2047, 'travel': 100, 'read': 21, 'parsed': 19, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 6, 'removed': 0}
+  dry run nothing written: True
+  runner: {'deny_list': 'configured, 8 domain lines, 1 label lines', 'stay_corrections_applied': 0, 'legacy_origin_matches': 0, 'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: {'booking': 18, 'extras': 4, 'hotel_info': 3, 'marketing': 33, 'ops': 13, 'tripit': 25, 'unknown': 4}
+  legs: {'flight KL': 4, 'flight HV': 2}; items: {'train': 2, 'car': 1, 'hotel': 2}; trips: {'type=business mode=car': 1, 'type=business mode=flight': 2, 'type=business mode=train': 1, 'type=family mode=flight': 1}
+  unparsed per domain (6): mews.li 3, masked-domain-2 1, infos-klm.com 1, masked-domain-3 1
+  unparsed per reason (6): 4 no mail class for this sender and subject; 2 parse refused: <exception, not shown>
+  unparsed per domain x reason:
+    2 mews.li | parse refused: <exception, not shown>
+    1 mews.li | no mail class for this sender and subject
+    1 masked-domain-2 | no mail class for this sender and subject
+    1 infos-klm.com | no mail class for this sender and subject
+    1 masked-domain-3 | no mail class for this sender and subject
+## 26-11 night travel-vdh-stage-0560ded-202611262053 (stage 4edc890d, travel 0560ded)
+  summary: {'mode': 'dry run', 'listed': 2052, 'travel': 100, 'read': 19, 'parsed': 19, 'auth_failed': 0}
+  totals: {'conflicts': 0, 'unparsed': 3, 'removed': 0}
+  dry run nothing written: True
+  runner: {'deny_list': 'configured, 8 domain lines, 1 label lines', 'stay_corrections_applied': 0, 'legacy_origin_matches': 0, 'exchange_published': 'files=2 markers=0', 'run_end': 'mode=shadow exit=0'}; events {'secrets_installed': 1, 'shadow_guard_loaded': 1, 'step_start': 1, 'token-acquired': 1, 'step_end': 1, 'exchange_published': 1, 'run_end': 1}
+  classes: {'booking': 16, 'extras': 4, 'hotel_info': 3, 'marketing': 33, 'ops': 16, 'tripit': 25, 'unknown': 3}
+  legs: {'flight KL': 4, 'flight HV': 2}; items: {'train': 2, 'car': 1, 'hotel': 2}; trips: {'type=business mode=car': 1, 'type=business mode=flight': 2, 'type=business mode=train': 1, 'type=family mode=flight': 1}
+  unparsed per domain (3): masked-domain-2 1, infos-klm.com 1, masked-domain-3 1
+  unparsed per reason (3): 3 no mail class for this sender and subject
+  unparsed per domain x reason:
+    1 masked-domain-2 | no mail class for this sender and subject
+    1 infos-klm.com | no mail class for this sender and subject
+    1 masked-domain-3 | no mail class for this sender and subject
+## Mack's questions (tools/mack2.py, target 0560ded log, baseline c8383dd log; field names validated against {hotel,ref,checkin,checkout}, lengths digits or ?)
+  unparsed lines: baseline 6, target 3
+  class counts baseline -> target (delta): booking 18->16 (-2), extras 4->4 (+0), hotel_info 3->3 (+0), marketing 33->33 (+0), ops 13->16 (+3), tripit 25->25 (+0), unknown 4->3 (-1)
+  mews.li per mail (baseline dates; target = still unparsed or not):
+    2026-11-03 mews.li | target: not unparsed (not refused, not unclassed; no per-mail class line in the log) | baseline was: parse refused: Mews confirmation incomplete, subject_len=48
+    2026-11-05 mews.li | target: not unparsed (not refused, not unclassed; no per-mail class line in the log) | baseline was: parse refused: Mews confirmation incomplete, subject_len=48
+    2026-11-06 mews.li | target: not unparsed (not refused, not unclassed; no per-mail class line in the log) | baseline was: no mail class for this sender and subject, subject_len=41
+  other unparsed lines in target (3):
+    2026-11-21 masked-domain-2 | no mail class for this sender and subject | subject_len=50 from_name_len=8
+    2026-11-23 infos-klm.com | no mail class for this sender and subject | subject_len=20 from_name_len=24
+    2026-11-24 masked-domain-3 | no mail class for this sender and subject | subject_len=30 from_name_len=9

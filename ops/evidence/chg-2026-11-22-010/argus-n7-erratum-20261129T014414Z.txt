@@ -1,0 +1,1 @@
+Erratum to argus-n7-20261129T014405Z.txt, measured 20261129T014414Z. M6 wording only: read it as "--skip for bartafel, keuken and arc_ultra (3 skips; sub is already on 2.1.1 and reads nothing to do)". The stray question text in M6 has no meaning. Verdict and M1-M9 unchanged. -- Argus

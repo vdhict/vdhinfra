@@ -1,0 +1,64 @@
+# Argus DELTA review: fixes to argus-merged-20261128T185844Z (R, M1, S1-S3). tsk-2026-11-20-949, chg-2026-11-20-100.
+# written 2026-11-29T04:51:08Z (date -u). Read-only. Roles only, no names, no chat content, no secret values. AGR-109: tests are the gate.
+# Inputs: bundle klaar-voor-atlas-2026-11-29-argus-b90ffbb, `shasum -a 256 -c SHA256SUMS` 5/5 OK (re-run by Argus). `git bundle verify` OK,
+#   requires b90ffbb2, ref mack/2026-11-29-argus-b90ffbb = 907428fb (= TIP.txt). Fetched into a scratch clone of family-ai-cluster.
+#   `git log b90ffbb..907428f` = 2 commits (e280264, 907428f). `git diff b90ffbb 907428f | shasum -a 256` = dbc59036... = shipped .diff.
+#   `git show 907428f:owui/maak_document.py | shasum -a 256` = 4b6dcee7... (unchanged = LIVE p1-p4). 10 files, +205/-20, no function change.
+VERDICT: GO WITH CONDITIONS. R, M1, S2, S3 closed. S1 closed in code (fail-closed) but the planned test-account domain does NOT match (D1).
+
+## R (rollback keeps p4): CLOSED
+- bin/owui-document kent_profiel_4(REV): `git show REV:bin/owui-document`, True iff every EXTRA_PROFIELEN id ("hermes-agent-profiel-4") occurs
+  in REV's script. Reads REV, not the working tree. git error -> sys.exit before any write (called at L261, writes at L264+) = fails closed.
+- Argus measured kent_profiel_4: 29708a7 True, b90ffbb True, d49d5d2 False, 0a86b93 False. `git show REV:bin/owui-document | grep -c
+  hermes-agent-profiel-4`: d49d5d2 0, 0a86b93 0, 29708a7 1, b90ffbb 1 (no comment-only false positive in the old revisions).
+- Fall direction: a wrong True keeps action+block on p4 with REV's function (p4 = owner's adult profile; same function row p1-p3 get) and
+  the read-back then checks p1-p4 (verifieer gets alle_profielen); a wrong False strips p4 = the old, already reviewed behaviour. Neither
+  direction widens access. Detection keys on the deploy script, not on TOEGESTANE_GROEPEN in REV's function; a REV whose script lists p4
+  but whose function lacks owui-profiel-4 would show p4 a button that refuses (fail-closed). Acceptable.
+- Tests (Argus re-run, scratch clone 907428f, PYTHONDONTWRITEBYTECODE=1): the 3 new R tests ok (plan + two fake-API main() runs: b90ffbb
+  keeps p4 actionIds+KOP; d49d5d2 strips p4, p1 keeps). Two new unit mutants (kent_p4 branch, detection -> False); M_E2E updated to strip_extra.
+- LOW (next change): REV goes unvalidated into `git show REV:path`; a REV starting with "-" is parsed as a git option. Operator-only input.
+  Add `git rev-parse --verify --end-of-options REV^{commit}` first.
+- NAAM/BESCHRIJVING still from the working tree (LOW from 28 Nov, unchanged). R2 route (clean checkout of 29708a7) remains the preferred rollback.
+## M1 (README): CLOSED
+- README: "Never run `git revert -m 1` on the merge b90ffbb ... Roll back by applying 29708a7: plain bin/owui-document from a clean checkout
+  of 29708a7, or --terugdraaien-naar 29708a7". Matches R2. Note: the README code block above still shows `--profielen profiel-1` for
+  owui-document (valid there; only owui-startscherm lost --profielen).
+## S1 (startscherm default + Codex judge): CLOSED in code, D1 open
+- bin/owui-startscherm: --profielen removed; modellen_van([]) -> sys.exit before od.Api is built. Test runs the script with --dry-run and no
+  --model: rc != 0, "--model" in stderr. eval/schermtest_omgeving.py builds explicit --model args only for its own LOCAL harness.
+- Judge gate: eval/testaccount.is_testaccount: lower+strip, exactly one "@", non-empty local part, domain part `== "test.invalid"` (EXACT
+  string equality on the whole domain, not a suffix). Argus probe: x@test.invalid True, X@TEST.INVALID True, x@contest.invalid False,
+  x@sub.test.invalid False, x@test.invalid. False, teamtest-v@teamtest.invalid FALSE.
+- Source of the email: schermtest.sessie_is_testaccount does fetch('/api/v1/auths/') in the logged-in page with that page's own session
+  token -> Open WebUI returns the server-side user record for the token used for the chat. Not client-supplied. Any exception, non-2xx or
+  empty email -> False -> judge "regels". The only beoordeel_codex call site (schermtest.py L594) sits behind this gate
+  (`git grep beoordeel_codex` = definition + one call). Behaviour test exists but SKIPPED here (no Playwright in Argus venv); builder output
+  shows "Beoordelaar codex geweigerd ... terug naar de regels" for a non-test session.
+- D1 (medium, functional, fail-closed): chg-2026-11-28-114 proposal-20261128T154548Z.json plans emails `<name>@teamtest.invalid`. Domain
+  "teamtest.invalid" != "test.invalid" -> the judge would stay OFF for both test accounts (safe, but the screen test silently loses its judge).
+  RECOMMENDATION: use exactly domain `test.invalid` (RFC 6761 reserved, never deliverable, so no real account can legitimately hold it), with
+  role-only local parts matching the lldap uids: `teamtest-v@test.invalid` and `teamtest-k@test.invalid`. Amend the 114 proposal before
+  signature/apply; no code change needed. (Alternative: change TEST_DOMEIN to "teamtest.invalid" + test = new delta review. Not preferred.)
+- LOW (residual): the gate trusts whatever email the identity source sets. Before the first live Codex run, read back that a non-admin
+  cannot change their own mail (lldap self-service and Open WebUI profile update). Next change: also bind to an allow-list of the exact
+  two test emails or to group owui-profiel-test*, so a stray admin email edit cannot open the judge.
+## S2 (kunnen.json): CLOSED
+- mogelijkheden bijlage "kan" now "(Word, PDF of tekst, ...)"; "een Excel- of PowerPoint-bijlage lezen (dat komt later)" added to altijd_niet
+  for volwassen and kind. Test: wel-part has no excel|powerpoint, nog-niet part has it, for both kinds. ok.
+## S3 (kids text): CLOSED
+- blok(): kind -> "...bied dan alleen aan om een ouder te vragen."; volwassen keeps "beste omweg". Test asserts "een ouder" in, "beste omweg"
+  out for kind, in for volwassen. ok.
+## Tests re-run by Argus
+- `python -m unittest` 3 R tests + tests.test_startscherm: "Ran 27 tests ... OK (skipped=1)" (Playwright behaviour test skipped).
+- NOT re-run by Argus: full 151-test suite, mutation runner (venv lacks python-docx; the docx guard forbids running without it). Builder
+  tests-uitvoer.txt ("Ran 151 tests ... OK") accepted. S4/S6 not in scope, unchanged.
+## Conditions
+C1 D1: amend chg-2026-11-28-114 to `teamtest-v@test.invalid` / `teamtest-k@test.invalid` (or equal exact domain test.invalid) before apply;
+   after creation read back via /api/v1/auths/ as each test account that is_testaccount() is True, and as one family-role account False.
+C2 Before the first `--beoordelaar codex` live run: run the Playwright behaviour test (test_run_taken_stuurt_alleen_een_testaccount_naar_codex)
+   in the screen-test venv, not skipped; plus the LOW self-service email read-back above.
+C3 owui-startscherm on p1-p4 still only after the test-profile screen test (my R5/S4 of 28 Nov stand); always with explicit --model.
+C4 Function rollback rule unchanged: R2 (clean checkout of 29708a7). --terugdraaien-naar 29708a7 is now also acceptable from 907428f.
+C5 LOW items (REV validation, allow-list binding, opruimen TYPEN/GROEPEN from 28 Nov) in the next change.
+-- Argus

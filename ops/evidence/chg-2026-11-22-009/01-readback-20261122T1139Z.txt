@@ -1,0 +1,7 @@
+chg-2026-11-22-009 exception list readback, measured 2026-11-22T11:39:20Z
+commit d13241ea on origin/main; Flux ks ha-config-entry-exporter applied d13241ea; rollout OK
+exporter /metrics: 9 ha_config_entry_exception_active lines; ha_config_entry_exceptions_invalid 0
+Prometheus: count(ha_config_entry_exception_active==1) = 9
+HAConfigEntryNotLoaded input after exceptions (domains): powercalc, mealie, fully_kiosk, opentherm_gw (counts doubled for a few minutes by the old pod's series)
+unit test (local): valid->1, expired->0, >30d ahead->0, empty reden/bad date->invalid, missing file->no exceptions, broken JSON->invalid 1
+list: music_assistant(1), homewizard(2), ipp(1), twinkly(2), androidtv_remote(3); herzien 2026-12-22; device measurement ops/evidence/chg-2026-11-22-003/04-devices-measure-20261122T113536Z.txt

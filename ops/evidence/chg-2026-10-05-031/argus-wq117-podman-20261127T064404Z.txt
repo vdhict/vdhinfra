@@ -1,0 +1,46 @@
+Argus verdict wq-117 (card tsk-2026-11-04-901): podman build in the VDHICT job container fails "cannot clone: Operation not permitted"
+Measured 2026-11-27T06:44:04Z (date -u). AGR-109: tests are the gate. Read-only review; no writes besides this file + one change line.
+
+INPUTS (exact)
+- runner config: origin/main 4e440040 hack/forgejo-runner/vdhwslin01/provision.sh (sha256 8499cdd137842fe5..., = provision 8499cdd1 of Argus 26-11)
+  :24 forgejo-runner v13.2.1; :1365 privileged: false; :1366 options: "--add-host=${FORGE_HOST}:${ENVOY_FORGE_IP}"; :1367 valid_volumes: []
+  :1370 docker_host: "unix:///run/forgejo-runner/docker.sock"; labels provision.sh:73 docker / x86-linux -> docker://node:24-bookworm@sha256:e7add2a4...
+- README.md (same dir) "Runner mechanism": forgejo-runner one-job runs ON THE HOST (owner workstation), token 0600 on host; per job a fresh qcow2
+  overlay on the ro sha-pinned golden VM under unprivileged qemu/KVM, destroyed after the job; "the socket it mounts into job containers is the VM's own".
+- workflow: passkey-point 9e365c2 .forgejo/workflows/compliance.yml (blob 16c1a21c): runs-on docker, job container as root, env STORAGE_DRIVER=vfs,
+  BUILDAH_ISOLATION=chroot, apt-get install podman. No container.options.
+- earlier verdicts: changes.jsonl:4912 (03-11 15:08Z) C1 "first runner run proves podman builds 3 targets without privileged/socket; never fix by
+  --privileged/socket/DOCKER_HOST"; C2 job token 401/403 on forge /v2 push; C4 no *.oci.tar in artifact. :4850 rootless podman ruling (host builds).
+
+ANALYSIS
+- The error is the outer runtime refusing namespace creation: docker's default seccomp profile only allows clone/unshare with CLONE_NEW* flags when the
+  container holds CAP_SYS_ADMIN; Debian docker-default AppArmor additionally denies mount. buildah chroot isolation still unshares a mount namespace, so
+  root-in-container without SYS_ADMIN fails exactly like this. vfs/chroot alone cannot fix it.
+- Boundary today: per config :1370 + README the job container already gets the VM's docker socket (= root on the job VM). So inside the VM the job
+  container is NOT a security boundary; the boundary is the ephemeral VM + host nft table inet vdh_runner + runner systemd sandbox + qemu as uid runner.
+  Relaxing seccomp/AppArmor for this one job adds no reach beyond the VM. (Socket mount stated by config+README, not yet measured in a job: see P3.)
+- "Option 2 as a host label" is REJECTED: forgejo-runner runs on the workstation, so any ":host" label executes on the owner's desktop as uid runner,
+  outside the VM. A VM-level boundary is acceptable only as "the job container inside the job VM".
+
+VERDICT: GO WITH CONDITIONS. Option 2 is the accepted boundary (job VM); mechanism = option-1 options on this job only. C1 of 03-11 stands (no
+--privileged, no socket, no DOCKER_HOST/CONTAINER_HOST).
+CONDITIONS
+ W1 Options only in compliance.yml jobs.compliance.container.options; runner config.yaml, labels and provision.sh unchanged (readback: box config sha before = after).
+ W2 Allowed set only: --security-opt seccomp=unconfined, --security-opt apparmor=unconfined, --device /dev/fuse (only if fuse-overlayfs is used; with vfs drop it),
+    --security-opt systempaths=unconfined ONLY if the run proves it is needed (log the failing step first). A custom seccomp profile is preferred later, but its file
+    is read by the runner on the HOST -> needs a provision.sh change and its own review; not required now.
+ W3 Forbidden: --privileged, any --cap-add, --pid/--ipc/--network/--uts/--userns=host, -v/--mount, any other --device, DOCKER_HOST/CONTAINER_HOST, podman --remote,
+    any use of the mounted socket by the build. (--userns=keep-id is a podman run flag, not applicable to the outer docker container.)
+ W4 Build as a non-root user inside the container (useradd + /etc/subuid,/etc/subgid range, rootless podman, vfs or fuse-overlayfs); not root + SYS_ADMIN.
+ W5 No ":host" label, ever, on this runner. Nothing pushes (C1/C2 of 03-11), no registry credential, *.oci.tar not in artifact (C4).
+ W6 Any widening beyond W2 (or "it only works with --privileged") = stop, new review; never an automatic fallback.
+
+PROOF RUN (the run that closes wq-117): the compliance rerun of run 402 on the passkey-point commit that adds W1 options (record new run id + commit), green,
+3 targets built; the job log must print, before the build: id -u (non-zero for the build user), podman info rootless=true + graphDriverName, grep -E 'CapEff|Seccomp'
+/proc/self/status (CapEff = docker default 00000000a80425fb, Seccomp 0), env | grep -c -E '^(DOCKER_HOST|CONTAINER_HOST)=' -> 0,
+P3 test -S on the mounted socket path (records the socket fact), and the C2 job-token /v2 push probe -> 401/403. Host-side post-check after the job:
+VM overlay gone, config.yaml sha unchanged, nft vdh_runner drop counters reviewed (no RFC1918 accepts).
+Separate canary (scratch repo, not passkey-point): a job with container.options --privileged must show CapEff = default (runner ignores it); if it shows
+full caps, report as a finding on chg-2026-10-05-031 (workflow-level privilege) before any further repo is onboarded.
+— Argus
+ERRATUM 06:46Z (appended, nothing overwritten): in PROOF RUN read CapBnd (bounding set) = 00000000a80425fb for the root step and CapEff = 0 for the non-root build user; the canary checks CapBnd = a80425fb under --privileged.

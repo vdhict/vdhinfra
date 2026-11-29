@@ -1,0 +1,28 @@
+# chg-2026-11-22-001 P3 gate after roll-forward 20261122T004436Z
+version 2026.11.2 state RUNNING
+entries 180 {'loaded': 149, 'setup_in_progress': 7, 'setup_retry': 3, 'not_loaded': 19, 'setup_error': 2}
+  not-loaded ipp setup_in_progress 01JD75FX
+  not-loaded homewizard setup_retry 01JD87RX
+  not-loaded homewizard setup_retry 01JEY8PM
+  not-loaded androidtv_remote setup_in_progress 01JEY8YK
+  not-loaded twinkly setup_in_progress 01JF2702
+  not-loaded twinkly setup_in_progress 01JF89ZH
+  not-loaded androidtv_remote setup_in_progress 01JGXY33
+  not-loaded androidtv_remote setup_in_progress 01JGXY65
+  not-loaded mealie setup_error 01JK48CR
+  not-loaded music_assistant not_loaded 01JPT3NN
+  not-loaded fully_kiosk setup_in_progress 01JPTM45
+  not-loaded opentherm_gw setup_retry 01JQ4W11
+  not-loaded flightradar24 setup_error 01M2QBRX
+unifi 01JE19FZATZPVCZWB626NXPJXS loaded unique_id 
+trackers {('mobile_app', 'home'): 3, ('mobile_app', 'not_home'): 1, ('unifi', 'home'): 103, ('unifi', 'not_home'): 31, ('unifi', 'unavailable'): 66}
+automations {'on': 41, 'off': 16}
+unavailable entities total 611 of 3648
+zwave: ['loaded']
+auth errors since start: 0
+error lines by logger:
+  48 homeassistant.config_entries
+  48 homeassistant.components.sensor
+   2 pyotgw.connection
+   1 homeassistant.components.webostv
+   1 aiodhcpwatcher

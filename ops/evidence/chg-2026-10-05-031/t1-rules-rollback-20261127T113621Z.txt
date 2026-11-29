@@ -1,0 +1,4 @@
+Rollback chg-2026-10-05-031 T1 rules 20261127T113621Z (Heph). Branch rules: DELETE /api/v1/repos/<repo>/branch_protections/<rule_name> (url-encode * as %2A); tag rules: DELETE /api/v1/repos/<repo>/tag_protections/<id>.
+VDHICT/passkey-point-docs status=clean branch=[{"rule_name": "**", "id": 41}] tag=[{"name_pattern": "*", "id": 34}]
+mypka-bot/passkey-point-dotnet status=rolled back branch=[{"rule_name": "main", "id": 42}, {"rule_name": "**", "id": 43}] tag=[{"name_pattern": "*", "id": 35}]
+VDHICT/cluster-wires status=clean branch=[{"rule_name": "**", "id": 44}] tag=[]

@@ -1,0 +1,10 @@
+palamedes token rows before: 2
+old token file (revoked 20-11) moved aside, not deleted
+minted palamedes token chg-2026-11-24-003-demo-dce1f1e-20261125191055, value not shown, length 40
+scope readback (forge DB): write:package
+token file written mode 600
+sign run exit 0 (log ops/evidence/chg-2026-11-24-003/run4-20261125T1906Z/61-e2e-demo-dce1f1e-20261125T191055Z-sign.log)
+token file truncated to 0 bytes
+token rows left with name chg-2026-11-24-003-demo-dce1f1e-20261125191055: 0
+palamedes token rows after: 2
+token after delete: GET /api/v1/user -> HTTP 401

@@ -1,0 +1,37 @@
+== C2 k8s-engineer 20261126T084209Z host vdhmini01 podman 6.1.3/6.1.3
+tree cluster-wires 3966db9a35e1df21eb14a3379d0a483cc57c4221; image/ delta vs 73c860a: image/sources.lock 
+-- test target linux/arm64
+  rc 0 (08:42:09Z-08:43:31Z), log sha256 6e2cfcf93b09031624f53f9cf159c0fd7cef472a0a791d7d1c0a411e5c502327
+  Ran 105 tests in 0.260s
+  OK
+  Ran 38 tests in 0.027s
+  OK
+-- travel-vdh suite in the built test image, own venv, --network none
+  rc 0, Ran 105 tests in 0.231s OK
+-- tennis suite in the built test image (as v13)
+  rc 0, '251 passed in 2.21s' (v13: 251 passed)
+-- runtime target linux/amd64 + linux/arm64 -> localhost/cluster-wires:stage-travel-b98eae4
+  rc 0 (08:43:35Z-08:49:43Z), log sha256 28327bb691c92cc30be9be6c3feb43311a653c7d122977620e0dc9f22caf5c8a
+  amd64 child sha256:bc0e190885f8176585ba31fca7c1d98f73109e55af5fedfaeb3bf15e41f96bb3 id 3b4f0bbb2570af116a6da6512ff316cba09a2c5167b4739e925a77245b93f081: arch amd64 user 10001 entrypoint [/opt/cluster-wires/bin/wire-run]
+  arm64 child sha256:29bef7a8cd16c8982347db9d01b87b2b83c3c8fab352f74b33e2db86f5375afc id 03c23acf54f86168002689480b29884d6a291935e7217685eafd76fd7b121f90: arch arm64 user 10001 entrypoint [/opt/cluster-wires/bin/wire-run]
+-- loopback registry (registry:2 in the podman VM, 127.0.0.1:5056), push, read-back
+Trying to pull docker.io/library/registry:2...
+Getting image source signatures
+Copying blob sha256:ddcb6d98388d2ab9e73e34a33bc0795566eefbdc2be62c3d8e63f8d44d21d6ec
+Copying blob sha256:95459497489f07b9d71d294c852a09f9bbf1af51bb35db752a31f6f48935e293
+Copying blob sha256:9a6b3f59ebc2e050b970e37757f7a57120b76c52798fcf5aaf1dc6eb8d8e8b47
+Copying blob sha256:8bbaad1488a8714e2cc69c2d60095bc20bf1b00df2cbd398f4dc6a36e1abf207
+Copying blob sha256:bd39ca3613a666408241996cb540196c3a89d30375c8f12b33b9cd4fd7530e6f
+Copying config sha256:33eeff39e0aaabe61ca826fd7502396183462451be0783133e1a8fa944fc7350
+Writing manifest to image destination
+  pushed index sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343
+  index read-back re-hash sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343 OK
+  amd64 sha256:a58f6e6ac37b887f11eedfdf556a68e95265117d612d62499002453285c6332b re-hash OK, config sha256:3b4f0bbb2570af116a6da6512ff316cba09a2c5167b4739e925a77245b93f081 = built image id
+  amd64 /opt/wires: files 363, symlinks 6
+  arm64 sha256:bf5139497dfa620f1b35e0bbc6c8ef087dcea69d93c087f28ded3ab68d0fee52 re-hash OK, config sha256:03c23acf54f86168002689480b29884d6a291935e7217685eafd76fd7b121f90 = built image id
+  arm64 /opt/wires: files 363, symlinks 6
+  amd64 list == arm64 list
+  /opt/wires files (363) == build/src (path + sha256)
+-- amd64 smoke (qemu, --network none --read-only): travel-vdh module imports in its venv
+  import ok cryptography 50.0.2
+== C2 build done 20261126T085034Z; WANT=sha256:a1e45857cf5b368e40480c4c0d2e34d613aef20a55a1988d279983c91b8a5343

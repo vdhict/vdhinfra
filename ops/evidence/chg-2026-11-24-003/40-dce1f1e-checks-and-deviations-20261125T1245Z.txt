@@ -1,0 +1,12 @@
+# chg-2026-11-24-003 / tsk-2026-11-24-961: Mack dce1f1e checks, build, deviations. Written 2026-11-25T12:44:09Z by k8s-engineer (Heph)
+bundle ~/mypka-handoff/2026-11-25/mack-to-atlas-demo-node-base-dce1f1e.bundle sha256 d8c3d68b44ba6a5986bc344e8704b5d701101ac96f563c981dc04a152f6107a5 = Mack's; git bundle verify ok (prereq 8e24b22)
+commit dce1f1e2fff3301eed0213c92be16474c965e6d6 parent 8e24b221188eacf106323b415c3cfbd776880f13; diff = e2e/Containerfile, e2e/src/demo.ts, scripts/demo-video-render.ts only (69+/31-)
+file sha256: Containerfile 1848283c64118929a60ec0869f11f85e8042f39bba2dbf680256b6bbf1b6085b; demo.ts 912af1efc03e00ef85e2644407caa0fd1a0a6325b7912877bc0a473b42be603d; demo-video-render.ts 708837a194815f9483616f9b86d27d004db06c1163138c0438b332a7ef485e67 (both = vault copies)
+base digest in Containerfile = Mack's 4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 (ARG + label)
+client filter v2 (~/pka-chase/bin/client_filter.py, v2 terms): control 027e976 diff hit=True; dce1f1e diff hit=False; full tree 41/525 files hit, identical set to 8e24b22 (pre-existing), 0 in e2e/ or the render file
+gitleaks 8.30.1 on 8e24b22..dce1f1e: no leaks
+build (run2-20261125T1236Z/30-*-build.log): amd64+arm64, node v24.22.3, grype gate 0 hits outside ar-015 on both arches, C2 baseline real=0. BUILD OK.
+deviation 1: first build (20-*-build.log) hung 50 min in the C2 grep: blocked in open() on 5 stale named pipes (tokfifo-*) in this session scratchpad's wsl*/trash. Released by a non-blocking write-open, then moved with mv (nothing deleted) to ~/c2-holding-chg-2026-11-24-003-20261125/fifos. C2 scope NOT narrowed (root cause was the FIFOs, not ~/Code size).
+deviation 2: C2 baseline then counted one copied 20-10 subagent transcript in scratchpad/backup/rt as real (2 quoted headers, 0 key bodies); moved with mv to ~/c2-holding-chg-2026-11-24-003-20261125/. Classifier unchanged.
+deviation 3: disk-guard (net.vdhict.disk-guard, 30 min, disk 14% < 15%) ran podman image prune -af at 12:27Z and removed the first build's images; rebuilt into run2-20261125T1236Z/ (write-once, first records untouched).
+BLOCKED sign run (run2/31-*-sign.log): podman push 401 "invalid username/password". The palamedes write:package token was revoked on 20-11 (chg-2026-11-20-001, "new token only on Mack request"). Not pushed, not signed, no digest. Local list localhost/passkey-point-e2e:e2e-dce1f1e will be pruned again by disk-guard while disk < 15%.

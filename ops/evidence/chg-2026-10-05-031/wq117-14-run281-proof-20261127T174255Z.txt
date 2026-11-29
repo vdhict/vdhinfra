@@ -1,0 +1,16 @@
+chg-2026-10-05-031 wq-117: compliance run triggered by the push of bbafd6e (wq117-13). Heph. Written 2026-11-27T17:42:55Z. Source: forge DB (read-only), task log 51 (PROOF/gate/FAILING TEST lines only, timestamps stripped).
+run id 462, run number 281, ref refs/heads/mack/2026-11-27-wq117-r2-r5, sha bbafd6e, event push, created 17:38:49Z, task 51 started 17:38:50Z stopped 17:42:14Z, runner_id 34 (vdhwslin01). RESULT: failure (status 2).
+STEPS (status 1 success, 2 failure): 0 System packages 1; 1 S1 daemon is the job VM 1; 2 checkout 1; 3 Install dependencies 1; 4 T3 probe + C2 1; 5 Compliance report 2; 6 S4 no image archive 1; 7 Keep the report 1
+S1:  PROOF docker daemon Name=vdh-job-vm (must be exactly vdh-job-vm); S3 registry credential entries 0
+T3:  PROOF T3 refs/heads/probe/t3-462: refused by the forge (pre-receive hook declined), ref absent afterwards: PASS
+     PROOF T3 refs/tags/probe-t3-462: refused by the forge (pre-receive hook declined), ref absent afterwards: PASS
+     PROOF result=PASS (branch and tag push refused, refs absent)
+C2:  /v2/ with job token, scheme token http=401, scheme Bearer http=401; PROOF result=PASS
+REPORT STEP (5):
+  gate tests: PASS 663 tests: 648 pass, 0 fail, 15 skipped (node v24.21.0). FAILING TEST lines: none.
+  gate typecheck PASS; gate performance PASS; gate sast PASS; gate requirements-source PASS; gate sbom PASS (WARN image component hashes)
+  local image api, web, roster linux/amd64: built from bbafd6e, not pushed (3/3)
+  downloading grype 0.120.0 (linux_amd64) -> compliance generator failed: TypeError: fetch failed
+S4:  PROOF *.oci.tar files found: 0
+-> as expected: tests gate green (SEC-14 fixed); run red only on the grype download (R5 not in yet).
+REF CHECK after the run (17:42:40Z): branch table repo 8 name probe%: 0; release table tag probe%: 0; ls-remote forge-read refs/heads/probe/* + refs/tags/probe*: 0. No ref created.

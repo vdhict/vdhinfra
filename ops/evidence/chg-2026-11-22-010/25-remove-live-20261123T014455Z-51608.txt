@@ -1,0 +1,70 @@
+[01:44:55Z] chg=chg-2026-11-22-010 batch=remove mode=live run=20261123T014455Z-51608 main_pid=51608 bash=3.2.57(1)-release
+[01:44:55Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/25-remove-live-20261123T014455Z-51608.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014455Z-51608 pod-work=/config/.chg-2026-11-22-010/20261123T014455Z-51608 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.ouiDCN
+[01:44:55Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:44:55Z] window OK (local 02:44)
+[01:44:55Z] HA version 2026.11.2 state RUNNING
+[01:44:56Z] dashboards: map panel-maintenance dashboard-ruimtes dashboard-tsv dashboard-keuken + default
+command terminated with exit code 4
+[01:44:58Z]   dashboard 'default': config_not_found (auto-generated/none)
+[01:44:58Z] precondition: dashboard configs mentioning removed cards: 0
+[01:44:59Z] precondition: googlefindmy config entries: 0
+[01:45:00Z] precondition: googlefindmy entities: 0
+[01:45:00Z] precondition: googlefindmy top-level YAML keys: 0
+[01:45:00Z] precondition: ms365_calendar config entries: 0
+[01:45:00Z] precondition: ms365_calendar entities: 0
+[01:45:01Z] precondition: ms365_calendar top-level YAML keys: 0
+[01:45:01Z] precondition: scrypted config entries: 0
+[01:45:01Z] precondition: scrypted entities: 0
+[01:45:02Z] precondition: scrypted top-level YAML keys: 0
+[01:45:02Z] [config-template-card] resources: [{"id":"1470f994a8724fafb8dd872866c97f73","url":"/local/community/config-template-card/config-template-card.js?v=172177543136","type":"module"}]
+[01:45:03Z] [lovelace-navbar-card] resources: [{"id":"c6159362d5d3475ea8364ba9f7d7515d","url":"/local/community/lovelace-navbar-card/navbar-card.js?v=871106499161","type":"module"}]
+[01:45:04Z] [lovelace-expander-card] resources: [{"id":"5e33dc1a8b924aa787d6ff55c0cb245e","url":"/local/community/lovelace-expander-card/expander-card.js?v=677140532733","type":"module"}]
+[01:45:04Z] [weather-forecast-extended] resources: [{"id":"cde048aa989d44379e695cdebf278460","url":"/local/community/weather-forecast-extended/weatherforecastextended.js?v=990050137121","type":"module"}]
+[01:45:04Z] ERROR lines in current log: total 345; removed names: 0
+[01:45:05Z] resource deleted: /local/community/config-template-card/config-template-card.js?v=172177543136
+[01:45:05Z] resource deleted: /local/community/lovelace-navbar-card/navbar-card.js?v=871106499161
+[01:45:06Z] resource deleted: /local/community/lovelace-expander-card/expander-card.js?v=677140532733
+[01:45:06Z] resource deleted: /local/community/weather-forecast-extended/weatherforecastextended.js?v=990050137121
+[01:45:06Z] moved /config/www/community/config-template-card -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/www/config-template-card
+[01:45:07Z] moved /config/www/community/lovelace-navbar-card -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/www/lovelace-navbar-card
+[01:45:07Z] moved /config/www/community/lovelace-expander-card -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/www/lovelace-expander-card
+[01:45:07Z] moved /config/www/community/weather-forecast-extended -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/www/weather-forecast-extended
+[01:45:07Z] moved /config/custom_components/googlefindmy -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/cc/googlefindmy
+[01:45:08Z] moved /config/custom_components/ms365_calendar -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/cc/ms365_calendar
+[01:45:08Z] moved /config/custom_components/scrypted -> /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/cc/scrypted
+[01:45:09Z] resource readback: remaining matching resources 0
+[01:45:09Z] restart deferred: marker /config/.trash-chg-2026-11-22-010/restart-pending (next b1 run restarts and checks)
+[kiosk after dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk after dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk after dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk after dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken] result: PASS
+[01:45:30Z] [kiosk after dashboard-keuken/keuken] screenshot sha256 0582cf632140eb749799a53a6451b25122f791c51069560917def35073568d66 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014455Z-51608/kv-after-dashboard-keuken_keuken.png)
+[kiosk after dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster] result: PASS
+[01:45:51Z] [kiosk after dashboard-keuken/schoolrooster] screenshot sha256 85879100d844abdb0ed76984cf89cdc963c7998cff84c2db36a4453d4a4c486c (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014455Z-51608/kv-after-dashboard-keuken_schoolrooster.png)
+[kiosk after dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk after dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk] result: PASS
+[01:46:11Z] [kiosk after dashboard-keuken/netwerk] screenshot sha256 a5eae446591a1f3972271974cb533fe3b00225d2527cfefddcfd3fc2e42f7c81 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014455Z-51608/kv-after-dashboard-keuken_netwerk.png)
+[kiosk after dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor] result: PASS
+[01:46:32Z] [kiosk after dashboard-tsv/tsv_kantoor] screenshot sha256 943b70a5995422a90657cbe1c2cd44bcfa9f0be06e6ace3588e6fcbd62f09548 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014455Z-51608/kv-after-dashboard-tsv_tsv_kantoor.png)
+[01:46:32Z] NOTE marketplace still lists the removed repos (bookkeeping only). Trash: /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608 (cleanup later via a reviewed script)
+[01:46:32Z] RESULT remove live=PASS
+[01:46:32Z] done (20261123T014632Z)

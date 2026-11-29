@@ -1,0 +1,25 @@
+# chg-2026-11-24-003 B2 wq-154: STOP at the Job start + rollback, k8s-engineer, measured 20261127T070110Z (date -u)
+## what happened
+06:59:4xZ driver (main worktree 4e440040, PP_CI_NODE=vdhclu01node03): gate checks passed ('node vdhclu01node03: tainted, no sensitive pods'), target app c3b9b596 bundle f9573652..., ref 8f16166b bundle f64d1c80..., cidr group 2 WAN addresses (not printed), configmap/pp-ci-runner-3a12dacc51 created (C1 readback in cluster), job created
+07:00:28Z Job pod Pending: '0/6 nodes are available: 1 Insufficient cpu, 2 node(s) didn't match Pod's node affinity/selector, 3 node(s) had untolerated taint(s)'
+node03 cpu: allocatable 7950m, requested 4391m (55%) after the C3 evictions; Job request 4000m -> needs 8391m, short ~441m. Largest remaining requests are rook-ceph (cephfs ctrlplugin 650m, osd-2 600m, rbd ctrlplugin 400m, csi nodeplugins 300m+300m, mgr-b 250m).
+Making room = moving pods outside Argus C3 (rook-ceph CSI/mgr) or lowering the reviewed Job request = an unreviewed driver change. Deviation -> stop + rollback (Atlas brief).
+Never ran: the pod was never scheduled; no probe (C5), no input copied, no GO, no image pulled; raw dir empty.
+## rollback
+07:00:45Z driver stopped (rc 143); 07:00:50Z Job pp-ci-20261127t0700z-b2-c3b9b59 + ConfigMap pp-ci-runner-3a12dacc51 deleted; 07:00:54Z node03 untainted
+CiliumCIDRGroup pp-ci-house-wan: existed before (Heph 104 sec. 3), re-applied by the driver with the same source, left in place
+## C7 post-check readback
+pp-ci objects: configmap/kube-root-ca.crt 
+node03 taints: []
+ceph health: HEALTH_OK
+postgres16 primary=postgres16-2 ready=3/3 Cluster in healthy state (primary stays on postgres16-2: Argus C7 no switch back needed)
+dragonfly: dragonfly-0@vdhclu01node01 ready=true, dragonfly-1@vdhclu01node02 ready=true, dragonfly-2@vdhclu01node03 ready=true
+  cursus-gast/cloudflared-74c9565649-5zjrm vdhclu01node02 ready=true
+  cursus-gast/cloudflared-74c9565649-k8wzq vdhclu01node01 ready=true
+  network/external-dns-cloudflare-external-7f987f7d99-wshml vdhclu01node02 ready=true
+  network/external-dns-cloudflare-internal-dd496d7d4-wzsth vdhclu01node02 ready=true
+  network/external-dns-unifi-79dc45b76c-rh52c vdhclu01node02 ready=true
+  observability/unifi-exporter-799794c886-vg9rh vdhclu01node01 ready=true
+flux kustomizations not Ready: 0/142
+flux helmreleases not Ready: 0/70
+moved workloads 07:01:3xZ: raw dir 0 files; external-dns-cloudflare-external/-internal/-unifi 0 error lines (3 min), cloudflared 0 ERR, unifi-exporter 0 error

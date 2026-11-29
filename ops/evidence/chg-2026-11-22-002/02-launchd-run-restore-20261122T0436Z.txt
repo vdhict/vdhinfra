@@ -1,0 +1,11 @@
+measured 2026-11-22T04:36:27Z
+=== kickstart 04:33:53Z
+[claude-backup 05:33:54] starting backup of /Users/sheijden/.claude -> s3://mac-mini-backups/claude-2026-11-22.tar.gz
+[claude-backup 05:33:54] fetched minio creds
+[claude-backup 05:34:05] tarball 210506137 bytes sha256 3b67c9ab9985
+[claude-backup 05:34:09] post-check: s3://mac-mini-backups/claude-2026-11-22.tar.gz = 210506137 bytes
+[claude-backup 05:34:41] pruning 5264 objects dated before 2026-11-08
+[claude-backup 05:35:52] done; stamp written: /Users/sheijden/.local/state/claude-backup/last-success
+restore-test: download sha256 3b67c9ab9985 == x-amz-meta-sha256; extracted 2842 files; MEMORY.md sha256 050e333549aabec8 identical to live
+bucket after prune: v1 prefixes 2026-11-08..2026-11-18, 2026-11-20; v2 claude-2026-11-22.tar.gz
+launchd: last exit code 0

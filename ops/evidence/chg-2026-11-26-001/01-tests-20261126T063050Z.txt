@@ -1,0 +1,29 @@
+# chg-2026-11-26-001 tests 20261126T063050Z base=e7297cb5ab982de50742d0f271abe1cfe0134008
+== kustomize build + kubeconform kubernetes/main/apps/observability/kube-prometheus-stack/app
+build OK
+stdin - HTTPRoute alertmanager-heartbeat is invalid: problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json#' - at '/spec/hostnames/0': 'alertmanager.${SECRET_DOMAIN}' does not match pattern '^(\\*\\.)?[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+Summary: 6 resources found parsing stdin - Valid: 2, Invalid: 4, Errors: 0, Skipped: 0
+== kustomize build + kubeconform kubernetes/main/apps/database/influxdb/app
+build OK
+Summary: 2 resources found parsing stdin - Valid: 2, Invalid: 0, Errors: 0, Skipped: 0
+== kustomize build + kubeconform kubernetes/main/apps/storage/minio/app
+build OK
+Summary: 5 resources found parsing stdin - Valid: 5, Invalid: 0, Errors: 0, Skipped: 0
+== yamllint
+kubernetes/main/apps/storage/minio/app/helmrelease.yaml
+  53:30     error    too many spaces inside braces  (braces)
+  53:44     error    too many spaces inside braces  (braces)
+  67:26     error    too many spaces inside braces  (braces)
+  67:47     error    too many spaces inside braces  (braces)
+
+== helm template app-template 3.7.3 minio values: Ingress count
+0
+== + line scan (secrets/names)
++      enabled: false
++        enabled: false
++        enabled: false
++        enableAdminAPI: false
++        enabled: false
+== gitleaks
+[90m7:30AM[0m [32mINF[0m [1mscanned ~2255 bytes (2.26 KB) in 71.1ms[0m
+[90m7:30AM[0m [32mINF[0m [1mno leaks found[0m

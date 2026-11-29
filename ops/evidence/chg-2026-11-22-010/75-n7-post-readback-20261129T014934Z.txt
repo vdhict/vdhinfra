@@ -1,0 +1,28 @@
+=== n7 step5 post readback all 10 b4 entities + .28 (read-only, labelled) measured 2026-11-29T01:49:34Z
+update.verlichting_schuur_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.verlichting_schuur=off
+update.sonos_play_1_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_play_1=on
+update.sonos_achtertuin_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_achtertuin=on
+update.sonos_surround_linksachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_surround_linksachter=on
+update.sonos_surround_rechtsachter_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_surround_rechtsachter=on
+update.sonos_sub_firmware installed_version=2.1.1 in_progress=false latest_version=2.2.1  switch.sonos_sub=on
+update.sonos_eetkamer_firmware installed_version=2.1.1 in_progress=false latest_version=2.1.1  switch.sonos_eetkamer=on
+update.sonos_bartafel_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_bartafel=on
+update.sonos_keuken_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_keuken=on
+update.sonos_arc_ultra_firmware installed_version=2.0.0 in_progress=false latest_version=2.1.1  switch.sonos_arc_ultra=on
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_eetkamer 01:49:34Z: {"state":"on","last_changed":"2026-11-29T01:49:02.696954+00:00"}
+  EXPECT ok: HA switch.sonos_eetkamer on
+HA update.sonos_eetkamer_firmware 01:49:34Z: {"state":"off","installed":"2.1.1","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:49:34Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.1.1","fw_id":"20261026-151135/2.1.1-g07e9ad2","auth_en":false}
+  EXPECT ok: ver 2.1.1, auth_en false
+RPC sys [Sys.GetStatus] 01:49:34Z try=1: {"uptime":41,"restart_required":false,"cfg_rev":27,"reset_reason":3,"available_updates":{}}
+  EXPECT ok: restart_required false
+RPC switchcfg [Switch.GetConfig?id=0] 01:49:34Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+  EXPECT ok: initial_state match_input, in_mode follow
+RPC switch [Switch.GetStatus?id=0] 01:49:34Z try=1: {"output":true,"source":"init","apower":3.0}
+  EXPECT ok: output true
+RPC input [Input.GetStatus?id=0] 01:49:34Z try=1: {"state":false}
+  EXPECT ok: input false
+RPC wifi [Wifi.GetStatus] 01:49:34Z try=1: {"rssi":-66,"status":"got ip"}
+FAILS=0 DEVIATIONS=0
+FILE /Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/75-n7-post-readback-20261129T014934Z.txt

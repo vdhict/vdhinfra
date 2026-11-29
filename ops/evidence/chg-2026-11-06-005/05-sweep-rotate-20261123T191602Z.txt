@@ -1,0 +1,8 @@
+# C3 count-only sweep, token id 6 (minted, read by expect, never sent), pattern from forge DB via process substitution; positive control 1
+Mini: scratch wsl2311 0, ~/.zsh_history 0, ~/.bash_history 0, claude project jsonl dir 0
+box: vdh-provision-real-20261123T191406Z.log 0, dry logs (3) 0, sudo-agent.log 0, /var/lib/forgejo-runner 0, journalctl -b 0
+TOTAL 0
+# R7 rotate after
+deactivated vdhict tokens: 1
+new token generated (value discarded)
+rotation ok: 1 active vdhict token, id 7 > previous max 6

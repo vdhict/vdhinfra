@@ -1,0 +1,23 @@
+# chg-2026-11-20-100 merged line dry runs (Argus merged 185844Z R1/R2). Apply checkout b90ffbb (parents fc5b7a7, 29708a7; diff vs 29708a7 sha256 94e59b66), rollback checkout 29708a7.
+admin JWT minted in-pod 2026-11-29T04:27:09Z for the existing admin user, expires +30 min, env only, length 247
+## pre state 2026-11-29T04:27:09Z
+function sha256 3ce89ee9b3c1fcac7593d0642426f1e68b3d7038fea452a64703b7f07ab3c8d3 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 183fdb4111d6
+hermes-agent-profiel-2 carries_action True block_sha256 d508dae8a9dc
+hermes-agent-profiel-3 carries_action True block_sha256 9200c91f5fdc
+hermes-agent-profiel-4 carries_action True block_sha256 eb6cdb055803
+models_total 5 carriers_total 4
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+## R2 rollback DRY: plain owui-document from clean 29708a7 (source 3ce89ee9)
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+rollback dry exit=0
+## R1 apply DRY from clean b90ffbb (source 4b6dcee7)
+DRY POST /api/v1/functions/id/maak_document/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+apply dry exit=0

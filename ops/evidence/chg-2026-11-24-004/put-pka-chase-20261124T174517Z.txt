@@ -1,0 +1,34 @@
+# chg-2026-11-24-004 tsk-2026-11-05-107 measured 20261124T174517Z. Vault mypka-cluster (hvmcnr3m5dd2h2l7juzgth2b4e) item pka-chase (ajc3ph47s7sgm7vp6q4kxeqe74), token onepassword-mypka-token (vts a=48, this vault only). Rollback anchor: previous item version 1 (values not copied). No values printed.
+before: version 1 updatedAt 2026-11-09T08:15:00Z
+  before client-terms equals file: no
+  before hmac-key equals file: no
+  before sentinel equals file: no
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/opc/put.py", line 23, in <module>
+    code, out = call("PUT", "/vaults/%s/items/%s" % (V, I), it)
+                ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/opc/put.py", line 10, in call
+    with urllib.request.urlopen(r, timeout=30) as f:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 495, in open
+    response = meth(req, response)
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 604, in http_response
+    response = self.parent.error(
+        'http', request, response, code, msg, hdrs)
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 533, in error
+    return self._call_chain(*args)
+           ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 466, in _call_chain
+    result = func(*args)
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/urllib/request.py", line 613, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 403: Forbidden
+  item id ajc3ph47s7sgm7vp6q4kxeqe74 version 1 category SECURE_NOTE updatedAt 2026-11-09T08:15:00Z
+    field id=notesPlain label=notesPlain type=STRING purpose=NOTES section=None len=253
+    field id=client-terms label=client-terms type=CONCEALED purpose=None section=None len=21235
+    field id=hmac-key label=hmac-key type=CONCEALED purpose=None section=None len=65
+    field id=sentinel label=sentinel type=CONCEALED purpose=None section=None len=65
+PUT HTTP 403 Forbidden: token is read-only for this vault; STOP, nothing changed

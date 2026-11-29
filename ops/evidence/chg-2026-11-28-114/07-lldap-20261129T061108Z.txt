@@ -1,0 +1,22 @@
+chg-2026-11-28-112 lldap teamtest 2026-11-29T06:11:09Z
+-- dry
+gezin group exists: True | test groups exist: {'owui-profiel-test': False, 'owui-profiel-test-kind': False} | test users exist: {'teamtest-v': False, 'teamtest-k': False}
+test group member counts: {'owui-profiel-test': 0, 'owui-profiel-test-kind': 0}
+VERIFY 0 fouten
+-- apply-groups
+gezin group exists: True | test groups exist: {'owui-profiel-test': False, 'owui-profiel-test-kind': False} | test users exist: {'teamtest-v': False, 'teamtest-k': False}
+test group member counts: {'owui-profiel-test': 0, 'owui-profiel-test-kind': 0}
+VERIFY 0 fouten
+-- apply-users
+gezin group exists: True | test groups exist: {'owui-profiel-test': True, 'owui-profiel-test-kind': True} | test users exist: {'teamtest-v': False, 'teamtest-k': False}
+test group member counts: {'owui-profiel-test': 1, 'owui-profiel-test-kind': 1}
+teamtest-v groups == [gezin, own]: True | in a NEVER group: False | email exact <uid>@teamtest.invalid: True
+teamtest-k groups == [gezin, own]: True | in a NEVER group: False | email exact <uid>@teamtest.invalid: True
+VERIFY 0 fouten
+-- verify
+gezin group exists: True | test groups exist: {'owui-profiel-test': True, 'owui-profiel-test-kind': True} | test users exist: {'teamtest-v': True, 'teamtest-k': True}
+test group member counts: {'owui-profiel-test': 1, 'owui-profiel-test-kind': 1}
+teamtest-v groups == [gezin, own]: True | in a NEVER group: False | email exact <uid>@teamtest.invalid: True
+teamtest-k groups == [gezin, own]: True | in a NEVER group: False | email exact <uid>@teamtest.invalid: True
+VERIFY 0 fouten
+EXIT 0

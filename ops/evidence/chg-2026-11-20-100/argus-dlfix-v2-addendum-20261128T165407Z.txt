@@ -1,0 +1,11 @@
+# Argus addendum to argus-dlfix-v2-20261128T163321Z.txt (tsk-2026-11-20-949, chg-2026-11-20-100). written 2026-11-28T16:54:07Z (date -u). Read-only.
+Q (Atlas): is V1 (ownership check inside the Action) hard regardless of order, or tied to "before p2"; may v2 go to p1-p3 at once?
+A: V1 is NOT hard. It is defence in depth. Ownership is enforced today by the vendor route on the same chat_id the Action writes
+   (0.11.4 main.py L2110-2112 verify_chat_ownership, L2083 non-admin -> 404; utils/actions.py passes that same dict as body),
+   and real-server e2e 5g/5h show a foreign press refused. "Before p2" was a sequencing slot, not a risk gate.
+   v2 to profiles 1-3 in one switch: GO, with V1-V3 in v3 under these unchanged/added terms:
+   - G1 stays HARD: a failed tap on the real phone or iPad -> roll back all three (shared function row) and read back hash 8617d45d.
+   - Canary straight after apply, with auto-rollback on red (G2/G3 kept).
+   - V1 becomes HARD before any Open WebUI version bump (that is when the vendor route check could change), and lands in v3 anyway.
+   - V4 unchanged: no --uitvoeren run of bin/owui-document-opruimen.
+-- Argus

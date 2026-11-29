@@ -1,0 +1,14 @@
+measured 2026-11-28T00:09:53Z (Mini -> vdhwslin01 as agent, sudo -n = root)
+== sudo -n systemd-inhibit --version | head -1
+systemd 262 (262.1-1-arch)
+== sudo -n systemd-inhibit --list --mode=block --no-pager
+No inhibitors.
+rc=0
+== sudo -n systemd-inhibit --list --no-pager (unfiltered, for L-W1 classification)
+WHO            UID  USER     PID  COMM            WHAT  WHY                                       MODE
+NetworkManager 0    root     1493 NetworkManager  sleep NetworkManager needs to turn off networks delay
+UPower         0    root     1791 upowerd         sleep Pause device polling                      delay
+Omarchy        1000 sheijden 1916 systemd-inhibit sleep Lock screen before suspend                delay
+
+3 inhibitors listed.
+rc=0

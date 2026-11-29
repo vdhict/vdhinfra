@@ -1,0 +1,8 @@
+chg-2026-11-06-005 wq-113 docs.yml: PATCH has_actions=false on repo 23, 2026-11-28T17:41:56Z, Heph. Repo referred to as repo 23. Short-lived admin token restricted to repo 23, deleted in finally.
+pre: 1 sched, 1 spec, actions unit rows 1
+pre has_actions: True HTTP 200
+PATCH HTTP 403 has_actions: None
+readback has_actions: True HTTP 200
+token rows left: 0 ; after delete GET /user HTTP 401
+post: 1 sched, 1 spec, actions unit rows 1
+Rollback: python3 -I <script> true  == PATCH /api/v1/repos/<owner>/<repo23> {"has_actions":true} with a short-lived token (route of hack/ops/chg-2026-11-04-006-forge-read-passkey.py api())

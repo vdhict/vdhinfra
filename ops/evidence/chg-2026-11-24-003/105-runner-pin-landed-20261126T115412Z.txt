@@ -1,0 +1,12 @@
+# chg-2026-11-24-003 B2 runner pin landed on main; measured 2026-11-26T11:54:12Z on vdhmini01 (Heph)
+origin/main after push: 62cc00546946bcf67c0220ef3d6c8b2b2ef45173 (parent 4c972b15; cherry-pick of 8d4f31c9, author kept)
+diff 8d4f31c9^..8d4f31c9 vs 4c972b15..62cc0054: byte-identical, sha256 6f465939e56a28162169c6ca196f71eb388d05ddfcd56dd10c7c6b5138bde2fd both
+pre-push: plus_lines=9 client_filter_rc=0 secret_shaped=0 gitleaks 1 commit no leaks; no family names
+# C1 readback (repo, from origin/main blobs; gates.sh:56 CM=pp-ci-runner-<sha256(runner) first 10>)
+runner sha256 3a12dacc51755031bd79bfd68b3c932b0b9b71e45e7a3c1ea1b44c44311c7848
+gates.sh sha256 befca58f22d7682a9973e8218bf3662645a192bb8df17ae821085db329a01ae1
+generated ConfigMap name: pp-ci-runner-3a12dacc51
+# C1 readback (cluster) at 11:54:12Z: kubectl get cm -n pp-ci -o name
+configmap/kube-root-ca.crt
+kubectl get job,pod -n pp-ci: No resources found in pp-ci namespace.
+note: the runner ConfigMap is created by gates.sh at run time and deleted after collection (C5); it is not a Flux object. In-cluster pp-ci-runner-3a12dacc51 must be read back in the run's -driver.txt. kubernetes/ diff 4c972b15..62cc0054 = 0 lines, so there is no Flux reconcile.

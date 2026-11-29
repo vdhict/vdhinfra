@@ -1,0 +1,29 @@
+"""Client filter v2 over one published run-report file read on stdin. Prints ONLY: lines/fields checked, hit count, and per hit the
+report field (JSON key path) or the log line category (fixed prefixes). Never text, never a term.
+usage: exfilter.py <pka-chase-bin> <terms> <label> json|log"""
+import collections, json, re, sys
+sys.path.insert(0, sys.argv[1]); import client_filter as cf
+terms = cf.load_terms(sys.argv[2]); label, kind = sys.argv[3], sys.argv[4]
+raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+hits = collections.Counter(); n = 0
+if kind == "json":
+    def walk(x, path):
+        global n
+        if isinstance(x, dict):
+            for k, v in x.items():
+                n += 1
+                if cf.hits(str(k), terms): hits[path + ".<key>"] += 1
+                walk(v, path + "." + (k if re.fullmatch(r"[a-z_]+", str(k)) else "<masked>"))
+        elif isinstance(x, list): [walk(v, path + "[]") for v in x]
+        else:
+            n += 1
+            if cf.hits(str(x), terms): hits[path] += 1
+    walk(json.loads(raw), "$")
+else:
+    CATS = [("### ", "step header"), ("travel-vdh ", "summary"), ("  classes:", "classes"), ("  leg ", "leg"), ("  item ", "item"),
+            ("  trip ", "trip"), ("  conflicts=", "totals"), ("  unparsed ", "unparsed"), ("dry run:", "dry-run line"), ("{", "json event")]
+    for l in raw.splitlines():
+        n += 1
+        if cf.hits(l, terms): hits[next((c for p, c in CATS if l.startswith(p)), "other")] += 1
+print("  %s (%s): %d %s checked, %d hit%s%s" % (label, kind, n, "values/keys" if kind == "json" else "lines", sum(hits.values()),
+      "" if sum(hits.values()) == 1 else "s", (" in: " + ", ".join("%s %d" % kv for kv in hits.most_common())) if hits else ""))

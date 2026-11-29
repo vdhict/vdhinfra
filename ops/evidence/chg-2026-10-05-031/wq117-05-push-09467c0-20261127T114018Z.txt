@@ -1,0 +1,16 @@
+chg-2026-10-05-031 wq-117: push of 09467c0 (README prose waived by Atlas, see wq117-04-waiver-readme-20261127T114012Z.txt). Heph. Route hack/ops/forge-push-cli-token.py, control repo VDHICT/cycle.
+remote mack/2026-11-27-podman-rootless before: 34590bcb2e2d73fd50703176f9269b5520f02306
+minted admforgejo token chg-2026-10-05-031-push-20261127114018 (write:repository), value not shown
+restricted token id 220 to repo id 8: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  remote: 
+  remote: Create a new pull request for 'mack/2026-11-27-podman-rootless':        
+  remote:   https://forge.bluejungle.net/VDHICT/passkey-point/compare/main...mack/2026-11-27-podman-rootless        
+  remote: 
+  To https://forge.bluejungle.net/VDHICT/passkey-point.git
+     34590bc..09467c0  mack/2026-11-27-podman-rootless -> mack/2026-11-27-podman-rootless
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-27-podman-rootless after: 09467c0f68c0447ab5a35c0b567c480e0aeec26b (expected 09467c0f68c0447ab5a35c0b567c480e0aeec26b) MATCH
+independent readback 2026-11-27T11:40:21Z git ls-remote forge-read: 09467c0f68c0447ab5a35c0b567c480e0aeec26b refs/heads/mack/2026-11-27-podman-rootless; refs/heads/probe/* none

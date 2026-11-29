@@ -1,0 +1,51 @@
+Argus delta review chg-2026-11-22-010 night 7 (wq-091): ONE Shelly.Reboot of the eetkamer Shelly, then b4 v5 live for eetkamer only.
+Measured 20261129T014405Z. Read-only (HA REST GET + /api/template, device RPC GET). Regime AGR-109. Decision basis: rule 051909.
+
+A. NIGHT 6 AGAINST argus-n6 (files 64-69):
+- M1 PASS: one device (sub), reboot 01:47:25Z, live 01:48:20Z (02:48 local), inside 02:30-05:45.
+- M2 PASS: 64 every RPC labelled, FAILS=0, all expected values. 65 gate: on over 61 s, 13 polls, last_changed 01:31:17Z unchanged.
+- M3 PASS: 65 one Shelly.Reboot rc=0, "sent once, never retried". No SetConfig/Update/button/toggle.
+  LOW: 65 tee failed under noclobber, file filled afterwards from console copy (labelled as such). Fix the redirect before tonight.
+- M4 PASS: reachable after 6 s, output true source init, no turn_on needed.
+- M5 PASS: 66 uptime 30, restart_required false, ver 2.0.0, auth_en false, offer back 01:47:57Z.
+- M6/M7 PASS: 67 dry sha 2f85e8c7, 68 live OK after 76 s, exactly 4 skips. 69: .27 fw_id 2.1.1-g07e9ad2, cfg_rev 24->26,
+  initial_state/in_mode unchanged, output true; other 9 unchanged. M8 not triggered. hack/ops script sha re-verified tonight: 2f85e8c7...6419.
+- Restart-before-OTA hypothesis (54) now holds on 2 of 2 (rechtsachter n5, sub n6): reboot clears restart_required, OTA then flashes in 75-76 s.
+
+B. FAILURE HISTORY OF THE FOUR (34, 45, 52, 53, 62, 68): NONE of eetkamer, bartafel, keuken, arc_ultra has had an install attempted.
+  n1 b4 stopped at device 1 (schuur, false red), n3 stopped at rechtsachter, n4 stopped at sub, n5/n6 skipped all four.
+  So no first failure counts for any of them; a NOT OK tonight is the FIRST failure for eetkamer (after M8 classification).
+  bartafel has a flap record (48) and keuken is the herstarten-guard example in the script; neither is an install failure.
+
+C. CANDIDATE CHOICE: eetkamer (default) CONFIRMED.
+- HA: configuration_url http://172.16.4.28:80, Shelly 1PM Mini Gen3. switch.sonos_eetkamer on since 2026-11-28T17:05:24Z;
+  history since 23:00Z: 0 unavailable (arc_ultra 0, bartafel 7, keuken 15 - latest 01:35Z and 01:37:58Z). update entity installed 2.0.0, latest 2.1.1, in_progress false, skipped null.
+- Device 01:43:38Z: S3SW-001P8EU gen3, fw_id 20260710-101127/2.0.0-g87fbfa4, auth_en false. Sys: uptime 11636952 s (134.7 d), restart_required TRUE,
+  cfg_rev 25 (sub/rechtsachter were 24; note only), reset_reason 3, stable 2.1.1. Switch.GetConfig: initial_state match_input, in_mode follow, auto_on/off false.
+  Switch.GetStatus: output true, source init, apower 3.1 W. Input: type switch, enable true, invert false, state false. Wifi rssi -67 (better than sub -71/-72).
+- Load: the relay feeds a speaker (3.1 W device, 2.9 W in HA), same class as the 6 done. No fridge, no networking, nothing whose night loss matters.
+  All four candidates are speaker feeds; keuken is NOT a fridge feed. Why not the others: keuken has restart_required FALSE (54) so the reboot is not indicated
+  and it flaps most tonight (15); bartafel flaps (7) on a weak link (48). arc_ultra is the acceptable alternate (0 flaps) if eetkamer fails M2.
+- Restart safety: config identical to .22 and .27 (match_input/follow, input false, output true); both came back output true, source init (58, 65).
+  The comparison HOLDS, by analogy (same model/fw/config, 2 of 2), not a guarantee: the M4 restore stays. Loss if off: speaker without power until one turn_on.
+
+VERDICT: GO WITH CONDITIONS (M1-M9 of night 6 carry over, device swapped to eetkamer, IP 172.16.4.28)
+M1 Window 02:30-05:45 local, eetkamer only, nothing in parallel, no other batch.
+M2 Pre-readback, every RPC labelled, fail loudly. Expected: ver 2.0.0, auth_en false, restart_required true, cfg_rev 25, initial_state match_input,
+   in_mode follow, output true, input false; HA switch.sonos_eetkamer on, update 2.0.0->2.1.1 in_progress false. Any deviation: no reboot, report.
+   switch.sonos_eetkamer on continuously >=60 s (5 s polls) right before the reboot.
+M3 Shelly.Reboot to 172.16.4.28 exactly once. No SetConfig, no Shelly.Update, no button.*_herstarten, no relay toggle. Log as device restart under 051909.
+   Fix the noclobber tee so the reboot log is written live (new write-once filename).
+M4 Within 2 min of reachable: Switch.GetStatus. Output false -> ONE switch.turn_on of switch.sonos_eetkamer, read back. Not on within 10 min or unreachable >10 min:
+   stop, safe state, report, no b4.
+M5 Before b4: uptime < 900 s, restart_required false, ver 2.0.0, auth_en false, HA offer back (installed 2.0.0, latest 2.1.1, in_progress false), poll max 10 min.
+M6 Dry run v5 (sha 2f85e8c7...6419) within 15 min before live, --skip for sonos_sub? NO: sub is done. Skips = bartafel, keuken, arc_ultra (3).
+   Must show FWSELFTEST 14/14, SKIPSELFTEST PASS, exactly ONE would-install (eetkamer 2.0.0->2.1.1, pre-state on), sub and rechtsachter "nothing to do",
+   RESULT dry-run=PASS listing exactly those 3 skips.
+M7 Live with identical args, new write-once filename. Read back all 10 installed_version + switch states, and .28 fw_id 2.1.1, restart_required false,
+   output true, initial_state/in_mode unchanged. Other 9 unchanged.
+M8 On NOT OK/STOP: first read .28 GetDeviceInfo/Sys.GetStatus. fw_id 2.1.1 = HA lag, record, no re-install. Still 2.0.0 = FIRST failure for eetkamer:
+   report, no repeat tonight, no second reboot. A second failure on a later night = report, never repeat (051909).
+M9 Silence, no notification/sound, no family names or client terms in evidence, never print the HA token.
+CARRY-OVER: auth_en false on all IoT Shellys (LOW, open). IoT-wide HA<->plug flapping (48; keuken 15/bartafel 7 tonight), separate work item. v5 L2/L3/F4 open.
+— Argus

@@ -1,0 +1,11 @@
+# test alert (built by cloud_alert.alert(), ALERT_HOURS=0.25), posted to AM replica 0 (replica 1 port-forward failed; one replica suffices)
+[{"labels": {"alertname": "TestFamilyCloudMoneyRoute", "severity": "critical", "namespace": "family-ai", "component": "aiops-family-cloud", "test": "tsk-2026-11-26-907"}, "annotations": {"summary": "TEST tsk-907: geldmelding-route werkt, geen actie nodig"}, "endsAt": "2026-11-26T11:54:24Z"}]
+
+post_utc=2026-11-26T11:39:51Z
+am-0 POST 200
+am-1 POST 000
+amtool config routes test (same labels): ha-critical,ntfy-critical,ntfy-night (time intervals pick day/night)
+am-0 alertmanager_notifications_total{integration=webhook}: 2 before -> 4 after, failed_total all 0, no error/warn log lines
+ntfy Server stats messages_published: 1872 @12:40:28+01:00 -> 1873 @12:41:28+01:00 (unchanged 6 min before)
+ntfy message id: NOT read - alertmanager token is publish-only (HTTP 403 on filtered poll); no broader token used
+HA leg: automation.alertmanager_critical_alert_notification state=off, last_triggered 2026-10-27T12:35:07Z, webhook id hash matches AM url_file (93f2cf7b6a29); no persistent notification for the test -> HA leg is a no-op (pre-existing)

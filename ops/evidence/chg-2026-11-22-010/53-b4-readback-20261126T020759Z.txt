@@ -1,0 +1,27 @@
+chg-2026-11-22-010 night 4 b4 v5 (2f85e8c7) — C4 readback, HA REST, read-only
+== pre (before live)
+2026-11-26T01:37:27Z
+verlichting_schuur installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=off
+sonos_play_1 installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_achtertuin installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_surround_linksachter installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_sub installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_eetkamer installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_keuken installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_arc_ultra installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_surround_rechtsachter installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_bartafel installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+== post (after live RESULT FAIL, EXIT=1)
+2026-11-26T02:07:47Z
+verlichting_schuur installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=off
+sonos_play_1 installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_achtertuin installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_surround_linksachter installed=2.1.1 latest=2.2.1 in_progress=false state=on switch=on
+sonos_sub installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_eetkamer installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_keuken installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_arc_ultra installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_surround_rechtsachter installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+sonos_bartafel installed=2.0.0 latest=2.1.1 in_progress=false state=on switch=on
+== diff pre/post: none (all 10 unchanged; rechtsachter + bartafel unchanged)
+dry log: 51-b4-dry-20261126T013714Z-17083.txt  live log: 52-b4-live-20261126T013732Z-17646.txt

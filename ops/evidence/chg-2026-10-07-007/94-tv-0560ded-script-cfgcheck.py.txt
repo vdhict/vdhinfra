@@ -1,0 +1,14 @@
+"""Load the four private data files through the travel-vdh code (data_file lookup); print ONLY types, lengths, the resolved
+directory role and a 'configured' flag. Never a value."""
+import json, os, sys
+from pka_travel_vdh import paths, senders, sync, backtest
+role = lambda p: ("TRAVEL_VDH_DATA" if os.environ.get("TRAVEL_VDH_DATA") and str(p).startswith(os.environ["TRAVEL_VDH_DATA"])
+                  else "state/data" if str(p).startswith(str(paths.state_dir() / "data")) else "packaged")
+print("state_dir", paths.state_dir(), "resolved", paths.state_dir().resolve())
+for n in ("known-exceptions.json", "stay-corrections.json", "sender-deny.json", "legacy-origins.json"):
+    p = paths.data_file(n); print(f"  {n}: from {role(p)}")
+d = senders.deny_config(); print("  deny_config:", type(d).__name__, "configured" if (isinstance(d, dict) and d.get("configured", True)) or (not isinstance(d, dict) and d) else "NOT configured",
+      "entries", (sum(len(v) for v in d.values() if isinstance(v, (list, set, tuple))) if isinstance(d, dict) else len(d) if hasattr(d, "__len__") else "?"))
+c = sync.load_corrections(); print("  corrections:", type(c).__name__, "len", len(c) if hasattr(c, "__len__") else "?")
+e = backtest.load_exceptions(); print("  exceptions:", type(e).__name__, "len", len(e) if hasattr(e, "__len__") else "?")
+o = json.loads(paths.data_file("legacy-origins.json").read_text()); print("  legacy origins:", type(o).__name__, "len", len(o))

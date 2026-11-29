@@ -1,0 +1,20 @@
+"""Client filter v2, location only: prints file:line (and commit-message hits as a count) for a tree or a range. Never the text."""
+import subprocess, sys, os
+sys.path.insert(0, sys.argv[1]); import client_filter as cf
+terms = cf.load_terms(sys.argv[2]); g = sys.argv[3]; mode = sys.argv[4]
+if mode == "tree":
+    rev = sys.argv[5]
+    files = subprocess.run(["git","-C",g,"ls-tree","-r","--name-only",rev],capture_output=True,text=True,check=True).stdout.split("\n")
+    n = 0
+    for f in filter(None, files):
+        b = subprocess.run(["git","-C",g,"show",f"{rev}:{f}"],capture_output=True).stdout
+        try: t = b.decode()
+        except UnicodeDecodeError: continue
+        for i, l in enumerate(t.splitlines(), 1):
+            if cf.hits(l, terms): print(f"{rev[:7]} {f}:{i}"); n += 1
+    print(f"tree {rev[:7]} hit_lines={n}")
+else:
+    rng = sys.argv[5]
+    msgs = subprocess.run(["git","-C",g,"log","--format=%h %B%x00",rng],capture_output=True,text=True,check=True).stdout.split("\0")
+    for m in msgs:
+        if any(cf.hits(l, terms) for l in m.splitlines()): print("commit message hit in", m.strip()[:7])

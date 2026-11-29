@@ -1,0 +1,47 @@
+Argus C7 manifest review wq-097 (card tsk-2026-11-23-110, chg-2026-11-23-012), against argus-wq097-delta-20261127T085636Z.txt (C6-C8) and
+argus-wq097-final-20261127T113633Z.txt (F2). Measured 20261127T114525Z (date -u). AGR-109: tests are the gate. Read-only review.
+INPUT: commit dad6af9c26dd937234a628e797721dd87d2e116d (branch wq-097-c7-ha-zones, parent 3c161679 = origin/main), 14 files +620, kubernetes/main/apps/ha-zones/.
+No coordinates, zone names or secret values in this file.
+
+BLOCKER
+ B1 Deploy keys leak into the apply container. cronjob.yaml:95 (init fetch) and :127 (apply) mount the SAME emptyDir `tmp` (:145) at /tmp;
+    run.sh:24-31 copies both keys to /tmp/keys/{exchange_key,source_key} and never removes them. emptyDir is pod-scoped, so the apply
+    container (HA admin token + parses the exchange-writer-controlled wanted file) can read both keys, and the pod CNP admits forge 2222 from it.
+    That breaks C7 "keys in init only" and the cronjob.yaml:10-13 claim. Fix: a separate Memory emptyDir (e.g. fetch-tmp) mounted only in the
+    init container for HOME/keys; apply keeps its own tmp. Re-check: grep shows the key volume and fetch-tmp only under initContainers, plus a
+    manual dry Job in C8 with `ls /tmp` in apply showing no keys dir (or `test ! -e /tmp/keys` added to run.sh apply path, exit 78).
+
+CHECKED, MET
+ Hardening: pod runAsNonRoot/uid+gid 65534, seccomp RuntimeDefault (:63-69); both containers allowPrivilegeEscalation false, RO rootfs,
+  privileged false, drop ALL; automountServiceAccountToken false, enableServiceLinks false, no SA/Role/Binding in the diff; Forbid, backoffLimit 0,
+  activeDeadlineSeconds 300, suspend true; PSA restricted enforce on the namespace; image digest-pinned, same digest as vikunja-sync.
+ Network: default-deny CNP (ingress+egress) + job CNP egress = kube-dns 53 with dns matchName for exactly 2 names, forgejo pod 2222, entities
+  host/remote-node 8123; no ingress; no world/CIDR. NP lands first (dependsOn). (Cosmetic: network-policies/app/kustomization.yaml says
+  "three names", the policy has two.)
+ F2: core.symlinks=false on both checkouts + run.sh:71 regular-file/not-link test. Pinned SOURCE_REF + rev-parse HEAD equality (:55).
+  python -E -s -B, GIT_CONFIG_GLOBAL/NOSYSTEM off, ssh -F /dev/null, StrictHostKeyChecking=yes against a pinned known_hosts.
+ Secrets: ExternalSecrets only (items ha-zones, ha-zones-git), env via secretKeyRef in apply only, keys volume in init only; shape guards with
+  constant messages (pattern has precedent on main). Diff grep: 0 key/JWT material (2 hits = the guard prefix strings), only decimal-like
+  number is an LB IP fragment; 0 coordinates; no zone or city names.
+ Alert: warning -> ntfy, day only; schedule 07-21 local. PVC 100Mi RWO ceph; namespace prune disabled (rollback list survives).
+
+HEPH'S POINTS
+ 1 Second deploy key on source/pka-trip-autopilot: ACCEPTED. Read-only forge deploy key, own key (not reused, not the exchange key, not a user
+   key), on that repo only, init only (after B1). Vendoring is worse: a ConfigMap puts the city table in this public repo; an image breaks
+   vendor-images-only. Evidence at creation: forge API shows read_only=true for both keys.
+ 2 HA via host/remote-node:8123: ACCEPTED as residual for go-live. It widens this pod's egress only to port 8123 on node IPs (only HA listens).
+   My C7 "HA-side ingress admits this namespace only" is not achievable for hostNetwork HA without a Cilium host policy; HA is LAN-reachable by
+   design anyway. I downgrade it to a residual: Atlas records it in ops/accepted_risks.yaml (host policy = own future change). Compensating:
+   C6 local_only proof (below) + weekly last_used_at check.
+ 3 Per-run audit: NOT a blocker for go-live step 2 (suspended) or the attended C8 run (C8 readback measures it). It IS a blocker for unsuspend:
+   either in run.sh/zones_apply per run, or as a daily argus-posture-scan check (zone ids not in baseline+state = RED). Counts/ids only.
+ 4 Host key: known_hosts is byte-identical to vikunja-sync (sha256 6b76c597f5a021ce..., cmp equal). Re-measure from the Forgejo pod at go-live
+   step 2 (cheap; 51 days old); mismatch = stop.
+ 5 C6 steps: CORRECT, plus: user not owner, not in any group but admin, no person, no mobile app, local_only=true; LLAT made attended, value
+   straight into 1Password item ha-zones (never on a terminal/transcript); HA_HOME_LATLON and HA_PROTECTED_LATLON ("none" if none) in the same
+   item; baseline = zone count + ids only (no names/coords) in evidence; rotate-by date (+90 d) on the item and on the card. Add the test: with
+   this token, a GET via the external HA hostname is refused (local_only works) and the in-cluster Service answers 200 - status codes only.
+
+VERDICT: FAIL on B1 only (small fix). Everything else meets C7/F2. After B1 is fixed: re-check by grep + C8 evidence, no new full review;
+ then go-live step 2 may proceed. Unsuspend additionally needs point 3. C8 unchanged.
+— Argus

@@ -1,0 +1,14 @@
+# quiet hours: cloud_alert.daytime() evaluated locally, python3 -I -B, MONEY_TO_OWNER=true
+MONEY_TO_OWNER True DRILL False tz Europe/Amsterdam
+2026-11-27 22:59 Europe/Amsterdam daytime=True -> send now expect=True PASS
+2026-11-27 23:00 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2026-11-27 23:30 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2026-11-27 06:59 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2026-11-27 07:00 Europe/Amsterdam daytime=True -> send now expect=True PASS
+2027-07-15 22:59 Europe/Amsterdam daytime=True -> send now expect=True PASS
+2027-07-15 23:00 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2027-07-15 23:30 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2027-07-15 06:59 Europe/Amsterdam daytime=False -> HELD until first run after 07:00 expect=False PASS
+2027-07-15 07:00 Europe/Amsterdam daytime=True -> send now expect=True PASS
+ALL PASS
+AM layer: aiops-* criticals muted on ha-critical outside daytime-amsterdam; critical 23-07 -> ntfy-night p=1 (no sound/vibration); 07-23 -> ntfy-critical p=4

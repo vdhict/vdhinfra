@@ -1,0 +1,6 @@
+2026-11-23T08:14:06Z
+briefed target ghcr.io/koush/scrypted:v0.147.0-noble-full@sha256:e78b4fcecdd6c61acaaf22b50ccef303c738da58cc0be57afdb116521df52296
+node --version in that image (throwaway pod nodever-scrypted, removed): v22.21.0 -> BELOW 22.23.4, NOT bumped
+upstream newest noble-full tag: v0.148.6-noble-full@sha256:e0d30a771aed73c3c530758046ef7669c26aaf03665f485f9ccb639a57669e1d
+node --version in v0.148.6 (throwaway pod nodever-scrypted2, removed): v22.23.4 -> patched; not bumped (outside brief, needs Atlas go)
+running scrypted unchanged: v0.144.1-noble-full (no digest pin)

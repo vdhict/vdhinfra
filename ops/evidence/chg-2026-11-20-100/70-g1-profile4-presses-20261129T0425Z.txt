@@ -1,0 +1,15 @@
+# chg-2026-11-20-100 / tsk-2026-11-20-949 read-only count, v3 live since 2026-11-28T18:14:56Z, measured 2026-11-29T04:25:18Z
+## DB (webui.db ro, in-pod python -I -B): files with meta.data.bron=maak_document, created_at >= 18:14:56Z
+owui-profiel-1: docx 0 pdf 0
+owui-profiel-2: docx 0 pdf 0
+owui-profiel-3: docx 0 pdf 0
+owui-profiel-4: docx 0 pdf 0
+note: newest maak_document file in DB is 2026-11-28T13:48:29Z (before v3); canary files and canary accounts were deleted by the canary itself.
+## OWUI app log since 18:14:56Z (pod 11d old, 183 lines, covers whole window)
+maak_document lines: 4 (word 2, pdf 2), all between 18:15:01 and 18:15:03 = the canary window (evidence 69). After the canary: 0.
+maak_document: geweigerd <type> lines: 0 (word 0, pdf 0)
+actions POST: 4 200 (canary), 2 404 (canary B negative test)
+## GET /api/v1/files/<id>/content (OWUI access log)
+total 24: 200 x8, 401 x8, 404 x8, all at canary time; none after the canary window. Real downloads: 0.
+## Conclusion
+Real presses by any profile group since 18:14:56Z (after excluding canary): 0 made, 0 downloaded, 0 refused. profiel-4: 0 presses.

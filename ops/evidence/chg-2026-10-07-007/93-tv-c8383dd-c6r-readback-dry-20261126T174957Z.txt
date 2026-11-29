@@ -1,0 +1,7 @@
+== c6r readback dry k8s-engineer 20261126T174957Z job travel-vdh-readback-c8383dd-202611261749 image forge.bluejungle.net/wires-publisher/cluster-wires@sha256:0599787b8772f9055095a1e784be5225ed4e5dad90923e1d102e5b487ba26735
+cronjob suspend before: true
+running pods on travel-vdh-data: 0
+  helper: volumes ["data","tmp","shm"], mounts ["data:/var/lib/wire","tmp:/tmp","shm:/dev/shm"], envFrom dropped, sa cluster-wires
+-- server dry run
+  job.batch/travel-vdh-readback-c8383dd-202611261749 created (server dry run)
+== dry only

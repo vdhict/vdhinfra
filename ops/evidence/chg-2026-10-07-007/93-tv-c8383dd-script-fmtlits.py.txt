@@ -1,0 +1,10 @@
+"""Print only string literals (incl. f-string parts) containing a given marker, from given source files. No comments, no other code."""
+import ast, sys
+marks = sys.argv[1].split(","); 
+for f in sys.argv[2:]:
+    for n in ast.walk(ast.parse(open(f).read())):
+        if isinstance(n, ast.JoinedStr):
+            s = "".join(v.value if isinstance(v, ast.Constant) else "{%s}" % ast.unparse(v.value) for v in n.values)
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str): s = n.value
+        else: continue
+        if any(m in s for m in marks): print("%s:%d %r" % (f.split("/")[-1], n.lineno, s[:160]))

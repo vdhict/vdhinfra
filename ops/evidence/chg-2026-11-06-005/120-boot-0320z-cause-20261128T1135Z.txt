@@ -1,0 +1,29 @@
+chg-2026-11-06-005 / chg-2026-10-05-031: cause of vdhwslin01 boot dcebbf2b on 2026-11-28. Read-only, measured 2026-11-28T11:35:44Z by k8s-engineer (Heph). Box not contacted, not woken.
+
+VERDICT: not unexplained. The Mini waker woke the box at 02:24:17Z because the forge had one waiting job from a daily scheduled workflow (repo id 23, run id 468, job id 493, workflow docs.yml, ref main). The box then ran 2 h and was powered off by the idle-poweroff timer.
+
+CORRECTION OF THE LABEL: the boot is NOT 03:20Z-04:28Z. Evidence 118 printed the journal's local CET times next to a Z. Boot -1 in the box journal is 03:25:23 CET to 05:28:31 CET, which is 02:25:23Z to 04:28:31Z.
+
+TIMEZONE PER SOURCE
+- Mini waker log ~/Library/Logs/vdhwslin01-waker.log: UTC (Z suffix on every line).
+- ops/changes.jsonl events by the waker: UTC.
+- ~/.local/state/pka-run/log.jsonl: UTC.
+- Box journal (journalctl, list-boots, idle-poweroff lines): CET (+01:00).
+- Forge database (action_run, action_run_job, action_schedule_spec): epoch seconds, converted here to UTC; Forgejo cron specs run in UTC.
+
+TIMELINE (UTC)
+01:13:24Z  previous team boot 6ace3283 powered off by idle-poweroff (evidence 118). Waker: box=off from here, no waiting jobs.
+02:23:00Z  Forgejo schedule spec "23 2 * * *" (action_schedule id 21, repo id 23, ref main, created 2026-10-21) fires. Forgejo records the scheduled run with event "push" and trigger user -2 (system), not a person.
+02:23:54Z  run 468 / job 493 created, runs_on ["docker"], status waiting.
+02:24:23Z  waker log: box=off jobs=1 oldest=23s wakes_today=0 action=wake: 1 waiting job(s), box off. changes.jsonl executed (chg-2026-10-05-031) result wake_sent jobs=1 at 02:24:23Z; woke_at 02:24:17Z.
+02:25:23Z  box boots (journal CET 03:25:23); changes.jsonl validated 02:25:39Z boot_id dcebbf2b-094a-41a3-bddc-0e57fff96ea9 team_boot_marker=true ssh_rc=0.
+02:27:36Z  runner id 34 (vdhwslin01) starts job 493 (task id 57); 02:27:52Z job stops, status 2 = failure (16 s). Waker 02:27:40Z sees box=up, never touches a running box.
+04:28:30Z  idle-poweroff: uptime passed 7200 s with no sessions (journal CET 05:28:30; KEEP lines at 6165 s, 6480 s, 6797 s, 7113 s precede it) and powers the box off. Waker 04:28:43Z: box=off, no waiting jobs.
+
+pka-run / estate: ~/.local/state/pka-run/log.jsonl has NO wake event on 2026-11-28 before 06:07:12Z (that one is the later team boot 3bfd7541 started by pka-run "on-demand command", unrelated). No claims, no woken marker for 02:24Z. The ~/Code/pka-wires/estate launchd jobs (estate-measure, wires-sync, wires-integrate) only measure and sync; none wakes machines. The wake came only from the waker.
+
+WHY IT WAS ALL ON THE QUEUE: repo id 23 has had this schedule since 2026-10-21. Runs on the same schedule exist on 11-20 to 11-28 (ids 397,399,400,401,439,449,453,455,468), every day at 02:23:54Z. On 11-26 and 11-27 the box was already up at 02:23Z (boot 6ace3283 ran 11-26 12:36 CET to 11-28 02:13 CET); earlier days not checked. After the C4.5 idle-poweroff rollout (01:13Z poweroff) the box is off at 02:23Z, so this daily job now wakes it every night. The job fails in 16 s (status 2), so each wake costs about 2 h of box uptime for nothing.
+
+IMPLICATION / RECOMMENDATION (not executed, needs Atlas decision): either disable or move the schedule of workflow docs.yml in repo id 23 (needs the repo owner), or exclude scheduled runs from the waker query (waker SQL joins action_run_job only; adding action_run.event/schedule_id filter would skip them), or accept 1 wake/day within the cap of 4. Also fix the failing job, which is the real defect.
+
+Open point: the daily job's failure reason was not read (log fetch needs the runner API; out of scope read-only).

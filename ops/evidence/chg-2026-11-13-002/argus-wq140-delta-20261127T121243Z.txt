@@ -1,0 +1,90 @@
+chg-2026-11-13-002 (high), wq-140 - Argus delta review of 1d793f7f + 20782321 (head), branch wq-140-deploy-key-push
+Written 20261127T121243Z. Basis: argus-wq103-20261126T062510Z.txt (P1-P3, L1-L9, G1-G6, C1-C4). Read-only: no key, rule, setting or
+branch created/changed; forge SQL ran with default_transaction_read_only=on. No secret printed. No client named.
+
+OVERALL: PASS WITH CONDITIONS. Push of 20782321 (with 1d793f7f) to vdhinfra main: GO under M1-M3.
+Key creation (7 keys): GO on Sander's yes under K1-K8. The six main-rule flips: only per K2.
+
+== 1. G1-G6 (C3) - MET, one new gap (G1b)
+Reran in worktree wt-140 at HEAD 20782321, uv --with pyyaml==6.0.2:
+  test_pin_guard.py "Ran 44 tests ... OK"; test_forge_push.py "Ran 27 tests ... OK"; test_forge_push_audit.py "Ran 16 tests ... OK"
+  red-then-green: the 20 hardening tests against the 85065429 guard (git archive, PIN_GUARD_PATH/PIN_GUARD_REPO_ROOT)
+  -> "FAILED (failures=14, errors=5)", only test_g1_unrelated_patch_is_green ok (the control) = 19 red, as claimed.
+  guard repo mode on HEAD -> "PIN-GUARD GREEN (repo)" exit=0; --live -> "PIN-GUARD GREEN (live)" exit=0.
+  CI on main: gh run list -> push failure 85065429 2026-11-27T11:48:11Z (the false R4); schedule success d4a333e2
+  2026-11-26T15:15:51Z (G5 schedule now proven once).
+G1b (MEDIUM, new): probe B9, fixture = HEAD kubernetes/ plus spec.patches on the mypka-wires-source Flux Kustomization
+  (install.yaml) with target.kind "Git.*" and "op: remove path: /spec/ref/commit" -> "PIN-GUARD GREEN (repo)" exit=0.
+  kustomize selectors are regex, so target_kind "Git.*" != "gitrepository" skips R5, and R6 renders only source/
+  (Flux-level patches are not in the render). Live mode catches it after deploy (daily). Fix: in _patch_red treat a
+  patch as red when its text touches /spec/ref or ref: unless target.kind is a literal (no regex metacharacter) kind
+  other than GitRepository; red test first. Due by the next pin bump (C3 window).
+G6 note (LOW): issues: write is job-wide and actions/checkout persists the token in .git/config during the test
+  steps. Move the alert into its own job (needs + if failure()) holding issues: write; persist-credentials: false.
+
+== 2. L3-L5 against L1-L9
+L1 script side MET: regular file, own uid, mode & 077 = 0, fingerprint = registry, not in ssh-agent; ssh -F none,
+   IdentitiesOnly, IdentityAgent none, pinned known_hosts (1 ssh-rsa line), StrictHostKeyChecking=yes.
+   Key-side (Mini, TM exclusion) still CANNOT VERIFY: no key exists.
+L2 baseline re-measured 2026-11-27T12:09Z (forge-pg-1 primary, pg_is_in_recovery=f): deploy keys on the 7 repos +
+   control repo = only cluster-wires id 5 key_id 6 mode 1 (flux-ro). Site-wide write deploy keys = 5 (none on these).
+L3 MET with findings: refuses +/:, deletion, tags, refs/ outside heads, non-ff (merge-base), url.insteadOf; registry AND
+   live rule; gitleaks count = range (my run on 85065429..20782321: "2 commits scanned", "no leaks found").
+   Control-probe regex matches Forgejo v15.0.9 routers/private/serv.go:253 (404 "Public (Deploy) Key: %d:%s is not
+   authorized") = the key-not-on-repo branch: proves only "not on the control repo" (see K1).
+   Rule order after 20782321: plain names first (EqualFold), then globs by CreatedUnix, oldest first = Forgejo v15.0.9
+   models/git/protected_branch_list.go sort() (fetched from codeberg tag v15.0.9). I confirm Heph's correction, and my
+   wq-103 "oldest-first" statement holds for globs. Rule 44 "**" users [10,1] created 2026-11-27T11:36Z is newer than
+   13-17 (2026-11-19T12:06Z): it does not outrank them. No change to rule 44 needed or seen.
+   FINDING F1 (MEDIUM, blocks first push): the client-term default path ~/.config/pka-chase/client-terms.sha256 does not
+   exist on vdhmini01 (FenceError "client term file missing"); the live file is ~/.config/pka-chase/v2/. Fails closed
+   (good) but every push refuses. My boolean run with the v2 file on the range diff: client_terms_clean True.
+   FINDING F2 (LOW): is_glob checks "*?{[" only and glob_re has no [..]/escape support; Forgejo uses gobwas
+   syntax.Special. Refuse (fail closed) on any rule name with [ ] \ ! } instead of guessing.
+L4 MET: one line per invocation incl. refusals; non-zero exit when the line cannot be written.
+L5 MET as code, NOT YET PROVEN live: Loki query (24h, via apiserver proxy to observability/loki:3100) returned 3618
+   router lines, regex match 3618/3618, format "router: completed GET /api/internal/serv/command/<id>/... 200 OK".
+   cluster-health SA: can-i list gitrepositories -A = yes; image ships kubectl. With no active key the audit returns
+   "info: no active deploy key" BEFORE reading Loki, so a green scan today proves nothing about L5 (see K6).
+   Gap = Q3 below: only REGISTERED keys are reconciled; an unregistered write key pushing main is invisible.
+L6 unchanged. L7 runbook + revoke-deploy-key.py present. L8 review_by 2027-02-11 in the registry. L9 open until landing.
+
+== 3. Main-rule flips (Q3) - YES, an inventory check is required, forge-side, not only in the script
+Forgejo deploy-key permission is per rule: any write deploy key later added to these repos pushes main without the
+script. The script check is hygiene; the load-bearing check must be in L5 (daily, independent of the Mini):
+  K1 (a) per registry repo: write deploy_key rows (mode>=2) = exactly {registered public_key_id}; (b) each registered
+  public_key_id appears in exactly one deploy_key row site-wide (Forgejo reuses one public_key row across repos; the
+  control probe cannot see that); (c) every protected_branch with whitelist_deploy_keys=t is a registry (repo, branch);
+  (d) Heph item 3: on each registry repo any glob rule created after that repo's "**" rule is outranked by "**" ->
+  finding (high if it is meant to be stricter). Rule for humans: a new specific glob rule = delete and re-create "**"
+  after it, read back the order. Mismatch in (a)-(c) = high, names the revoke runbook. Same (a)+(b) at push time in
+  the script (it already has the SQL route), refuse on mismatch.
+Live now: rules 45/47/49/51/53/55 whitelist_deploy_keys=f, 13 = t; "**" rules 46-56 = f.
+
+== 4. Readback via the push key (print3d, secure-access-mobile-app) - ACCEPTABLE ONLY WITH a second route
+ls-remote with the push key shows what the forge serves (pinned host key), but it is the same credential and the same
+process that pushed. K4: add the independent read-only SQL readback (branch.commit_id for repo+branch on forge-pg) for
+these two (and as a second readback for all 7). Do not widen pka-mini-read to these repos for this.
+
+== 5. Push 20782321 to main now - GO under:
+  M1 pre-push hygiene done by me: gitleaks 2 commits clean; client-term boolean clean on the range diff. Re-check +
+     lines only if the commit set changes.
+  M2 after push: the pin-guard workflow run on the pushed sha concludes success (gh run list); red = git revert.
+  M3 after Flux reconciles cluster-health from main: one manual run (kubectl create job --from=cronjob/argus-posture-scan)
+     shows pin_guard_live, pin_guard_ci, forge_push_audit completing with no exception and no new high; else git revert.
+
+== 6. Key creation (Sander's yes) - conditions
+  K1 the inventory check (Q3 a-d) is on main, in L5 and the script, with red tests, BEFORE any main-rule flip.
+  K2 flip each main rule (45/47/49/51/53/55; 13 already t) only after that repo's key exists and L1/L2 is read back;
+     read back whitelist_deploy_keys per rule. Never flip a "**" rule.
+  K3 F1 fixed (default to the v2 term file or a required --client-terms) with a test; F2 fixed.
+  K4 SQL readback for print3d and secure-access-mobile-app.
+  K5 wq-103 C1 still binds at creation, per key: honest record (one uid-501 compromise = all 7 repos' main), L1/L2
+     readback (fingerprint only), public_key_id + deploy_key_id into deploy-keys.json, TM decision, revoke command,
+     review 2027-02-11.
+  K6 the "first L5-green scan" counts only AFTER deploy-keys.json with status active is on main (so Loki is read and
+     K1 runs); then a --dry-run per repo, then the first real push.
+  K7 7 keys, one per repo, write mode, no key reused across repos (K1b proves it).
+  K8 G1b fixed before the next cluster-wires pin bump (not blocking key creation).
+
+- Argus

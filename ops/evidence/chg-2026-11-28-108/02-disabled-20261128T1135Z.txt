@@ -1,0 +1,38 @@
+chg-2026-11-28-108 execution, 2026-11-28T11:35:13Z, k8s-engineer (Heph). UTC. No values printed.
+== DELETE access_token 6 (podman-images, admforgejo) and 32 (docs-push-2026-10-13, docs-bot)
+ERROR:  update or delete on table "access_token" violates foreign key constraint "access_token_resource_repo_token_id_fkey" on table "access_token_resource_repo"
+DETAIL:  Key (id)=(32) is still referenced from table "access_token_resource_repo".
+command terminated with exit code 1
+== DEACTIVATE action_runner_token 5 (repo 27)
+5 | 27 | f
+UPDATE 1
+== readback access_token ids
+4 | cluster-wires-pull-1791097190
+6 | podman-images
+8 | lab-registry-pull
+15 | devtenant-build-pull-2026-10-11
+29 | larry-2026-10-13-rot
+32 | docs-push-2026-10-13
+42 | cluster-pull-v8-20261022
+52 | cursus-pull
+== readback runner_token active
+46 | 2 |  | t
+== readback runner
+34 | vdhwslin01 | 2026-11-28 08:07:03
+== canary: live pull users still authenticate (hash of live secrets still matches a token row)
+  secret cursus-gast/courseware-gast-pull -> token id 52 cursus-pull
+  secret devtenant-build/devtenant-pull -> token id 15 devtenant-build-pull-2026-10-11
+  secret lab-passkey-dotnet-maxsession/passkey-point-palamedes-pull -> token id 15 devtenant-build-pull-2026-10-11
+  secret lab-passkey-dotnet/passkey-point-palamedes-pull -> token id 15 devtenant-build-pull-2026-10-11
+  secret lab-passkey/passkey-point-lab-pull -> token id 8 lab-registry-pull
+  secret lab-passkey/passkey-point-palamedes-pull -> token id 15 devtenant-build-pull-2026-10-11
+  secret mypka/cluster-wires-pull-v8 -> token id 42 cluster-pull-v8-20261022
+  secret mypka/cluster-wires-registry -> token id 4 cluster-wires-pull-1791097190
+  secret passkey-point-e2e/passkey-point-e2e-pull -> token id 15 devtenant-build-pull-2026-10-11
+== canary: flux and forge health
+NAMESPACE  	NAME         	REVISION                                	SUSPENDED	READY	MESSAGE                                                                 
+flux-system	cluster-wires	runner/2026-11-05-fence-v4@sha1:73c860ad	False    	True 	stored artifact for revision 'runner/2026-11-05-fence-v4@sha1:73c860ad'	
+flux-system	flux-system  	refs/heads/main@sha1:fc19e23a           	False    	True 	stored artifact for revision 'refs/heads/main@sha1:fc19e23a'           	
+3
+deploy_keys|12
+rollback: re-mint 6 (admforgejo write:package) / 32 (docs-bot write:repository) if ever needed; exact rows saved mode 600 outside repo; runner token 5: update action_runner_token set is_active=true where id=5

@@ -1,0 +1,19 @@
+count 0  /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wsl2411b
+count 0  /Users/sheijden/.zsh_history
+count 0  /Users/sheijden/.bash_history
+count 0  /Users/sheijden/.claude/projects/-Users-sheijden-Code-homelab-migration-vdhinfra
+count 0  box:/var/log/vdh-provision-real-20261124T081629Z.log
+count 0  box:/var/log/vdh-provision-real-20261124T083352Z.log
+count 0  box:/var/log/vdh-provision-dry-20261124T081623Z.log
+count 0  box:/var/log/vdh-provision-dry-20261124T083345Z.log
+count 0  box:/var/log/sudo-agent.log
+count 0  box:/var/log/sudo-io
+count 0  box:/var/lib/vdh-runner-stage
+count 0  box:/var/lib/forgejo-runner
+count 0  box:/home/agent
+count 0  box:journalctl -b
+TOTAL 0 (expected 0)
+rc=0
+deactivated vdhict tokens: 1
+new token generated (value discarded)
+rotation ok: 1 active vdhict token, id 42 > previous max 41

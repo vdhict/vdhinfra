@@ -1,0 +1,43 @@
+measured 2026-11-28T06:10:12Z on vdhmini01 by k8s-engineer (Heph), chg-2026-11-28-101 install.
+origin/main 2e8667d7b0c107e259bde96d758a7e23b0378dc6; 0432e42a ancestor: yes
+diff 0432e42a..origin/main under hack/forgejo-runner: 0 files
+clean worktree /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/prov101/wt at 2e8667d7b0c107e259bde96d758a7e23b0378dc6 porcelain=0
+47c270a22abe69cdabd91f70d590e4d417e4c15ab69be0f3e4225576efcb7143  hack/forgejo-runner/vdhwslin01/provision.sh
+406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53  hack/forgejo-runner/vdhwslin01/src/idle-poweroff.sh
+75d097634b7984a8b26179ed5f5b1264cfecaa0677a0c6d825ebebf09c293355  hack/forgejo-runner/vdhwslin01/sudo-window/vdh-provision-tonight
+offline suite (SHELLCHECK 0.11.0) in worktree:
+idle-poweroff tests: 71 passed, 0 failed
+provision-lock tests: 23 passed, 0 failed
+ok   mutant killed: no-prov-lock-section (idle-poweroff tests: 41 passed, 30 failed)
+idle-poweroff mutation: 18 killed, 0 survived
+ALL GREEN
+== box
+2026-11-28T06:10:12Z
+231.17 4532.83
+3bfd7541-f403-4070-8d89-65597b0a19af
+started_by=team
+boot_id=3bfd7541-f403-4070-8d89-65597b0a19af
+via=initramfs-ssh-unlock
+uptime_at_unlock=34.99
+-- sessions
+ 1 1000 sheijden seat0 1568 user    tty1 no -
+11 1001 agent    -     4386 user    -    no -
+ 2 1000 sheijden -     1588 manager -    no -
+ 4 1001 agent    -     3345 manager -    no -
+ 6 1001 agent    -     3381 user    -    no -
+-- 1: Name=sheijden TimestampMonotonic=36906290 Seat=seat0 Remote=no Service=sddm-autologin Class=user 
+-- 11: Name=agent TimestampMonotonic=231166110 Seat= Remote=yes Service=sshd Class=user 
+-- 2: Name=sheijden TimestampMonotonic=36977668 Seat= Remote=no Service=systemd-user Class=manager 
+-- 4: Name=agent TimestampMonotonic=50220750 Seat= Remote=no Service=systemd-user Class=manager 
+-- 6: Name=agent TimestampMonotonic=50523680 Seat= Remote=yes Service=sshd Class=user 
+-- registered: yes
+-- installed pre-run
+493920901a796e659b537cb914da57c9c5777ff9d55d56f2cd8673f168de5f37  /usr/local/sbin/vdh-provision.sh
+6e44004b160c5113d42e443411d412e98b5e5483436c2610e8a2a2dadea9a2b8  /usr/local/sbin/vdh-provision-tonight
+2c593c919e340c9150cd4b1a42e8f41178359ee671d9d9cde67ac76e1f0152a6  /usr/local/libexec/vdh-runner/idle-poweroff
+-- /run/vdh-runner: stat: cannot statx '/run/vdh-runner': No such file or directory
+-- timer
+active
+enabled
+Sat 2026-11-28 07:16:21 CET 6min - - idle-poweroff.timer idle-poweroff.service
+-- idle-poweroff this boot

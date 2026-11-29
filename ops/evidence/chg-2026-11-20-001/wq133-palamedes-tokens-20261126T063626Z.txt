@@ -1,0 +1,36 @@
+chg-2026-11-20-001, wq-133 - Argus read-only review of forge user palamedes access tokens. Written 20261126T063626Z.
+Read-only: nothing revoked, created or changed. Only id, owner, name, scope, created_unix, updated_unix selected
+(explicit columns; token_hash, token_salt, token_last_eight never selected). No has_recent_activity column exists in this schema.
+Method: kubectl -n devtools exec forge-pg-2 -c postgres, psql with PGOPTIONS=-c default_transaction_read_only=on, db forgejo,
+join access_token to "user" on name='palamedes'. (pg-2 answered pg_is_in_recovery()=f at 2026-11-26T06:36Z: it is now the primary; noted, no action.)
+
+RESULT (2 rows, UTC):
+id|owner|name|scope|created_utc|updated_utc(last used)
+15|palamedes|devtenant-build-pull-2026-10-11|read:package|2026-10-11 14:03:36|2026-11-07 21:00:20
+16|palamedes|devtenant-ops-pull-2026-10-11|read:package|2026-10-11 14:03:45|2026-10-11 14:31:21
+
+MATCH TO RECORDED REQUESTS
+- Both minted by chg-2026-10-10-001 step S3 (changes.jsonl line 2594, k8s-engineer executed 2026-10-11T14:04:09Z), stored in 1P item forge-pull
+  in vaults passkey-point-devtenant-build / -ops, so the devtenant namespaces can pull the devtenant image from forge palamedes/.
+- Accepted risk ar-012 (ops/accepted_risks.yaml:112-119, accepted_by team 2026-10-11, review_by 2026-11-30): "revoke both tokens and
+  delete both items with readback at LAB teardown or 2026-11-30, whichever is first".
+- Not Mack requests: the Mack write:package token was id 24 mack-dev-package-2026-10-12, revoked 2026-11-20 (41-revoke-*.txt).
+  chg-2026-11-20-001 (changes.jsonl 5792) recorded "palamedes keeps 2x read:package (15,16)" as the remaining state.
+  grep of ops/evidence/chg-2026-11-24-003 and ~/mypka-handoff for the two token names: no hit (only the 11-20 evidence line 42).
+  The 11-24-003 blocker concerned a new write:package token, a different token class.
+- Rule check: chg-2026-11-20-001 wording "tokens only on Mack's request" targets the write token. These two are read-only pull tokens under
+  a separate, still-valid team acceptance (ar-012), not a Mack request.
+
+CLASSIFICATION
+15 devtenant-build-pull-2026-10-11 read:package, last used 2026-11-07: covered by recorded team acceptance ar-012 (not by a Mack request);
+   its bound is LAB teardown or 2026-11-30. Passkey Point is asleep on the cluster since 2026-11-20, so no current need is evidenced
+   (last use 19 days ago). Covered, due for revoke by 2026-11-30 at the latest; not yet overdue.
+16 devtenant-ops-pull-2026-10-11 read:package, last used 2026-10-11 14:31:21 (about 15 min after creation, never used since, 46 days):
+   same coverage; unused standing credential. Covered, but no evidence of need.
+Neither token is "not covered". Neither is overdue under ar-012 today (2026-11-26 < 2026-11-30).
+
+RECOMMENDATION
+Revoke both (read-only scope, low blast radius, but palamedes is a cloud-model identity namespace) once Larry/Mack confirm Passkey Point
+dev-tenant image pulls are not needed before the next wake; at the latest by 2026-11-30 per ar-012. Also delete the two 1P forge-pull items with
+readback, or the wake runbook (docs/runbooks/passkey-point-wake.md) will need new pull tokens minted (new chg). If a wake is planned in
+the next days, keep 15 and revoke 16 now (unused since creation).

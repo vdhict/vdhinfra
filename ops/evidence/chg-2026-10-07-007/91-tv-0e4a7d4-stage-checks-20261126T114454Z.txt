@@ -1,0 +1,16 @@
+# chg-2026-10-07-007 stage checks 20261126T114455Z, k8s-engineer, host vdhmini01
+## cluster-wires 14b48d1987a64d74b85c2b8d4cd3b790ab61f7c7 parent 73c860ad758651c29efd63eb69a8dbbdb9654667
+  cluster-wires unittest rc=0 Ran 156 tests in 43.002s OK
+  client filter v2 (count=373) range 73c860a..HEAD plus_lines=4 hit=False
+  client filter v2 (count=373) range b98eae4..0e4a7d4 plus_lines=305 hit=False
+  client filter v2 (count=373) range b510f6a..0e4a7d4 plus_lines=6064 hit=True
+  gitleaks cw 73c860a..HEAD rc=0 1 commits scanned no leaks found 
+  gitleaks travel-vdh b98eae4..0e4a7d4 rc=0 2 commits scanned no leaks found 
+  gitleaks dir package tree 0e4a7d4 rc=0 no leaks found 
+xargs: command line cannot be assembled, too long
+  travel-vdh tests (py 3.13.15 venv from requirements.lock --require-hashes, lock unchanged since b98eae4):  log unittest-venv313-20261126T114416Z.log
+## client filter v2 location (file:line counts per file, no text, no term)
+  tree b98eae4 hit_lines=94: SPEC.md 8, docs/traceability.md 2, pka_travel_vdh/data/stay-corrections.json 1, tests/test_review_fixes.py 5, tests/fixtures/* 10, pka_travel_vdh/senders.py 7, pka_travel_vdh/trips.py 4, pka_travel_vdh/sync.py 6, tests/test_integration.py 5, pka_travel_vdh/stays.py 2, pka_travel_vdh/parse.py 7, tests/test_travel_vdh.py 8, tests/test_suppliers.py 9, README.md 1, pka_travel_vdh/data/known-exceptions.json 1, pka_travel_vdh/replay.py 1, pka_travel_vdh/classes.py 4, tests/test_trips_and_records.py 13
+  tree 0e4a7d4 hit_lines=12: SPEC.md 1, tests/fixtures/* 2, pka_travel_vdh/senders.py 1, pka_travel_vdh/parse.py 1, tests/test_travel_vdh.py 2, pka_travel_vdh/classes.py 2, tests/test_trips_and_records.py 3
+  commit messages b98eae4..0e4a7d4 checked (lines above = hits; none = 0)
+== done 20261126T114542Z

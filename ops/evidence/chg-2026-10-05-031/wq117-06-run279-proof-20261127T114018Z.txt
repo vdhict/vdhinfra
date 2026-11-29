@@ -1,0 +1,33 @@
+chg-2026-10-05-031 wq-117: compliance run triggered by the push of 09467c0. Heph. Source: forge DB (read-only), task log 46 (PROOF lines and step names only, timestamps stripped), forge pod log.
+run id 457, run number 279, ref refs/heads/mack/2026-11-27-podman-rootless, sha 09467c0, event push, created 2026-11-27T11:40:22Z, task 46 stopped 11:43:38Z, runner_id 34 (vdhwslin01, v13.2.1). RESULT: failure (status 2).
+STEPS (index name status: 1 success, 2 failure)
+  0 System packages ... (docker CLI and buildx ...) | 1   (sha256 pins checked in-step)
+  1 S1 daemon is the job VM, not the host | 1
+  2 actions/checkout@11d5960a | 1
+  3 Install dependencies (... no token in the environment) | 1
+  4 T3 probe ... and C2 /v2 probe | 1
+  5 Compliance report (images built on the job VM's daemon ...) | 2
+  6 S4 no image archive was written or is left | 1
+  7 Keep the report and its evidence | 1
+PROOF LINES
+  PROOF docker daemon Name=vdh-job-vm (must not be vdhwslin01)
+  PROOF docker server: 26.1.5+dfsg1 Debian GNU/Linux 13 (trixie)
+  PROOF buildx: github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25
+  PROOF registry credential entries in docker config: 0 (S3: expect 0)
+  PROOF T3 push of refs/heads/probe/t3-457 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe/t3-457 (pre-receive hook declined)
+  PROOF result=PASS (push rejected)
+  PROOF C2 /v2/ with job token, scheme token: http=401
+  PROOF C2 /v2/ with job token, scheme Bearer: http=401
+  PROOF *.oci.tar files found: 0 (S4: expect 0)
+BUILD (step 5): local image api / web / roster linux/amd64: built from 09467c0, not pushed (3/3); gate sbom PASS.
+  Step 5 red on two non-security lines: "gate tests: FAIL 663 tests: 647 pass, 1 fail, 15 skipped" and, after "downloading grype 0.120.0",
+  "compliance generator failed: TypeError: fetch failed".
+T3 READING (forge pod log 11:40:50Z, forgejo 15.0.9):
+  hook_pre_receive.go:368:preReceiveBranch() [E] Unable to GetUserByID for commits ... in <Repository 8:VDHICT/passkey-point>: user does not exist [uid: -2, name: ]
+  -> pre-receive answered 500. Not a 401: auth passed (receive-pack 200). The line does NOT name branch protection. Source v15.0.9 preReceiveBranch:
+     this lookup runs only after GetFirstMatchProtectedBranchRule returned a rule (protectBranch != nil, i.e. "**" matched) and before CanUserPush.
+     So the refusal is on the protected-branch path, but it is an error on the Actions user (-2), not a whitelist decision. Weaker than a named protection refusal.
+  ref refs/heads/probe/t3-457: NOT created (ls-remote forge-read probe/* empty; branch table count 0).
+C2: forge log "GET /v2/ ... 401 Unauthorized" x2 (token is malformed for the registry). PASS.
+NOTE for Argus (S1): the check refuses Name=vdhwslin01/empty; it does not positively match the VM hostname (here Name=vdh-job-vm).

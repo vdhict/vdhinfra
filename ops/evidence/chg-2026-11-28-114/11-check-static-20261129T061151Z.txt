@@ -1,0 +1,9 @@
+chg-2026-11-28-114 check static 20261129T061152Z
+PASS hermes-profiel-test ready
+PASS hermes-profiel-test-kind ready
+PASS claims hermes-profiel-test == own only (no cloud-spend ledger)
+PASS claims hermes-profiel-test-kind == own only (no cloud-spend ledger)
+PASS family hermes-profiel-1 claims untouched
+PASS family hermes-profiel-2 claims untouched
+PASS family hermes-profiel-3 claims untouched
+hack/ops/chg-2026-11-28-114-check.sh: line 55: PIPESTATUS[1]: unbound variable

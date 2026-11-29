@@ -1,0 +1,5 @@
+off rc=0
+off readback 2026-11-24T08:37:04Z
+22 closed
+2222 closed
+control Mini:22 open

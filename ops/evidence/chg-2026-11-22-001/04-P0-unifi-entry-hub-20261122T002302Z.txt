@@ -1,0 +1,2 @@
+unifi entry 01JE19FZATZPVCZWB626NXPJXS unique_id 5e9afa104edb2e02cf522ee5 site default
+hub devices (device registry): f332cf36 identifiers [unifi, 5e9afa10…]; 56514cee identifiers [switch, 5e9afa10…]; none with 7fa7db95

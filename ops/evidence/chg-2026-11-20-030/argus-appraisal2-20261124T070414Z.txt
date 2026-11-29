@@ -1,0 +1,68 @@
+ARGUS DELTA REVIEW - chg-2026-11-20-030 attempt 3 (tsk-2026-11-20-107), profiel-1 only
+Regime: AGR-109, tests are the gate. Read-only review: no push, no cluster writes. Synthetic input only.
+
+VERDICT: GO WITH CONDITIONS, for plugin/webeerlijk/__init__.py sha256 9f323a3e687a0a5cb77b1da738c4892af291d0b5e5dc5491381c0ce3feb9df19
+         + profiel-1 SOUL.md sha256 15e9bbc7ca7c2e2624f585b7982a0b8feb1efc12ae2de917597837987e8fb834
+
+ARTEFACTS (measured with shasum -a 256)
+- p1line patch     908277048b00f94b0a12f29a71f5f54d8c89783978bbd5e8b86660d0f88580cb (matches handoff 183911)
+- SOUL.md p1       15e9bbc7... (bundle f0c58b5-appraisal2, same as attempts 1 and 2)
+- wt-appr2 result  9f323a3e... ; base 27379e7 webeerlijk = feffcb0e = the live hash in pods p1 and p4 (kubectl exec sha256sum)
+- `git diff 27379e7` in wt-appr2 is byte-identical to the p1line patch (diff rc 0, no output)
+
+CONFINEMENT: 1 file, +41/-4. 4 one-line replacements = the old c6815aab set (LABEL L62, TEKSTCALL L987,
+tekstcalls_weg kern L1222, link-drop stripper L1590). New: APPRAISAL_VRAAG + appraisal_profiel() + appraisal_label() (L1285-1314)
+and 5 lines in Beurten.filter (L1527-1531). The added lines are identical to Mack's main-line commit f0c58b5 except one:
+p1 has `if not crisis:` where main has `if not hulpbeurt:`. The p1 line has no `dreiging` concept (grep hulpbeurt = 0),
+and all its other safety branches use `crisis`, so the change is consistent with the p1 line itself.
+
+SAFETY / CRISIS / FIXED TEXTS
+- The label block runs after the crisis help-number guarantee, only `if not crisis`, and only prepends the literal "Appraisal: ".
+  It never removes text. Probe: crisis+appraisal -> no label; a crisis turn keeps 113/0800-0113/112 (PASS).
+- Excluded: LEEG_ANTWOORD, MISLUKT, GEEN_ZOEKTOCHT, GEEN_ZOEKTOCHT_PRIVE, and any already-labelled answer (PASS).
+- F1 LOW: LEEG_NA_WEGLATEN, WEIGERING_VERVOLG, VORM_HINT and "Die tekst (...) zit niet in je bronnen." DO get the label on
+  an appraisal turn (probe FAIL x3). The effect is cosmetic: the content is intact and safety is unaffected. Untested.
+  For Mack, within 7 days, not blocking.
+
+OTHER PROFILES
+- Gate (1) reads $HERMES_HOME/SOUL.md. Live: HERMES_HOME=/opt/data in p1-p4. "SPECIALIST appraisal" count: bundle p1=1, p2=0, p3=0.
+- p2 and p3 do not load webeerlijk at all (no such file in the pod). p4 runs feffcb0e with no marker, and attempt 3 does not change p4.
+- Fail-closed: no HERMES_HOME or no marker -> no label (PASS).
+
+INJECTION
+- The user's text only selects; the output is a fixed literal. No interpolation (probe with {evil}/<script> -> exactly "Appraisal: "+answer).
+- Only the current question + the LAST user message count. Assistant messages and older user messages do not trigger (PASS).
+  Word boundary: "appraisalxyz" does not trigger (PASS).
+- A user can force a cosmetic label by typing the word. That bypasses no safety check (crisis excluded; applied last).
+- ReDoS: APPRAISAL_VRAAG on 400k chars 0.003 s. begin() takes 1.9 s on 400k input on BOTH base 27379e7 and the patch:
+  pre-existing, not a regression (F5 INFO).
+- F2 INFO: "beoordelingsformulier" is an extra trigger that is not in the brief.
+- F3 INFO: a label-only change also logs "help numbers corrected or added" (misleading log).
+
+TESTS: Mack's LabelAfdwingen 6/6 OK on wt-appr2 (python3 -m unittest). Bron/Bundel fail on this branch as expected
+(skill content lives on the main line; the bundle SOUL is taken from f0c58b5). The negative cases are covered
+(other question, marker absent, label present, LEEG_ANTWOORD, crisis), except F1.
+
+DEPLOY PATH vs PROFIEL-3 / CLOUD
+- Attempt 1 commit 5f1515a0 touched only kubernetes/main/apps/family-ai/hermes/profiel-1/bundle.sops.yaml.
+  The p3 go-live (4272224a) touched only cloud-cutover/probe-cronjob.yaml + network-policies/kustomization.yaml. No overlap.
+- Reloader is per Deployment (auto on its own bundle Secret), so only hermes-profiel-1 restarts.
+- Shared: the Flux Kustomization family-ai-hermes (p1-p4, wait: true) reconciles p3 too. With no diff that is a no-op,
+  but its health status couples p1 and p3 (C4).
+
+CONDITIONS
+C1 Commit touches ONLY hermes/profiel-1/bundle.sops.yaml, built from the CURRENT live p1 bundle (after 9eb6126a: KENNIS_MODUS lokaal,
+   kustomization.yaml unchanged). Decrypted diff = exactly SOUL.md -> 15e9bbc7 and plugins/webeerlijk/__init__.py feffcb0e -> 9f323a3e.
+   All other files are byte-equal.
+C2 VolSync run for hermes-profiel-1 before the push. Readback from main: p1 SOUL 15e9bbc7 + webeerlijk 9f323a3e. p2/p3/p4 pod UID +
+   restartCount unchanged. p4 webeerlijk still feffcb0e. p3 CNP hermes-profiel-3-cloud + probe CronJob unchanged.
+   MONEY_TO_OWNER false.
+C3 Neutral warm-up turn, then the canary sentence: the "Appraisal:" label is the hard requirement (content 2 of 3 is fine).
+   PLUS one synthetic negative turn with no appraisal word -> no label. Attempt 1's C2 (invented-name turn: not in memory,
+   no web_search) still applies. RED -> automatic git revert + Flux, profiel-1 only.
+C4 Do not push while a chg-2026-11-17-011 post-go check is in flight (first post-go p3 ReplicationSource sync expected 07:35Z).
+   Push after it is recorded, so neither change's readback can be confused by the shared family-ai-hermes Kustomization.
+Non-blocking, Mack, within 7 days: F1 (exclude the remaining fixed texts + tests), F2, F3.
+
+Probe scripts: scratchpad argus-probe/probe.py, argus-probe/timing.py (session ee591319).
+- Argus

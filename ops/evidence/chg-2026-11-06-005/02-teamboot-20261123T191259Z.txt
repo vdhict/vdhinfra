@@ -1,0 +1,15 @@
+wake start 2026-11-23T19:11:16Z
+pre 22 closed
+pre 2222 closed
+vdhwslin01: unlock sent, waiting for sshd
+vdhwslin01: up
+boot_id=80097827-e1be-438d-bdb8-f6be08af8134
+2026-11-23 20:11:59
+team-boot-marker=absent
+sessions=5
+vdhwslin01 stays on; turn it off with: pka-run --off vdhwslin01
+pka-run exit 0 at 2026-11-23T19:12:28Z
+aiops
+# sessions after boot (loginctl metadata, no content read): 1 owner seat0 sddm-autologin (H2 accepted), 2 owner systemd-user manager, 4 agent manager, 6+8 agent sshd from 172.16.2.201; no remote owner session
+# unlock path: WoL (pka-run) -> 2222 dropbear remote-unlock -> team-luks.key on stdin (unlock-and-wait.sh, PASSFILE default team key) -> 22
+# team-boot marker: absent (wrapper not installed yet; open)

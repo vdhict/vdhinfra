@@ -1,0 +1,12 @@
+34 | vdhwslin01 | vdhict | 0 | ["docker","x86-linux"] | v13.2.1 | 2026-11-24 08:55:02+00
+1 | vdhict |  | f
+2 | - | 27 | f
+3 | - | 27 | f
+4 | vdhict |  | f
+5 | - | 27 | t
+6 | vdhict |  | f
+7 | vdhict |  | f
+8 | vdhict |  | f
+41 | vdhict |  | f
+42 | vdhict |  | t
+expect: one runner 'vdhwslin01' owner=vdhict repo_id=0 labels docker,x86-linux; stale id 1 deleted; org token rotated (only the newest active)

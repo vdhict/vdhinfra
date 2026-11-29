@@ -1,0 +1,85 @@
+"""Counts-only reader of a travel-vdh shadow log (sync.report format, 21-11, b98eae4, d33085b and c8383dd versions; d33085b adds deny_list + stay/legacy count lines; c8383dd adds subject_len/from_name_len, stripped before reason mapping).
+Prints counts, sender domains (allowlisted only, others masked) and fixed reason categories. Never a subject, a key, a time,
+a name or a booking reference. usage: count.py <pka-chase-bin> <terms> <src-tree> <label> <log> [<label> <log> ...]"""
+import ast, collections, hashlib, re, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1]); import client_filter as cf
+terms = cf.load_terms(sys.argv[2]); src = Path(sys.argv[3])
+ATLAS_2111 = {"tripit.com", "sg.booking.com", "infos-klm.com", "gmail.com", "milesandsmiles.turkishairlines.com", "booking.com",
+              "parkos.nl", "news.parkos.com", "parkos.com", "onepagebooking.com", "mail.turkishairlines.com"}
+lits = set()
+for f in ("senders.py", "classes.py"):
+    for n in ast.walk(ast.parse((src / "pka_travel_vdh" / f).read_text())):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str): lits.add(n.value.lower())
+reason_lits = set()
+for f in ("parse.py", "stays.py", "sync.py"):
+    for n in ast.walk(ast.parse((src / "pka_travel_vdh" / f).read_text())):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and 3 < len(n.value) < 90: reason_lits.add(n.value)
+masked = {}
+def dom(d):
+    d = d.lower()
+    if (d in ATLAS_2111 or d in lits) and not cf.hits(d.replace(".", " "), terms): return d
+    k = hashlib.sha256(d.encode()).hexdigest()[:8]
+    masked.setdefault(k, "masked-domain-%d" % (len(masked) + 1)); return "%s[h:%s]" % (masked[k], k)
+def reason(r):
+    r = r.strip()
+    if r.startswith("sender authentication failed"): return "sender authentication failed (detail not shown)"
+    if r.startswith("parse refused:"): return "parse refused: <exception, not shown>"
+    if r in reason_lits: return r
+    for p in reason_lits:
+        if p.endswith(": %s") and r.startswith(p[:-2]): return p[:-2] + "<not shown>"
+    return "<reason not a source literal, not shown>"
+def count(path):
+    out = collections.OrderedDict(); un_dom = collections.Counter(); un_rea = collections.Counter(); un_dr = collections.Counter()
+    legs = collections.Counter(); items = collections.Counter(); trips = collections.Counter(); classes = {}; evts = collections.Counter()
+    summary = conflicts = None; dry_nothing = False
+    for l in open(path, errors="replace"):
+        s = l.strip()
+        if s.startswith("{"):
+            try:
+                import json; d = json.loads(s); e = d.get("event") or d.get("evt")
+                if e: evts[e] += 1
+                if e == "run_end": out["run_end"] = "mode=%s exit=%s" % (d.get("mode"), d.get("exit"))
+                if e == "exchange_published": out["exchange_published"] = "files=%s markers=%s" % (d.get("files"), d.get("markers"))
+                if e == "shadow_guard_tripped": out["shadow_guard_tripped"] = "refusals=%s" % d.get("refusals")
+            except Exception: pass
+            continue
+        m = re.match(r"travel-vdh (dry run|LIVE): .*?(\d+) listed, (\d+) travel, (\d+) read, (\d+) parsed, (\d+) auth-failed", s)
+        if m: summary = dict(mode=m[1], listed=int(m[2]), travel=int(m[3]), read=int(m[4]), parsed=int(m[5]), auth_failed=int(m[6])); continue
+        if s.startswith("classes:"):
+            for kv in s[8:].split(","):
+                if "=" in kv: k, v = kv.strip().rsplit("=", 1); classes[k if re.fullmatch(r"[a-z_\-]+", k) else "<masked>"] = int(v)
+            continue
+        if s.startswith("leg "):
+            key = s.split()[1]; legs["flight " + (re.match(r"[A-Z]{2}", key)[0] if re.match(r"[A-Z]{2}\d", key) else "<carrier ?>")] += 1; continue
+        if s.startswith("item "): items[s.split()[1] if re.fullmatch(r"[a-z_]+", s.split()[1]) else "<masked>"] += 1; continue
+        if s.startswith("trip "):
+            p = s.split(); trips["type=%s mode=%s" % (p[3] if re.fullmatch(r"[a-z_]+", p[3]) else "?", p[4] if re.fullmatch(r"[a-z_]+", p[4]) else "?")] += 1; continue
+        m = re.match(r"conflicts=(\d+) unparsed=(\d+) removed=(\d+)", s)
+        if m: conflicts = dict(conflicts=int(m[1]), unparsed=int(m[2]), removed=int(m[3])); continue
+        m = re.match(r"unparsed \S* (\S+): ?(.*)$", s)
+        if m:
+            d = dom(m[1]); un_dom[d] += 1
+            m = [m[0], m[1], m[2]]; m[2] = re.sub(r"\s+subject_len=\S+\s+from_name_len=\S+$", "", m[2])  # c8383dd adds lengths
+            if new_format: r = reason(m[2]); un_rea[r] += 1; un_dr[(d, r)] += 1
+            continue
+        m = re.match(r"deny_list: (configured|MISSING)\S*,? .*?(\d+|\?) domain lines, (\d+|\?) label lines$", s)
+        if m: out["deny_list"] = "%s, %s domain lines, %s label lines" % (m[1], m[2], m[3]); continue
+        m = re.match(r"stay corrections applied=(\d+), legacy origin matches=(\d+)$", s)
+        if m: out["stay_corrections_applied"] = int(m[1]); out["legacy_origin_matches"] = int(m[2]); continue
+        if s == "dry run: nothing written": dry_nothing = True
+    return summary, conflicts, un_dom, un_rea, un_dr, legs, items, trips, classes, evts, out, dry_nothing
+args = sys.argv[4:]
+for label, path in zip(args[::2], args[1::2]):
+    new_format = "21-11" not in label
+    summary, conflicts, un_dom, un_rea, un_dr, legs, items, trips, classes, evts, out, dry = count(path)
+    print("## %s" % label)
+    print("  summary: %s" % summary); print("  totals: %s" % conflicts); print("  dry run nothing written: %s" % dry)
+    print("  runner: %s; events %s" % (dict(out), dict(evts)))
+    print("  classes: %s" % (classes or "(line absent in this version)"))
+    print("  legs: %s; items: %s; trips: %s" % (dict(legs), dict(items), dict(trips)))
+    print("  unparsed per domain (%d): %s" % (sum(un_dom.values()), ", ".join("%s %d" % (k, v) for k, v in un_dom.most_common())))
+    if new_format:
+        print("  unparsed per reason (%d): %s" % (sum(un_rea.values()), "; ".join("%d %s" % (v, k) for k, v in un_rea.most_common())))
+        print("  unparsed per domain x reason:"); [print("    %d %s | %s" % (v, k[0], k[1])) for k, v in sorted(un_dr.items(), key=lambda x: -x[1])]
+    else: print("  unparsed per reason: n/a (21-11 version logs the subject, not a reason)")

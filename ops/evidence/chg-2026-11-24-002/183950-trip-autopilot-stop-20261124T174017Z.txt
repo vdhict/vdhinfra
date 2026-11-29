@@ -1,0 +1,4 @@
+# chg-2026-11-24-002 Larry 183950 tsk-2026-11-05-106, measured 20261124T174017Z, read-only (forge-pg-2, pg_is_in_recovery=f)
+bundle sha256 prefix b32b8750fa84fd5d: MATCH; head refs/heads/mack/boarding-heartbeat-on-hotelcheck 5c94829f303fa9b302e3bc1e0f139c110ba273f9
+forge: user/org 'source' rows 0; repositories matching trip|autopilot 0; repo_redirect 0; upload-pack source/pka-trip-autopilot: repository does not exist
+STOP: no target repo; nothing pushed, no repo created, no token minted

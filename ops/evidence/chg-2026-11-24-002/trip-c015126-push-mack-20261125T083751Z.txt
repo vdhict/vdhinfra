@@ -1,0 +1,16 @@
+# chg-2026-11-24-002 push c015126 to VDHICT/cluster-wires mack/2026-11-25-deploy-hardening (ff of e09b6ed, no force), 20261125T083751Z. Route: hack/ops/forge-push-cli-token.py, git dir ~/Code/pka-wires/trip-autopilot, control VDHICT/cycle.
+remote mack/2026-11-25-deploy-hardening before: e09b6ed470e0bce31d6bfbc9f97e83f150afe198
+minted admforgejo token chg-2026-11-24-002-push-20261125083752 (write:repository), value not shown
+restricted token id 198 to repo id 20: rows 1
+control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+git push exit 0
+  remote: 
+  remote: Create a new pull request for 'mack/2026-11-25-deploy-hardening':        
+  remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...mack/2026-11-25-deploy-hardening        
+  remote: 
+  To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     e09b6ed..c015126  mack/2026-11-25-deploy-hardening -> mack/2026-11-25-deploy-hardening
+token rows left: 0; restriction rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+remote mack/2026-11-25-deploy-hardening after: c015126878366b8e39485b5909118f149a1cc1de (expected c015126878366b8e39485b5909118f149a1cc1de) MATCH
+exit=0

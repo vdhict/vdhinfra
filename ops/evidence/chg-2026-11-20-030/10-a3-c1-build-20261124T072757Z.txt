@@ -1,0 +1,24 @@
+attempt 3 C1 build, 2026-11-24T07:27:57Z. Base = LIVE p1 bundle on origin/main fada1b78 (last p1 change 9eb6126a), bundle.sops.yaml sha256 c20ec67c5aa8240ab3d1186ce1dde32dc899c2444d772c09c5d8d0577460fee9
+Inputs: p1line patch 908277048b00f94b0a12f29a71f5f54d8c89783978bbd5e8b86660d0f88580cb; wt-appr2 @27379e7 git diff == patch (diff -q rc 0); base webeerlijk feffcb0e; result 9f323a3e687a0a5cb77b1da738c4892af291d0b5e5dc5491381c0ce3feb9df19; SOUL ~/family-ai-bundle/f0c58b5-appraisal2/profiel-1/SOUL.md 15e9bbc7ca7c2e2624f585b7982a0b8feb1efc12ae2de917597837987e8fb834
+build-bundle.sh: delivery delivery-p1-appraisal2: 13 files, SHA256SUMS OK
+bundle change allowed (differs): SOUL.md
+bundle change allowed (differs): plugins/webeerlijk/__init__.py
+build-bundle: profiel-1 13 files -> /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/appr3/vi/kubernetes/main/apps/family-ai/hermes/profiel-1/bundle.sops.yaml (encrypted), bundle sha256 67725b3fbab26fc3da9c0bea9b96353c37dc854337ce1273cc59899279c9a9cd, 74291 bytes
+In-memory decrypt diff (sops -d | tar in memory, sha256 + mode + uid per member; no file written):
+DIFF SHA256SUMS 750ef1b88549 -> 22bfaac1ba32
+DIFF SOUL.md f825d9001a15 -> 15e9bbc7ca7c
+same config.yaml df792bfced13 -> df792bfced13
+same plugins/kennis/__init__.py 14512de2af75 -> 14512de2af75
+same plugins/kennis/instellingen.json e4f829850e5d -> e4f829850e5d
+same plugins/kennis/plugin.yaml 96018cc87246 -> 96018cc87246
+same plugins/model-providers/custom/__init__.py c4f3ca034f88 -> c4f3ca034f88
+same plugins/model-providers/custom/plugin.yaml c51fe8e037bc -> c51fe8e037bc
+same plugins/webeerlijk/BRONNEN.txt 6fd21f14f802 -> 6fd21f14f802
+DIFF plugins/webeerlijk/__init__.py feffcb0e441e -> 9f323a3e687a
+same plugins/webeerlijk/instellingen.json 81c998a2b271 -> 81c998a2b271
+same plugins/webeerlijk/plaatsen.txt 2ad23e5a02cd -> 2ad23e5a02cd
+same plugins/webeerlijk/plugin.yaml eab6305e5c1c -> eab6305e5c1c
+same plugins/webeerlijk/tlds.txt aa0a75a9860b -> aa0a75a9860b
+non-regular members: [] []
+files old/new: 14 14 differing: ['SHA256SUMS', 'SOUL.md', 'plugins/webeerlijk/__init__.py']
+C1 PASS

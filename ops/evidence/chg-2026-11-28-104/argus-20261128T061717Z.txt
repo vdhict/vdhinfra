@@ -1,0 +1,84 @@
+Argus (security-engineer) review - chg-2026-11-28-104 G1 row k forge restore drill (k8s.devtools.forgejo, medium)
+written: 20261128T061717Z (date -u). Read-only review: no cluster, forge or MinIO access; repo origin/main + drafts.
+inputs: ops/evidence/chg-2026-11-28-104/01-g1-rows-readback-20261128T061210Z.txt, 02-drill-plan-20261128T061236Z.md,
+        ops/evidence/g1-forgejo-gate-20261125T203804Z.txt, scratchpad g1k/ 00..05 yaml, checks/*, teardown draft.
+
+VERDICT: GO WITH CONDITIONS (C1-C12 below). Phase 2 may start once C1-C6 are in the files moved to hack/ops/; C7-C12 bind the run.
+
+What holds (evidence = file:line of the drafts / origin/main)
+- Egress: 01-netpol drill-baseline selects all pods with an egress section (default deny), allows only kube-dns:53,
+  egressDeny world + ns devtools + 172.16.2.248/32. Forgejo policy adds only forge-drill-pg primary:5432. pg/mover add MinIO:9000
+  (+ apiserver for pg). No route from any drill pod to the live forge, live forge-pg, Authelia, SMTP, the NAS or the internet.
+- Exposure: ClusterIP only, ingress only from forge-drill (+ CNPG operator :8000); quota 0 LB / 0 NodePort; DISABLE_SSH,
+  START_SSH_SERVER=false.
+- Second layer: 05 env sets mailer/actions/mirror/cron/federation/openid/metrics off, OFFLINE_MODE, webhooks loopback,
+  migrations locked. Live config (origin/main forgejo helmrelease.yaml): session PROVIDER db, cache ADAPTER memory, queue
+  TYPE level, no MinIO storage type, no LOCAL_ROOT_URL -> no shared redis/queue/object store the drill could reach.
+  Measured 06:07-06:12Z: webhook=0, undelivered hook_task=0, push_mirror=0, mirror repos=0.
+- Backup buckets: 04 Cluster has no spec.backup (never archives); restic RD only takes a non-exclusive lock.
+- Secrets: no value printed in any draft; automountServiceAccountToken false on Forgejo; Forgejo mounts no MinIO secret.
+- Resources: ~0.45 CPU / 2.1Gi req, 68Gi thin in an 80Gi quota; ceph-blockpool 748 GiB avail; live forge-pg is never read
+  by the drill except read-only count SQL.
+
+Heph open points
+1. RW MinIO identities: ACCEPTED for this one time-boxed drill, no RO identity required now, mitigated by C7/C8/C11.
+   Basis: only the mover and CNPG pods mount the secrets; their configs have no write path; egress for them is MinIO only.
+   Follow-up (not blocking this drill, required before the next/recurring drill): dedicated read-only MinIO identities
+   for forge-volsync and forge-backups via hack/minio-iam.
+2. VolSync controller restart: ACCEPTABLE as a separate step (C10), not inside the namespace teardown. The draft window is
+   wrong: it skips only :55-:05 and :10-:22, but origin/main RS schedules are :00 (component default), :15 forgejo,
+   :20 open-webui, :25/:30/:35 hermes profiles -> the draft could restart during three live family backups.
+3. P5b live API: do NOT mint a token on the live forge (a prod write). Drop P5b; the live side is the read-only git exec of P5.
+4. CNPG in-tree recovery: server-side dry-run in step 1 is the check; fail-closed. OK.
+5. Restored app.ini secrets: acceptable inside the scratch PVC/emptyDir under C1, C5, C9.
+
+Findings -> conditions
+C1 (high, client data) ref-inventory.sh emits %(refname) in clear (REF line) and live-ancestry.sh echoes the ref; branch and
+   tag names of client repos would pass through kubectl into the agent (cloud model) and into evidence 16. Hash refnames in-pod.
+   All ids (org, repo, ref) must use a keyed hash (HMAC-SHA256 with a per-drill random key generated in the drill pod /tmp,
+   passed to the live exec over stdin, never printed, gone at teardown). Unkeyed sha256 of "org/repo.git" truncated to
+   16 hex is a confirmation oracle for any guessed client name. Raw inventories stay in pod /tmp or the session scratchpad;
+   evidence holds only compare.py summary lines (counts per hashed org).
+C2 (medium, client data) fsck-all.sh FAIL line prints up to 3 raw fsck lines; print only the fsck msg-id class and a count.
+   P3 "admin user list" and P7 per-owner compare must be computed in-pod and output counts only (no logins, emails, owner names).
+   issue-pr.sh: obtain the admin login in-pod via GET /api/v1/user with the drill token, not as $1 from the operator.
+C3 (medium) Mint the drill token with an in-pod redirect (sh -c '... --raw > /tmp/drill.tok'), never via the kubectl stream;
+   scope limited to repository+issue. No token on the live forge (see point 3).
+C4 (medium) Add to forgejo-drill-env: FORGEJO__server__LOCAL_ROOT_URL=http://127.0.0.1:3000/, FORGEJO__oauth2__ENABLED=false
+   (same JWT_SECRET as live), FORGEJO__cron.update_checker__ENABLED=false. Before scaling to 1, read back from /etc/drill/app.ini
+   an allow-list of non-secret keys only (ROOT_URL, LOCAL_ROOT_URL, DOMAIN, database HOST, mailer/actions/mirror/cron.*/
+   federation/oauth2 ENABLED, OFFLINE_MODE, DISABLE_SSH, webhook ALLOWED_HOST_LIST, session/cache/queue/storage types) and
+   stop if any value points to devtools, forge.*, forge-ssh.*, minio, or an external host. Never cat/grep secret keys.
+C5 (medium) DNS: restrict the baseline rule to matchPattern "*.cluster.local" (all drill targets are cluster names), so
+   restored config cannot make lookups of external or client hostnames through kube-dns to the UDM/upstream.
+C6 (medium) Teardown script: (a) first scale forgejo-drill to 0, delete Cluster forge-drill-pg and RD, wait until 0 pods in
+   the ns, only then delete the namespace, so the CNPs outlive every pod; (b) capture each PV's
+   csi.volumeAttributes.imageName before deletion and read back via rook-ceph-tools that each image is absent from
+   rbd ls AND rbd trash ls; openebs cache PV gone and its cleanup pod Succeeded; (c) exit non-zero if any PV/image remains;
+   (d) move the VolSync restart into its own script (the draft's exit 3 path cannot be rerun: the label check refuses once
+   the namespace is gone).
+C7 (run) Step 3 isolation test with three throw-away pods carrying the forgejo, cnpg.io/cluster and volsync labels. Targets:
+   devtools forgejo-http:3000, devtools forge-pg-rw:5432, 172.16.2.248:22, 172.16.2.246 (2049, 5001), 172.16.2.1:443,
+   1.1.1.1:443, a worker IP:10250, the auth host, and (forgejo pod only) minio:9000 + apiserver. Each must time out, with a
+   known-allowed control target succeeding (DNS for all, MinIO for pg/mover) so a broken probe cannot pass. Record
+   hubble observe --namespace forge-drill continuously to a scratch file from step 3 to step 9 (relay buffer is not evidence).
+C8 (run) Never put spec.backup on forge-drill-pg (assert with jq on the dry-run output), never run restic unlock/forget/prune
+   or any mc/aws command with the drill credentials, no exec into mover/pg pods beyond status reads.
+C9 (run) No kubectl port-forward, no HTTPRoute, no copying of the restored PVC, DB dump or app.ini off the cluster.
+   Time box: teardown (C6) completes the same day before 22:00 local; if it cannot, open an incident.
+C10 (run, VolSync restart) Only at minute :40-:54 UTC-agnostic (after the :35 run), only if
+   kubectl get jobs -A -l app.kubernetes.io/created-by=volsync shows 0 active. Post-check: controller Ready, metrics
+   endpoint serves, both stale series absent, and the NEXT run of every ReplicationSource (kubectl get replicationsources -A,
+   6 today) is Successful; any failure -> incident. Check whether helm-controller drift detection reverts the restartedAt
+   annotation (a second restart is harmless but must be logged).
+C11 (run, backup chain) Step 8 adds: live forge-pg ContinuousArchiving=True with lastArchivedWAL advancing after the drill,
+   forgejo RS next run Successful (and lastPruned not failed if a prune was due during the restore).
+C12 (run, load) During steps 4-6, every 5 min: Ceph health, live forgejo /api/healthz, forge-pg 2/2. Ceph leaving HEALTH_OK
+   (slow ops) or live forge unhealthy -> stop, teardown.
+
+Stop rules and pass criteria: P1-P10 are sound and fail-closed ("a check that cannot run counts as failed"). Add: P5b dropped
+(point 3); P9 is judged from the C7 continuous hubble capture; P10 extended by C6(b) and C10.
+
+Re-review: not needed if C1-C6 are implemented as written; any other departure from the plan needs a new review.
+Client data: this file names no repo, org, ref, client or person; counts only.
+-- Argus

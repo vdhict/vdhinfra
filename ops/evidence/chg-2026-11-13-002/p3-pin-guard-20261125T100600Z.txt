@@ -1,0 +1,24 @@
+chg-2026-11-13-002 P3 commit-pin guard. Measured 2026-11-25T10:06:00Z, k8s-engineer (Heph).
+Spec (Argus 2026-11-13 review, P3): fail when mypka/wires/source/gitrepository.yaml has no ref.commit, or any other consumer follows a cluster-wires branch head; runs in vdhinfra CI or daily posture scan.
+Commit: vdhinfra main a26a7f0bd81ac4e895bcf23b643bac55e584c4e0 (ff push, origin/main readback equal).
+Files: hack/ops/pin-guard/cluster-wires-pin-guard.py, hack/ops/pin-guard/tests/test_pin_guard.py, .github/workflows/cluster-wires-pin-guard.yml (push/PR on kubernetes/**, daily 05:17 UTC, dispatch).
+Checks: R1 primary pinned 40-hex; R2 every cluster-wires GitRepository pinned; R3 no other Flux source kind on cluster-wires; R4 no cluster-wires git URL outside a pinned GitRepository; R0 unparseable mention fails closed. --live: V1 object present, V2 pinned, V3 artifact = pin.
+--- local tests (uv, pyyaml 6.0.2)
+/Users/sheijden/.cache/uv/builds-v0/.tmpAMwGoR/bin/python: can't open file '/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/pin-guard/tests/test_pin_guard.py': [Errno 2] No such file or directory
+--- negative on real file (commit line removed in scratch worktree, then git checkout): rc=1, R1+R2 red (recorded in session)
+--- repo mode on origin/main
+PIN-GUARD GREEN (repo): cluster-wires consumed only via a commit pin
+rc=0
+--- live mode (kubectl)
+PIN-GUARD GREEN (live): cluster-wires consumed only via a commit pin
+rc=0
+--- GitHub Actions run 45591599153 on a26a7f0: success
+Ran 24 tests in 0.220s
+OK
+PIN-GUARD GREEN (repo): cluster-wires consumed only via a commit pin
+--- gitleaks --staged: no leaks found; + line check: no names, clients or secrets.
+Not done (by design): deploy key not created/installed; that is Thu 26-11 after Argus (L1-L9). P2 honest record stays open until landing. Live mode is not yet wired into the daily posture scan (CI covers P3).
+--- CORRECTION appended 2026-11-25T10:06:08Z: the local-test line above ran from the wrong cwd (file-not-found, no test result). Rerun from the worktree at a26a7f0b:
+Ran 24 tests in 0.135s
+
+OK

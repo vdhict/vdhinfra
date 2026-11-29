@@ -1,0 +1,41 @@
+tsk-2026-11-23-106 living room 19 C when someone is home; change chg-2026-11-23-003; ha-engineer; written 20261123T061804Z. Name tokens masked as <nX>; persons labelled owner/partner/child A/child B.
+
+== Findings (read-only)
+automation.woonkamer_avond_uit_bij_afwezigheid and automation.woonkamer_dawn_backstop control ONLY light.woonkamer, light.woonkamer_lamp, light.woonkamer_lamp_2; neither touches climate. No automation/script/configuration.yaml references climate.woonkamer. Both left ON: disabling them would break living-room lighting, not change heating.
+The 20:00 drop is the Tado schedule: climate.woonkamer target history 2026-11-22: 18.5 -> 19.0 at 06:19Z, 19.0 -> 18.5 at 19:02Z (preset auto); the 19:01Z light automation run is a coincidence.
+Tado: climate presets away/home/auto set HOME-WIDE presence (all zones + hot water); geofencing Auto; schedule and away temperature are only editable in the Tado app. Vendor route therefore not used; HA MANUAL overlay instead.
+Partner: no companion app tracker. UniFi: exactly one client whose hostname is 'A55-van-<partner>' (phone), first seen 2025-10-02, online now 63.7 h; matching HA tracker device_tracker.a55_van_av<partner> (unifi, MAC matches unique_id) was disabled_by integration. Other partner-name match is an iPad (offline since 11-11), not used.
+Child B: only tracker was companion-app GPS device_tracker.motorola_edge_50_neo, stale fix ~2,350 km from home (accuracy 100 m) -> not_home. UniFi client '<child B>-telefoon' first seen 2025-10-01, online; HA tracker device_tracker.motorola_edge_50_neo_2 was disabled_by integration. A second entry with the same hostname (old MAC, offline since 11-09, tracker _4) not used.
+
+== Backups
+in-pod /config/.chg-2026-11-23-106-20261123T061636Z: automations.yaml, .storage/person, core.entity_registry, core.config_entries, core.device_registry; sha256 5/5 equal
+VolumeSnapshot home-automation/ha-config-pre-chg-2026-11-23-003-20261123t061638z
+
+== Writes (UTC, call, result)
+2026-11-23T06:16:38Z VolumeSnapshot ha-config-pre-chg-2026-11-23-003-20261123t061638z created; in-pod backup /config/.chg-2026-11-23-106-20261123T061636Z (5 files sha256 ok)
+{"t": "2026-11-23T06:16:51Z", "type": "config/entity_registry/update", "key": "device_tracker.a55_van_av<n4>", "success": true, "error": null, "trackers": null, "disabled_by": null}
+{"t": "2026-11-23T06:16:51Z", "type": "config/entity_registry/update", "key": "device_tracker.motorola_edge_50_neo_2", "success": true, "error": null, "trackers": null, "disabled_by": null}
+{"t": "2026-11-23T06:16:51Z", "type": "person/update", "key": "person <partner>", "success": true, "error": null, "trackers": ["device_tracker.a55_van_av<n4>"], "disabled_by": "n/a"}
+{"t": "2026-11-23T06:16:51Z", "type": "person/update", "key": "person <child B>", "success": true, "error": null, "trackers": ["device_tracker.motorola_edge_50_neo", "device_tracker.motorola_edge_50_neo_2"], "disabled_by": "n/a"}
+2026-11-23T06:17:03Z config flow template binary_sensor 'Iemand thuis' -> create_entry 01M83GT0V337KDGVGH3BPZ3K5X
+2026-11-23T06:17:15Z POST /api/config/automation/config/woonkamer_thuis_19 -> {"result":"ok"}
+2026-11-23T06:17:22Z automation.trigger woonkamer_thuis_19 (canary run)
+{"t": "2026-11-23T06:17:34Z", "type": "config/entity_registry/update", "key": "automation.woonkamer_19_bij_thuis", "success": true, "error": null, "trackers": null, "disabled_by": null}
+2026-11-23T06:17:35Z automation.trigger automation.woonkamer_thuis_19 (canary run)
+template helper state: {% set z = states('zone.home') %}{% set m = states.binary_sensor.presence_woonkamer %}{{ z in ['unknown', 'unavailable'] or z | int(0) > 0 or is_state('binary_sensor.presence_woonkamer', 'on') or (m is not none and (now() - m.last_changed).total_seconds() < 7200) }}
+automation config: id woonkamer_thuis_19, alias 'Woonkamer 19 bij thuis'; triggers iemand_thuis->on, iemand_thuis off for 1h, every 15 min, HA start; target 19 unless iemand_thuis off > 1 h then 18; calls tado.set_climate_timer requested_overlay MANUAL only when target or overlay differs
+
+== Readback 2026-11-23T06:17:46Z
+canary trace: run b893cfa4 finished; then-branch calls: ['. {}']
+check_config: valid
+climate.woonkamer heat target 19.0 current 18.3 hvac_action heating
+binary_sensor.woonkamer_overlay on {'termination': 'MANUAL', 'device_class': 'power'}
+automation.woonkamer_thuis_19 on
+automation.woonkamer_avond_uit_bij_afwezigheid on (lights only, left on)
+automation.woonkamer_dawn_backstop on (lights only, left on)
+binary_sensor.iemand_thuis on | zone.home 4 | binary_sensor.presence_woonkamer off last_changed 2026-11-23T05:55:29
+person.<child A> home source device_tracker.motorola_edge_50_neo_<n3> trackers [('device_tracker.motorola_edge_50_neo_<n3>', 'home')]
+person.<child B> home source device_tracker.motorola_edge_50_neo_2 trackers [('device_tracker.motorola_edge_50_neo', 'not_home'), ('device_tracker.motorola_edge_50_neo_2', 'home')]
+person.<owner> home source device_tracker.galaxy_fold_8_ultra trackers [('device_tracker.galaxy_fold_8_ultra', 'home')]
+person.<partner> home source device_tracker.a55_van_av<n4> trackers [('device_tracker.a55_van_av<n4>', 'home')]
+canary: PASS (climate.woonkamer target 19.0 with overlay termination MANUAL while binary_sensor.iemand_thuis on); no rollback

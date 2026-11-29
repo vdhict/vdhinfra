@@ -1,0 +1,20 @@
+# chg-2026-11-28-114 04a: Argus pre-push blocker B10 fixed + client-term note. Written 2026-11-29 after the dry run in
+# 04-push-canary-dry-20261129T054317Z.txt (same stamp, write-once). k8s-engineer. AGR-109: tests are the gate.
+
+B10: hack/ops/chg-2026-11-28-114-push-canary.sh (commit d9fe6477 on feat/chg-2026-11-28-114-testaccess), runbook step 1
+calls it with --apply-rollback right after the push. Dry run against the live (pre-push) cluster, all PASS:
+- A baseline 02: 9 family deployments Ready, chat /health 200 via .241 and .253, kennis family counts == 02 (5),
+  B11 shas 372a47ad/82fafe60/99fb4183 unchanged.
+- 1 family attachment probe (chg-2026-10-20-010-canary-probe.py, synthetic account, deleted): owui-profiel-1, -2, -3
+  P1-P8 PASS, RESULT GREEN each.
+- 2 family kennis query per token: a family member, lesstof-profiel-2/-3, huiswerk-profiel-2/-3 -> 200, 3 fragments each.
+- 3 squid denies 172.16.2.1 and kennisdienst on family ports 3131 and 3133 (403).
+- R revert rehearsal: the 9 chg-112/114 commits reverted one by one (no -m) in a fresh detached worktree;
+  kubernetes/ + hack/family-ai equal base 1dc79915 afterwards; worktree removed.
+
+Client terms (Argus pre-push note): the + lines of the branch give exit 1 when the SOPS files are included; both hits
+are inside SOPS ciphertext (clear part with ENC stripped: 0). Decrypted, 4 plugin files of the test bundles hit
+(webeerlijk/__init__.py, webeerlijk/tlds.txt, kennis/__init__.py, gezin/__init__.py); all 4 are BYTE-EQUAL to the
+same files in the family bundles already on main (generic code/public data). Pre-existing, not new exposure. Files
+unchanged by decision. Ev 03 "client terms 0" holds only with SOPS files excluded.
+-- Heph

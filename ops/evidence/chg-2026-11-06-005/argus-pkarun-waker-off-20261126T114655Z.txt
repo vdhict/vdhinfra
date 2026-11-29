@@ -1,0 +1,58 @@
+Argus (security-engineer) read-only review, estate 6edf903 (parent f366b1f), wq-152, AGR-114/AGR-115
+Written 2026-11-26T11:46:55Z. No pka-run --off run by Argus. No secrets or key material read or printed.
+
+VERDICT: GO WITH CONDITIONS (code change). For today's waker boot, pka-run --off will most likely NOT power off (C1).
+
+DIFF SCOPE
+  git diff --stat f366b1f..6edf903: bin/estate_lib.py +37/-4, tests/test_pkarun.py +26. Nothing else.
+  New: team_boot_marker_ok() runs over ssh: 'cat /proc/sys/kernel/random/boot_id; echo ---; cat /run/team-boot'.
+  It accepts only when rc==0, the separator is present, boot_id is not empty, the exact line 'boot_id=<current>' is present
+  AND the exact line 'started_by=team' is present. It is only consulted when power==on-demand and there is no woken-<name> state.
+  Refusals fail closed: OSError/Timeout -> False; rc!=0 (marker missing: the last cat fails) -> False; empty boot_id -> False;
+  stale id / started_by=sander -> False; extra stdout from a login banner makes head multi-line -> no match -> False.
+  Guard order is unchanged after the provenance gate: other_claims -> (own boot: boot_id re-check | waker: skipped, already matched)
+  -> SESSION_SCRIPT + guard_blocks -> input guard (input_irq) -> systemctl poweroff. All still run before poweroff.
+  run_main: a real --off without state is now delegated to poweroff() (gated there). --dry-run without state is still refused,
+  so a waker boot cannot be previewed (fail closed, minor).
+  Nit: a marker with both started_by=team and started_by=sander lines would pass. The writer is root-only, so this is not exploitable.
+
+MARKER WRITER (vdhinfra hack/forgejo-runner/vdhwslin01/src/teamboot-shell.sh + initcpio-install-vdh-teamboot.sh)
+  The marker is written only inside the initramfs. The wrapper replaces encryptssh's cryptsetup_shell, which is the login shell of
+  the initramfs ssh server, and writes only when the disk was closed before the ssh session and open after it. A console passphrase
+  unlock never runs the wrapper, so a boot Sander unlocks at the keyboard never gets started_by=team.
+  Live, read-only (agent ssh, 11:45Z): /run tmpfs root:root 755; /run/team-boot root:root 644.
+    started_by=team, boot_id == current boot_id 6ace3283-..., via=initramfs-ssh-unlock, uptime_at_unlock=27.77, box uptime 514 s.
+  A desktop user (non-root) cannot create or change /run/team-boot, and the file does not survive a reboot (tmpfs, and the id is bound).
+  R1 (residual, low): the marker proves "unlocked over initramfs ssh", not "unlocked by the team". /etc/remote-unlock/authorized_keys
+    has 2 keys: the Mini controller and an agent key on vdhmbp01 (comments only were read). If Sander himself unlocked over 2222 with
+    either key, the boot would be marked team. The team route uses these keys by design (README AGR-115), so this is accepted as documented.
+  R2 (residual, known): agent has standing NOPASSWD sudo (README, owner-installed; sudo -n true rc=0). Any team process could
+    forge the marker. That is inside the team trust boundary and is logged by sudo-io.
+
+TOCTOU
+  The marker read, session check, input check and poweroff are separate ssh calls, a few seconds apart. A reboot to a Sander boot in
+  that gap needs a console LUKS unlock plus sshd (more than 30 s). On the new boot there is no sampler state for its boot_id, so the
+  input guard blocks (fail closed). Residual: very low. Hardening (C3): bind the final command to the boot:
+  test "$(cat /proc/sys/kernel/random/boot_id)" = <id> && systemctl poweroff. The own-boot path has the same gap.
+
+CONDITIONS
+  C1 (today's boot): no input sampler is running. ls /tmp/pka-input-state: "No such file or directory". The sampler is only started
+     by pka-run wake_machine(); vdhwslin01-waker.py does not start it (grep sampler/pka-input: no match). The input guard
+     (input_irq [xhci_hcd]) therefore returns "input activity unknown" -> "vdhwslin01 stays on" (exit 0, poweroff-skipped logged).
+     This fails closed and is correct. Do NOT start a sampler and run --off right after it: a fresh sampler has last_input=None and
+     passes at once (input_guard_blocks has no coverage check). If a sampler is started by hand, run --off only after it has run at
+     least input_quiet_minutes (15 min) of the boot.
+  C2 (code, before the next waker cycle): the waker (or pka-run) must start the input sampler right after unlock. input_guard_blocks
+     must require sampler coverage >= quiet_minutes (record the sampler start uptime and refuse while now-start < quiet window).
+     Without that, the input guard is the only thing that protects against Sander using the autologged-in seat0 desktop (H2), because
+     guard_blocks ignores the autologin session by design.
+  C3 (hardening, recommended): add the boot_id-bound poweroff above to both paths.
+  C4: add a test that a waker-boot poweroff is blocked when the input state is missing.
+
+TESTS
+  cd ~/Code/pka-wires/estate (HEAD 6edf903a27427d1bee1c8d7c63f709bc3d7dd0a4); python3 -m unittest discover -s tests
+  Ran 157 tests in 47.013s / OK (skipped=3). This matches Mack.
+  The new test_waker_team_boot covers: own boot, waker match, stale id, no marker, sander marker. Not covered: ssh timeout, a missing
+  input sampler on a waker boot (C4).
+
+-- Argus

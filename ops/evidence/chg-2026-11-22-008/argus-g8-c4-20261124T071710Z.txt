@@ -1,0 +1,38 @@
+chg-2026-11-22-008 Argus judgement on C4 deviation (mode 0660 at mount). Read-only: no cluster write, no push, no repo change besides this file.
+Input: 02-c4-readback-20261124T0716Z.txt; origin/main 93692fdf cloud-digest/app/{cronjobs.yaml,pvc.yaml,files/cloud-digest} (script sha256 9c367030..., unchanged since C2/C3).
+
+VERDICT: C4 MET with an accepted deviation. No fix required. One optional hardening, one LOW finding.
+
+== Q1: is 0660 group 10000 acceptable? YES.
+Evidence:
+- kubectl get csidriver: rook-ceph.cephfs.csi.ceph.com fsGroupPolicy=File; sc rook-ceph-filesystem uses that driver. Pod fsGroup 10000 with
+  the default fsGroupChangePolicy (Always) makes kubelet chown/chmod g+rw recursively at every mount. That explains both 0660 readings and
+  why history flips back to 0600 after a replace (new inode from the 0600 temp) while the lock (never replaced) stays 0660.
+- Consumers of the PVC: `git grep family-cloud-digest-state 93692fdf -- kubernetes` -> only cronjobs.yaml:61 and :126 (the two digest jobs).
+- Every workload with gid 10000 in the repo (hermes base/profiel-1..3, volsync movers, cloud-cutover jobs, cloud-digest) ALSO runs as
+  uid 10000. No workload runs with gid 10000 and a different uid, so the group bit grants nobody anything the owner bit does not already.
+- Reaching the files at all requires mounting this PVC (pod create in the namespace), which already gives full control regardless of mode.
+- Content is numbers only (month -> usd/tokens/seen); no names, no secrets.
+The 0600 intent (C4) was defence against another uid on the same volume; that threat is absent. Record as deviation, no accepted_risk entry needed.
+
+== Q2: fix options (optional hardening, not blocking)
+- Preferred if wanted: fsGroupChangePolicy: OnRootMismatch in both pod securityContexts. After the first mount the root already has gid
+  10000 + setgid, so kubelet skips the recursive walk; new files keep the script's 0600. The existing lock stays 0660 until fixed once
+  (add os.fchmod(fd, 0o600) after the lock os.open; that is a script change = new sha, byte-identical copy, end-of-work review).
+  Bonus: no recursive chmod on every 15-min mount.
+- Dropping fsGroup + pre-chown once: not recommended. The writability of the CephFS subvolume root then depends on the CSI-created
+  root mode (not verified here); either uid 10000 cannot write, or the root must be world-writable. Also needs a root pod to chown.
+- chmod in the script after mount: works (state is on the PVC, the read-only rootfs is irrelevant to all three options), but kubelet
+  re-widens at every mount, so it only narrows a window. Fine only as the fchmod companion to OnRootMismatch.
+
+== Q3: did the "dry" digest mutate state? YES, by design, and it is correct.
+- digest() calls snapshot() first (script line ~133), inside the same lock: a last ledger capture before reporting. snapshot() writes when
+  ledger usd >= stored usd (`>=`), so an equal value rewrites the file with a fresh `seen`. That is the 07:16 mtime and the 0600 mode.
+- Exit 3 is the completeness code ("month not closed yet"), not a no-write mode. "Dry digest" in the readback is a misnomer: call it
+  "digest drill". usd unchanged (0.2526...), so no data harm.
+N5 LOW (integrity). `--now` is fed into snapshot()'s `seen`. A drill run with a fake --now against the production /state writes a fake
+  `seen`; a future --now could later make an incomplete month report complete (bypasses the max-age-hours check). Recommendation: never
+  pass --now against the production PVC, or make --now (and/or a new --no-save) skip save_history. Check the 07:16 readback: if it used a
+  --now other than the real time, the stored 2026-11 `seen` is wrong; the next 15-min snapshot corrects it (equal usd rewrites `seen`).
+
+— Argus

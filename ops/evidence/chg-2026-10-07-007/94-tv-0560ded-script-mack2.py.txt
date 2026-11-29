@@ -1,0 +1,64 @@
+"""Answer Mack's 0560ded questions from the private shadow logs, numbers and fixed names only.
+- mews.li: unparsed lines in the target log (date, reason category, missing= field names validated against
+  {hotel, ref, checkin, checkout}, subject_len only). The log has no per-mail class line, so for mews.li mails that are
+  no longer unparsed the class is shown via (i) absence from the unparsed list vs the baseline log (dates matched) and
+  (ii) the per-class count delta baseline -> target.
+- other unparsed lines: date, domain (count.py allowlist/masking), reason category, subject_len, from_name_len.
+Never a subject, a name, a reference or any free text.
+usage: mack2.py <pka-chase-bin> <terms> <src-tree> <target-log> <baseline-log> <earlier-log>...
+(earlier logs = every log of the counts table, in table order, so masked labels match the table)"""
+import re, sys, runpy
+sys.argv, args = sys.argv[:4], sys.argv[4:]
+target, baseline, earlier = args[0], args[1], args[2:]
+g = runpy.run_path(__file__.rsplit("/", 1)[0] + "/count.py", run_name="countlib")
+dom = g["dom"]
+LINE = re.compile(r"^\s*unparsed (\S+) (\S+): ?(.*?)\s+subject_len=(\S+)\s+from_name_len=(\S+)\s*$")
+FIELDS = {"hotel", "ref", "checkin", "checkout"}
+def num(v): return v if re.fullmatch(r"\d{1,6}|\?", v) else "<not a number>"
+def date(v): return v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else "<not a date>"
+def reason_cat(r):
+    if r.startswith("parse refused: Mews confirmation incomplete: missing="): return "parse refused: Mews confirmation incomplete"
+    if r.startswith("parse refused:"): return "parse refused: <other, not shown>"
+    if r in ("no mail class for this sender and subject", "reply does not confirm the request"): return r
+    return "<other reason, not shown>"
+def rows_of(path):
+    rows = []; total = 0
+    for l in open(path, errors="replace"):
+        m = LINE.match(l)
+        if not m:
+            if re.match(r"\s*unparsed \d", l): total += 1; rows.append(("?", "?", "<line without length fields>", "", "?", "?"))
+            continue
+        total += 1
+        label = re.sub(r"\[h:[0-9a-f]+\]$", "", dom(m[2])); r = m[3]; miss = ""
+        if label == "mews.li" and r.startswith("parse refused"):
+            mm = re.search(r"missing=(\S*)$", r)
+            miss = "missing=" + (",".join(x if x in FIELDS else "<not a field name>" for x in mm[1].split(",")) if mm else "<none>")
+        rows.append((date(m[1]), label, reason_cat(r), miss, num(m[4]), num(m[5])))
+    return total, rows
+def classes_of(path):
+    for l in open(path, errors="replace"):
+        s = l.strip()
+        if s.startswith("classes:"):
+            return {k.strip(): int(v) for k, v in (kv.rsplit("=", 1) for kv in s[8:].split(",") if "=" in kv) if re.fullmatch(r"[a-z_\-]+", k.strip())}
+    return {}
+for p in earlier:  # register masked labels in counts-table order
+    for l in open(p, errors="replace"):
+        m = re.match(r"\s*unparsed \S* (\S+):", l)
+        if m: dom(m[1])
+bt, brows = rows_of(baseline); tt, trows = rows_of(target)
+bc, tc = classes_of(baseline), classes_of(target)
+print("unparsed lines: baseline %d, target %d" % (bt, tt))
+print("class counts baseline -> target (delta): " + ", ".join("%s %d->%d (%+d)" % (k, bc.get(k, 0), tc.get(k, 0), tc.get(k, 0) - bc.get(k, 0)) for k in sorted(set(bc) | set(tc))))
+print("mews.li per mail (baseline dates; target = still unparsed or not):")
+tmews = [r for r in trows if r[1] == "mews.li"]
+for b in [r for r in brows if r[1] == "mews.li"]:
+    hit = [r for r in tmews if r[0] == b[0]]
+    if hit:
+        t = hit[0]; tmews.remove(t)
+        print("  %s mews.li | target: STILL UNPARSED, %s | %s | subject_len=%s" % (b[0], t[2], t[3] or "-", t[4]))
+    else:
+        print("  %s mews.li | target: not unparsed (not refused, not unclassed; no per-mail class line in the log) | baseline was: %s, subject_len=%s" % (b[0], b[2], b[4]))
+for t in tmews: print("  %s mews.li | target: NEW unparsed line, %s | %s | subject_len=%s" % (t[0], t[2], t[3] or "-", t[4]))
+print("other unparsed lines in target (%d):" % sum(1 for r in trows if r[1] != "mews.li"))
+for r in trows:
+    if r[1] != "mews.li": print("  %s %s | %s | subject_len=%s from_name_len=%s" % (r[0], r[1], r[2], r[4], r[5]))

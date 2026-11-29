@@ -1,0 +1,80 @@
+Argus delta review: chg-2026-10-05-031 / chg-2026-11-06-005, vdhwslin01 idle power-off to estate rules (Mack B3a)
+Range 063a48ef..148ac5c4fe5c1380cb85479069873ae8522c9258 (3 commits), worktree wt-idle. Read-only; no push, no box.
+AGR-109: tests are the gate. This is the single Argus review for the new guard/service.
+
+VERDICT: GO WITH CONDITIONS. C1 and C2 block rollout on 26-11 (wq-114). C3 should land in the same build. C4 is the on-box proof.
+
+MEASURED
+- provision.sh sha256 2deed799974a9678816b95189c28f15d079a2b1ff4bd7833949f8d9ae697a14b. It matches PROV_SHA256 in install-window.sh and in vdh-provision-tonight.
+- vdh-provision-tonight sha256 1c268d5902c6ff4a0fc607ba4c917fde47428effef150541b7d4e5a5b3cc84cd. It matches WRAP_SHA256.
+  NOTE: the brief's "0b419f08..." matches no file I hashed. The pin in the tree is internally consistent.
+- ./build.sh --check prints "provision.sh is in sync" (exit 0).
+- On the Mini (macOS): tests/idle-poweroff.test.sh gives 33 passed, 0 failed. tests/input-sampler.test.sh is green; its last lines are
+  "other boot's state ignored" and "sustained input stays input".
+- Scope: all 12 files are under hack/forgejo-runner/vdhwslin01/. A grep of the + lines for token/passw/secret/BEGIN/ghp_ finds nothing; the only hit is a test fixture
+  (a symlink to /etc/passwd). 063a48ef is an ancestor of 148ac5c4 (fast-forward) and equals origin/main.
+- The README says: "There is no screen-lock hook". The autologin opens the owner's desktop on every team boot.
+
+Q1 CAN IT POWER OFF WHILE THE OWNER USES IT (AGR-114)? YES, in one realistic path. That is why C1 exists.
+- Owner sits down at a team-booted box. The autologin desktop is already open and unlocked, so he needs no new session. The session rule (4a)
+  therefore ignores him. Only the IRQ heuristic protects him. If he watches video, reads, or uses a remote-desktop or streaming tool for 15 min
+  without USB input, and uptime >= 2 h and the runner has been idle >= 60 min, the box powers off. He loses his work.
+  Before this change, seat0 IdleHint was never set, so the old rule never powered off. In effect it kept the box on. This change is the first
+  that really acts, and it shortens the quiet window from 60 min to 15 min.
+- Without a USB event, "doubt = keep on" does not hold here. The sampler treats absence of input as proof of absence of the owner.
+  Everything else does fail closed: missing, stale (> 30 s), foreign or unreadable state; no xhci_hcd row; Remote unreadable; Name/Class missing;
+  start time unreadable.
+- Login later than 180 s after boot: KEEP (correct). TTY or ssh login by the owner: KEEP (correct).
+- Race between autologin and a real login: any non-agent/runner session of class "user" that starts <= 180 s after boot is ignored. The rule does
+  not check the user name, the seat, or that there is only one such session. A second early session is therefore ignored too.
+  Sessions of class != "user" are skipped (`continue`). On current systemd that includes the user-early, user-incomplete and user-light classes,
+  so this skip fails open.
+  Liveness: TimestampMonotonic includes the time spent in the initramfs waiting for unlock. If an unlock takes longer than about 180 s, the
+  autologin counts as a login and the box never powers off. That is safe, but it is not a power-off.
+- IRQ heuristic: it is xhci_hcd only.
+  - A Bluetooth keyboard or mouse is seen only if the BT controller is USB-attached on that xHCI. That is typical for Intel, but not proven on
+    the box.
+  - PS/2, i2c-hid or any other non-xhci input path is invisible.
+  - Sparse keystrokes or wheel notches can stay below 2*min+4 per 2 s.
+  - A constant USB load (audio DAC, webcam) raises the minimum. Small inputs then get missed.
+  - Sustained high load counts as input, which keeps the box on and is safe.
+
+CONDITIONS
+C1 (blocking): add a second, independent presence signal and stop treating "no USB input" alone as absence of the owner. At minimum:
+   (a) KEEP while any ALSA playback substream is RUNNING (grep -l 'state: RUNNING' /proc/asound/card*/pcm*p/sub*/status). Any read error
+       means KEEP.
+   (b) Restore INPUT_QUIET_MIN_S to 3600. That is the old 60 min, and the estate's 15 min was set for the pka-run start guard, not for a
+       destructive power-off.
+   Recommended: a seat warning plus a re-check after a 5 min grace period before poweroff.
+   Add a test case for each.
+C2 (blocking): narrow the autologin exemption.
+   - Name must equal the configured autologin user, Seat=seat0, not Remote, and there may be at most one such session. Any other session <= 180 s
+     means KEEP.
+   - Treat every class matching user* as a user session. Skip only greeter, lock-screen, background* and manager.
+   - Add tests for a second early session and for the user-incomplete class.
+C3 (same build): unit hardening.
+   - Today the sampler runs as root with ReadWritePaths=/run, so it can write /run/team-boot, sudoers state and the rest of /run.
+   - Run it as a dedicated non-root user. It needs only /proc/interrupts, /proc/uptime and boot_id, which are world-readable.
+   - Use RuntimeDirectory=vdh-input with RuntimeDirectoryPreserve=yes and drop ReadWritePaths=/run.
+   - Add CapabilityBoundingSet=, PrivateNetwork=yes, RestrictAddressFamilies=none, SystemCallFilter=@system-service, ProtectKernelTunables=yes,
+     ProtectKernelModules=yes, ProtectControlGroups=yes, LockPersonality=yes, MemoryDenyWriteExecute=yes and RestrictSUIDSGID=yes.
+   - In idle-poweroff, check the state file's owner uid and mode (not group- or world-writable) in addition to -f/!-L.
+   - State-file trust today is acceptable: /run is root 0755, so only root can forge the file. The finding is least privilege, not exploitability.
+   - Log one journal line whenever last_input changes, so input detections can be audited.
+C4 (on-box proof, 26-11 team boot):
+   (1) Read back that /proc/interrupts has an xhci_hcd row and that vdh-input-sampler is active.
+   (2) Read back that /run/vdh-input-state updates (heartbeat advances) and has the right owner and mode.
+   (3) Capture idle-poweroff journal KEEP lines for one hour.
+   (4) Do ONE supervised power-off on a team boot. The owner must be provably absent: a 01:00-06:00 slot or one agreed with Sander; only the
+       autologin session; last_input empty or >= 60 min ago. Atlas watches the journal, then confirms the box is off (WoL and the waker
+       still work afterwards).
+   (5) Collect owner-input sensitivity passively: on the next team boot the owner uses, compare the last_input lines with what the owner did,
+       including BT keyboard/mouse if any. Do not ask the owner to do a test.
+   If (1) or (2) fails, the box stays on (fail-closed). Record it; nothing is broken.
+   Rollback: provision.sh --uninstall step, or systemctl disable --now idle-poweroff.timer.
+
+Q3 SCOPE AND PINS: OK. All changes are confined to the vdhwslin01 directory, the build is in sync, and the pins are consistent. The only
+discrepancy is the brief's 0b419f08 reference, which needs clarifying.
+
+Untested in real Arch or on the box: the sampler, the unit, and --steps services. C4 covers this.
+-- Argus

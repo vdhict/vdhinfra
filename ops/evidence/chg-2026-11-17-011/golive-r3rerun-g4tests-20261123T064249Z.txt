@@ -1,0 +1,62 @@
+chg-2026-11-17-011 G4 helper tests before R3 rerun (Argus r3red cond.2), 20261123T064249Z
+python: /opt/homebrew/bin/python3 Python 3.15.2
+PASS state before: not off, ledger numbers read
+PASS import ok with the pin module
+PASS 3a trip -> tripped true
+PASS 3a off state: current month, billing 402 billing_error, person not set
+PASS 3a one off transition line, no "person" in it
+PASS seen -> off_seen true (read as the service user)
+PASS second trip refuses (off already present)
+PASS 3e swap-prev -> archived + previous month
+PASS 3e state: off with the previous month; archive present; the real off file kept (link, no delete)
+PASS swap-prev refuses to overwrite an archive
+PASS swap-prev refuses a non-stamp tag
+PASS transitions: [[off, billing]] only (swap writes none)
+PASS routes window -> [[studio, cloud_off]] only
+PASS pin guard: pre-signal module -> trip refused, nothing written
+PASS pin guard: import refused
+PASS F2 drop-check as the service user -> ok, uid reported
+PASS F2 trip as a non-service uid (cannot drop) -> refused, nothing written
+PASS F2 service uid 0 is refused
+PASS F2 seen as a non-service uid -> refused
+PASS F2 abort-archive as a non-service uid -> refused
+PASS F2 seen with no off file -> present false, seen false
+PASS F2 trip (setup for seen/state)
+PASS F2 seen readable -> off_seen true, off_readable true
+PASS F2 state files: owner/mode/type for cloud-off.json, cloud-transitions.jsonl, month.json; no sticky/lock names
+PASS F2 seen on an unreadable off file -> present true, off_seen false (stat is not enough)
+PASS F2 abort-archive wrong ts -> refused
+PASS F2 abort-archive malformed tag -> refused
+PASS F2 abort-archive missing tag -> refused
+PASS F2 abort-archive existing target -> refused, nothing changed
+PASS F2 abort-archive wrong fields (person set) -> refused, off file kept
+PASS F2 abort-archive wrong fields (kind) -> refused, off file kept
+PASS F2 abort-archive wrong fields (status) -> refused, off file kept
+PASS F2 abort-archive wrong fields (type) -> refused, off file kept
+PASS F2 abort-archive wrong fields (month) -> refused, off file kept
+PASS F2 abort-archive wrong fields (status as bool-ish) -> refused, off file kept
+PASS F2 abort-archive wrong fields (extra key) -> refused, off file kept
+PASS F2 abort-archive on a symlink -> refused, link kept
+PASS F2 abort-archive on a file with a second hard link -> refused
+PASS F2 abort-archive with a call_while_off since the trip -> refused
+PASS F2 abort-archive with unreadable transitions -> refused
+PASS F2 abort-archive exact synthetic trip -> aborted, archive name, off gone
+PASS F2 archive keeps the exact bytes; no new transition line; archive name not cloud-off.cleared*
+PASS F2 state after abort: off false, off_files == [the aborted archive]
+PASS F2 abort-archive a second time -> refused (no off file)
+PASS F2 a new trip after the abort works again (off state is absent, not stuck)
+PASS F2 abort-archive with the rerun-day arguments (1795243795.837) -> aborted
+PASS F6 import runs as the service user with bytecode off
+PASS F6 import WITHOUT -B still writes no __pycache__/.pyc in the plugin dir (helper sets dont_write_bytecode)
+PASS F6 trip WITHOUT -B: tripped, no __pycache__/.pyc anywhere in the test root
+PASS F6 import as a non-service uid -> refused before the load, no __pycache__
+PASS F6 routes as a non-service uid -> refused
+PASS F6 transitions as a non-service uid -> refused
+PASS F6 root-owned counts every name under plugins + .plugins.old owned by the checked uid (7 + 3), symlink not followed, memories/ not scanned
+PASS F6 root-owned wrote nothing (tree identical before/after)
+PASS F6 root-owned default uid 0 on a runner-owned tree -> 0 root-owned, plugins present, no error
+PASS F6 root-owned also scans .plugins.new (seed-once rm -rf target)
+PASS F6 root-owned counts an unlistable dir as an error (driver fails closed)
+PASS F6 root-owned with no plugins dir -> plugins_present false
+PASS F6 root-owned on a missing data dir -> error counted
+G4POD TESTS 59/59 passed

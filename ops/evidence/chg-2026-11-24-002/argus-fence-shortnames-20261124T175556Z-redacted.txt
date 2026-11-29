@@ -1,0 +1,35 @@
+Argus verdict: client fence, short person names (tsk-2026-11-24-103, chg-2026-11-24-002). Written 20261124T175556Z. No term, name or digest in this file.
+Subject: chase bundle ~/scratch/chase-mack-2026-11-24-v2-rotatie.bundle sha256 5ab4b1a484d2ff27c1917a0d54b86f1e1b6c0048e420d832a8c2bb5805e62037 (measured), HEAD 11087df on top of 2d0554e.
+Diff 2d0554e..11087df: bin/build_client_terms.py collect(): (1) lone first_name counts from 4 letters (was 3); (2) NEW also: a full_name/sort_name/nickname/alias that is one word of 1-3 letters is no longer a term. client_filter.py, org terms and last-name rule (>=2 letters) unchanged. Tests: test_fence.py moves fixture "Jan" from hit to miss; test_rotate_client_terms.py adds lone-3-letter-not-a-term / full-name-is.
+
+VERDICT: GO WITH CONDITIONS for landing 11087df on chase main and rolling it out.
+
+MEASUREMENTS (scratch clone, real keyed list ~/.config/pka-chase/v2, vault ~/pka-vault-readonly, scripts in scratchpad tools/m3.py m4.py, counts only):
+- 11087df build = 373 digests, identical to the live list (mtime 18:45:01 local, after the 18:43 handoff that said 375); sentinel present; check_fresh OK.
+- vs 2d0554e build (375): 2 digests removed, 0 added; 2 person terms dropped, both 1 word of 3 letters; org terms identical (31 terms from 22 orgs).
+- Guard-equivalent scan with 11087df list: chase tracked 26 files 0 hit lines (was 19); gezin-dashboard public/ 21 files 0 (was 2); gezin-dashboard tracked 68 files 0 (was 5).
+- Synthetic positives on the new list, in a sentence: person terms missed 0/220; org names missed 0/31; org CamelCase+suffix affix form missed 0; short org abbreviation plural form missed 0.
+- Per work person (83): full name or last name still caught for 82. ONE work person is now entirely unfenced: CRM record has a one-word 3-letter name and no last name, no nickname/alias (caught under 2d0554e).
+- My own option (a) simulation (first_name only, 3->4) left all 19 hits: the false positives come in through the one-word nickname/alias/full_name fields too. Mack's broader rule is what clears them; a first_name-only threshold would not.
+- Suite: Mack reports 86 green; my re-run of test_no_client_terms/test_rotate/test_fence was still running at write time (scan is slow); the independent scan above is my evidence for 0 hits.
+
+OPTIONS:
+(a) as implemented: keeps every org name, every multi-word person name, every last name >=2 letters. Slips: a lone 1-3 letter given/the client name, i.e. "lunch met <3-letter name>" with no surname and no company in the line. A 3-letter first name alone is a weak identifier (common name, also an ordinary word); the company and full name, which identify, stay fenced. Acceptable residual, EXCEPT the 1 person with no other name, who now has no fence at all.
+(b) stoplist: would have to put clear 3-letter first names (or the words equal to them) in the repo or next to the list; leaks the very names in plaintext and needs upkeep. Rejected (Mack's reason agrees).
+(c) first name only with surname/context: the full name already is a term, so (c) == drop lone first names entirely (my sim: 63 of 222 person terms gone, incl. 4+ letter first names). Loses more than (a), same 19 hits. Rejected.
+(d) case-sensitive whole token: needs a second digest class in client_filter.py AND the JS port gezin-dashboard/scripts/klantfence.mjs; still false-positives on sentence-initial and CamelCase-split words (CAMEL splits fooBar -> Bar), and misses lowercase chat text. More code surface in both fences for less certainty. Rejected.
+
+CONDITIONS (before or with landing):
+C1 The 1 unfenced work person: fix the CRM record (add last name or a >=4-letter alias) via the vault owner path, then rebuild; OR record it as accepted risk with count 1 in ops/accepted_risks.yaml. No name in either.
+C2 build_client_terms.py prints one more count: work people left with no term (here 1), and rotate_client_terms.py the same; counts only. Any rise is visible each rebuild.
+C3 Add synthetic tests (neutral fixtures) in tests/test_rotate_client_terms.py / tests/test_fence.py: one-word 3-letter nickname and alias are not terms; 3-letter first name + last name caught as "Zoe Fixtureman", "ZoeFixtureman", "Z. Fixtureman", "meneer Fixtureman"; a 3-letter LAST name alone still caught; a 2-3 letter org abbreviation still caught as whole word and plural; a 4-letter lone first name still caught.
+C4 README/docstring of build_client_terms.py updated so the accepted-residual paragraph says "1-3 letter one-word names (first, the client, alias, full)" not just "shorter than 3".
+
+ATLAS AFTER LANDING (read back, counts only):
+1. git cat-file -e origin/main:bin/build_client_terms.py on the forge and main head == the reviewed commit (11087df or its C2/C3 child).
+2. Rebuild on the Mini with main code: count == live count, sentinel in list, check_fresh OK.
+3. python3 -m unittest tests.test_no_client_terms (chase) = 0 hits; gezin-dashboard npm run werkdata exit 0; pre-push hook passes.
+4. A synthetic-positive check against the REAL list (in-memory, from the CRM, never printed): org names 0 missed, full names 0 missed, work-people-without-term == accepted count.
+5. Cluster: mypka-runner still filters with the OLD (leaked) set via ExternalSecret mypka/mypka-runner-client-terms until the vault item is written (Atlas 184559 pt 2). Rollout is not complete until that item holds the new 3 files and a hash compare (no values) matches the Mini.
+Side note: the live list was rewritten at 18:45:01 local (375 -> 373) after Mack's handoff. It matches 11087df exactly, so it is Mack's rebuild, but the change line for that write should be in the change log.
+— Argus

@@ -1,0 +1,145 @@
+[01:51:40Z] chg=chg-2026-11-22-010 batch=b2 mode=live run=20261123T015140Z-60494 main_pid=60494 bash=3.2.57(1)-release
+[01:51:40Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/29-b2-live-20261123T015140Z-60494.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494 pod-work=/config/.chg-2026-11-22-010/20261123T015140Z-60494 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.5bKbD1
+[01:51:40Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:51:40Z] window OK (local 02:51)
+[01:51:40Z] HA version 2026.11.2 state RUNNING
+[01:51:40Z] [NemesisRE/kiosk-mode] v16.0.0 published 2026-11-11T14:25:00Z (11 d old), not prerelease/draft
+[01:51:42Z] [kiosk-mode] v16.0.0 2 assets, asset-set sha256 OK 99039e607606a8ae85f869d5c67aac12b32bbf92a6911f8f2004f9f3a73920b1, GitHub digests match
+[01:51:42Z] [kiosk-mode] staged tree (assets + .js.gz) 1653468ebeae77f736071218e24462439abc81a97804df4d92f5cdd3aee507ce (4 files)
+[01:51:43Z] [alexpfau/calendar-card-pro] v5.3.0 published 2026-11-16T20:33:13Z (6 d old), not prerelease/draft
+[01:51:45Z] [calendar-card-pro] v5.3.0 2 assets, asset-set sha256 OK 59cb945c4812558f757e1e8592bf16fad29dd575a20fecc278d6378f66276c54, GitHub digests match
+[01:51:45Z] [calendar-card-pro] staged tree (assets + .js.gz) 8d68bad1639ed19501da7b7bc5faab7c30b55ee358efc831c8aaa8308abe7b8e (4 files)
+[01:51:45Z] [piitaya/lovelace-mushroom] v5.3.0 published 2026-11-12T13:38:56Z (10 d old), not prerelease/draft
+[01:51:48Z] [lovelace-mushroom] v5.3.0 1 assets, asset-set sha256 OK 3b8826231d545a3287574f18b239f5d135fb9b756459fd0b789ba8ab5b057b45, GitHub digests match
+[01:51:48Z] [lovelace-mushroom] staged tree (assets + .js.gz) a10a7c989e69c312b3f3e48d60c8c57db72a474359f034a5545920676c653bbd (2 files)
+[01:51:48Z] [Clooos/Bubble-Card] v3.4.3 published 2026-10-31T13:37:46Z (22 d old), not prerelease/draft
+[01:51:54Z] [Bubble-Card] v3.4.3 66 assets, asset-set sha256 OK 79819b8c7929f8515dad0debae6c29335441d41c166e00c08c74930a6436f04d, GitHub digests match
+[01:51:54Z] [Bubble-Card] staged tree (assets + .js.gz) d1eb6c36285b93a080b2de598d95ff599c78cf06ae9df2286835e37490b4741f (68 files)
+[01:51:54Z] [agoberg85/home-assistant-simple-tabs] v1.6.0 published 2026-11-17T13:29:48Z (5 d old), not prerelease/draft
+[01:51:56Z] [home-assistant-simple-tabs] v1.6.0 1 assets, asset-set sha256 OK b553db120fdcf82802e192b72158cbc949dacb05b7e637c3a8ce54a6393579b8, GitHub digests match
+[01:51:56Z] [home-assistant-simple-tabs] staged tree (assets + .js.gz) 323d97ec7f274bdffd297b000326be5f39ec769d3997521347bebbced37db7a2 (2 files)
+[01:51:57Z] [punxaphil/custom-sonos-card] v10.10.3 published 2026-11-18T21:52:47Z (4 d old), not prerelease/draft
+[01:51:59Z] [custom-sonos-card] v10.10.3 1 assets, asset-set sha256 OK db7edd734db6ff48dbc46ee547c82e5d35dd0940a576d9bdf77945a61c0d80d6, GitHub digests match
+[01:51:59Z] [custom-sonos-card] staged tree (assets + .js.gz) 26cc971dbe30dc3b1aad1fcd7338c85313191433d4d65a44867f2eaa0ad83802 (2 files)
+[kiosk base dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk base dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk base dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken] result: PASS
+[01:52:20Z] [kiosk base dashboard-keuken/keuken] screenshot sha256 8482b9adc31286ab679ebb614478110c1dac4d701b8ee548ca536ed6ec8159db (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-base-dashboard-keuken_keuken.png)
+[kiosk base dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster] result: PASS
+[01:52:41Z] [kiosk base dashboard-keuken/schoolrooster] screenshot sha256 85879100d844abdb0ed76984cf89cdc963c7998cff84c2db36a4453d4a4c486c (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-base-dashboard-keuken_schoolrooster.png)
+[kiosk base dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk] result: PASS
+[01:53:02Z] [kiosk base dashboard-keuken/netwerk] screenshot sha256 3db904737c6566fe84719bb13e453e0d88ffd4f3de81ae09a9a98ea1508d640e (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-base-dashboard-keuken_netwerk.png)
+[kiosk base dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor] result: PASS
+[01:53:23Z] [kiosk base dashboard-tsv/tsv_kantoor] screenshot sha256 943b70a5995422a90657cbe1c2cd44bcfa9f0be06e6ace3588e6fcbd62f09548 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-base-dashboard-tsv_tsv_kantoor.png)
+[01:53:23Z] [kiosk-mode] resource 9edfecbd62d1413fa174e44254a339ac url=/local/community/kiosk-mode/kiosk-mode.js?v=4973191281421 (old main js kiosk-mode.js sha256 c0a6f2cb19dbf400)
+[01:53:24Z] pre-copy /config/www/community/kiosk-mode -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/kiosk-mode verified (4e0f361c2c5960da36cc4df7a5c26ab2ed0547227e5264c84e8451b18b5da39d 4)
+[01:53:25Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/kiosk-mode (1653468ebeae77f736071218e24462439abc81a97804df4d92f5cdd3aee507ce 4)
+[01:53:26Z] [calendar-card-pro] resource 063f31dd8e574618998c1187ae9b743a url=/local/community/calendar-card-pro/calendar-card-pro.js?v=939311749420 (old main js calendar-card-pro.js sha256 6445865d7169ba37)
+[01:53:26Z] pre-copy /config/www/community/calendar-card-pro -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/calendar-card-pro verified (812caee7da74c5b8e54955925e562d6c2cd7c0a1311f4268109d83286ff7c94d 4)
+[01:53:27Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/calendar-card-pro (8d68bad1639ed19501da7b7bc5faab7c30b55ee358efc831c8aaa8308abe7b8e 4)
+[01:53:28Z] [lovelace-mushroom] resource 856cd77c6b25453dbf43fc11e819eebc url=/local/community/lovelace-mushroom/mushroom.js?v=444350375523 (old main js mushroom.js sha256 631668268e474d53)
+[01:53:29Z] pre-copy /config/www/community/lovelace-mushroom -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/lovelace-mushroom verified (acb0a6795d304cc7b1f441fb651646b3448667bafd266b87a6df52be3d120a21 2)
+[01:53:30Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/lovelace-mushroom (a10a7c989e69c312b3f3e48d60c8c57db72a474359f034a5545920676c653bbd 2)
+[01:53:30Z] [Bubble-Card] resource 38f29e2537e84674984ea4a2a26c91db url=/local/community/Bubble-Card/bubble-card.js?v=680112919341 (old main js bubble-card.js sha256 b96ef3c279a574c1)
+[01:53:31Z] pre-copy /config/www/community/Bubble-Card -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/Bubble-Card verified (7630fcd04d62018a1641483158d010aa51136283480e68a89d5a3d484adfd5e9 68)
+[01:53:32Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/Bubble-Card (d1eb6c36285b93a080b2de598d95ff599c78cf06ae9df2286835e37490b4741f 68)
+[01:53:32Z] [home-assistant-simple-tabs] resource e948150755c142ee91e0dfd1df71087e url=/local/community/home-assistant-simple-tabs/simple-tabs.js?v=1063326199150 (old main js simple-tabs.js sha256 f896b3bb6b1799bc)
+[01:53:33Z] pre-copy /config/www/community/home-assistant-simple-tabs -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/home-assistant-simple-tabs verified (46a563708e06e6c01050730c03579079397e84815f9bb9cbd023c2a1daafab51 2)
+[01:53:34Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/home-assistant-simple-tabs (323d97ec7f274bdffd297b000326be5f39ec769d3997521347bebbced37db7a2 2)
+[01:53:34Z] [custom-sonos-card] resource 09ac1600dd9043ee93198f8f95c69cc4 url=/local/community/custom-sonos-card/custom-sonos-card.js?v=4494168161085 (old main js custom-sonos-card.js sha256 89d77dc0d4c8df0b)
+[01:53:35Z] pre-copy /config/www/community/custom-sonos-card -> /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy/custom-sonos-card verified (e8b7bde5ac9a45e59bde7327e07d9b156de0dc9280f5686f0ea7da0be4ba907e 2)
+[01:53:36Z] staged + verified /config/.chg-2026-11-22-010/20261123T015140Z-60494/stage/custom-sonos-card (26cc971dbe30dc3b1aad1fcd7338c85313191433d4d65a44867f2eaa0ad83802 2)
+[01:53:37Z] [kiosk-mode] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/kiosk-mode)
+[01:53:37Z] [kiosk-mode] resource url -> /local/community/kiosk-mode/kiosk-mode.js?v=chg010-16.0.0
+[01:53:38Z] [calendar-card-pro] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/calendar-card-pro)
+[01:53:38Z] [calendar-card-pro] resource url -> /local/community/calendar-card-pro/calendar-card-pro.js?v=chg010-5.3.0
+[01:53:39Z] [lovelace-mushroom] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/lovelace-mushroom)
+[01:53:39Z] [lovelace-mushroom] resource url -> /local/community/lovelace-mushroom/mushroom.js?v=chg010-5.3.0
+[01:53:40Z] [Bubble-Card] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/Bubble-Card)
+[01:53:40Z] [Bubble-Card] resource url -> /local/community/Bubble-Card/bubble-card.js?v=chg010-3.4.3
+[01:53:40Z] [home-assistant-simple-tabs] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/home-assistant-simple-tabs)
+[01:53:41Z] [home-assistant-simple-tabs] resource url -> /local/community/home-assistant-simple-tabs/simple-tabs.js?v=chg010-1.6.0
+[01:53:41Z] [custom-sonos-card] swapped (old kept at /config/.chg-2026-11-22-010/20261123T015140Z-60494/old/custom-sonos-card)
+[01:53:42Z] [custom-sonos-card] resource url -> /local/community/custom-sonos-card/custom-sonos-card.js?v=chg010-10.10.3
+[01:53:42Z] resource readback: all new URLs present
+[01:53:42Z] GET /local/community/kiosk-mode/kiosk-mode.js?v=chg010-16.0.0 plain=ee5878b391cda9c2 gzip(gzip)=ee5878b391cda9c2 want=ee5878b391cda9c2
+[01:53:42Z] GET /local/community/calendar-card-pro/calendar-card-pro.js?v=chg010-5.3.0 plain=008b3ed450eb47d0 gzip(gzip)=008b3ed450eb47d0 want=008b3ed450eb47d0
+[01:53:42Z] GET /local/community/lovelace-mushroom/mushroom.js?v=chg010-5.3.0 plain=d2faf441f449489e gzip(gzip)=d2faf441f449489e want=d2faf441f449489e
+[01:53:42Z] GET /local/community/Bubble-Card/bubble-card.js?v=chg010-3.4.3 plain=51b54894e51624d8 gzip(gzip)=51b54894e51624d8 want=51b54894e51624d8
+[01:53:42Z] GET /local/community/home-assistant-simple-tabs/simple-tabs.js?v=chg010-1.6.0 plain=887bce88e818987e gzip(gzip)=887bce88e818987e want=887bce88e818987e
+[01:53:42Z] GET /local/community/custom-sonos-card/custom-sonos-card.js?v=chg010-10.10.3 plain=ccee641cf5a07291 gzip(gzip)=ccee641cf5a07291 want=ccee641cf5a07291
+[kiosk after dashboard-keuken/keuken]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk after dashboard-keuken/keuken]   console /kiosk-mode[\s\S]{0,120}version v?16\.0\./  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   console /Calendar Card Pro[\s\S]{0,8}v5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   console /Mushroom[\s\S]{0,8}- v?5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   console /Bubble Card[\s\S]{0,8}v3\.4\.3/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk after dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk after dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk after dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/keuken] result: PASS
+[01:54:07Z] [kiosk after dashboard-keuken/keuken] screenshot sha256 d7b1beb9ffc02259a6cd12d2035f80f7430a65278bb488cc0877ec9aa2a1d74b (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-after-dashboard-keuken_keuken.png)
+[kiosk after dashboard-keuken/schoolrooster]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk after dashboard-keuken/schoolrooster]   console /kiosk-mode[\s\S]{0,120}version v?16\.0\./  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   console /Calendar Card Pro[\s\S]{0,8}v5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   console /Mushroom[\s\S]{0,8}- v?5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   console /Bubble Card[\s\S]{0,8}v3\.4\.3/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/schoolrooster] result: PASS
+[01:54:32Z] [kiosk after dashboard-keuken/schoolrooster] screenshot sha256 a73572939a4d3abaf80454b97ef462dc56ce158d9523a2a4c85d53815d7702a8 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-after-dashboard-keuken_schoolrooster.png)
+[kiosk after dashboard-keuken/netwerk]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk after dashboard-keuken/netwerk]   console /kiosk-mode[\s\S]{0,120}version v?16\.0\./  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   console /Calendar Card Pro[\s\S]{0,8}v5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   console /Mushroom[\s\S]{0,8}- v?5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   console /Bubble Card[\s\S]{0,8}v3\.4\.3/  expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk after dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk after dashboard-keuken/netwerk] result: PASS
+[01:54:57Z] [kiosk after dashboard-keuken/netwerk] screenshot sha256 06a8c2eefdc977c194b06b746497b1ac17c3c24f022ec1ff1790eaae49eb20fe (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-after-dashboard-keuken_netwerk.png)
+[kiosk after dashboard-tsv/tsv_kantoor]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console /kiosk-mode[\s\S]{0,120}version v?16\.0\./  expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console /Calendar Card Pro[\s\S]{0,8}v5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console /Mushroom[\s\S]{0,8}- v?5\.3\.0/  expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console /Bubble Card[\s\S]{0,8}v3\.4\.3/  expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk after dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk after dashboard-tsv/tsv_kantoor] result: PASS
+[01:55:22Z] [kiosk after dashboard-tsv/tsv_kantoor] screenshot sha256 2ee57d08d73dda2513c59ceff41814bf512d9e04588caa38ccf36b410a47afc7 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/kv-after-dashboard-tsv_tsv_kantoor.png)
+[01:55:22Z] NOTE marketplace still lists the old versions (bookkeeping only; do not press its install). Tablet picks the new JS up at its 04:10 start-URL reload (automation 1740400003) or via b3.
+[01:55:22Z] RESULT b2 live=PASS (old dirs /config/.chg-2026-11-22-010/20261123T015140Z-60494/old, pre-copies /config/.chg-2026-11-22-010/20261123T015140Z-60494/precopy, resources before: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T015140Z-60494/resources-before.jsonl)
+[01:55:22Z] done (20261123T015522Z)

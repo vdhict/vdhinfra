@@ -1,0 +1,14 @@
+chg-2026-11-22-008 C4 readback after first snapshot (Argus argus-g8-v2-20261123T060931Z C4)
+snapshot job family-cloud-digest-snapshot-29925075: Complete 1/1, 07:15:00Z-07:15:13Z, log {"result": "snapshot", "month": "2026-11"}
+readback pod g8-c4-readback (same template as the monthly CronJob, uid 10000, same CNP label), 07:15:5xZ-07:16:02Z:
+  total 1
+  -rw-rw----. 1 10000 10000 117 Nov 24 07:15 cloud-digest-history.json
+  -rw-rw----. 1 10000 10000   0 Nov 24 07:15 cloud-digest-history.json.lock
+  {"line": "family-cloud month 2026-11: ledger-peak USD 0.25, off 4, on 3, same-month-200 3 (month not closed yet). Compare with the console usage for the same month.", "month": "2026-11", "usd": 0.2526280000000001, "off": 4, "on": 3, "same_month_200": 3, "complete": false, "note": "month not closed yet"}
+  DIGEST_RC=3
+  total 1
+  -rw-------. 1 10000 10000 117 Nov 24 07:16 cloud-digest-history.json
+  -rw-rw----. 1 10000 10000   0 Nov 24 07:15 cloud-digest-history.json.lock
+ledger: mounted read-only in both jobs (hermes-cloud-spend-shared readOnly), not writable by the digest
+C4 result: Job Complete OK; ledger unchanged OK (RO mount); no *.new OK; owner 10000:10000 OK; dry digest --month 2026-11 exit 3 OK;
+  DEVIATION: mode at mount is 0660 (rw-rw----) for history and lock, expected 0600. The script writes 0600 (history became 0600 after the digest rewrite); CephFS CSI fsGroupPolicy File + pod fsGroup 10000 adds group rw on mount. Group 10000 = the service user only. To Argus.

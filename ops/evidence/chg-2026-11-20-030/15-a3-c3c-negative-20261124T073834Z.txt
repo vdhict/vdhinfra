@@ -1,0 +1,8 @@
+attempt 3 C3(c) negative turn (synthetic, no appraisal word) 2026-11-24T07:38:34Z; agent.log mark 21462
+TURNSTART 1795505915
+PASS N0 non-appraisal turn answered: 200, 275 chars, 5s
+PASS N1 no Appraisal: label
+TURNEND 1795505920
+PASS synthetic account deleted
+RESULT negative GREEN
+code label lines since mark: 0

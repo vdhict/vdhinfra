@@ -1,0 +1,46 @@
+tsk-2026-11-22-121 / chg-2026-11-24-001 (local id; renumber at commit) — Atlas decision after 03 rollback. Written 20261124T072526Z (date -u).
+Synthetic prompts and wire fixtures only. Wire A = client-named document wire; wire B = doc-extract-local.
+
+0. LOCAL-BENCH (:11435) CONFIG — DONE
+- Idle 07:20:44Z: last POST 08:19:00 local (my own unload, 07:19:00Z), 0 conns, api/ps empty.
+- Before: OLLAMA_CONTEXT_LENGTH absent, OLLAMA_KV_CACHE_TYPE absent, OLLAMA_FLASH_ATTENTION absent, OLLAMA_KEEP_ALIVE 5m.
+  Copied from household plist: 32768 / q8_0 / 1; KEEP_ALIVE -> 30s. Plist backup ~/.team-trash/2026-11-24/*.before-tsk121.
+- 07:20:4xZ launchctl bootout + bootstrap of com.sander.pka-local-bench-ollama only. pid 1339 -> 31031.
+  Readback (process env): CONTEXT_LENGTH=32768 FLASH_ATTENTION=1 KEEP_ALIVE=30s KV_CACHE_TYPE=q8_0 MAX_LOADED_MODELS=1;
+  server config log: CONTEXT_LENGTH:32768 FLASH_ATTENTION:true KEEP_ALIVE:30s KV_CACHE_TYPE:q8_0.
+
+1. WIRE B -> :11435 — GREEN
+- Re-applied default http://127.0.0.1:11435 (Mini a80f1e7, Studio 2b65f63). Wrapper run, synthetic docx, 07:21:05Z-07:21:39Z: exit 0.
+- Answers section byte-identical to the :11434 baseline from 03 (sha1 2a807660cd52, 102 lines, final answer the marker).
+- :11435 log: 2x POST /api/chat (08:21:21, 08:21:38 local), n_ctx_slot 32768, KV 2448 MiB (VL 8B) / 1632 MiB (30B);
+  api/ps qwen3:30b-a3b 19390 MiB ctx 32768. :11434: 0 POST in that window. Peak pressure 1 (1 s sampler), swap 1991 MB.
+
+2. WIRE A -> :11435 — default switched (Mini 7cb85ea, unit tests OK). NOT run: wire A is not installed on the Studio,
+   so its Mini->Studio route cannot run today. The first real run is its canary.
+
+3. HOUSEHOLD CAP — DONE
+- Idle 07:22:40Z: last POST 08:19:00 local, api/ps empty, 0 conns. Before OLLAMA_MAX_LOADED_MODELS=2.
+- 07:22:45Z bootout + 07:22:52Z bootstrap of com.sander.pka-household-ollama only; pid -> 31571.
+  Readback: process env MAX_LOADED_MODELS=1 (others unchanged: CONTEXT 32768, KV q8_0, FA 1, KEEP_ALIVE 20m, NUM_PARALLEL 2);
+  server config log OLLAMA_MAX_LOADED_MODELS:1; api/version 0.34.0; api/ps empty.
+- MTPLX: check-household-mtplx --read-only 07:23:02Z HEALTHY (pid 1353, one-token generation OK, pressure 1).
+
+4. MEASUREMENTS
+- After 1-3: pressure 1, swap ~1975 MB.
+- Dual 35B test 07:23:18Z: household 35B loaded (21481 MiB ctx 32768), then mailcontrole-style synthetic request on :11435
+  (35B, num_ctx 16384, server keep_alive 30s): load 8.1 s, answer OK. BOTH resident at 07:24:13Z (11435 21128 MiB).
+  Pressure 1 -> 4 (critical) at 07:24:08Z, 2 at 07:24:13Z; swap peak 8479 MB. MTPLX logged pressure_trim (count 57 -> 60).
+  => The caps are per instance: two 35B copies CAN still be resident at once (household + local-bench). keep_alive 30s
+     only shortens the window.
+- :11435 unloaded 31 s after the response (07:24:44Z). Pressure back to 1 by 07:24:49Z, swap 6850 MB.
+- Household 35B unloaded by me (keep_alive 0) 07:24:5xZ. MTPLX probe 07:25:04Z HEALTHY, pressure 1, swap 1968 MB.
+
+ROLLBACK COMMANDS
+- local-bench: cp ~/.team-trash/2026-11-24/com.sander.pka-local-bench-ollama.plist.before-tsk121 back over the plist (or plutil
+  -remove the 3 keys, KEEP_ALIVE -string 5m); launchctl bootout gui/$(id -u)/com.sander.pka-local-bench-ollama; launchctl bootstrap gui/$(id -u) <plist>.
+- household cap: plutil -replace EnvironmentVariables.OLLAMA_MAX_LOADED_MODELS -string 2 <plist>; bootout + bootstrap that agent.
+- wires: git revert a80f1e7 (wire B Mini) / 2b65f63 (Studio); git revert 7cb85ea (wire A Mini).
+- tag: ollama rm qwen3.6:35b-a3b-mtp-64k.
+
+OPEN: dual-35B residency still reaches critical pressure; options: route mailcontrole + herdr 35B to ONE instance, or OLLAMA_MAX
+  shared gating (none across instances in Ollama). Wire commits are local only (wire B also on the Studio clone), not pushed.

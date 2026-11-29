@@ -1,0 +1,102 @@
+Argus delta review: chg-2026-11-24-003 B2 (team choice (a), row 5b SQL Server on the pp-ci runner)
+Runner delta 8d4f31c9 (branch ops/pp-ci-runner-sdk115-20261126), Heph note 104-node02-runner-delta-20261126T113821Z.md.
+Measured 2026-11-26 11:40-11:45Z on vdhmini01, read-only (cluster GETs, public vendor metadata, scratch selftest).
+Baseline: chg-2026-10-22-006 Argus 2026-10-22T09:11:48Z (7 conditions, privileged = node-root) and 2026-10-25T04:26:06Z
+(prepull review, C4: any runner edit incl. a new pin needs a new review -> this review).
+AGR-109: tests are the gate. No secret value printed. No client term.
+
+VERDICT: GO WITH CONDITIONS (qa_passed) for ONE run on vdhclu01node03, on Mack's c3b9b59, after the steps below. NOT node02.
+
+MEASURED (diff)
+- git format-patch -1 8d4f31c9 == 104-...patch byte-identical (sha256 b9ce006e...6f42f). Parent 955c3b0e.
+- Scope: 2 files, +9 -6: runner SDK_SHA512 (10.0.115 only) + PREPULL_REF; selftest PIN + static grep. gates.sh, pp-ci
+  namespace, CNPs, Job spec: no diff vs origin/main 4c972b15 (git diff HEAD origin/main -- hack/ops kubernetes/main/apps/pp-ci
+  shows only those 2 files).
+- Runner on origin/main = f8e78bea2cdf9637... (the October-reviewed one; no drift). New runner sha256
+  3a12dacc51755031bd79bfd68b3c932b0b9b71e45e7a3c1ea1b44c44311c7848; gates.sh befca58f22d7682a....
+- 0 hits for 0465844b / 10.0.113 / 10.0.402 in the patched runner and selftest.
+- Selftest in fresh scratch dir argus-b2-st-114057: "selftest: 10 passed, 0 failed", rc 0 (incl. "pinned ref is the step 9
+  digest", "runner calls prepull (line 141) before the first ci/run.sh (line 154)", digest-mismatch rc 2,
+  unpinned-tag-refused rc 3). bash -n ok.
+- SDK pin: releases.json 10.0 fetched fresh (sha256 482b9d79e76b331e...), release 10.0.15 SDK 10.0.115 linux-x64 tar.gz
+  hash 01bf048c...d93ea012 == runner pin == app 557e3a6 ci/dotnet-sdk.sha512:5 (clean clone, 0 dirty). global.json 10.0.115,
+  rollForward latestPatch. Dropping 10.0.113/10.0.402 removes unused downloads: least-privilege improvement.
+- PREPULL_REF: registry.access.redhat.com GET manifests/sha256:1932ed71... -> 200, bytes hash to 1932ed7182997745...;
+  index children amd64 sha256:1f1ba9b4, arm64 sha256:8560424a. == app ci/run.sh:42 LINUX_IMAGE == Containerfile:16 SDK_IMAGE.
+  Closes October A-F35 drift for this pin.
+- c3b9b59 (Argus desk review 2026-11-26T11:41:32Z, argus-desk-c3b9b59-20261126T114124Z.txt:14): SDK_IMAGE 1932ed71 and
+  global.json/lock files unchanged -> this runner stays valid for c3b9b59.
+
+MEASURED (cluster, 2026-11-26T11:41:25Z, driver regex from gates.sh:26)
+- node01 running=59 sensitive=15; node02 running=54 sensitive=22 (database 4, devtools 2, family-ai 8, flux-system 5,
+  mypka 1, security 2); node03 running=52 sensitive=7 (database 2, flux-system 1, security 4). = Heph's numbers.
+- CNPG: postgres16 primary postgres16-1 on node03 (replicas node01, node02; 3/3 healthy); forge-pg primary forge-pg-2 on
+  node02 (replica node01; 2/2). PDBs database/postgres16-primary and devtools/forge-pg-primary: disruptionsAllowed=0.
+- Ceph: mon+mgr+osd on each worker (mgr active = mgr-b on node03). cephblockpool size=3 failureDomain=host;
+  cephfilesystem data size=[3]; encryptedDevice not set; HEALTH_OK. No worker tainted now.
+- Outside the regex on node03: network/external-dns-cloudflare-external, -internal, external-dns (UniFi), envoy-gateway,
+  cursus-gast/cloudflared, observability/unifi-exporter, home-automation zwave-js-ui/scrypted.
+
+ANSWERS TO HEPH'S QUESTIONS
+Q1 Node: vdhclu01node03 (PP_CI_NODE=vdhclu01node03). Reasons: node02 means a forge-pg failover that leaves the forge DB with
+   ONE instance for the run (2-instance cluster, keep-gate service), all 5 Flux controllers moving at once (Flux is our
+   rollback path, AGR-109), and 8 family-ai pods (keep-gate). node03 needs a postgres16 switchover, but postgres16 keeps a
+   primary plus a replica (3-instance cluster). Both primaries have PDB allowed=0, so the driver's eviction cannot move a
+   primary; a controlled CNPG switchover must come first (C3).
+Q2 rook-ceph residual: ACCEPTED for this one run, NOT added to the refusal (mon/osd are host-bound; that blocks every
+   worker). Stated precisely, the residual is bigger than "next to a mon": OSDs are unencrypted and every pool is size 3
+   over 3 hosts, so the raw OSD disk on ANY worker holds a full copy of every PVC (forge, postgres16, family-ai, HA), and
+   /var/lib/rook holds the mon keyring. Eviction protects secrets in memory/tmpfs; it does not protect data at rest.
+   Accepted because what runs is pinned and reviewed (C4), the run is bounded (activeDeadline 4h, one run), and Ceph must
+   be HEALTH_OK before and after (C3/C7). Not acceptable as a standing CI path (see Q6).
+Q3 Third-party code as effectively root: RE-ACCEPTED with locked lockfiles: NuGet --locked-mode on packages.lock.json
+   (contentHash-pinned), npm ci --ignore-scripts on the reference e2e lockfile (integrity-pinned), images by digest only.
+   c3b9b59 changes no lock file (desk review :14). Info: Playwright browser downloads are TLS-trusted, not hash-pinned in
+   our runner (not measured here); same as October.
+Q4 Egress: KEEP world 80/443 + kube-dns for this run; do NOT narrow first. A privileged payload can leave the pod netns
+   (host escape), so a CNP is not a bound against hostile code; toFQDNs would only stop accidents and costs its own delta
+   plus pull flakiness on CDN hosts. The value is in the driver's negative probes (LAN/API/kubelet/UDM/NAS/WAN hairpin),
+   which stay mandatory. Narrow to FQDNs only together with an unprivileged runner, where it actually binds.
+Q5 Gate of record: the FULL run on c3b9b59 (tree 53e1ae7d), rows 0-11 on one amd64 host, is the single gate of record.
+   No separate privileged run on 557e3a6: one exposure instead of two, and 557e3a6 is red at row 10 by construction.
+   Row 5b evidence = the 5b lines of that run.
+Q6 Unprivileged fallback: not needed for this run. FINDING B2-F5: if pp-ci is used after v13c, the next runner design must
+   not be a privileged pod on a production worker (VM-isolated runner, or the unprivileged sidecar variant for rows 0-8
+   plus an isolated host for 9-10). Own review then.
+
+FINDINGS
+B2-F1 medium (residual, accepted for one run): Ceph data at rest readable from node-root on any worker (see Q2).
+B2-F2 low: gates.sh SENSITIVE regex (:26) omits credential holders in network (Cloudflare external-dns token, UniFi
+       external-dns), cursus-gast (tunnel token), observability/unifi-exporter. Covered for this run by C3d; add the
+       namespaces in the next runner change.
+B2-F3 low (open since 2026-10-25, A-F34): runner:134 still logs the last pull stderr line unredacted (cut -c1-300):
+       presigned query strings and ip:port can reach prepull.txt. C6 applies.
+B2-F4 info: driver eviction cannot move a CNPG primary (PDB allowed=0); a switchover step is required and is not scripted.
+B2-F5 low: privileged-on-production-worker must not become a standing CI path (Q6).
+
+CONDITIONS
+C1 Merge exactly 8d4f31c9 to main first. Run the driver from a checkout of main where sha256 runner = 3a12dacc5175...,
+   gates.sh = befca58f22d7.... Evidence must show ConfigMap pp-ci-runner-3a12dacc51. Any other hash = unreviewed: no run.
+C2 PP_CI_NODE=vdhclu01node03. Not node02.
+C3 Before the Job, in this order, each with one change-log line and a readback:
+   a. ceph HEALTH_OK; postgres16 3/3 ready; a postgres16 backup or VolumeSnapshot from today exists (AGR-109 state rule).
+   b. Controlled switchover postgres16 -> postgres16-2 (node01) via CNPG promote, not eviction. Readback currentPrimary
+      and "Cluster in healthy state". Failure = stop, no taint.
+   c. Taint node03 pp-ci=run:NoSchedule, evict the regex pods; gates.sh exit 67/68 checks stay authoritative.
+   d. Also move off node03 (rollout restart / pod delete after the taint): network/external-dns-cloudflare-external,
+      network/external-dns-cloudflare-internal, network/external-dns, cursus-gast/cloudflared, observability/unifi-exporter.
+      Record in -driver.txt a readback showing none of them Running on node03 and all Ready elsewhere.
+C4 Inputs: app commit c3b9b59... (runner refuses a HEAD mismatch, exit 91) whose tree 53e1ae7d is checked on the Mini
+   before bundling and recorded; reference e2e 8f16166 tree 46945b76. If c3b9b59 moves SDK_IMAGE or global.json: no run, new
+   delta. Images-pulled must list only pinned digests (sdk 1932ed71, runtime 407bc1e0, mssql cf8f0ab2, postgres 10a5c69a,
+   debian e2d08da6); any other ref = stop and report.
+C5 October controls unchanged: driver probes (pod AND inner container) negatives api-vip, api-svc, kubelet, udm, nas,
+   pod IP, house WAN + positives registry-1.docker.io, mcr, plus Hubble drops, BEFORE any input is copied in; raw dir
+   outside the repo, write-once; term scan; Job+ConfigMap deleted after collection.
+C6 Before committing prepull.txt / steps / runner / driver logs: grep for '\?[A-Za-z-]+=' query strings and IPv4 literals;
+   redact; no WAN IP; record the grep line in the change log (A-F34).
+C7 Release + post-check (auto-rollback = delete Job, untaint): untaint node03 within the run window; readback no pod in
+   pp-ci, Flux Kustomizations Ready, postgres16 healthy (primary may stay on postgres16-2; no switch back needed), ceph
+   HEALTH_OK, the C3d pods Ready. One summarising change-log line per action.
+
+-- Argus

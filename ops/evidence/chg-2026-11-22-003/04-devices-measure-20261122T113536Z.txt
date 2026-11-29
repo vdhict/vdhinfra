@@ -1,0 +1,26 @@
+chg-2026-11-22-003 device measurement (read-only). Measured 2026-11-22 11:33Z-11:36Z (UTC). No writes made.
+Control: 172.16.2.237:8123 open (before and after probes). Method: UDM stat/sta + stat/alluser + rest/user, nc -z -G 3, curl, HA WS config_entries/get + .storage/core.config_entries (secrets excluded).
+Note: IP matching in UDM is unreliable (DHCP reuse); match was done by the MAC stored in the HA entry.
+
+device               entry     HA state     UDM (by HA-entry MAC)                                   TCP probe        verdict
+music_assistant      01JPT3NN  not_loaded   n/a; source=ignore confirmed (the other MA entry 01K8D1XZ source=user is loaded)  n/a   EXCEPTION (by design)
+homewizard .205      01JD87RX  setup_retry  MAC 5c:2f:af:1f:91:16 NOT IN UDM at all                80 closed        OFF (exception)
+homewizard .26       01JEY8PM  setup_retry  HW-energysocket-1F8A3A offline, last_seen 2026-09-27T08:44:42Z  80 closed  OFF (exception)
+ipp PT-P750W .126    01JD75FX  setup_retry  BRWF0A6545287A9 offline, last_seen 2026-09-21T09:33:38Z         631 closed  OFF/STANDBY (exception)
+twinkly 1 .179       01JF2702  setup_retry  MAC 90:38:0c:83:1b:65 not in UDM; IP now belongs to an Apple device cc:60:23:.. offline since 2026-11-21T15:56:14Z; curl timeout  80 closed  OFF (exception)
+twinkly 2 .152       01JF89ZH  setup_retry  MAC 90:38:0c:c4:b7:7d not in UDM; IP now leased to an iPad (c6:0f:e2:45:ed:08, wifi, -65 dBm, uptime 318308 s, last_seen 2026-11-22T11:33:10Z); curl refused (rc7)  80 closed  see B
+androidtv .107      01JEY8YK  setup_retry  MAC bc:df:58:54:a1:1d not in UDM; neighbour MAC ..1c (phone, Google OUI) offline, last_seen 2026-11-11T19:28:25Z  6466 closed  OFF/STANDBY (exception)
+androidtv .194      01JGXY33  setup_retry  MAC dc:e5:5b:a3:52:d7 not in UDM                         6466 closed      OFF/STANDBY (exception)
+androidtv .116      01JGXY65  setup_retry  MAC bc:df:58:4d:0b:fb not in UDM                         6466 closed      OFF/STANDBY (exception)
+(HA entries for the Woonkamer / Slaapkamer TVs are loaded; the 3 failing ones are Stube, TV <naam>, TV <naam>.)
+
+B. twinkly 2 (Icicle Keuken, TWI190SPP2, entry 01JF89ZH): HA host 172.16.3.152. That IP is now held by a connected iPad, so the Twinkly is not at that address. Twinkly MAC 90:38:0c:c4:b7:7d is absent from stat/sta, stat/alluser and rest/user (never seen or aged out).
+  nc 172.16.3.152:80 closed, curl /xled/v1/gestalt: connection refused (rc7, iPad answers RST). Twinkly 1 (.179): curl timeout.
+  Diagnosis: seasonal lights unplugged, or (if plugged in) on a new DHCP IP; HA stores a static host, no DHCP rediscovery update seen.
+  Proposed fix (NOT executed): if lights wanted, plug in, find the new IP/MAC in UDM, then update the HA entry host (reconfigure) or let DHCP discovery re-add. Else exception list. Both Twinkly entries are off in the same way.
+
+C. opentherm_gw 01JQ4W11 ("otgw cv", device socket://172.16.2.98:2000): UDM: name/hostname otmonitor, OUI Raspberry Pi Foundation, MAC b8:27:eb:6b:31:e7, wired, CONNECTED, uptime 297069 s (3.4 d), last_seen 2026-11-22T11:33:08Z.
+  nc: 22 OPEN; 2000 23 25238 6638 7686 8080 80 443 1883 and 21 8000 3000 5000 9000 25000 8888 7000 10000 2001 4000 6000 all closed. curl http://172.16.2.98/ refused (rc7), so no web UI/firmware strings to capture.
+  HA log: pyotgw "Could not connect ... 172.16.2.98:2000 Errno 111 refused", repeating every ~10 min (last seen 12:28 local).
+  Diagnosis: the host is a Raspberry Pi (otmonitor) that is ONLINE and has been up 3.4 d. It is not an ESP/OTGW-firmware gateway, so port 25238 does not apply. The TCP serial bridge on :2000 (ser2net/socat, or otmonitor's serial sharing) is not running. -> FIX LIST, not an exception.
+  Proposed fix (NOT executed): SSH to otmonitor (22 is open), check the serial bridge service (ser2net/socat unit) and the OTGW USB device (/dev/ttyUSB* or by-id), restart the bridge on :2000; HA retries automatically (setup_retry). No HA change needed unless the port moved. Do not touch the gateway itself.

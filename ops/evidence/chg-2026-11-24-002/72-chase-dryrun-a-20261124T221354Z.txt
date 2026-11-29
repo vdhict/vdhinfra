@@ -1,0 +1,7 @@
+G4 proof a, dry run, 20261124T221354Z. One-shot LaunchAgent gui/501, scratch --state/--log/--out, PKA_CHASE_CLIENT_TERMS=v2, --now 2026-11-24T22:25:00+01:00 (real time was after 22:30 local, quiet-hour gate).
+build line counts: 373 digests; 1 work contacts without a term
+event inputs {'loops': 19, 'changes': 29, 'bundle_bytes': 25854, 'fence_dropped_lines': 10, 'fence_dropped_changes': 0}
+event model {'cost_usd': 0.07974999999999999, 'turns': 1, 'ms': 10676}
+event dry-run {}
+fence loaded: yes (inputs event carries fence_dropped_* counts, model call followed); exit 0
+live log ~/Library/Logs/pka-chase.jsonl lines before=536 after=536

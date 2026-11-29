@@ -1,0 +1,57 @@
+Argus review wq-169 (chg-2026-11-13-002), commit 84262fb2 on wq-169-argus-followups, base origin/main 100539f8
+UTC 20261127T132947Z. Read-only review. Verdict: PASS WITH CONDITIONS (push allowed; grant and first live push conditional).
+
+1. CLAIMS (rerun in worktree wt-169, PyYAML 6.0.2 venv as in CI)
+ pin-guard tests: Ran 51 OK | forge-push tests: Ran 44 OK | audit tests: Ran 16 OK | inventory tests: Ran 22 OK
+ cluster-wires-pin-guard.py (repo, with render): PIN-GUARD GREEN
+ Red-at-base: new tests from 84262fb2 run against 100539f8 code:
+   pin-guard: 6 G1b methods FAIL (11 subtests), incl. kind "Git.*" remove /spec/ref/commit (test line 300) -> G1b red->green CONFIRMED
+   forge-push: 16 FAIL/ERROR incl. f1_default_v2_file_missing_refused, f2_special_glob_chars_refused (7 subtests),
+   k1a/k1b refusals, k4 stale/error readback -> F1, F2, K1a/b, K4 CONFIRMED red->green
+ Not rerun: Heph's 21/21 mutation harness (location not identified); red-at-base above is the independent substitute.
+
+2. SHARED EXPORTER CONFIGMAP devtools/forge-pg-oidc-links-queries
+ YAML parses; queries = forgejo_oidc_links (unchanged), forgejo_deploy_key, forgejo_protected_branch, forgejo_inventory.
+ Cost: live row counts deploy_key 12, protected_branch 16, repository 45 (pg_stat_user_tables) -> negligible per scrape;
+   cardinality = one series per key/rule (~30). primary: true on the new three only.
+ Columns used == columns in the grant script (no key material, fingerprint, deploy-key name).
+ Blast radius: before the grant the three new queries get permission denied on forge-pg. Today
+   cnpg_collector_last_collection_error{namespace="devtools"} = 0 on forge-pg-1 and forge-pg-2, and no alert rule in
+   kubernetes/ watches it. ForgeOidcLinksUnexpected is "cnpg_forgejo_oidc_links_links{...} != 1" with no absent(),
+   so if CNPG drops the C3 metric during a failing collection the C3 guard goes silent without alerting.
+ CI workflow change: path triggers + one test step only; no permission/secret change.
+
+3. GRANT SCRIPT hack/ops/chg-2026-11-13-002-forge-inventory-grant.py
+ Exact effect: GRANT SELECT (id,key_id,repo_id,mode) ON deploy_key; (id,owner_name,lower_name) ON repository;
+   (id,repo_id,branch_name,can_push,enable_whitelist,whitelist_deploy_keys,created_unix) ON protected_branch; all TO pg_monitor.
+ It does NOT grant pg_monitor membership to anyone. pg_monitor members today: cnpg_metrics_exporter only
+   (pg_auth_members query). Existing pg_monitor column grants: 4 (C3). The pg_stat_activity query-text exposure is a
+   pre-existing property of pg_monitor and is unchanged by this script.
+ Narrower option: grant to cnpg_metrics_exporter instead of pg_monitor. Marginal gain with one member; pg_monitor kept
+   for consistency with C3. Accepted.
+ Reversible: yes, REVOKE SELECT (<same cols>) ON <table> FROM pg_monitor; per table. The script has no --revoke.
+ Guard: write refuses when the pod is in recovery; readback via information_schema.column_privileges.
+
+4. NEW FINDING R1 (medium): the "read-only SQL" guard is not effective.
+ hack/ops/lib/forge_admin_token.py sql(): psql -U postgres -c "SET default_transaction_read_only=on; <stmt>"
+ Proof (read-only probe on primary forge-pg-2):
+   -c "SET default_transaction_read_only=on; SHOW transaction_read_only;"   -> off
+   -c "SET default_transaction_read_only=on" -c "SHOW transaction_read_only" -> on
+   -c "BEGIN READ ONLY; SHOW transaction_read_only; COMMIT;"                 -> on
+ One -c string is one implicit transaction that has already started read-write. The K1a/b and K4 push-time SQL runs
+ as superuser on the primary without the stated read-only protection. Inputs are lit()-quoted fixed SELECTs, so no
+ exploitable path found; it is a false safety claim. Pre-existing helper, now on every push.
+
+5. VERDICT / CONDITIONS
+ Push 84262fb2 to main: ALLOWED now (no keys exist; no live push path is reachable).
+ Grant --execute conditions:
+  G-a run the grant BEFORE (or within minutes after) the ConfigMap lands, so the permission-denied window is closed;
+  G-b record the before line and the REVOKE statements in the change line;
+  G-c post-check: READBACK MATCH; pg_monitor members still exactly cnpg_metrics_exporter;
+      cnpg_collector_last_collection_error{namespace="devtools"} == 0; cnpg_forgejo_oidc_links_links still present;
+      cnpg_forgejo_inventory_deploy_keys == 12 (or current count);
+  G-d on post-check failure run the REVOKE and revert the ConfigMap via git revert + Flux.
+ Before the first live forge-push run with a deploy key: fix R1 (separate -c or BEGIN READ ONLY) plus a test that
+   asserts SHOW transaction_read_only = on; re-verify by probe.
+ Follow-up (low): add absent(cnpg_forgejo_oidc_links_links{namespace="devtools"}) to the C3 alert.
+— Argus

@@ -1,0 +1,7 @@
+Sun Nov 22 07:13:14 UTC 2026
+hass /auth/providers 200
+keuken /auth/providers 200
+hass / 200
+keuken / 200
+direct-noXFF 401
+direct-forgedXFF 400

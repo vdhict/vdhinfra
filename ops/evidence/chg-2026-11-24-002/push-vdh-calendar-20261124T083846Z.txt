@@ -1,0 +1,1 @@
+local mini/2026-11-24-deploy-canary-rollback is 80ccc70ae28a290216f63741b1a19516893a178a, expected 80ccc70ae28a290216f63741b1a19516893a178a ; refusing

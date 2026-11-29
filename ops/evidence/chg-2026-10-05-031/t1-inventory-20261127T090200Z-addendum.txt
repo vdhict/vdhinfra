@@ -1,0 +1,2 @@
+Addendum to t1-inventory-20261127T090200Z.txt: Actions unit is OFF on repos 17 (mypka/vault-tasks) and 18 (mypka/vikunja-intents); ON on the other 43. Replaces the "all but 17?" wording.
+- Heph

@@ -1,0 +1,16 @@
+chg-2026-11-28-112 OWUI records 2026-11-29T06:13:05Z
+-- dry
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+WARNI [open_webui.env] 
+
+WARNING: CORS_ALLOW_ORIGIN IS SET TO '*' - NOT RECOMMENDED FOR PRODUCTION DEPLOYMENTS.
+
+family connections: 5 family/other models: 5 test models present: []
+hermes-agent-profiel-test | group exists: False | template group: True | template model: True | connection present: False
+hermes-agent-profiel-test-kind | group exists: False | template group: True | template model: True | connection present: False
+family connections unchanged (urls, keys, configs 0..4): True
+C2 task model (DB): {'task.model.default': '', 'task.model.external': 'household-chat', 'task.title.enable': False} | hermes as task model: False
+C3 static: public grants 0 | channels.enable False | direct.enable False | rows {'channel': 0, 'shared_chat': 0, 'knowledge': 0, 'tool': 0, 'prompt': 0, 'skill': 0} | groups with sharing on 0 | default sharing on False
+VERIFY 0 fouten
+EXIT 0

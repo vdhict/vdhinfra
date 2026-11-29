@@ -1,0 +1,81 @@
+chg-2026-11-17-011 Argus review of driver fix F bd7fdc6e (parent 39491701 = origin/main, revert of A) against argus-golive-red-20261122T071423Z s2+s4.
+Read-only: no push, no driver run, no cluster write. Helper 7f734851 (shasum checked), python -I -B, commands state/transitions/root-owned only.
+VERDICT on F: GO-w-cond (qa_passed). DRIVER=de899da2f07f2f8649ef8a6861f92597c3995a78847b2f1d6394f6ed7d623e95
+
+== 1 F against spec s2 (diff: golive.sh +10/-4, test-golive-snippets.sh +30, test-cloud-guards.py +42; nothing else)
+ a) l.451-456: waitfor 420 MoneyCandidate; chk exactly ONE MoneyCandidate and no NotMoney|MoneyReopen; gate "G4 3d alert" R4;
+    all BEFORE swap-prev (l.458). == spec. A 3d RED rolls back with the off file present (fail-closed state). OK.
+ b) l.475-476: exact sorted multiset ["FamilyCloudMoneyCandidate","FamilyCloudOff","FamilyCloudOn"] + no non-warning. == spec.
+ c) SWTAG captured before swap-prev; 3e checks index of cloud-off.cleared-g4-$SWTAG.json. == spec.
+ Log capture: collect() runs inside every waitfor (incl. probe_job), alert Jobs keep 1 success (*/5), so the 3d run's log is
+ cached before the swap. OK.
+ Tests re-run (fresh TMPDIR per suite, scratchpad f7-20261122T071956Z): snippets 94/94, cloud guards 31/31 (3 race cases PASS),
+ g4-pod 59/59, g9gate 69/69. Mutation: the new snippet suite against the OLD driver (39491701:golive.sh = 77a53af8) -> 84/94,
+ so the 10 F7 tests bite. Hashes in the worktree: golive de899da2, g9gate 37441bdc, g4-pod 7f734851, cloud_lock 6113d644,
+ cloud_alert 213a2aa7.
+
+== 2 Findings
+ F7-c LOW: the 3e conjunct `cloud-off.cleared-[0-9]+.json length >= 1` is already true from today's cleared-1795331125, so it no
+   longer proves THIS run's probe-2 archive. Still covered by: probe log result "cleared" exit 0, off false, transitions
+   [off billing, off same_month_200, on probe] since G4E. Next revision: require a cleared-<int> > G4E. Not a Monday blocker.
+ F7-d INFO (corrects my s4 R0): helper `transitions T` is ts >= T. The on/probe line sits AT 1795331125.688, so
+   `transitions 1795331125.688` == [["on","probe"]]. Use 1795331125.689 -> [] (measured both, 07:21Z).
+ F7-b LOW (carried, cloud_alert unchanged 213a2aa7): None-keyed dedupe / Unclassified; fix before MONEY_TO_OWNER=true.
+ F7-e INFO: the 5 driver commits are on main by content: patch-id equal e17fdd3d=afecb726, a7ad17b6=41c115cf, d41d937a=68db54a9,
+   c602144d=e601356d, a54b39be=e8443cd4; origin/main golive.sh 77a53af8; `git diff 341387af^ origin/main` empty.
+
+== 3 Leftover files in p3 (helper state + transitions, 07:21Z, pod hermes-profiel-3-f98cbc5dc-7qh2h, app Ready rc 0)
+ off false; off_files [aborted-g4-20261121T064806Z, cleared-1795331125, cleared-g4-20261122T070523Z]; usd 0.220886 (p3 0.220826,
+ p2 0); plugin 82fafe60; root_owned 0 errors 0 scanned 23. All 7 files reg 10000:10000:
+ cloud-calls-while-off.json 644, cloud-probe-results.jsonl 640, cloud-transitions.jsonl 600, month.json 644, 3 archives 644.
+ - cloud-probe-results.jsonl: written by probe_run.py l.50 on every probe run (2 today). Expected.
+ - cloud-calls-while-off.json: absent at 3a (61-go l.78), present after 3b = the plugin's off-path counter file from the 3b
+   synthetic turn (route studio/cloud_off, no cloud record, person_usd unchanged: 61-go l.84-87). Content NOT read (no allowed
+   helper command reads it; do not add ad-hoc python). A call while off is proven absent by: transitions since the 21-11 trip
+   (1795243686) contain no call_while_off; usd rise = the 2 probes only; lock runs triggers [] (61-go l.82, red s3 07:12Z).
+ - None trips a Monday precondition: own_svc (F4) only needs reg 10000:10000 (true for all 7); "no cloud-off.json" true; F's 3e
+   check tolerates old cleared-g4-*; swap-prev targets a new tag; alert dedupe "None|2026-11" cannot collide with a new off ts.
+ Cluster 07:21Z: probe suspend true (last 07:05:28Z); lock/alert last success 07:20:04Z; CNPs only the 3 *-job; no offgate/lock.
+
+== 4 Corrected Monday sequence (23-11 from 07:40 local; last Thu 26-11; DACK lapses 2026-11-27T00:00:00Z; month must be 2026-11)
+ Decision: push F to main ON ITS OWN first (R1'). Reason: on 22-11 tooling rode silently as A's parents; a separate push makes
+ main = reviewed driver, keeps A' a pure one-file change, and leaves F in place if A'/B' roll back. Step 0 (l.222-223:
+ is-ancestor MAIN A, and `diff --name-only MAIN A^` only hack/ops/chg-2026-11-17-011-*) passes with an EMPTY range (simulated).
+ Fallback if F is not pushed: range = the 3 F files, also passes (simulated); then F rides with A'. Both OK; R1' preferred.
+ Expected: DRIVER de899da2  GATE 37441bdc  HELPER 7f734851  LOCKPY 6113d644  ALERTPY 213a2aa7
+   A_BUNDLE_BLOB 27a9dd52d6ab88299aebf63727a312c24084698e  MAIN_BUNDLE_BLOB 2b5f452c77f4f533c5285e351e243e160fd5d3f8
+   P3 tar a901743e; PIN_PRE 82fafe60 -> PIN_INIT 99fb4183; probe f1d9aed6; DACK 2026-11-20T18:41:21Z
+ T0  tmux new -s golive-2311; TZ=Europe/Amsterdam date; date -u.
+ R0' read-only, before 07:40 (helper 7f734851 only, as in the brief):
+   - git fetch; origin/main == 39491701 (or a descendant touching no family-ai/cloud-cutover/p3 path; else stop, call Argus);
+     origin/main golive.sh == 77a53af8 (pre-F), p3 bundle blob == 2b5f452c; is-ancestor d8e200a2, 783652e7, e8443cd4.
+   - helper state: off false; off_files == exactly the 3 names above; 7 files reg 10000:10000; usd 0.220886 or explained;
+     plugin 82fafe60. transitions 1795331125.689 == []; transitions 1795243686 has no call_while_off.
+   - root-owned: 0/0, plugins_present true. 0 probe Jobs this UTC day; probe suspended; no offgate/lock/*-cloud CNP;
+     lock not latched (last lock log triggers []); last lock + alert run succeeded; p3 Ready rc 0.
+ R1' push F alone (own change line "AGR-109: tests are the gate"; hack/ops only, no Flux path):
+     git -C <wt> push origin bd7fdc6e4b32b58e20228bd7d7c6621b92b86a73:refs/heads/main   # fast-forward from 39491701, never force
+     If main moved: rebase F, check `git diff --name-only` = the 3 hack/ops files and golive sha de899da2 (sha of F changes).
+     Post-check: git show origin/main:hack/ops/chg-2026-11-17-011-golive.sh | shasum -a 256 == de899da2; Flux ks unchanged.
+ R2' rebuild:
+     git fetch origin; git status --porcelain (empty); git switch -C golive/chg-2026-11-17-011-p3-r3 origin/main
+     git merge-base --is-ancestor e8443cd4 origin/main   # a54b39be content (S2'); golive.sh at HEAD == de899da2
+     git cherry-pick ce6768467639e31f6b7e5bbadd2706e738b942a9   # -> A'
+     git cherry-pick 764e85585dd89d0622e9de8a899c6df6b5bd2a50   # -> B'
+     A=$(git rev-parse HEAD^); B=$(git rev-parse HEAD); subjects 'commit A)' / 'commit B, go)'
+     git diff --name-only origin/main "$A^"      # EMPTY (fallback: only the 3 F files)
+     git diff --name-only "$A^" "$A"             # only kubernetes/main/apps/family-ai/hermes/profiel-3/bundle.sops.yaml
+     git rev-parse "$A:<p3 bundle>"              # == 27a9dd52
+     git diff --name-only "$A" "$B"              # cloud-cutover/app/probe-cronjob.yaml + network-policies/app/kustomization.yaml
+     git diff --quiet 764e8558 "$B" -- <those 2 files>   # rc 0
+     git diff --name-only 341387af "$A"          # (fallback/no R1') only the 3 F files; with R1' also only those 3
+     shasum: DRIVER GATE HELPER LOCKPY ALERTPY as above. Simulated in a scratch clone: picks clean, all of the above hold.
+ R3 golive.sh --dry-run --commit-a "$A" --commit-b "$B" --dormant-ack 2026-11-20T18:41:21Z -> "RESULT dry-run GREEN":
+     step-0 range ok; DRIVER SNIPPET TESTS 94/94; gate 69/69; G4 helper 59/59; C1 82fafe60 -> 99fb4183 base a901743e;
+     F4 owners lists 7 files all 10000:10000; "F6 p3: 0 uid-0 names"; no cloud-off.json now; no offgate/lock CNP.
+ R4 card line, then from 07:40 local: golive.sh --go (same args) -> "RESULT go GREEN". Must show, in order:
+     G4 3d ok -> "3d alert: ... exactly ONE ... MoneyCandidate" ok -> gate G4 3d alert -> 3e swap archived_as
+     cloud-off.cleared-g4-<SWTAG>.json -> 3e ok -> alert_team_only exact 3-set ok -> R2/F6 lines ok.
+     A 3d-alert RED = R4 rollback with off true (fail-closed); spends the day (T3 2/2).
+ C8+ after GREEN: S6 root-owned once; 24-11 07:05 probe watch. F7-b before any MONEY_TO_OWNER flip.
+— Argus

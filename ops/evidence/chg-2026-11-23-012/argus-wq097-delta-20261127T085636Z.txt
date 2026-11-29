@@ -1,0 +1,39 @@
+Argus delta review wq-097 (card tsk-2026-11-23-110, chg-2026-11-23-012): Mack fix f7112aee0500a301ac96f5c60363f105349d86e6 (parent 821f266, via 9e6059e)
+Measured 20261127T085636Z (date -u). AGR-109: tests are the gate. Read-only; scratch clone of bundle sha256 7803ab9f...c52f2. No coordinates, zone names or city names in this file.
+
+CLAIMS VERIFIED
+- tests: unittest discover -> Ran 55, OK; tests.test_zones -> Ran 14, OK; bin/trace exit 0.
+- own 10 mutants on zones_apply.py (tolerance 1e-4->5.0, MIN_KM 50->10, drop home, drop non-table zones, drop digest match, keep dry run after live,
+  MAX_CREATES 5->6, rollback any id, passive allowed, name not checked vs table): 10/10 KILLED by tests.test_zones.
+- live HA (counts only): YAML zone definitions in /config/*.yaml = 0 files; .storage/zone ids = 6; owner fixed zone is a storage zone (visible to zone/list).
+
+STATUS PER CONDITION (numbers of argus-wq097-zones-20261127T064404Z.txt)
+ Z1 MET except size cap: whole-file refusal (zones_apply.py:29-50, 21 bad-file subtests); no 64 KiB check before json.loads (main:144). -> C1
+ Z2 MET: 50 km vs HA_HOME_LATLON + non-table zones, max 5, whole run refused (:94-103).
+ Z3 PARTIAL: code uses only zone/list+zone/create (+zone/delete in rollback), test asserts methods used; but NO client-side allowlist: HAClient.call
+    accepts any kind (probe: allowlist_in_call=False); no test that get_states/call_service/zone/update raise. -> C2
+ Z5 MET (digest + 24 h + one-shot; mutants M4/M5 killed). Gap: a future-dated dry_run.at counts as fresh (probe True). -> C3
+ Z6 MET: rollback only state-file ids still present, dry default (:120-133).
+ Z7 PARTIAL: applier counts-only (test_apply_logs_counts_only). zones.py tick still logs names: :161 summary zones=[names], :169 ZonesError text with
+    names, :81 airport code; visible in test stdout. -> C4
+ Z3/Z4 infra (HA user, token, read-only key, CronJob) and Z8 manifest: do not exist yet; not reviewable.
+
+YAML-ZONE BLIND SPOT: risk LOW now (0 YAML zones measured; home covered by HA_HOME_LATLON). Condition C5: YAML zone count stays 0 (daily posture scan
+ counts it; >0 = RED); any future YAML zone or other protected place goes into HA_PROTECTED_LATLON (secret, list) checked like home.
+
+HA USER/TOKEN (narrowest, accepted): C6 one dedicated HA user for this job only, admin (zone/create needs it), local_only=true, no person/mobile app,
+ not owner/mypka-team; one LLAT made attended, own 1Password item (not item cluster-wires), ExternalSecret into the job namespace only, env via
+ secretKeyRef; HA_HOME_LATLON in the same secret, not Git/ConfigMap. Audit each run: zone ids in zone/list not in (baseline + state file) = 0 else RED;
+ weekly: token last_used_at only inside job windows. Rotate 90 d. Residual accepted: admin LLAT in one pod.
+EXCHANGE KEY + CRONJOB (C7): own read-only forge deploy key on cluster-wires-exchange only (never exchange-rw), known_hosts pinned; own namespace;
+ SA automountServiceAccountToken=false, no RBAC; runAsNonRoot, uid!=0, seccomp RuntimeDefault, readOnlyRootFilesystem, no privilege escalation, drop ALL;
+ image digest-pinned from the reviewed commit; concurrencyPolicy Forbid, backoffLimit 0, activeDeadlineSeconds <=300, suspend=true until first live run;
+ state file on small RWO PVC; emptyDir for checkout; CNP default deny, egress only kube-dns 53, home-assistant svc 8123 (HA_URL = in-cluster service),
+ forge ssh host:port; HA-side ingress policy admits this namespace only. Failure alert silent 23-07. Manifest gets one Argus look (Z8), then tests gate.
+FIRST LIVE RUN (C8): 07:00-22:00 local, Atlas attended; HA backup/VolSync of HA PVC first; pre count zone/list; manual dry Job -> would_create <=5;
+ manual live Job; readback count = pre + created = state-file ids; rollback dry run would_delete = created; household persons at home count unchanged;
+ any mismatch -> rollback --no-dry-run + readback. Then unsuspend.
+
+VERDICT: applier code is sound on Z1 Z2 Z5 Z6 (may merge; it creates nothing by itself). NO-GO for any live run until C1-C4 fixed (small, with tests)
+ and C5-C8 in place; C1-C4 re-check by test rerun + grep, no new full review.
+— Argus

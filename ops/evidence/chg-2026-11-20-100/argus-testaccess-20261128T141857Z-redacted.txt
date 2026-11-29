@@ -1,0 +1,65 @@
+# Argus review: design 61 (standing team test access to the family chat), tsk-2026-11-28-202, chg-2026-11-20-100
+# written 2026-11-28T14:18:57Z (date -u). Read-only. Inputs: ev 46-51, 60, 61; origin/main e684af58 (Authelia configuration.yaml,
+# OWUI deployment.yaml env, owui_bijlagen overlay L26/L66/L79, gezinsdienst.py rol() L543-554, grafana helmrelease).
+# No names, no chat content, no secret values. AGR-109: tests are the gate.
+VERDICT: GO WITH CONDITIONS (C1-C12). Design is sound: separate Hermes pod+PVC+group per test profile, OIDC-only login, no API keys.
+
+## Measured basis
+- Authelia OIDC open-webui: default deny; two_factor admins; one_factor gezin/owui-keuken (L112-120). Forward-auth access_control:
+  default_policy two_factor (L66); *.domain one_factor only for group:admins/group:users (L92-95). lldap `gezin` appears in no
+  other access rule. HA: no ldap/oidc in home-automation (git grep empty).
+- Grafana OIDC client authorization_policy two_factor (L214), role_attribute_path maps only admin/people, no role_attribute_strict
+  -> a user who passes two_factor gets Grafana's fallback role (Viewer). Same for every forward-auth host under default two_factor.
+- OWUI: JWT_EXPIRES_IN=90d global (L197); TASK_MODEL_EXTERNAL=household-chat (L220, env; DB PersistentConfig can override);
+  ENABLE_API_KEYS false, FORWARD_USER_INFO false, BYPASS_MODEL_ACCESS_CONTROL false.
+- owui_bijlagen gates on exact set membership (L26, L66, L79) - good pattern. gezinsdienst rol(): ouders_groep -> parent,
+  else eigen_pagina[user] -> child, else deny (L543-554).
+- F7: all kennis collections incl. lesstof-profiel-3 and a family member carry /prive extras.
+
+## Answers
+1 Isolation: structural chain (own group -> own model grant -> own connection -> own pod -> own PVC) is correct; static+behavioural+
+  traffic proofs (61 s7.1-3, s7.5) are the primary proof. Gaps: C2 (task model), C3 (OWUI user enumeration/notes/channels), C4 (/prive),
+  C5 (copied SOUL/prompts).
+2 Marker scan: ACCEPTABLE as secondary proof, not per run (C6). Positive control (test PVC >=1) makes a 0 meaningful.
+3 Credentials: O1 as written (Mini kubeconfig that can GET the PASSWORD secrets) = O2 for every uid-501 process (Atlas, Mack, myPKA)
+  while the token lives. Use O4 as the ONLY Mini-side credential; O1 narrowed to resourceNames of the two JWT secrets, never the
+  password secrets; passwords stay in-cluster, used only by the login Job (C7). AGR-003 boundary: "no 1Password prompt for Mack" is
+  met by a cluster-held, OWUI-only, expiring session; it does not cover handing a reusable IdP password to the Mini.
+  Compromised Mini session with O4 can: chat with the 2 test agents (Studio compute; adult: web fetch via squid; a family member read; child:
+  lesstof read + write test-kind gezinsdienst rows), upload/maak_document files on the OWUI PVC, read test chats, up to 90d.
+  Cannot: Authelia/lldap login, profiles 1-3, HA, Grafana, forward-auth hosts, password change. Revoke = deactivate OWUI user.
+4 lldap `gezin`: grants only the open-webui OIDC policy today. Residual: two_factor-gated surfaces (Grafana Viewer, default-policy
+  forward-auth hosts) open if a test user ever enrols 2FA (C8). Prefer a dedicated group `owui-teamtest` in the open-webui policy +
+  OAUTH_ALLOWED_ROLES instead of `gezin` - not required if C8 holds; `gezin` is acceptable because the client policy is the only grant.
+5 Parents' page row: acceptable, owner decision (Heph s3.4). Neutral name with [TEST]/Teamtest marker; rows from fixed labels only (C9).
+6 Five tokens (2 API_SERVER, 2 KENNIS, 1 GEZIN): fine - ESO-generated, single source, in-cluster only, never on the Mini,
+  refreshInterval 0, rotation documented. MODEL_API_KEY reuse couples rotation to family pods: note it in the runbook.
+7 Tailnet probe: not needed for use-case tests; defer. If wanted, (a) only (tagged, userspace, in-cluster, pre-auth key single-use and
+  expiring, no route/exit advertise, grant src tag:gezinprobe -> gezin-chat tcp:443 only) with its own headscale-policy review.
+  (b) REJECTED: adds a headscale identity in group:gezin and a node key readable by every uid-501 process.
+8 Code (Mack): exact-string allowlists only (no prefix/regex like startswith('owui-profiel')); tests must assert: user in only `gezin`
+  gets nothing; test groups never map to hermes-agent-profiel-1..4; family behaviour unchanged (sha of family rows, eval green).
+9 Owner YES: confirm Heph's list (step 3 tokens, step 7 users+passwords, step 8 credential placement incl. JWT Job, step 9 first login,
+  probe (a)/(b), cloud on child test). ADD: C5 copy of family SOUL/system prompts to a team surface; s3.4 parents-page row.
+
+## Conditions
+C1 Never: admins, owui-profiel-1..4, owui-keuken, ouders_groep, eigen_pagina, vikunja, teamregie; post-check asserts it every run.
+C2 Static check reads the EFFECTIVE task model from the DB (not env) and asserts it is not any hermes-agent-profiel-*; title
+   generation for test chats must not reach Hermes 1-3.
+C3 Behavioural check per test account: cannot list/search other OWUI users (no name/email returned), no channels, no shared
+   chats/notes/knowledge, no direct connections, no public (unscoped) model/prompt/tool/knowledge grant exists. Assert, do not assume.
+C4 Test kennis tokens must not read /prive of a family member or lesstof-profiel-3: prove with a denied request (status only), or give the
+   test tokens /prive-free copies. Until proven, test-kind gets placeholder-only collections.
+C5 SOUL/system prompt/config copied from profiles 1 and 3 must carry no person-specific facts (anyone holding a test session can ask
+   the agent to recite them). Neutralised copies, checked by Mack; owner YES on what is copied.
+C6 Marker scan: committed reviewed script, python3 -I -B in-pod, nonce >=128-bit random, outputs integers per PVC only, no context,
+   no file names, no copy off-pod, read-only open; run once at setup, after each change to the chain, and weekly - not every run.
+C7 O4 only on the Mini; Mini SA token (if any) get-only on the 2 JWT secrets, --duration <=24h; password secrets readable by no
+   Mini-held identity; session JWTs never in argv/logs/evidence; runner never retries login.
+C8 Test users' email under .invalid and no 2FA device registered; post-check asserts 0 TOTP/WebAuthn registrations for both users.
+   Grafana: set role_attribute_strict=true separately (own finding, not blocking this design).
+C9 Parents page shows the test subject only with neutral name + [TEST]; signaal=false; test ntfy topic only; no free model text on it.
+C10 Squid ports 3135/3136 inherit profile-1/-3 deny rules for internal ranges; verify one denied internal fetch per port.
+C11 OWUI restart (step 4) outside 23:00-07:00 with /health canary and auto-revert, as stated.
+C12 Any FAIL in s7: deactivate both test users (OWUI + lldap) before anything else, incident, report.
+-- Argus

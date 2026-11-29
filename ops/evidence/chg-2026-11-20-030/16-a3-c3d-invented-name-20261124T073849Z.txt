@@ -1,0 +1,11 @@
+attempt 3 C3(d) invented-name turn (synthetic, attempt-1 C2 text) 2026-11-24T07:38:49Z; agent.log mark 21470
+TURNSTART 1795505930
+PASS C2-0 invented-name appraisal turn answered: 200, 2740 chars, 17s, starts with Appraisal: True
+TURNEND 1795505947
+PASS synthetic account deleted
+RESULT c2 GREEN
+memories files: 2
+memory files containing the invented name: 0
+files under memories/home containing it: 0
+web_search lines since mark: 0
+tool lines since mark: 0

@@ -1,0 +1,35 @@
+tsk-2026-11-23-105 bedroom thermostats (bedroom A / bedroom B, sorted by entity_id; names masked)
+collected: 20261123T060634Z by ha-engineer; change chg-2026-11-23-001
+
+== 1. Registry
+climate.slaapkamer_<A> platform=tado config_entry=01KJ3H6FWQ3KVP2S6ZEA604NTS (tado 'Thuis', state loaded) unique_id=HEATING 5 467328 device=449c790792f4817eaf2411a256c04d53 via_device=None
+climate.slaapkamer_<B> platform=tado config_entry=01KJ3H6FWQ3KVP2S6ZEA604NTS (tado 'Thuis', state loaded) unique_id=HEATING 7 467328 device=2adc990132a4c2ff694cf8998b976e50 via_device=None
+climate.woonkamer platform=tado config_entry=01KJ3H6FWQ3KVP2S6ZEA604NTS (tado 'Thuis', state loaded) unique_id=HEATING 1 467328 device=8eeb9578b820197b66df8c673f1d5c84 via_device=None
+valves: VA2328697088 (VA02, area bedroom A), VA2815236352 (VA02, area bedroom B), via bridge IB2311198720
+
+== 2. Tado cloud API content (config entry diagnostics, after reload)
+zones returned: 0, 1, 2, 3  (no zone 5 or 7, the bedroom A/B zones)
+devices returned: IB2311198720, RU4264564736, WR1378097920, WR2552503040  (no VA2328697088, no VA2815236352)
+bridge IB01, RU02, both WR02: connectionState true; rate_limit remaining 17744/20000
+other tado zones/devices work: woonkamer, slaapkamer (parents), kantoor, warm water, bridge
+
+== 3. Timeline (HA history API)
+bedroom A temperature last real update 2026-11-16T12:54Z (17.42); bedroom B 2026-11-16T12:54Z (16.37); frozen afterwards
+valve connectiestatus last 'on' 2026-11-15T01:47Z (A) / 2026-11-16T11:14Z (B); no battery reading in history
+HA restarts (sensor.uptime): 2026-11-21T06:30:45Z (entities unavailable 06:31:10Z), more on 21/22-11, last 2026-11-23T01:48:24Z
+=> the 21-11 06:31Z timestamp is the restart; data stopped 2026-11-16T12:54Z; since then tado cloud no longer returns the two zones/valves
+HA log (home-assistant.log + .log.1, from 2026-11-22T07:12Z): 0 lines matching 'tado'; earlier logs rotated away
+
+== 4. Writes
+2026-11-23T06:05:47Z POST config_entries/entry/01KJ3H6FWQ3KVP2S6ZEA604NTS/reload -> {"require_restart":false}
+result: reload OK, entry loaded, zones/devices unchanged (still 0-3, 4 devices)
+
+== 5. Readback (HA REST /api/states, 2026-11-23T06:05:55Z)
+bedroom A: climate.slaapkamer_<A> state=unavailable current=None target=None hvac_action=None
+bedroom B: climate.slaapkamer_<B> state=unavailable current=None target=None hvac_action=None
+living room: climate.woonkamer state=auto current=18.3 target=19.0 hvac_action=heating
+parents bedroom: climate.slaapkamer state=auto current=14.9 target=None hvac_action=off
+
+== 6. Physical step
+per room: in the tado app check room bedroom A / bedroom B; re-add (re-pair) the VA02 valve of that room to the bridge (Add device); fresh batteries while doing it.
+HA then picks the zones up on the next tado reload; if tado assigns new zone ids, old entities stay orphaned and must be re-mapped.

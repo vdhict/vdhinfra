@@ -1,0 +1,6 @@
+chg-2026-11-23-003 / tsk-2026-11-26-105 readback overlay night 3, measured 20261129T082716Z (HA REST history, read-only)
+climate.woonkamer current_temperature 2026-11-29 01:00-08:00Z: minimum 18.7 at 07:00:41Z, hours below 18.8 = 0.25 (25 points, step function)
+target: 19.0 -> 19.5 at 01:00:04Z, 19.5 -> 19.0 at 01:15:01Z (overlay reverted after 15 min; no 08:00 switch), hvac heat
+outside sensor.thuis_buitentemperatuur 01:00-08:00Z: min 1.87 (01:00Z), max 2.7 (03:50Z)
+compare: night 1 (27-11) min 19.0, 0 h <18.8; night 2 (28-11) min 19.0, 0 h <18.8 (overlay held 01:00-08:00, outside -3.9)
+verdict: night 3 has a small dip (18.7, 15 min) AND the overlay did not hold (reverted at 01:15:01Z); cause of the revert unknown

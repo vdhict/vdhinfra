@@ -1,0 +1,83 @@
+[01:43:59Z] chg=chg-2026-11-22-010 batch=remove mode=dry run=20261123T014359Z-50947 main_pid=50947 bash=3.2.57(1)-release
+[01:43:59Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/24-remove-dry-20261123T014359Z-50947.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014359Z-50947 pod-work=/tmp/chg-2026-11-22-010-dry-20261123T014359Z-50947 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.vr15i4
+[01:43:59Z] script sha256=1c8df3e15af39fcb62ef8ce7767be16ec8d190dc8444c68f59861399302b6667
+[01:43:59Z] HA version 2026.11.2 state RUNNING
+[01:43:59Z] dashboards: map panel-maintenance dashboard-ruimtes dashboard-tsv dashboard-keuken + default
+command terminated with exit code 4
+[01:44:01Z]   dashboard 'default': config_not_found (auto-generated/none)
+[01:44:01Z] precondition: dashboard configs mentioning removed cards: 0
+[01:44:02Z] precondition: googlefindmy config entries: 0
+[01:44:03Z] precondition: googlefindmy entities: 0
+[01:44:03Z] precondition: googlefindmy top-level YAML keys: 0
+[01:44:04Z] precondition: ms365_calendar config entries: 0
+[01:44:04Z] precondition: ms365_calendar entities: 0
+[01:44:04Z] precondition: ms365_calendar top-level YAML keys: 0
+[01:44:05Z] precondition: scrypted config entries: 0
+[01:44:05Z] precondition: scrypted entities: 0
+[01:44:05Z] precondition: scrypted top-level YAML keys: 0
+[01:44:06Z] [config-template-card] resources: [{"id":"1470f994a8724fafb8dd872866c97f73","url":"/local/community/config-template-card/config-template-card.js?v=172177543136","type":"module"}]
+[01:44:06Z] [lovelace-navbar-card] resources: [{"id":"c6159362d5d3475ea8364ba9f7d7515d","url":"/local/community/lovelace-navbar-card/navbar-card.js?v=871106499161","type":"module"}]
+[01:44:07Z] [lovelace-expander-card] resources: [{"id":"5e33dc1a8b924aa787d6ff55c0cb245e","url":"/local/community/lovelace-expander-card/expander-card.js?v=677140532733","type":"module"}]
+[01:44:08Z] [weather-forecast-extended] resources: [{"id":"cde048aa989d44379e695cdebf278460","url":"/local/community/weather-forecast-extended/weatherforecastextended.js?v=990050137121","type":"module"}]
+[01:44:08Z] ERROR lines in current log: total 345; removed names: 0
+[01:44:08Z] DRY: would mv /config/www/community/config-template-card -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/www/config-template-card
+[01:44:08Z] DRY: would mv /config/www/community/lovelace-navbar-card -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/www/lovelace-navbar-card
+[01:44:08Z] DRY: would mv /config/www/community/lovelace-expander-card -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/www/lovelace-expander-card
+[01:44:08Z] DRY: would mv /config/www/community/weather-forecast-extended -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/www/weather-forecast-extended
+[01:44:08Z] DRY: would mv /config/custom_components/googlefindmy -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/cc/googlefindmy
+[01:44:08Z] DRY: would mv /config/custom_components/ms365_calendar -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/cc/ms365_calendar
+[01:44:08Z] DRY: would mv /config/custom_components/scrypted -> /config/.trash-chg-2026-11-22-010/20261123T014359Z-50947/cc/scrypted
+[01:44:08Z] DRY: would delete 4 lovelace resources; restart: deferred to b1
+[01:44:08Z] canary: the removed resources blocked in a headless browser -> dashboards must stay clean
+[kiosk canary dashboard-keuken/keuken] selftest:  blocking requests matching **/local/community/config-template-card/**
+[kiosk canary dashboard-keuken/keuken] selftest:  blocking requests matching **/local/community/lovelace-navbar-card/**
+[kiosk canary dashboard-keuken/keuken] selftest:  blocking requests matching **/local/community/lovelace-expander-card/**
+[kiosk canary dashboard-keuken/keuken] selftest:  blocking requests matching **/local/community/weather-forecast-extended/**
+[kiosk canary dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk canary dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk canary dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk canary dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken] result: PASS
+[01:44:19Z] [kiosk canary dashboard-keuken/keuken] screenshot sha256 37887c52f2db52a9586edb2eef1aabd938d18b009d66856cc66239bc85e5e0f6 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014359Z-50947/kv-canary-dashboard-keuken_keuken.png)
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  blocking requests matching **/local/community/config-template-card/**
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  blocking requests matching **/local/community/lovelace-navbar-card/**
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  blocking requests matching **/local/community/lovelace-expander-card/**
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  blocking requests matching **/local/community/weather-forecast-extended/**
+[kiosk canary dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster] result: PASS
+[01:44:30Z] [kiosk canary dashboard-keuken/schoolrooster] screenshot sha256 85879100d844abdb0ed76984cf89cdc963c7998cff84c2db36a4453d4a4c486c (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014359Z-50947/kv-canary-dashboard-keuken_schoolrooster.png)
+[kiosk canary dashboard-keuken/netwerk] selftest:  blocking requests matching **/local/community/config-template-card/**
+[kiosk canary dashboard-keuken/netwerk] selftest:  blocking requests matching **/local/community/lovelace-navbar-card/**
+[kiosk canary dashboard-keuken/netwerk] selftest:  blocking requests matching **/local/community/lovelace-expander-card/**
+[kiosk canary dashboard-keuken/netwerk] selftest:  blocking requests matching **/local/community/weather-forecast-extended/**
+[kiosk canary dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk canary dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk] result: PASS
+[01:44:41Z] [kiosk canary dashboard-keuken/netwerk] screenshot sha256 e4ad21b621da7190badfa21cd9aa687764901ffd93b3c02aae91701167cae9c6 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014359Z-50947/kv-canary-dashboard-keuken_netwerk.png)
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  blocking requests matching **/local/community/config-template-card/**
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  blocking requests matching **/local/community/lovelace-navbar-card/**
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  blocking requests matching **/local/community/lovelace-expander-card/**
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  blocking requests matching **/local/community/weather-forecast-extended/**
+[kiosk canary dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor] result: PASS
+[01:44:52Z] [kiosk canary dashboard-tsv/tsv_kantoor] screenshot sha256 943b70a5995422a90657cbe1c2cd44bcfa9f0be06e6ace3588e6fcbd62f09548 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261123T014359Z-50947/kv-canary-dashboard-tsv_tsv_kantoor.png)
+[01:44:52Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[01:44:52Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[01:44:52Z] SELFTEST >| rewrite under noclobber OK
+[01:44:52Z] RESULT remove dry-run=PASS
+[01:44:52Z] done (20261123T014452Z)

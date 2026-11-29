@@ -1,0 +1,85 @@
+# Argus review: MERGED document line (v3 + showcase maak_document 1.2.0 + startscherm + schermtest). tsk-2026-11-20-949 / tsk-2026-11-28-204, chg-2026-11-20-100.
+# written 2026-11-28T18:58:44Z (date -u). Read-only. Roles only, no names, no chat content, no secret values. AGR-109: tests are the gate.
+# Inputs: bundle klaar-voor-atlas-2026-11-28-showcase-v3-samengevoegd, SHA256SUMS 11/11 OK (re-run by Argus). Delta bundle fetched onto a
+#   scratch clone of family-ai-cluster (+ v3 bundle + showcase bundle 1). Showcase branch (2026-11-28) tip b90ffbb2 (= TIP.txt).
+#   `git diff 29708a7 b90ffbb | shasum -a 256` = 94e59b66... = shipped .diff (byte-identical).
+#   Function sha256 (git show REV:owui/maak_document.py): d49d5d2 8617d45d, 0a86b93 09ac130b, 29708a7 3ce89ee9 (LIVE p1-p4),
+#   fc5b7a7 c9952d91, predicted auto-merge tree (merge-tree 29708a7 fc5b7a7) ccd8711d, merged tip b90ffbb 4b6dcee7.
+VERDICT: GO WITH CONDITIONS for the FUNCTION update (owui-document from b90ffbb) on p1-p4; owui-startscherm on p1-p4 stays NO-GO (S1-S3 open).
+
+## Merge shape: FINDING M1 (medium, process) - first parent is NOT 29708a7
+- `git rev-parse b90ffbb^1 b90ffbb^2` = fc5b7a7 (showcase) / 29708a7 (v3). The builder merged v3 INTO showcase; my rule was the reverse.
+- 29708a7 IS an ancestor (merge-base --is-ancestor exit 0), and so is fc5b7a7. Nothing rewritten.
+- Content impact: none found (a merge tree does not depend on parent order; checks below). Operational impact: `git revert -m 1 b90ffbb`
+  or any "^1" rollback lands on fc5b7a7 = v1.2.0 WITHOUT V1-V3 and p4 (the state my C6 forbids). Accepted without a re-merge, under R1-R2.
+## V1/V2/V3/p4 intact: PASS
+- Function diff 29708a7..b90ffbb removes only: title/version/description (2 -> 4 buttons), LINK_REGEL (adds Excel|PowerPoint), the
+  Word row line, the fmt line, the label line, the log line. No V1-V3 line removed. TOEGESTANE_GROEPEN (L61) still has owui-profiel-4 (+ the
+  two test groups). Owner check L981 `if self._is_opgeslagen(...) and not await self._is_eigenaar(...)` precedes Storage.upload_file (L1034).
+  _is_opgeslagen L926, _is_eigenaar L936, _geen_recht_tekst L915 present. V-test functions: 6 in 29708a7, 6 in b90ffbb.
+- Mutant list = UNION: 76 entries (v3), 65 (fc5b7a7), 83 (merged). The only entries not carried verbatim are rewritten to the changed source
+  lines (old log line -> new log line + 1 extra; `cellen = t.add_row().cells` -> `cellen = rij_obj.cells`; showcase's old chat_id gate,
+  superseded by v3's _is_opgeslagen and covered by v3's mutants). M_E2E (5) and the python-docx guard kept. New: _model_label fullmatch->True,
+  xlsx data_type "s", MAX_DIAS, empty-table refusal, Word header/cantSplit.
+- Note: mutation runner now counts a TIMEOUT as caught (180 s unit). Acceptable (a hanging suite is a red suite); MUT_START must not be used
+  for a gate count (count then covers a slice).
+- Argus re-run (scratch clone b90ffbb, 0.11.4 venv, PYTHONDONTWRITEBYTECODE=1, own PYTHONPYCACHEPREFIX, MAAK_DOCUMENT_DOCX_VERPLICHT=1):
+  `python -m unittest tests.test_maak_document tests.test_opruimen_documenten tests.test_startscherm` -> "Ran 157 tests ... OK" (124+14+19 = tellingen).
+  `python tests/mutaties_maak_document.py` -> "79/79 mutanten gevangen", rc=0. --e2e mutants and the 0.11.4 e2e (97/0) NOT re-run by me; builder output accepted.
+## Hash vs prediction ccd8711d: DIFFERS (4b6dcee7), explained, PASS
+- `git diff <merge-tree f746eac> b90ffbb -- owui/maak_document.py` = exactly two hunks: new staticmethod _model_label (+5) and the log line
+  `log.info("maak_document: %s %d bytes model=%s", fmt, len(data), self._model_label(body.get("model")))`. The 4-button description was
+  already in fc5b7a7 (so in ccd8711d). Nothing else differs. Gate hash for this rollout = 4b6dcee7.
+## model= in the log line: PASS, LOW note
+- `re.fullmatch(r"[A-Za-z0-9_.-]{1,60}", model_id)` else "onbekend": no space, newline, %, quote or control char -> no log injection, no free
+  text sentence. Code passes only body["model"]; no uid, name or message text. Mutant fullmatch->True caught.
+- LOW: body.model is set by the presser's client, so a hand-crafted request can put any 60-char token (e.g. a uuid) in that field -> the
+  per-profile counts are spoofable and the "never a user id" promise holds for normal use only. Next change: allow-list
+  `hermes-agent-profiel-(\d{1,2}|test[-a-z0-9]{0,20})` else "anders". Not a blocker.
+## Showcase conditions (argus-showcase-20261128T175141Z) in this merged line
+- S1 OPEN (procedural): bin/owui-startscherm without --model still falls back to od.profielen(), which now ALSO includes profile 4 (EXTRA_PROFIELEN)
+  -> writes p1-p4. No code guard. eval/schermtest.py beoordeel_codex sends the shown answer to `codex exec`; no code guard that the session
+  is a test account (bin/schermtest-live reads a sessions file "alleen testaccounts" by convention only).
+- S2 OPEN: content/kunnen.json unchanged vs fc5b7a7; mogelijkheden[5] bijlage_tekst still says "(Word, PDF, Excel, PowerPoint of tekst ...)" and
+  bijlage_tekst is in nu_aan. Reading Excel/PowerPoint needs bundle 2.
+- S3 OPEN: bin/owui-startscherm L62 still "...wel de beste omweg aan die er is." for every kind incl. kind; no "vraag een ouder".
+- S4 unchanged (cloud-SOUL capability block), S6 not re-checked.
+- These bind owui-startscherm only. The function/DOCUMENTEN block route (owui-document) does not read kunnen.json or startsuggesties.json.
+  New DOCUMENTEN lines promise Excel/PowerPoint DOWNLOAD buttons, which this function provides -> honest once 4b6dcee7 is live.
+## Rollback --terugdraaien-naar 29708a7 from this tip: FINDING R (high, functional) - exits 0 but does NOT restore LIVE
+- bin/owui-document L242-246: on ANY --terugdraaien-naar it sets modellen = profielen(met_extra=False) and strips action + block from
+  EXTRA_PROFIELEN (profile 4) - comment "the old revision knew profiles 1 to 3 only". True for d49d5d2/0a86b93, FALSE for 29708a7.
+- Measured with an in-memory fake Open WebUI API (scratch harness, start state = 3ce89ee9 on p1-p4 as live): from b90ffbb
+  `--terugdraaien-naar 29708a7` -> "4 modellen gecontroleerd, 0 fouten", "teruggelezen ... 3ce89ee9 (verwacht 3ce89ee9)", exit 0, p1-p3
+  action+block, p4 NO action, NO block. The check is green while the live state (p4 has the action) is not restored.
+- Measured alternative (same harness, start state = 4b6dcee7 on p1-p4): plain apply from a CLEAN checkout of 29708a7
+  (`bin/owui-document --url ...`, no rollback flag) -> 0 fouten, exit 0, function 3ce89ee9 active, p1-p4 action+block. This is the exact
+  route that put v3 live (C1 of argus-dlfix-v3), and verifieer compares the read-back function sha256 with the 29708a7 source (L172).
+- NAAM/BESCHRIJVING (L33-34) come from the working tree, not from REV: a rollback via --terugdraaien-naar from b90ffbb writes the v3 source
+  under the 4-button name. Cosmetic (admin list), LOW; the clean-checkout route avoids it.
+- The builder's letter still says "terugdraaien kan met --terugdraaien-naar d49d5d2". NO: that drops the live V1-V3 owner/group checks (8617d45d).
+## Rollout scope (shared function row): acceptable to p1-p4 now, with the canary + rollback below
+- The delta is OUTPUT-only: xlsx/pptx are generated from the answer text the presser already sees, after the unchanged group + owner +
+  rate-limit + size gates, in the same 2-worker pool. No new input parser, no new endpoint, no new permission, no network. Excel cells are
+  text-typed (formula guard measured earlier), PPTX plain runs, MAX_DIAS 60, cells capped. Worst case = an ugly or refused file.
+- Waiting for test profiles buys little for the FUNCTION: it is one row, so a test profile would run the same code the family gets the same
+  moment. What the screen test on test profiles must still gate is the START SCREEN (S1-S3) and bundle 2, as in my showcase verdict.
+- The earlier line "before ANYTHING reaches profiles 1-3: test profiles + schermtest-live" is narrowed here to: startscherm + bundle 2.
+  The maak_document function update is released from it on the conditions below.
+## Other
+- bin/owui-document-opruimen unchanged in the merge: TYPEN still .docx/.pdf, GROEPEN still lacks owui-profiel-4. New .xlsx/.pptx files are
+  never counted for cleanup (safe direction, but they accumulate). Add both in the next change; C5 of argus-dlfix-v3 still applies.
+
+## Conditions for the function update to p1-p4
+R1 Apply from a clean checkout of exactly b90ffbb; function read-back sha256 must be 4b6dcee7; `--verify-only` exit 0.
+R2 Auto-rollback = plain `bin/owui-document --url ...` from a CLEAN checkout of 29708a7 (NOT `--terugdraaien-naar` from b90ffbb, NOT d49d5d2,
+   NOT `git revert -m 1`), then `--verify-only` from that checkout; expect read-back 3ce89ee9 and p1-p4 with action + block. Prepare the
+   29708a7 checkout BEFORE the apply. Fix L242 in the next change (strip EXTRA_PROFIELEN only if REV's bin/owui-document lacks it) + an e2e
+   for `--terugdraaien-naar 29708a7` keeping p4.
+R3 Canary right after apply: acceptatie-document (4 buttons) on p4 (owner's own adult profile) first, then p1, then p2/p3; per profile at
+   least Word + Excel + PowerPoint download read back; plus the negative press (account outside the groups -> group message, no file) and
+   one foreign-chat press (V1 refusal, no file). Any red -> R2 automatically, read-back hash + verify exit 0.
+R4 Log line check after the canary: the pod log shows `model=hermes-agent-profiel-<n>` and no other text on the maak_document lines.
+R5 Do NOT run bin/owui-startscherm on p1-p4 in this rollout (S1-S3 open). S1-S4 remain conditions for the start screen on test profiles first.
+R6 One change-log line per action (apply, canary, any rollback) with the hashes.
+-- Argus

@@ -1,0 +1,29 @@
+chg-2026-11-20-100 config facts for the screen test (read-only), measured 20261128T145337Z. Open WebUI v0.11.4, pod open-webui-7b99cb79d5 (started 2026-11-17T14:13Z). Counts and config only; users as 8-char hashes.
+
+1. F11 admin sees chats
+- ENABLE_ADMIN_CHAT_ACCESS: env false. In v0.11.4 it is read from env only (env.py:371); the config table (352 keys) has no row for it, so no DB override. Effective: false.
+- ENABLE_ADMIN_EXPORT: env false, env-only (config.py:2082), no DB row. Effective: false.
+- ENABLE_ADMIN_ANALYTICS false (env-only). ENABLE_COMMUNITY_SHARING false, ENABLE_MEMORIES false, ENABLE_API_KEYS false (DB auth.enable_api_keys: not overridden).
+- Not an admin-sees-chats setting but note: DB user.permissions.chat.export=True (users export their OWN chats); chat.file_upload=False, chat.web_upload=True.
+- Groups (member counts, 4 users in total): owui-profiel-1=1, owui-profiel-2=0, owui-profiel-3=1, owui-profiel-4=1.
+
+2. Upload limits
+- Open WebUI: RAG_FILE_MAX_SIZE, RAG_FILE_MAX_COUNT (alias FILE_MAX_SIZE) not set in env; DB rag.file.max_size=None, rag.file.max_count=None, rag.file.allowed_extensions=[]. So Open WebUI itself has NO size or count cap.
+- Envoy/Gateway: no ClientTrafficPolicy or BackendTrafficPolicy exists anywhere in the cluster. EnvoyProxy 'envoy' sets no buffer/body/timeout limits. So no max-body cap (Envoy streams the upload; the connection buffer limit is the Envoy Gateway default and is not configured here). HTTPRoute open-webui and open-webui-gezin (host chat, Gateway envoy-gezin listener chat, 172.16.2.253:443) set only timeouts.request=600s on the / rule. Stream idle timeout: Envoy default, not configured.
+- Attachment service (owui_bijlagen): MAX_BYTES 25 MiB (26,214,400 B), MAX_PDF_PAGES 40, MAX_PIXELS 50 MP, vision call timeout 300 s, FILE_WAIT_S 240 s (a chat message waits up to 240 s for processing).
+- First to reject: the attachment service, status 400 with a Dutch sentence (attachment_size: more than 25 MB; page_limit: more than 40 pages). Nothing in Envoy or Open WebUI rejects earlier by size. A request longer than 600 s would be cut by Envoy (HTTP 504 request timeout), not 500.
+- The 500 after >=30 s on 15-11: NOT explained by a timeout. No layer has a 30 s limit (Envoy 600 s, attachment vision 300 s, wait 240 s) and a timeout would give 504, not 500. Open WebUI turns any non-HTTPException error in the upload path into a generic 'Error uploading file' (code comment in the service), so a 500 is an application exception. Cannot be proven further: pod logs only go back to 17-11 (the pod started then), and the 15-11 pod is gone.
+- Current files on disk, for scale: 19 files, 7,660,990 B total; largest single file 3.45 MB.
+
+3. F12 retention of maak_document files
+- Identified by meta.data.bron == 'maak_document' (metadata only, no content read).
+- user 0a83a1d9: 5 files, 150,523 B, oldest 1.8 h, newest 1.1 h. No other user has any. Total 5 files, 150,523 B.
+- Cleanup: none. CronJob open-webui-chat-retention (04:10 Europe/Amsterdam, RETENTION_DAYS=30, dry-run false) deletes CHATS only (Chats model layer); it does not touch the file table or the uploads directory. The action code has no delete/TTL. No other cleanup CronJob. So these files stay until someone deletes them (they ARE outside the 30-day chat retention). Backup: VolSync on the PVC.
+
+4. Session validity across a rollout
+- JWT_EXPIRES_IN=90d (env), DB auth.jwt_expiry=90d.
+- WEBUI_SECRET_KEY comes from Secret family-ai-openwebui (envFrom), which is an ExternalSecret from 1Password (12 h refresh); the Secret was created 2026-09-26T12:56Z. Not generated per pod, so sessions survive pod restarts and rollouts. The secret can only invalidate sessions if the 1Password value changes; nothing indicates that.
+- 20-11 burst: pod was not restarted that day (started 17-11). Log counts (status only): 422 on signin x5, signup x1, ldap x1; 405 on POST /SIGNIN x1; at 07:46-07:55Z and 21:17-21:18Z. 18 signin 200, 8 auths/add 200, 29 oidc/login 302, 2 callback 307. The pattern (empty body 422, wrong-case path 405, ldap and signup) is endpoint probing of the local login paths, matching the local-auth 403 route filter that went live 21:18Z (HTTPRoute observedGeneration 2). Not a secret change and not a rollout. The OIDC callback was fine.
+
+5. Entry point
+- chat and auth: Gateway envoy-gezin, Cilium LB IP 172.16.2.253 (Service envoy-network-envoy-gezin, port 443), also status.addresses. Measured from this Mac: curl --resolve chat.bluejungle.net:443:172.16.2.253 https://chat.bluejungle.net/health gives 200 in 0.03 s; TCP 443 open. SNI/Host must be the real hostname (cert and route are host-matched), so use --resolve or curl --connect-to, never a bare IP. The route is the one with the local-auth 403 on /api/v1/auths/{signin,signup,ldap} and 404 on /api/files. Whether the tailnet routes 172.16.2.253 to the Mini was NOT probed by me.

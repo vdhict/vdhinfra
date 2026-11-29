@@ -1,0 +1,150 @@
+# step G: rerun ONE repo-34 run with rerun script 9c14e176 (sha256 d0258101f7fdd3028286181e617986fa4564413538478aac602b0792125eb79f), dry run first
+# 2026-11-26T11:21:53Z dry run over all repo-34 allowlist runs 343 344 348 351 (read-only)
+rerun: mode=--dry-run pod=forge-pg-2 context=admin@vdhinfra-local runs=343 344 348 351 
+rerun: pg 16.9 (Debian 16.9-1.pgdg110+1), uuid ok=true, in_recovery=false
+== run 343 (repo 34, index 1)
+   k   |              v               
+-------+------------------------------
+ guard | run not cancelled (status 2)
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset |  started   |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+------------+------------+--------------+----------------+-------------+---------------
+ 343 |      34 |     1 | ci.yml      |          2 |                  5 | 1795521384 | 1795521429 |            0 |    45000000000 |          27 |            34
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after |  started   |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+------------+------------+------------
+ 343 | backend      | null                  |          2 |            5 |           2 |             3 |           4 |             0 | 1795521384 | 1795521429 | ["docker"]
+ 344 | android      | null                  |          1 |            5 |           2 |             3 |           5 |             0 | 1795521440 | 1795521557 | ["docker"]
+ 345 | ios          | null                  |          2 |            5 |           2 |             3 |           6 |             0 | 1795521568 | 1795521569 | ["docker"]
+ 346 | supply-chain | ["backend","android"] |          2 |            7 |           2 |             3 |          29 |             0 | 1795522636 | 1795522723 | ["docker"]
+ 347 | docs         | null                  |          1 |            5 |           2 |             3 |           7 |             0 | 1795521581 | 1795521591 | ["docker"]
+ 348 | traceability | null                  |          2 |            5 |           2 |             3 |           8 |             0 | 1795521602 | 1795521613 | ["docker"]
+(6 rows)
+
+          k          | v  
+---------------------+----
+ artifacts to mark 5 | 42
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 470
+ tasks_version |        2 |       0 | 450
+ tasks_version |        0 |      34 | 14
+(3 rows)
+rerun: GUARD FAIL run 343: run not cancelled (status 2)
+== run 344 (repo 34, index 2)
+   k   |              v               
+-------+------------------------------
+ guard | run not cancelled (status 2)
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset |  started   |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+------------+------------+--------------+----------------+-------------+---------------
+ 344 |      34 |     2 | ci.yml      |          2 |                  5 | 1795521625 | 1795521808 |            0 |   183000000000 |          27 |            34
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after |  started   |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+------------+------------+------------
+ 349 | backend      | null                  |          1 |            5 |           2 |             3 |           9 |             0 | 1795521625 | 1795521668 | ["docker"]
+ 350 | android      | null                  |          1 |            5 |           2 |             3 |          10 |             0 | 1795521680 | 1795521796 | ["docker"]
+ 351 | ios          | null                  |          2 |            5 |           2 |             3 |          11 |             0 | 1795521807 | 1795521808 | ["docker"]
+ 352 | supply-chain | ["backend","android"] |          2 |            7 |           2 |             3 |          30 |             0 | 1795522734 | 1795522821 | ["docker"]
+ 353 | docs         | null                  |          1 |            5 |           2 |             3 |          12 |             0 | 1795521819 | 1795521829 | ["docker"]
+ 354 | traceability | null                  |          2 |            5 |           2 |             3 |          13 |             0 | 1795521841 | 1795521850 | ["docker"]
+(6 rows)
+
+          k          | v  
+---------------------+----
+ artifacts to mark 5 | 42
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 470
+ tasks_version |        2 |       0 | 450
+ tasks_version |        0 |      34 | 14
+(3 rows)
+rerun: GUARD FAIL run 344: run not cancelled (status 2)
+== run 348 (repo 34, index 3)
+   k   |              v               
+-------+------------------------------
+ guard | run not cancelled (status 2)
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset |  started   |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+------------+------------+--------------+----------------+-------------+---------------
+ 348 |      34 |     3 | ci.yml      |          2 |                  5 | 1795521861 | 1795522048 |            0 |   187000000000 |          27 |            34
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after |  started   |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+------------+------------+------------
+ 358 | backend      | null                  |          1 |            5 |           2 |             3 |          14 |             0 | 1795521861 | 1795521903 | ["docker"]
+ 359 | android      | null                  |          1 |            5 |           2 |             3 |          15 |             0 | 1795521914 | 1795522036 | ["docker"]
+ 360 | ios          | null                  |          2 |            5 |           2 |             3 |          16 |             0 | 1795522047 | 1795522048 | ["docker"]
+ 361 | supply-chain | ["backend","android"] |          2 |            7 |           2 |             3 |          31 |             0 | 1795522832 | 1795522920 | ["docker"]
+ 362 | docs         | null                  |          1 |            5 |           2 |             3 |          17 |             0 | 1795522059 | 1795522069 | ["docker"]
+ 363 | traceability | null                  |          1 |            5 |           2 |             3 |          18 |             0 | 1795522080 | 1795522089 | ["docker"]
+(6 rows)
+
+          k          | v  
+---------------------+----
+ artifacts to mark 5 | 42
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 470
+ tasks_version |        2 |       0 | 450
+ tasks_version |        0 |      34 | 14
+(3 rows)
+rerun: GUARD FAIL run 348: run not cancelled (status 2)
+== run 351 (repo 34, index 4)
+   k   |              v               
+-------+------------------------------
+ guard | run not cancelled (status 2)
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset |  started   |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+------------+------------+--------------+----------------+-------------+---------------
+ 351 |      34 |     4 | ci.yml      |          2 |                  5 | 1795522101 | 1795522279 |            0 |   178000000000 |          27 |            34
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after |  started   |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+------------+------------+------------
+ 366 | backend      | null                  |          1 |            5 |           2 |             3 |          19 |             0 | 1795522101 | 1795522148 | ["docker"]
+ 367 | android      | null                  |          1 |            5 |           2 |             3 |          20 |             0 | 1795522160 | 1795522267 | ["docker"]
+ 368 | ios          | null                  |          2 |            5 |           2 |             3 |          21 |             0 | 1795522278 | 1795522279 | ["docker"]
+ 369 | supply-chain | ["backend","android"] |          2 |            7 |           2 |             3 |          32 |             0 | 1795522931 | 1795523017 | ["docker"]
+ 370 | docs         | null                  |          1 |            5 |           2 |             3 |          22 |             0 | 1795522291 | 1795522300 | ["docker"]
+ 371 | traceability | null                  |          1 |            5 |           2 |             3 |          23 |             0 | 1795522312 | 1795522321 | ["docker"]
+(6 rows)
+
+          k          | v  
+---------------------+----
+ artifacts to mark 5 | 42
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 470
+ tasks_version |        2 |       0 | 450
+ tasks_version |        0 |      34 | 14
+(3 rows)
+rerun: GUARD FAIL run 351: run not cancelled (status 2)
+rerun: preflight failed; nothing written
+dry rc=2
+
+RESULT: every repo-34 allowlist run has status 2 (failure) after the 24-11 rerun; Argus C1 guard = cancelled (3) only -> GUARD FAIL; --execute NOT run; nothing written. Relaxing the guard = departure from the Argus-reviewed script -> own review. Step G stopped (stop rule: no pass path within the reviewed plan).
+
+# step H / final state 2026-11-26T11:21:55Z
+box: powered off by hand after step C (pka-run --off ~11:20:12Z, readback 22+2222 closed 11:20:40Z); no wake since
+22 closed
+2222 closed
+HA: counter.vdhwslin01_team_boots 0 (last_changed 11:17:35Z = cap-readback reset); both automations on
+waker: loaded, runs=1 last exit 0; log:
+2026-11-26T11:21:06Z waker: box=off jobs=0 oldest=0s wakes_today=0 action=none: no waiting jobs
+queue:
+no waiting/running VDHICT jobs

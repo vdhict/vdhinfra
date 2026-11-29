@@ -1,0 +1,20 @@
+chg-2026-11-25-004 powercalc not_loaded cleanup, written 20261125T070621Z by ha-engineer
+measured: 16 not_loaded powercalc entries (brief said 13); all 16 are source=ignore (ignored discovery), data={}, 0 entities, 0 devices
+backup: ~/Code/homelab-migration/backups/chg-2026-11-25-004/20261125T070513Z (sha256 pc-notloaded-entries-full.json 9133d6f4...); pod /config/.storage-backup-chg-2026-11-25-004-20261125T070513Z/core.config_entries sha256 91e84948... = live pre-copy; snapshot ha-config-pre-chg-2026-11-25-004-20261125t070513z readyToUse=true
+01JFFEFEWNQP1SQETMHVSAKB7C (greenwave GWPN1) source=switch.apparatuur EXISTS (zwave_js) -> SKIPPED
+01JFFEFJ51HDDX3PXNGDD1EWAA (fibaro FGWP102) source=switch.backups EXISTS (zwave_js) -> SKIPPED
+01JFFEFME9FG1CFFWDCXRKAAPT (fibaro FGWP102) source=switch.bed_links EXISTS (zwave_js) -> SKIPPED
+01JFFEFQB91YFR98ZEZ6EDCC0A (fibaro FGWP102) source=switch.bed_rechts EXISTS (zwave_js) -> SKIPPED
+01JFFEFY0DADR8DS8B6T1XPFK0 (fibaro FGWP102) source=switch.brother_mfp EXISTS (zwave_js) -> SKIPPED
+01JFFEG0WARKG6QAE3KNK1S775 (fibaro FGWP102) source=switch.computer EXISTS (zwave_js) -> SKIPPED
+01JFFEG3ES82YSHFJ0X6HZTJ05 (fibaro FGWP102) source=switch.cv_ketel EXISTS (zwave_js) -> SKIPPED
+01JFFEHMHC26JSH6RSBR11MM12 (osram LIGHTIFY Plug 01) source uid absent from entity registry -> DELETED 07:05:30Z require_restart=false
+01JFFEM97HYPEDCQV8K4K9FZN8 (fibaro FGWP102) source=switch.mechanische_ventilatie EXISTS (zwave_js) -> SKIPPED
+01JFFEMDAA0ZGENSZXC2ZTHRW2 (fibaro FGWP102) source=switch.netwerk EXISTS (zwave_js) -> SKIPPED
+01JFFEMFE8JJTDX7HNT9B1YZ59 (fibaro FGWP102) source=switch.netwerk_2 EXISTS (zwave_js) -> SKIPPED
+01JFFERENCF1XF2ET9GPR9Z05B (fibaro FGWP102) source=switch.vaatwasser EXISTS (zwave_js) -> SKIPPED
+01JFFEST6JFFM1P7Y390SSD6X4 (fibaro FGWP102) source=switch.wasdroger EXISTS (zwave_js) -> SKIPPED
+01JFFESVZG9629HMF0Q5HGYWCP (fibaro FGWP102) source=switch.wasmachine EXISTS (zwave_js) -> SKIPPED
+01JFFESXNW2RSKCJP8YTP1ZW04 (fibaro FGWP102) source=switch.wijnkoelkast_rood EXISTS (zwave_js) -> SKIPPED
+01JFFET1RB2VKPMZT6SP0GGD1N (fibaro FGWP102) source=switch.wijnkoelkast_wit EXISTS (zwave_js) -> SKIPPED
+readback 07:05Z: powercalc total 52 (was 53), not_loaded 15, deleted entry present 0

@@ -1,0 +1,6 @@
+# addendum to the c7 Hubble file above (write-once; original kept, it has no flow rows)
+hubble observe --from-pod returned 0 flows: agent cilium-48n2l (node03) ring buffer is 4095/4095 at ~120 flows/s, oldest flow at
+query time 14:52:00Z, so it covers ~35 s; the pod ended 14:51:32Z and its flows had rotated out before the query (14:52:22Z).
+Substitute (weaker, cluster-wide): Prometheus hubble_drop_total increase over 14:48-14:56Z: POLICY_DENIED 0, POLICY_DENY 0;
+no hubble_drop_total series with a mypka source. Per-destination egress table for this run NOT captured (noon run: coredns 53,
+graph.microsoft.com 443, forgejo 2222 only). Next run: start a background hubble observe --follow before the Job is created.

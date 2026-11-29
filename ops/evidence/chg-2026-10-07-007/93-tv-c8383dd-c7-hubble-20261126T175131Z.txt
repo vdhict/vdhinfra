@@ -1,0 +1,52 @@
+# chg-2026-10-07-007 Hubble egress of the c8383dd shadow pod, 20261126T175131Z, k8s-engineer. Capture: hubble observe --namespace mypka --follow -o json on all 6 cilium agents, started 20261126T175031Z (before the Job was created 17:50:48Z), stopped after the Job ended (17:51:12Z). Raw flows private (scratch 0600). Counts, verdicts, destination, port only.
+  console: # c7 capture start 20261126T175031Z
+  console:   vdhclu01node03 agent cilium-48n2l pid 84406
+  console:   vdhclu01master01 agent cilium-g98vw pid 84407
+  console:   vdhclu01master02 agent cilium-lv689 pid 84408
+  console:   vdhclu01node02 agent cilium-pp9mt pid 84409
+  console:   vdhclu01master03 agent cilium-x2zx7 pid 84410
+  console:   vdhclu01node01 agent cilium-zqbd7 pid 84411
+  console: # capture running; waiting
+  console: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 16: 84406 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+  console: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 16: 84408 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+  console: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83/tools/c7-capture.sh: line 17: 84411 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+  console: # c7 capture ended 20261126T175123Z
+job pod travel-vdh-stage-c8383dd-202611261750-j6lsr: flows 1634 on {'vdhclu01master01': 259, 'vdhclu01node02': 10, 'vdhclu01node03': 1365}, first 2026-11-26T17:50:54.255809339Z last 2026-11-26T17:51:09.678992415Z, unparsable lines 0
+egress (non-reply) per destination | proto/port | verdict | kind -> count
+  kube-system/coredns | UDP/53 | FORWARDED | pkt -> 518
+  kube-system/coredns | UDP/53 | REDIRECTED | pkt -> 259
+  graph.microsoft.com (20.190.160.26) | TCP/443 | FORWARDED | seg -> 33
+  graph.microsoft.com (20.190.160.25) | TCP/443 | FORWARDED | seg -> 27
+  graph.microsoft.com (40.126.32.160) | TCP/443 | FORWARDED | seg -> 27
+  graph.microsoft.com (40.126.32.26) | TCP/443 | FORWARDED | seg -> 27
+  graph.microsoft.com (20.190.160.26) | TCP/443 | FORWARDED | SYN -> 22
+  graph.microsoft.com (40.126.32.99) | TCP/443 | FORWARDED | seg -> 21
+  graph.microsoft.com (20.190.160.24) | TCP/443 | FORWARDED | seg -> 18
+  graph.microsoft.com (20.190.160.25) | TCP/443 | FORWARDED | SYN -> 18
+  graph.microsoft.com (20.190.160.96) | TCP/443 | FORWARDED | seg -> 18
+  graph.microsoft.com (40.126.32.160) | TCP/443 | FORWARDED | SYN -> 18
+  graph.microsoft.com (40.126.32.26) | TCP/443 | FORWARDED | SYN -> 18
+  devtools/forgejo | TCP/2222 | FORWARDED | seg -> 16
+  graph.microsoft.com (40.126.32.101) | TCP/443 | FORWARDED | seg -> 15
+  graph.microsoft.com (40.126.32.99) | TCP/443 | FORWARDED | SYN -> 14
+  graph.microsoft.com (20.190.160.24) | TCP/443 | FORWARDED | SYN -> 12
+  graph.microsoft.com (20.190.160.96) | TCP/443 | FORWARDED | SYN -> 12
+  graph.microsoft.com (40.126.32.101) | TCP/443 | FORWARDED | SYN -> 10
+  devtools/forgejo | TCP/2222 | FORWARDED | SYN -> 6
+  login.microsoftonline.com (20.190.160.4) | TCP/443 | FORWARDED | seg -> 3
+  login.microsoftonline.com (20.190.160.4) | TCP/443 | FORWARDED | SYN -> 2
+egress SYN per destination:port (= new connections):
+  kube-system/coredns:UDP/53 -> 777 (verdicts FORWARDED,REDIRECTED)
+  graph.microsoft.com (20.190.160.26):TCP/443 -> 22 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.160):TCP/443 -> 18 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.26):TCP/443 -> 18 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.25):TCP/443 -> 18 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.99):TCP/443 -> 14 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.24):TCP/443 -> 12 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.96):TCP/443 -> 12 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.101):TCP/443 -> 10 (verdicts FORWARDED)
+  devtools/forgejo:TCP/2222 -> 6 (verdicts FORWARDED)
+  login.microsoftonline.com (20.190.160.4):TCP/443 -> 2 (verdicts FORWARDED)
+L7 records from the job pod: {'REQUEST dns': 520}
+other: {'ingress/reply to the job pod FORWARDED': 1260, 'flows of other mypka workloads (src app ?) FORWARDED': 39, 'flows of other mypka workloads (src app teamregie) FORWARDED': 21}
+verdicts on job-pod egress: {'FORWARDED': 855, 'REDIRECTED': 259}

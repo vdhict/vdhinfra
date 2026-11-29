@@ -1,0 +1,5 @@
+chg-2026-10-05-031 wq-117: scope waiver for commit 09467c0. Recorded 2026-11-27T11:40:12Z by Heph on Atlas's instruction (coordinator message this session).
+Waived: compliance/README.md (1 prose line) outside the CI-only scope of review wq117-03-review-socket-09467c0-20261127T113951Z.txt.
+Atlas's reason (verbatim): "It is prose that documents the same build route, with no executable effect."
+All other review checks stay as recorded in wq117-03 (S1-S4, T2, T3, C2, pins PASS; S1 note: checks "not vdhwslin01", not a positive VM-hostname match).
+Next: steps 2-4 (push, run, S5) unchanged.

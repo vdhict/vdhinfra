@@ -1,0 +1,58 @@
+# 48 counts since 2026-11-21T00:00Z, measured 2026-11-28T14:03:45Z; scripts count only, no line, chat, file name or id printed
+## OWUI app log (pod open-webui-7b99cb79d5-v76bk, covers 2026-11-17T14:13Z..now), per UTC hour
+COUNT ('action', 'POST', 'maak_document.pdf', '200', '2026-11-21T04') 1
+COUNT ('action', 'POST', 'maak_document.pdf', '200', '2026-11-22T07') 1
+COUNT ('action', 'POST', 'maak_document.pdf', '200', '2026-11-23T09') 1
+COUNT ('action', 'POST', 'maak_document.pdf', '200', '2026-11-24T06') 1
+COUNT ('action', 'POST', 'maak_document.pdf', '200', '2026-11-28T13') 1
+COUNT ('action', 'POST', 'maak_document.word', '200', '2026-11-21T04') 1
+COUNT ('action', 'POST', 'maak_document.word', '200', '2026-11-22T07') 1
+COUNT ('action', 'POST', 'maak_document.word', '200', '2026-11-23T09') 1
+COUNT ('action', 'POST', 'maak_document.word', '200', '2026-11-24T06') 1
+COUNT ('action', 'POST', 'maak_document.word', '200', '2026-11-28T13') 4
+COUNT ('action', 'POST', 'maak_document.word', '404', '2026-11-21T04') 1
+COUNT ('action', 'POST', 'maak_document.word', '404', '2026-11-22T07') 1
+COUNT ('action', 'POST', 'maak_document.word', '404', '2026-11-23T09') 1
+COUNT ('action', 'POST', 'maak_document.word', '404', '2026-11-24T06') 1
+COUNT ('files_content', 'GET', '200', '2026-11-21T04') 2
+COUNT ('files_content', 'GET', '200', '2026-11-22T07') 2
+COUNT ('files_content', 'GET', '200', '2026-11-23T09') 2
+COUNT ('files_content', 'GET', '200', '2026-11-24T06') 2
+COUNT ('files_content', 'GET', '401', '2026-11-21T04') 2
+COUNT ('files_content', 'GET', '401', '2026-11-22T07') 2
+COUNT ('files_content', 'GET', '401', '2026-11-23T09') 2
+COUNT ('files_content', 'GET', '401', '2026-11-24T06') 2
+COUNT ('files_content', 'GET', '404', '2026-11-21T04') 2
+COUNT ('files_content', 'GET', '404', '2026-11-22T07') 2
+COUNT ('files_content', 'GET', '404', '2026-11-23T09') 2
+COUNT ('files_content', 'GET', '404', '2026-11-24T06') 2
+COUNT ('maak_document_log', 'pdf', 'ok', '2026-11-21T04') 1
+COUNT ('maak_document_log', 'pdf', 'ok', '2026-11-22T07') 1
+COUNT ('maak_document_log', 'pdf', 'ok', '2026-11-23T09') 1
+COUNT ('maak_document_log', 'pdf', 'ok', '2026-11-24T06') 1
+COUNT ('maak_document_log', 'pdf', 'ok', '2026-11-28T13') 1
+COUNT ('maak_document_log', 'word', 'ok', '2026-11-21T04') 1
+COUNT ('maak_document_log', 'word', 'ok', '2026-11-22T07') 1
+COUNT ('maak_document_log', 'word', 'ok', '2026-11-23T09') 1
+COUNT ('maak_document_log', 'word', 'ok', '2026-11-24T06') 1
+COUNT ('maak_document_log', 'word', 'ok', '2026-11-28T13') 4
+attachment refusal reasons in OWUI log (attachment_text_limit, file_wait, file_failed, attachment_size, page_limit, vision_busy/down, unreadable): 0 lines
+maak_document refusals: >80000 / TeGroot / hourly cap are notification-only (not logged); TimeoutError/other errors logged by class: 0
+## Envoy access log (envoy-internal + envoy-gezin, chat host, --since=200h)
+ENVOY ('action', 'maak_document.pdf', '200', '2026-11-28T13') 1
+ENVOY ('action', 'maak_document.word', '200', '2026-11-28T13') 4
+(no ENVOY files_content or /api/files lines = 0 such requests from any client)
+## generated/uploaded files in OWUI DB by owner profile group (sqlite mode=ro)
+FILES ('maak_document', 'owui-profiel-1', 'pdf', '2026-11-28T13') 1
+FILES ('maak_document', 'owui-profiel-1', 'vnd.openxmlf', '2026-11-28T13') 4
+FILES ('upload', 'owui-profiel-1', 'vnd.openxmlf', '2026-11-28') 2
+## attribution
+21-11 04h, 22-11 07h, 23-11 09h, 24-11 06h = the four acceptatie-document runs (temp accounts, deleted): each 1 word 200 + 1 pdf 200 + 1 word 404 (B) + files GET 2x200/2x404/2x401
+2026-11-28T13h = family use, profiel-1: 4x word 200 + 1x pdf 200, 5 files generated, 0 GET /api/v1/files/<id>/content (Envoy: 0 too)
+per profile family-only: profiel-1 action 5 (200:5), file GET 0; profiel-2 action 0, file GET 0; profiel-3 action 0, file GET 0
+## request counter 'bestanden' (verzoek): not deployed on profiel-1/2/3 -> 0 per profile; no refusals by reason recorded
+## Hermes cloud-route since 21-11 (route, rule) per profile; NOTE ev 47 cloud-route numbers are whole-file totals
+profiel-1 {}
+profiel-2 {}
+profiel-3 {('cloud', 'cloud_ok'): 3, ('studio', 'cloud_failed'): 1, ('studio', 'cloud_off'): 4}
+## owui-profiel group sizes (members): owui-profiel-1=1 owui-profiel-2=0 owui-profiel-3=1 owui-profiel-4=1 

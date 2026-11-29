@@ -1,0 +1,13 @@
+# chg-2026-11-24-003 B2 rerun C3a (Argus C1-C7 + delta C8-C10), k8s-engineer, measured 20261127T070416Z (date -u) on vdhmini01
+## C1/C8 (clean worktree of origin/main b9040882, dirty 0)
+diff 4e440040..b9040882: 1 file, gates.sh:89 cpu "4" -> 3500m only
+gates.sh sha256 763a620d90adffaf0316dcd3a57351fce704d5984d125e67c1336cc9e5377d63 (= C8 executed line 07:03:17Z; replaces befca58f for C1)
+runner sha256 3a12dacc51755031bd79bfd68b3c932b0b9b71e45e7a3c1ea1b44c44311c7848 (unchanged)
+## C4 inputs (fresh clones of the bundles on the Mini)
+app c3b9b596e467d235ab4082b9c82cf076523b5c30 tree 53e1ae7d41630bdac4e2e86007fd53b90ab4bf58 dirty 0; bundle sha256 f957365215e586b417b42539f8bf72f75f5ac08962d4119372afdf98d6d7802d
+ref e2e 8f16166bf290868d35d8ecf7da7a0787fdf83eeb tree 46945b76583821a6808bc6d64c5caa93acbe9985; bundle sha256 f64d1c80038011af62e4fb8512efcefa04ccff585be4356ceecded2acfb9d5fd
+## C3a readback
+ceph health: HEALTH_OK checks=[]
+postgres16 instances=3 ready=3 phase=Cluster in healthy state current=postgres16-2 target=postgres16-2
+backup postgres16-daily-20261127023000 completed 02:30:00Z -> 02:46:14Z; backup postgres16-ppci-20261127t064203z completed 06:42:04Z -> 06:57:08Z (still 2026-11-27 UTC: Argus delta Q4)
+node01/02/03 taints: none

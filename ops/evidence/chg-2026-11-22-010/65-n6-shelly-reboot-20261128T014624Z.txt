@@ -1,0 +1,24 @@
+NOTE (written 2026-11-28T01:47:4xZ): the script's tee redirect failed under noclobber ("/dev/fd/62: cannot overwrite existing file"),
+so this file stayed empty during the run. The lines below are the run's console output, copied verbatim, unaltered.
+=== n6 step2 device restart under rule 051909 (Argus n6 M2-M4). ONE Shelly.Reboot via local RPC to 172.16.4.27. No button, no SetConfig, no Update, no toggle.
+M2 gate start 2026-11-28T01:46:24Z: HA switch.sonos_sub must read on at every 5 s poll for >=60 s
+gate poll 1 01:46:24Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 2 01:46:29Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 3 01:46:34Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 4 01:46:40Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 5 01:46:45Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 6 01:46:50Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 7 01:46:55Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 8 01:47:00Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 9 01:47:05Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 10 01:47:10Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 11 01:47:15Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 12 01:47:20Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+gate poll 13 01:47:25Z state=on last_changed=2026-11-28T01:31:17.454288+00:00
+M2 gate PASS 2026-11-28T01:47:25Z: on continuously over 61 s, 13 polls, last_changed 2026-11-28T01:31:17.454288+00:00
+reboot sent 2026-11-28T01:47:25Z
+RPC reboot [Shelly.Reboot] response=null rc=0 (sent once, never retried)
+reachable again 2026-11-28T01:47:31Z RPC sys: {"uptime":4,"restart_required":false}
+RPC switch [Switch.GetStatus?id=0] 01:47:31Z try=1: {"output":true,"source":"init","apower":1.9}
+M4: output true after reboot -> switch.turn_on NOT needed, not called
+FAILS=0

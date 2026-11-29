@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007: client filter v2 over the run report the shadow run published to the private exchange repo (read in the
+# forge pod), plus the private pod log. Counts / field categories only (exfilter.py). usage: c8-exchange.sh <report-ts> <podlog>
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-c83
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+TS=${1:?report ts}; LOG=${2:?pod log}; CB=$HOME/pka-chase/bin; CT=$HOME/.config/pka-chase/v2/client-terms.sha256
+G() { kubectl -n devtools exec deploy/forgejo -c forgejo -- git -C /data/git/gitea-repositories/vdhict/cluster-wires-exchange.git "$@"; }
+M=$(G rev-parse main | cut -c1-7)
+echo "# chg-2026-10-07-007 client filter v2 over the run report published to VDHICT/cluster-wires-exchange (read in the forge pod, main $M), $(date -u +%Y%m%dT%H%M%SZ), k8s-engineer. Counts and field/line category only; no text, no term."
+echo "  report files for $TS: $(G ls-tree --name-only main reports/travel-vdh/ | grep -c "$TS")"
+G show main:reports/travel-vdh/$TS.json | python3 -I $W/tools/exfilter.py $CB $CT "reports/travel-vdh/$TS.json (c8383dd)" json | sed 's/^/  /'
+G show main:reports/travel-vdh/$TS.log | python3 -I $W/tools/exfilter.py $CB $CT "reports/travel-vdh/$TS.log (c8383dd)" log | sed 's/^/  /'
+C=$(G log --format=%H -1 main -- reports/travel-vdh/$TS.json); G log -1 --format=%B $C | python3 -I $W/tools/exfilter.py $CB $CT "commit message of $TS" log | sed 's/^/  /'
+echo "  sha256 json $(G show main:reports/travel-vdh/$TS.json | shasum -a 256 | cut -c1-16) log $(G show main:reports/travel-vdh/$TS.log | shasum -a 256 | cut -c1-16) (prefixes)"
+python3 -I $W/tools/exfilter.py $CB $CT "pod log of the c8383dd run (scratch)" log < $LOG | sed 's/^/  /'

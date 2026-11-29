@@ -1,0 +1,28 @@
+chg-2026-11-22-010 wq-091 read-only investigation: rechtsachter OTA 2.1.1 failure (Hestia, 2026-11-25)
+Device: switch.sonos_surround_rechtsachter  172.16.4.22  Shelly Mini1PMG3 (S3SW-001P8EU gen3)
+Good ref: switch.sonos_surround_linksachter 172.16.4.24 same model
+
+                         rechtsachter(FAILED)     linksachter(OK)
+fw                       2.0.0 (20260710)         2.1.1 (20261026)
+sys.uptime               10224460 s (118 d)       15653 s (4.3 h, rebooted after OTA)
+restart_required         true                     false
+wifi rssi (device)       -63                      -62
+UniFi sig/noise          -67 / -96                -62 / -89
+AP                       AP06 Keuken ch6          AP01 Trapkast ch6
+wifi session (UniFi)     532813 s (6 d)           15601 s
+ram_free / ram_size      133728 / 274024          145356 / 274812
+fs_free / fs_size        434176 / 917504          466944 / 917504
+CheckForUpdate           stable 2.1.1             stable 2.2.1 (newer exists)
+cfg_rev                  24                       27
+cloud / mqtt             off / off                off / off
+
+Findings:
+- Rechtsachter did NOT reboot: device uptime 118 d, so the firmware never flashed. The 01:45-01:47Z unavailable
+  blip was not the OTA reboot. Wifi session on UniFi is 6 d, so no reassociation either (HA drop likely a
+  device-side stall during download/flash prep, not a radio loss).
+- restart_required=true: a config change is pending a restart that never happened (uptime 118 d).
+- Signal and fs/ram are comparable to the working plug (-63 vs -62 at the device); fs_free 424 KB vs 456 KB, no
+  space shortfall. RSSI/AP not a clear differentiator; slightly worse noise-adjusted SNR on AP06 (29 vs 27 dB rssi, no real gap).
+- Longest uptime of the group (118 d) with pending restart: most likely cause is a stuck/unclean state needing a
+  restart before the OTA can stage; download likely aborted.
+No writes, installs, reboots or button presses were made.

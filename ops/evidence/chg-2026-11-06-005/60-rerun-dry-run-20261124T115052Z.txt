@@ -1,0 +1,266 @@
+rerun: mode=--dry-run pod=forge-pg-2 context=admin@vdhinfra-local runs=343 344 348 351 401 402 403 404 405 
+rerun: pg 16.9 (Debian 16.9-1.pgdg110+1), uuid ok=true, in_recovery=false
+== run 343 (repo 34, index 1)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 343 |      34 |     1 | ci.yml      |          3 |                  5 |       0 | 1793738289 |            0 |              0 |           7 |            14
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 343 | backend      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 344 | android      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 345 | ios          | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 346 | supply-chain | ["backend","android"] |          3 |            7 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 347 | docs         | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 348 | traceability | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+(6 rows)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      34 | 4
+(3 rows)
+== run 344 (repo 34, index 2)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 344 |      34 |     2 | ci.yml      |          3 |                  5 |       0 | 1793738289 |            0 |              0 |           7 |            14
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 349 | backend      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 350 | android      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 351 | ios          | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 352 | supply-chain | ["backend","android"] |          3 |            7 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 353 | docs         | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+ 354 | traceability | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793738289 | ["docker"]
+(6 rows)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      34 | 4
+(3 rows)
+== run 348 (repo 34, index 3)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 348 |      34 |     3 | ci.yml      |          3 |                  5 |       0 | 1793816334 |            0 |              0 |           7 |            14
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 358 | backend      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+ 359 | android      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+ 360 | ios          | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+ 361 | supply-chain | ["backend","android"] |          3 |            7 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+ 362 | docs         | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+ 363 | traceability | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793816334 | ["docker"]
+(6 rows)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      34 | 4
+(3 rows)
+== run 351 (repo 34, index 4)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 351 |      34 |     4 | ci.yml      |          3 |                  5 |       0 | 1793881134 |            0 |              0 |           7 |            14
+(1 row)
+
+ id  |    job_id    |         needs         | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------------+-----------------------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 366 | backend      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+ 367 | android      | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+ 368 | ios          | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+ 369 | supply-chain | ["backend","android"] |          3 |            7 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+ 370 | docs         | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+ 371 | traceability | null                  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1793881134 | ["docker"]
+(6 rows)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      34 | 4
+(3 rows)
+== run 401 (repo 23, index 71)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 401 |      23 |    71 | docs.yml    |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+
+ id  | job_id | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 421 | docs   | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      23 | 72
+(3 rows)
+== run 402 (repo 8, index 276)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index |  workflow_id   | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+----------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 402 |       8 |   276 | compliance.yml |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+
+ id  |   job_id   | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+------------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 422 | compliance | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |       8 | 276
+(3 rows)
+== run 403 (repo 50, index 6)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 403 |      50 |     6 | ci.yml      |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+
+ id  | job_id | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 423 | ci     | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      50 | 6
+(3 rows)
+== run 404 (repo 33, index 9)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 404 |      33 |     9 | ci.yml      |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+
+ id  | job_id | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 424 | ci     | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      33 | 9
+(3 rows)
+== run 405 (repo 49, index 4)
+   k   | v  
+-------+----
+ guard | ok
+(1 row)
+
+ id  | repo_id | index | workflow_id | status_now | status_after_reset | started |  stopped   | prev_dur_now | prev_dur_after | version_now | version_after 
+-----+---------+-------+-------------+------------+--------------------+---------+------------+--------------+----------------+-------------+---------------
+ 405 |      49 |     4 | ci.yml      |          3 |                  5 |       0 | 1795501134 |            0 |              0 |           2 |             4
+(1 row)
+
+ id  | job_id | needs | status_now | status_after | attempt_now | attempt_after | task_id_now | task_id_after | started |  stopped   |  runs_on   
+-----+--------+-------+------------+--------------+-------------+---------------+-------------+---------------+---------+------------+------------
+ 425 | ci     | null  |          3 |            5 |           1 |             2 |           0 |             0 |       0 | 1795501134 | ["docker"]
+(1 row)
+
+          k          | v 
+---------------------+---
+ artifacts to mark 5 | 0
+(1 row)
+
+       k       | owner_id | repo_id | version_now 
+---------------+----------+---------+-------------
+ tasks_version |        0 |       0 | 403
+ tasks_version |        2 |       0 | 383
+ tasks_version |        0 |      49 | 4
+(3 rows)
+rerun: DRY RUN, nothing written

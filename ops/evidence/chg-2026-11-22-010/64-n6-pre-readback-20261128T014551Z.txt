@@ -1,0 +1,11 @@
+=== n6 step1 pre-readback (read-only, every RPC labelled, 3 tries, misses fail loud) measured 2026-11-28T01:45:51Z
+HA config: {"state":"RUNNING","version":"2026.11.2"}
+HA switch.sonos_sub 01:45:51Z: {"state":"on","last_changed":"2026-11-28T01:31:17.454288+00:00"}
+HA update.sonos_sub_firmware 01:45:51Z: {"state":"on","installed":"2.0.0","latest":"2.1.1","in_progress":false,"skipped":null}
+RPC deviceinfo [Shelly.GetDeviceInfo] 01:45:55Z try=1: {"model":"S3SW-001P8EU","gen":3,"ver":"2.0.0","fw_id":"20260710-101127/2.0.0-g87fbfa4","auth_en":false}
+RPC sys [Sys.GetStatus] 01:45:56Z try=1: {"uptime":11245990,"restart_required":true,"cfg_rev":24,"reset_reason":3,"available_updates":{"stable":{"version":"2.1.1"}}}
+RPC switchcfg [Switch.GetConfig?id=0] 01:45:57Z try=1: {"initial_state":"match_input","in_mode":"follow","auto_on":false,"auto_off":false}
+RPC switch [Switch.GetStatus?id=0] 01:45:57Z try=1: {"output":true,"source":"init","apower":1.8}
+RPC input [Input.GetStatus?id=0] 01:45:57Z try=1: {"state":false}
+RPC wifi [Wifi.GetStatus] 01:46:00Z try=1: {"rssi":-71,"status":"got ip"}
+FAILS=0

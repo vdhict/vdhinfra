@@ -1,0 +1,56 @@
+{
+  "buildDefinition": {
+    "buildType": "https://forge.bluejungle.net/VDHICT/passkey-point/e2e/Containerfile@v1",
+    "externalParameters": {
+      "target": "e2e",
+      "commit": "8f16166bf290868d35d8ecf7da7a0787fdf83eeb",
+      "tagSuffix": "8f16166",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    "internalParameters": {},
+    "resolvedDependencies": [
+      {
+        "uri": "git+https://forge.bluejungle.net/VDHICT/passkey-point@8f16166bf290868d35d8ecf7da7a0787fdf83eeb",
+        "digest": {
+          "gitCommit": "8f16166bf290868d35d8ecf7da7a0787fdf83eeb"
+        }
+      },
+      {
+        "uri": "pkg:docker/docker.io/library/node",
+        "name": "docker.io/library/node@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4",
+        "digest": {
+          "sha256": "4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4"
+        }
+      }
+    ]
+  },
+  "runDetails": {
+    "builder": {
+      "id": "vdhinfra hack/ops/chg-2026-11-24-003-e2e-8f16166-build-sign.sh (podman 6.1.3 on vdhmini01 (darwin/arm64), podman machine podman-machine-default applehv, linux/amd64 + linux/arm64 (one manifest list))"
+    },
+    "metadata": {
+      "invocationId": "8f16166-8f16166-e2e",
+      "startedOn": "2026-11-26T08:36:41Z",
+      "finishedOn": "2026-11-26T08:38:25Z"
+    },
+    "byproducts": [
+      {
+        "name": "97-sbom-e2e-8f16166-20261126T083640Z-amd64.cdx.json",
+        "mediaType": "application/vnd.cyclonedx+json",
+        "digest": {
+          "sha256": "2b8e1b9c762b8577501368bd2516970171474f14b168f24d28055be5d8601ad8"
+        }
+      },
+      {
+        "name": "97-sbom-e2e-8f16166-20261126T083640Z-arm64.cdx.json",
+        "mediaType": "application/vnd.cyclonedx+json",
+        "digest": {
+          "sha256": "29606d375b43f0be2966655b6f4e071608935e395fda98793d393fe0042606bb"
+        }
+      }
+    ]
+  }
+}

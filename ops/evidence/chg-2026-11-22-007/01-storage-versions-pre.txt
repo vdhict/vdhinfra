@@ -1,0 +1,75 @@
+/config/.storage/afvalbeheer.bar_2993ca_14__auth 1 1
+/config/.storage/androidtv_remote_cert.pem ERR
+/config/.storage/androidtv_remote_key.pem ERR
+/config/.storage/application_credentials 1 1
+/config/.storage/assist_pipeline.pipelines 1 2
+/config/.storage/auth 1 1
+/config/.storage/auth.bak.1778566282 1 1
+/config/.storage/auth.bak.1778566449 1 1
+/config/.storage/auth.bak.1778566951 1 1
+/config/.storage/auth_provider.homeassistant 1 1
+/config/.storage/auto_backup.snapshots_expiry 1 1
+/config/.storage/backup 1 9
+/config/.storage/bluetooth.passive_update_processor 1 1
+/config/.storage/cloud 1 4
+/config/.storage/cookies_evcc_intg_01KQW1XREQN8QT20S2C1BCC35C.txt ERR
+/config/.storage/core.analytics 1 1
+/config/.storage/core.area_registry 1 9
+/config/.storage/core.category_registry 1 2
+/config/.storage/core.config 1 4
+/config/.storage/core.config_entries 1 5
+/config/.storage/core.config_entries.pre-chg-2026-11-22-001 1 5
+/config/.storage/core.device_registry 3 4
+/config/.storage/core.device_registry.20260805_194430.migration_backup 1 12
+/config/.storage/core.device_registry.pre-chg-2026-11-22-001 3 4
+/config/.storage/core.entity_registry 1 24
+/config/.storage/core.entity_registry.pre-chg-2026-11-22-001 1 23
+/config/.storage/core.floor_registry 1 3
+/config/.storage/core.label_registry 1 2
+/config/.storage/core.logger 1 1
+/config/.storage/core.restore_state 1 1
+/config/.storage/core.uuid 1 1
+/config/.storage/counter 1 1
+/config/.storage/energy 1 3
+/config/.storage/esphome.01J5WDSAZECYFKMYQQESDCMXM3 1 1
+/config/.storage/frontend.system_data 1 1
+/config/.storage/frontend.user_data_2c4ca20498a8408ea78cb5eb8f84b5cd 1 1
+/config/.storage/frontend.user_data_3cafe14704604d4189351619287d90cb 1 1
+/config/.storage/frontend.user_data_4832674707834e04876a87611922a62b 1 1
+/config/.storage/frontend.user_data_7773346390a44410abfdbc39bcbb1ffb 1 1
+/config/.storage/frontend.user_data_bc85261dc44c49e3890a0abc6e8c395e 1 1
+/config/.storage/google.01JJRCC20STCDYWT0K86SCC585 1 1
+/config/.storage/homeassistant.exposed_entities 1 1
+/config/.storage/homekit_controller-entity-map 1 1
+/config/.storage/http 3 1
+/config/.storage/http.auth 1 1
+/config/.storage/http.pre-chg-2026-11-22-007 3 1
+/config/.storage/image 1 1
+/config/.storage/input_boolean 1 1
+/config/.storage/input_datetime 1 1
+/config/.storage/input_number 1 1
+/config/.storage/input_text 1 1
+/config/.storage/lovelace.dashboard_keuken 1 1
+/config/.storage/lovelace.dashboard_keuken.bak.1778564187 1 1
+/config/.storage/lovelace.dashboard_ruimtes 1 1
+/config/.storage/lovelace.dashboard_tsv 1 1
+/config/.storage/lovelace.map 1 1
+/config/.storage/lovelace.panel_maintenance 1 1
+/config/.storage/lovelace_dashboards 1 1
+/config/.storage/lovelace_resources 1 1
+/config/.storage/map 1 1
+/config/.storage/marketplace.common 1 1
+/config/.storage/marketplace.critical 1 1
+/config/.storage/marketplace.repositories 1 1
+/config/.storage/mobile_app 1 2
+/config/.storage/onboarding 4 1
+/config/.storage/person 2 1
+/config/.storage/powercalc_profiles ERR
+/config/.storage/repairs.issue_registry 1 3
+/config/.storage/roborock ERR
+/config/.storage/smartthings 1 1
+/config/.storage/timer 1 1
+/config/.storage/trace.saved_traces 1 1
+/config/.storage/unifi_data 1 1
+/config/.storage/unifiprotect ERR
+/config/.storage/zone 1 1

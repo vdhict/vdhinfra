@@ -1,0 +1,2 @@
+wq-081 addendum (2026-11-24T09:18:06Z): the 4 'invalid authentication' lines are 2026-11-23 07:03-07:08 local, requests to /api/config/automation/config/* and /api/template via the cluster node (172.16.2.86) = a non-admin read token hitting admin-only endpoints (matches Larry's read-token measurement for tsk-2026-11-23-106 that morning). Not mobile-app related.
+Result: mobile refresh after the 2026.11 upgrade is OBSERVED: 3 of 5 mobile tokens used since 22-11 (latest 2026-11-24T07:18:59Z), invalid client id 0, invalid_grant 0. wq-065 residual closed.

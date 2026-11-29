@@ -1,0 +1,10 @@
+# chg-2026-11-24-003 / tsk-2026-11-24-961 (wq-121): demo-video Job image, inputs and result. Written 2026-11-25T10:07:43Z by k8s-engineer (Heph)
+base=8e24b221188eacf106323b415c3cfbd776880f13 (VDHICT/passkey-point feat/v0.1-passkeys, local clone pp-devtenant-8e24b22)
+source_commit=027e9768f40fdc1c2909fbb8ddc0cca76bcd8e6e (local only, NOT on forge; parent 8e24b22; diff = exactly the two files, 64+/27-)
+vault demo.ts sha256=16b6f04b88cefa4d3d8add73c2d1e65db074126c0ea1659834af25a2570cf79f (git blob 8069732e)
+vault demo-video-render.ts sha256=57e5f1dad23b59271f422cbb5004f41eda30157b88982bc0ce5a490038e54834 (git blob 1d6843ab; outside build context e2e/, not in the image)
+selectors: no existing selector changed or removed; added: optional idType radio in [data-idcheck] (only if present), scrollIntoView on existing locators, mock-only style/mouse moves, timeline kind 'end'. Not captions-only, matches Mack's 25-11 update.
+names: + lines contain one client name (render.ts comment/owner mark, not in image) and one org acronym in a mock-only caption; no family names. gitleaks 8.30.1 on both files: no leaks.
+build: hack/ops/chg-2026-11-24-003-e2e-demo-027e976-build-sign.sh build -> 10-e2e-demo-027e976-20261125T100435Z-build.log
+result: image built (amd64+arm64, verify-image-lists OK, node v24.22.1) then REFUSED by grype gate amd64: 14 fixable High/Critical outside ar-015 (node 24.22.1, libc6, zlib1g ...) in base node:24-trixie-slim 1375326a. Not pushed, not signed, no digest, nothing pinned.
+fix needs a base bump in e2e/Containerfile (outside the two-file limit); the newer base 0820eaa8 also failed the gate on 20-11 (7279fa1, 8 hits).

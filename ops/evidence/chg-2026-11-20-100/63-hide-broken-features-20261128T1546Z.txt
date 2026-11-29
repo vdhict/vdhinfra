@@ -1,0 +1,15 @@
+# tsk-2026-11-28-202 / chg-2026-11-20-100 63: hide broken features from profiles 1-3. READ-ONLY, measured via webui.db mode=ro. Nothing changed.
+(a) STT mic: UI gate = permission chat.stt (voice-call button = chat.call, also uses STT). Read-aloud = chat.tts (separate key, browser TTS, audio.tts.engine "").
+(b) Attach Webpage: UI gate = chat.web_upload. features.web_search is inert (web.search.enable=false). Global web.loader.engine "" (no ENABLE_WEB_LOADER switch in 0.11.4 config keys).
+(c) HEIC/photo description: no setting; code (owui_bijlagen / Studio worker).
+Current values: groups owui-profiel-1..4: chat.stt/tts/call/web_upload all true. Default user.permissions (DB config key): chat.stt/tts/call/web_upload true.
+ Members: p1=1, p3=1, p4=1 (p2 shows 0 members); ui.default_group_id "".
+Effective permission = default user.permissions OR any group => setting the groups false is NOT enough; default must go false too.
+ Then profile 4 (group true) keeps mic/webpage if wanted; admins bypass.
+Where set: env USER_PERMISSIONS_CHAT_* are PersistentConfig, seed-only; DB overrides (env CHAT_WEB_UPLOAD=false already ignored). A HelmRelease env edit does NOT take effect. Use DB via admin API (owui-apply route).
+ audio.stt.engine "" (DB, built-in whisper, no model, offline). Global change would break nothing but is not needed.
+Proposed: POST /api/v1/users/default/permissions (full payload, chat.stt=false, chat.call=false, chat.web_upload=false, rest unchanged);
+ POST /api/v1/groups/id/<gid>/update for owui-profiel-1,2,3 with permissions chat.stt/call/web_upload=false (full payload; keep chat.tts=true).
+ Run via hack/ops/chg-2026-10-20-010-owui-apply-run.sh style (port-forward + 20-min in-pod admin token), dry-run, GET back, then verify as profile user via /api/v1/auths/ (permissions.chat).
+ Rollback: re-POST the saved prior payloads. Pod restart not needed.
+Side effects: TTS unaffected; voice call button disappears (needs STT). Image/file upload unaffected. Default-false also hides mic/webpage for any ungrouped user (only admin/test).

@@ -1,0 +1,30 @@
+# chg-2026-11-06-005 / wq-114 step B: HA package vdhwslin01_wake (actor ha-engineer / Hestia)
+# written 20261126T111459Z. Secret value never printed; all comparisons by in-pipe hash equality only.
+source: origin/main 955c3b0e hack/forgejo-runner/vdhwslin01/ha/vdhwslin01_wake.yaml
+  md5 ad98cbda4a84375d2d50593b2a758455  sha256 0c726b898ab706f25d4aadc443c30c6e066ac2cabeaf2d29ac083b03884a4425
+installed: /config/packages/vdhwslin01_wake.yaml (mode 644) md5 ad98cbda4a84375d2d50593b2a758455 (identical)
+  mechanism: homeassistant.packages !include_dir_named packages (chg-2026-11-08-001); same as snapmaker_u1/kantoor_licht_dag
+
+secrets.yaml:
+  pre: key vdhwslin01_wake_webhook_id count 0; 7 lines; ends in newline
+  backup: /config/secrets.yaml.bak-chg-2026-11-06-005-20261126T111211Z (cmp identical before append)
+  append: kubectl exec -i, value from Mini ~/.config/vdhwslin01/ha-webhook-id on stdin (43 chars, charset [A-Za-z0-9_-] checked in-pod, refuse otherwise)
+  post: 8 lines; key count 1 (43-char quoted form); first 7 lines cmp identical to backup
+  value check: sha256(value in secrets.yaml) == sha256(Mini file) -> value-matches-mini-file
+
+config check (REST /api/config/core/check_config): {"result":"valid","errors":null,"warnings":null} (before and after restart)
+reload: automation.reload OK; counter has no reload service (POST counter/reload -> 400, services: decrement/increment/reset/set_value)
+  -> homeassistant.restart 2026-11-26T11:12:50Z, RUNNING 2026-11-26T11:14:15Z
+
+readback (HA API, after restart):
+  counter.vdhwslin01_team_boots = 0 (initial 0, step 1, editable false)
+  automation.vdhwslin01_team_wake_webhook_max_4_per_day = on (id vdhwslin01_team_wake_webhook, mode single, max_exceeded silent, local_only true)
+  automation.vdhwslin01_team_boot_counter_reset_midnight = on (config id vdhwslin01_team_boots_reset)
+  webhook/list: 18 registered, exactly 1 equal to the Mini file value -> domain automation, name "vdhwslin01 team wake (webhook, max 4 per day)", local_only true, allowed_methods [POST]
+  button.wake_on_lan_d8_bb_c1_94_90_c0 last state 2026-11-03T07:48:06Z (NOT pressed); logbook counter + button last 1-2h: empty (webhook NOT triggered)
+  repairs/list_issues: 0 mentioning vdhwslin01
+  log since restart: 0 ERROR/WARNING mentioning vdhwslin01/packages/secret; YAML warnings only for pre-existing themes/m3-07-darkolivegreen
+
+note for step C/rollback: automation entity ids are slugged from the alias:
+  automation.vdhwslin01_team_wake_webhook_max_4_per_day / automation.vdhwslin01_team_boot_counter_reset_midnight
+rollback: mv /config/packages/vdhwslin01_wake.yaml /config/tmp/ ; restore secrets.yaml from the .bak ; restart HA

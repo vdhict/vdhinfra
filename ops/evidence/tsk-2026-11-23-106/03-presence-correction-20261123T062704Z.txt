@@ -1,0 +1,25 @@
+tsk-2026-11-23-106 correction (AGR-137), ha-engineer, written 20261123T062704Z. Read-only; no HA writes. Names masked; no coordinates, destinations or travel dates. MACs shown as last 2 octets only.
+
+== 1. Partner private iPhone: NOT attached (ambiguous)
+person.<partner> unchanged: 1 tracker, the A55 work phone (UniFi router tracker, home/not_home only, no GPS).
+UniFi known clients with 'iPhone' in hostname: 12; all hostnames are generic ('iPhone' / 'iPhone-N'), none contains a person name; none is assigned to any HA person.
+A55 work phone: online continuously since 11-20 14:33Z (sessions 11-16..11-19 each start ~15:40-16:30Z, 15-24 h).
+Candidate ..03:d0 (the one in the follow-up, HA tracker home): first seen 2026-08-08, absent 09-06..11-22, online only since 11-22 11:45Z, 0 sessions in the 7 days before. Does NOT follow the A55 (A55 home 2 days earlier).
+Candidate ..ae:55: 43 short sessions (0.0-0.4 h) 11-16..11-21, offline since 11-21 12:21Z (typical sleeping-iPhone Wi-Fi pattern), not online now.
+Candidate ..33:92: 8 short sessions 11-17..11-21, offline since 11-21 10:44Z.
+Same first-seen date (2026-03-16) for ae:55 and 33:92 and generic hostnames point to iOS rotating private Wi-Fi addresses, so one phone can appear under several MACs.
+Deciding check: the owner reads, on the partner's iPhone, Settings > Wi-Fi > (i) next to the home network > 'Wi-Fi Address', and sets 'Private Wi-Fi Address' to Fixed. If that address ends in 03:d0, attach that tracker; otherwise attach the matching one.
+Tado: HA 2026.11.2 tado integration has no device_tracker platform (restated); no Tado presence trackers exist.
+
+== 2. Child B companion app not reporting
+Registration (mobile_app entry ..4QTQPG): loaded, created 2026-07-09, created by child B's HA user, NOT removed and NOT replaced (the only newer same-model registration, 2026-11-04, belongs to child A's user).
+App version in registration: 2026.6.5 (child A's phone reports 2026.10.1) -> the app has not updated its registration since that version.
+Enabled entities 5 of 127 (tracker, notify, battery level/state, charger type); standby bucket, app_inactive, power_save, doze, location_mode etc. are disabled, so no battery-optimisation or permission readings exist.
+Recorder: battery level has 14 rows, all at HA restarts (11-21..11-23), always 47 / discharging; no row from the app since the DB retention start (11-13 03:12Z) -> app silent for at least 10 days, not only location.
+Notify service notify.mobile_app_motorola_edge_50_neo exists (push_url and push_token present); not used (no change on the phone).
+HA auth: child B's user has 0 refresh tokens (child A's user has 1 Android app token, last used 11-20). The app on child B's phone holds no valid login.
+Cause: the companion app on child B's phone is logged out / not running (no login token, no data at all for 10+ days, outdated registration); not a permission-only problem.
+Step on the phone: open the Home Assistant app on child B's phone, sign in again as child B's own account (update the app from the Play Store first). Then Android Settings > Apps > Home Assistant > Battery > Unrestricted, and Permissions > Location > Allow all the time. If sign-in creates a new device, its device_tracker must be attached to person.<child B> (Hestia).
+
+== 3. Owner
+2 travel zones present, non-passive, radius 15 km (unchanged by me). Owner phone tracker still carries latitude/longitude attributes (booleans only) -> Zone Name Only not yet active on the phone.

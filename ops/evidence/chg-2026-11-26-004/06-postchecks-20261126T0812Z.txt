@@ -1,0 +1,21 @@
+# chg-2026-11-26-004 post-checks after NFS rule change (08:11:33Z), written 2026-11-26T08:12:31Z
+## 1 MinIO canary (Job storage/chg-2026-11-26-004-canary-post, write/read/delete under volsync/_canary/)
+JOB succeeded/failed=1/
+BUCKETS:
+[2026-04-07 16:06:46 UTC]     0B cnpg-backups/
+[2026-09-26 07:53:29 UTC]     0B family-ai-volsync/
+[2026-09-20 19:06:34 UTC]     0B forge-backups/
+[2026-09-23 10:20:51 UTC]     0B forge-volsync/
+[2026-04-10 11:36:34 UTC]     0B mac-mini-backups/
+[2026-04-08 11:43:13 UTC]     0B thanos/
+[2026-04-07 16:08:19 UTC]     0B volsync/
+CANARY_RW=OK
+CLEANUP=OK
+## 2 forge-pg forced backup (Backup devtools/forge-pg-chg-2026-11-26-004, barmanObjectStore)
+phase completed, startedAt 2026-11-26T08:11:54Z, stoppedAt 08:12:01Z, backupId 20261126T081154, dest s3://forge-backups/forge-pg, error null
+forge-pg ContinuousArchiving=True (ContinuousArchivingSuccess)
+## 3 VolSync manual run ntfy/ntfy (restic -> s3 minio .../volsync/...)
+lastManualSync chg-2026-11-26-004, lastSyncTime 2026-11-26T08:12:07Z, 14.4s, result Successful, snapshot 95443eb1 saved
+manual trigger removed 08:12Z; trigger back to schedule '50 * * * *', next 08:50:00Z
+## 4 MinIO pod minio-7666797f7b-2wskr ready=true restarts=0; 0 error/stale/permission lines in last 10m
+## verdict: all checks green, no rollback. DSM session logged out.

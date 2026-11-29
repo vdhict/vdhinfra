@@ -1,0 +1,48 @@
+chg-2026-11-24-003 e2e-8f16166: C2 scan deviation (macOS TCC). Written 20261126T090601Z (date -u) on vdhmini01 by k8s-engineer (Heph) for Atlas.
+1. Build run 97-e2e-8f16166-20261126T083640Z-build.log (script sha256 60ded8b0ba20da8f69434c2d1a3928123ed62be25a404fa7cf1a2268ab410f60): build, node v24.22.3 both arches, grype gate PASS both arches (own scan), BUILD OK.
+   Its C2 build-BASELINE scan (informational by design, no key in a build run) hung from 08:40:02Z: /usr/bin/grep blocked in open() inside fts_build;
+   unified log: 'Sandbox watchdog expired for approval entry ... (kTCCServiceSystemPolicyAllFiles, pid <grep>)' every ~5 s; perl opendir on $TMPDIR/TemporaryItems returns EINTR after ~6 s; grep's fts retries forever.
+   Grep killed 08:46:35Z; the log line 'grep rc=143 candidate files=0' and record c2_build_baseline_hits=0 are therefore NOT a scan result (grep -l output lost). No key existed in that run.
+   The same dirs existed during run4 (25-11) and the desk sign (06:29-06:34Z today; birth of $TMPDIR/TemporaryItems = 2026-11-18) and were read then; the TCC prompt is new for this process tree.
+2. Read-only walk (opendir only, no contents) of ~/Code, the session scratch and $TMPDIR, dirs opened 253148, blocked 33 (08:53:55Z-08:57:30Z):
+   all blocked dirs are Apple per-app NSItemReplacementDirectory folders named TemporaryItems under $TMPDIR; none under ~/Code or the scratch dir:
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.icloud.searchpartyuseragent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.amsengagementd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imdpersistence.IMDPersistenceAgent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.familycircled/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imagent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.homeeventsd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.donotdisturbd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.pluginkit/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.quicklook.ThumbnailsAgent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/homed/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bird/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.bluetoothuserd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.sharingd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.identityservicesd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsecd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/duetexpertd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.remindd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.calaccessd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.chrono/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.passd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.fileproviderd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.tipsd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.parsec-fbf/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.imtransferservices.IMTransferAgent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appstoreagent/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.ap.promotedcontentd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.triald/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.jetpackassetd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.transparencyd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.systempreferences.SpotlightIndexExtension/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.syncdefaultsd/TemporaryItems
+   EINTR /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/com.apple.appleaccountd/TemporaryItems
+3. Change in hack/ops/chg-2026-11-24-003-e2e-8f16166-build-sign.sh (header item (d)), sign run only: TCCW pre-walk before every C2 scan;
+   each blocked dir under $TMPDIR -> grep --exclude-dir=<full path> and logged; a blocked dir under ~/Code or scratch counts as REAL (fail); walk incomplete -> REAL.
+   Roots passed without trailing slash (first harness run: $TMPDIR ends in '/', excludes did not match, grep hung again; killed). Header regex, rule v2 classifier, -D skip unchanged.
+   Why coverage of what this run can write is unchanged: the key file is written only to a mktemp dir in the scratch dir (scanned in full); a TCC-blocked dir cannot be opened by any process of this tree, so nothing of this run can be written there (same as the 'Permission denied' err lines).
+4. Harness test (isolated tree /Users/sheijden/c2t-20261126T085436Z, outside the scan roots; real $TMPDIR as third root): pre-walk 33 excluded, grep finished in 26 s,
+   planted real-shape header -> REAL, FAIL; synthetic FAKEKEYBODY block -> logged, not a fail. Not tested: the 'blocked outside TMPDIR' branch (TCC cannot be simulated there).
+5. Script sha256 at sign: c455605cc8e7dc25af8b6126f8f9d1502bb4a6980543fb041980905daf886628. Build part unchanged since the build run (only key_header_scan + header). For Argus's next look: a C2 scope deviation, logged, not pre-reviewed (AGR-109).

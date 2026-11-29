@@ -1,0 +1,32 @@
+chg-2026-11-28-104 step 0 pre-snapshot of live state (read-only), 20261128T062523Z
+ceph: HEALTH_OK
+forgejo deploy ready: 1/1 healthz=200
+forge-pg: primary=forge-pg-2 ready=2 phase=Cluster in healthy state lastBackup=2026-11-28T03:10:08Z ContinuousArchiving=True lastArchivedWAL=null lastArchivedWALTime=null lastFailedWAL=null
+RS forgejo: lastSyncTime=2026-11-28T06:16:58Z duration=1m58.022857488s result=Successful lastPruned=null next=2026-11-28T07:15:00Z
+live counts: repository=45
+orgs=2
+users(type0)=8
+admins=1
+issues=0 pulls=0
+package_version=1318
+access_token=8
+RS all (ns name lastSync result):
+  devtools/forgejo 2026-11-28T06:16:58Z Successful
+  dispatcharr/dispatcharr 2026-11-28T05:30:14Z Successful
+  family-ai/hermes-profiel-1 2026-11-28T06:25:17Z Successful
+  family-ai/hermes-profiel-2 2026-11-28T05:30:15Z Successful
+  family-ai/hermes-profiel-3 2026-11-28T05:35:20Z Successful
+  family-ai/open-webui 2026-11-28T06:20:11Z Successful
+  home-automation/esphome 2026-11-28T06:00:28Z Successful
+  home-automation/home-assistant 2026-11-28T06:00:37Z Successful
+  home-automation/mealie 2026-11-28T06:00:19Z Successful
+  home-automation/node-red 2026-11-28T06:00:28Z Successful
+  home-automation/zigbee2mqtt 2026-11-28T06:00:31Z Successful
+  home-automation/zwave-js-ui 2026-11-28T06:00:21Z Successful
+  jellyfin/jellyfin 2026-11-28T06:20:12Z Successful
+  media/plex 2026-11-28T05:45:38Z Successful
+  media/radarr 2026-11-28T06:00:31Z Successful
+  ntfy/ntfy 2026-11-28T05:50:15Z Successful
+  vikunja/vikunja 2026-11-28T05:40:13Z Successful
+devtools quota used: {"limits.memory":"4Gi","persistentvolumeclaims":"4","pods":"3","requests.cpu":"500m","requests.memory":"2560Mi","requests.storage":"98Gi","services.loadbalancers":"1","services.nodeports":"0"}
+pg_stat_archiver: last_archived_wal=000000020000003B000000C4 last_archived_time=2026-11-28 06:23:20.207198+00 failed_count=1 now=2026-11-28 06:25:28.923378+00

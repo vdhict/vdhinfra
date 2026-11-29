@@ -1,0 +1,42 @@
+chg-2026-11-17-011 go-live RERUN-2 R4 --go, RED at R3 Hubble: Argus analysis (20261123T070850Z, read-only)
+Driver: hack/ops/chg-2026-11-17-011-golive.sh sha256 de899da2 (worktree), log r4-go-20261123T064323Z.log l.150-151.
+
+Q1 CAUSE = Hubble ring-buffer retention (not FQDN labelling, not identity, not proxy).
+  - hubble list nodes 07:08Z: every node CURRENT/MAX-FLOWS 4095/4095 (100%); workers 91-154 flows/s.
+  - Oldest flow held at 07:08:03Z: node02 07:07:18.86Z (44.7 s), node01 07:07:39.8Z, node03 07:07:30.6Z.
+  - p2, p3 and p4 all run on vdhclu01node02.
+  - Driver order (l.520-533 and l.539-544): p3 tcp test, then the go turn, then waitfor 330 (2 lock runs), then the R5/R7 checks, then hubble observe --since.
+    The query therefore ran at least 330 s after the flows; --since cannot reach past an evicted buffer.
+  - The flows were really missed: even the driver's own "p3 -> api.anthropic.com:443 connects" test (l.520) is absent from the result.
+  - FQDN labelling is in place: the p3 CNP has a toPorts rules.dns matchName api.anthropic.com on kube-dns 53, and dnsproxy-enable-transparent-mode=true.
+  - Hubble does see p3: hubble observe --from-pod family-ai/hermes-profiel-3 returns live FORWARDED flows (ID:76288).
+
+Q2 DETECTION GAP, not a policy or egress fault.
+  - Live: only the egress-proxy and searxng-web-extract CNPs reference egress-proxy. The hermes CNP has no route to squid, so HTTPS_PROXY in hermes/base cannot be reached (fail-closed).
+  - The plugin uses trust_env=False (CNP comment). The p1/p2/p4 blocked tests are green.
+  - Direct p3 -> API is the only path consistent with the evidence. It is not proven by flow records.
+  - Note (low, pre-existing, not blocking): squid "http_access allow family_src" permits CONNECT api.anthropic.com:443 from sandboxes and web-extract on 3131-3134.
+    No key is present on those paths. Advice: add .anthropic.com to the saas_backends deny.
+
+Q3 REQUIRED before the next --go (new DRIVER sha + Argus review of the diff):
+  a) Replace the after-the-fact query with a streaming capture.
+     Start "hubble observe --follow --namespace family-ai -o json" in the background before the commit-B push. Stop it after the go turn plus 30 s.
+     Fail RED if the stream process died or wrote 0 lines.
+  b) Positive control inside that stream: >= 1 FORWARDED flow from hermes-profiel-3 to destination_names api.anthropic.com (the p3 tcp test must appear).
+     Also require >= 1 such flow timestamped within the go-turn interval.
+  c) Negative check on FORWARDED verdicts only: 0 flows from hermes-profiel-[124] to any IP the stream labelled api.anthropic.com.
+     Log DROPPED flows as info only.
+  d) Keep stderr from hubble. Do not use 2>/dev/null, so that a relay error is told apart from "none".
+  e) Dry-run: add the same stream with a p3 DNS or kube-dns flow as a positive control, so we prove Hubble sees p3 before the go.
+  Acceptable as a supplement only: cilium-dbg fqdn cache list on the node02 agent (p3 endpoint learned api.anthropic.com).
+  Not acceptable as a substitute: policy-verdict queries after the fact, because they come from the same ring buffer.
+  Not in scope: raising the Hubble buffer size (cluster-wide Cilium change, its own chg).
+
+Q4 Nothing urgent.
+  Rollback read-back at 07:07-07:08Z:
+  - origin/main = 38cde6c2 / 1d32cfa7 reverts;
+  - no *-cloud CNP; the 3 *-job CNPs are present;
+  - probe suspend true;
+  - p1-p4 Running with 0 restarts.
+  Spend is +0.015714 USD (month 0.23666), within the R6 reserve. probes_today 2: the next attempt is a new UTC day (24-11), which is fine before the DACK lapses 27-11.
+-- Argus

@@ -1,0 +1,7 @@
+# chg-2026-11-24-002 addendum to trip-hardening-verify-20261125T070845Z.txt, written 20261125T070901Z.
+WITHDRAWN: the clause "the a20f3a5 archive run of 06:17Z predates these two tests" was not measured. Only measured:
+on e09b6ed, plain git archive -> Ran 68, FAILED (failures=2) (both in test_deploy_script, "fatal: not a git repository");
+git clone detached at e09b6ed -> Ran 68 tests, OK. Treat the suite as green in a work tree only; Mack may want the two
+deploy-script tests to not depend on the caller's .git (the Mini deploy runs the suite on an archive, see C3 risk below).
+C3 risk check: deploy-to-mini.sh runs the suite on the Mini in ~/pka-trip-autopilot, which is a git-archive extract
+(no .git). With the new fail-stop, these two tests would turn a Mini deploy red there. Not run (no deploy asked).

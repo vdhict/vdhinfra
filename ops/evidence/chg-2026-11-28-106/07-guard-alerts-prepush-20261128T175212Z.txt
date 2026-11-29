@@ -1,0 +1,26 @@
+chg-2026-11-28-106 step A (guard + alerts), pre-push validation. written 20261128T175212Z (date -u), Heph. AGR-109: tests are the gate.
+branch chg-2026-11-28-106-guard-mirror (worktree ../vdhinfra-chg106, from origin/main 4f80bd61), NOT pushed.
+commit 28ada6d9 fix(forge-pg): guard 120d + PrometheusRule cnpg-retention + Renovate A5 hold + A3 dry-run scripts
+commit 6e6edb0f docs(minio): DR asset #12 + A.3b + mirror-push script
+
+checks (2026-11-28 ~17:50Z):
+- kustomize build devtools/forge-pg/app: Cluster retentionPolicy 120d; PrometheusRule cnpg-retention included.
+- yamllint (repo .yamllint.yaml): clean. kubectl apply --dry-run=server prometheusrule: created (server dry run).
+- promtool 3.7.2 (in prometheus-kube-prometheus-stack-0) check rules: SUCCESS: 2 rules found.
+- live data: forge-pg oldest recovery point 66.29 d, postgres16 7.63 d (job labels devtools/forge-pg, database/postgres16).
+- promtool query instant CNPGRetentionNotPruning expr: empty. CNPGRetentionGuardExpiring expr: empty.
+  control (same expr, forge-pg, threshold 60d): returns {job="devtools/forge-pg"} => 5727549 s (66.3 d) -> expr wiring works.
+- A1 text is in the cluster.yaml comment + the GuardExpiring description. A4 noted in the comment (ObjectStore keeps 120d).
+- A5: .renovaterc.json5 rule matchFileNames devtools/forge-pg/** + ghcr.io/cloudnative-pg/postgresql -> label
+  hold-chg-2026-11-28-106 + prBodyNotes; devtools is already no-automerge. json5 parse OK.
+- A3 script: hack/ops/chg-2026-11-28-106-retention-dryrun.sh <evidence> ; precondition run today: STOP "guard not live"
+  (origin/main + live = 14d) as intended; manifests server dry-run OK (CNP + pod, no PSA warning).
+  Identity forge-pg-backup-secret (scoped MinIO user forge-pg), env via secretKeyRef only, no env/set -x, --dry-run on
+  every barman call; 120d must list 0 'delet' lines, list count == completed forge-pg Backup CRs (70 now), 14d control >0.
+  Teardown: hack/ops/chg-2026-11-28-106-retention-dryrun-teardown.sh (own call; pod first, CNP after).
+- A2: no forge-pg operand-image PR / plugin-migration step may merge until the post-push readback + A3 PASS.
+- A4: C10 ("one real prune") stays OPEN, postponed to after the owner retention decision.
+- client-term check: all added lines 0 hits. NOTE: cluster.yaml as a whole = 1 hit on line 18, PRE-EXISTING on
+  origin/main since 21c25460 (2026-09-18), a comment line not touched here; line number only, text not reproduced.
+Rollback: git revert 28ada6d9 + Flux (14d deletes nothing while barman is 3.14).
+Client data: none. No secret values.

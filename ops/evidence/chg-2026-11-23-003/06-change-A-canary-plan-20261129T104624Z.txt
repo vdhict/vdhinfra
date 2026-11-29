@@ -1,0 +1,42 @@
+chg-2026-11-23-003 / tsk-2026-11-26-105  Change A: PREPARED, NOT APPLIED (awaits Larry's go)  written 20261129T104624Z
+Target: automation.vloerverwarmingspomp_beheer (config id 1744728869124), CMDB ha.automation.vloerverwarmingspomp.
+Backup (write-once): 05-change-A-backup-20261129T104410Z.yaml/.json (round-trip verified; no secrets in it).
+New config: 06-change-A-new-20261129T104503Z.yaml/.json.
+Validation: 06-change-A-validate-20261129T104503Z.json = HA WS validate_config, triggers/conditions/actions all valid
+  (negative control: for.minutes "x" -> "expected float at 'for.minutes'"). Nothing saved to HA.
+
+DESIGN (two triggers, no template):
+  demand_off      sensor.woonkamer_verwarmen below 1 for 15 min -> pump off ONLY outside 06:00-07:30 local
+  demand_off_long same, for 45 min                              -> pump off at any time (no-op if already off)
+  Effect: a drop inside the window holds the pump >=45 min; a drop at 07:00-07:30 is caught by the 45-min trigger
+  (no stuck-on gap); outside the window behaviour is unchanged (15 min). demand_on, exercise, mode unchanged.
+
+SCRIPT: hack/ops/chg-2026-11-23-003-change-A.sh  apply | rollback | check-morning [date] | watchdog | canary <date> | diff
+  Dry-run on past mornings (read-only): 26-11 FAIL (pump off after 15 min, room 18.7); 28-11 FAIL (pump off after 15 min,
+  room 19.2); 29-11 FAIL (no pump-off, room 18.7 at 07:00:41Z). watchdog now: no trip. diff now: live == BACKUP.
+
+CANARY, morning Mon 30-11 (times local CET = Z+1):
+  Sun 29-11 21:00 (20:00Z)  cd ~/Code/homelab-migration/vdhinfra && hack/ops/chg-2026-11-23-003-change-A.sh apply
+                            preflight aborts if beheer not on, live drifted from backup, or demand>0 with pump off.
+                            readback live == new + state on, else automatic rollback.
+  right after apply         nohup caffeinate -i hack/ops/chg-2026-11-23-003-change-A.sh canary 2026-11-30 &
+                            holds lock ha.automation.vloerverwarmingspomp; watchdog every 5 min (beheer on, storing off,
+                            no vloerpomp_watchdog notification, not 5 min demand>0 with pump off/<=10 W). Trip -> rollback.
+  Mon 30-11 08:05 (07:05Z)  check-morning 2026-11-30, PASS needs all of:
+                            1 no pump on->off 05:00-06:30Z unless demand <1 for >=45 min before it (designed off);
+                            2 room >= 18.8 from 05:00Z through 07:00:59Z;
+                            3 pump >10 W while demand >0 (3-min latency allowance, fail = >=3 consecutive minutes).
+                            PASS -> change stays; FAIL or INCONCLUSIVE -> automatic rollback + readback.
+  Evidence: 07-change-A-canary-<stamp>.txt (write-once) + one change-log line per apply/rollback/verdict.
+  No notification is sent by the script (night silence AGR-074). The pump is never switched by hand or by the script.
+
+CAVEATS
+  - NACHTBOOST (19.5 when home + outside <2 C, 02:00-09:00 local) may or may not be active on 30-11: 29-11 had outside
+    min 1.87-2.17 and the overlay reverted at 01:15:01Z. check-morning prints outside min and the targets seen, so the
+    verdict can be read with or without the boost.
+  - On 29-11 the pump did NOT switch off in 05:00-06:30Z and the room still dipped to 18.7 at 07:00:41Z. Change A
+    would not have changed that morning; the dip is not explained by pump-off alone. A PASS on 30-11 is weak proof.
+  - A save/reload re-arms numeric_state triggers (only a new crossing fires). Apply at 21:00 when the pump state is
+    consistent; if demand 0 and pump on at reload, it stays on until the next demand cycle (harmless).
+  - Room criterion 2 runs to 07:00:59Z ("until 07:00Z" = 08:00 local per section 8).
+ROLLBACK: hack/ops/chg-2026-11-23-003-change-A.sh rollback (POST backup + reload + readback live == backup).

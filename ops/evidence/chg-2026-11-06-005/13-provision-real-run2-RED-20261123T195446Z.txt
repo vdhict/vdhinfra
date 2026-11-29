@@ -1,0 +1,75 @@
+real start 2026-11-23T19:22:57Z
+spawn ssh -t vdhwslin01 sudo -n /usr/local/sbin/vdh-provision-tonight real
+vdh-provision-tonight: mode=real log=/var/log/vdh-provision-real-20261123T192258Z.log
+vdh-provision-tonight: /usr/local/sbin/vdh-provision.sh sha256 ok (2add295d0239b1698cfafcfc6d0938e35bdbc2c7ed55da58da24c1ed74415f0d)
+==> preflight
+    effective HOOKS: base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block remote-unlock encryptssh filesystems fsck btrfs-overlayfs resume 
+    initramfs ssh: remote-unlock, authorized keys: /etc/remote-unlock/authorized_keys
+    steps: preflight packages user binary payload vmkey firewall golden register services initramfs report
+    inbound 22/2222 will be allowed only from: 172.16.2.201 172.16.3.108 172.16.3.23 192.168.12.6 192.168.4.6
+    ssh from any other machine will be dropped; add --allow-ssh-from <ip> for each one you use
+==> packages
+    installed: qemu-base
+    installed: libisoburn
+    installed: nftables
+    installed: openssh
+    installed: curl
+    installed: cryptsetup
+==> user runner
+    user runner exists
++ passwd -l runner
+passwd: password changed.
+    runner groups: runner kvm (exactly runner+kvm; no wheel/sudo/docker/libvirt)
++ runuser -u runner -- install -d -m 0700 /var/lib/forgejo-runner/.ssh
++ runuser -u runner -- install -d -m 0750 /var/lib/forgejo-runner/vm
++ install -d -o root -g root -m 0755 /var/lib/vdh-runner-golden /var/lib/vdh-runner-stage /etc/vdh-runner /usr/local/libexec/vdh-runner /usr/local/lib/vdh-runner
++ install -d -o root -g root -m 0700 /var/cache/vdh-runner
+==> forgejo-runner 13.2.1
++ curl -fsSL --proto =https -o /var/cache/vdh-runner/forgejo-runner-13.2.1.download https://code.forgejo.org/forgejo/runner/releases/download/v13.2.1/forgejo-runner-13.2.1-linux-amd64
+    sha256 ok: bb369fe1ecb50fdc983c0b1d993f19b0920df6e5864511892b3cdbf16d858b34
++ install -o root -g root -m 0755 /var/cache/vdh-runner/forgejo-runner-13.2.1.download /usr/local/bin/forgejo-runner
+    forgejo-runner version v13.2.1
+==> scripts, units and config
+    wrote: /usr/local/libexec/vdh-runner/vm-dispatch
+    wrote: /usr/local/libexec/vdh-runner/vm-golden-build
+    unchanged: /usr/local/libexec/vdh-runner/idle-poweroff
+    unchanged: /usr/local/libexec/vdh-runner/teamboot-record
+    wrote: /usr/local/libexec/vdh-runner/nft-guard
+    wrote: /usr/local/lib/vdh-runner/teamboot-shell
+    wrote: /etc/systemd/system/forgejo-runner-vm.service
+    unchanged: /etc/systemd/system/idle-poweroff.service
+    unchanged: /etc/systemd/system/idle-poweroff.timer
+    unchanged: /etc/systemd/system/vdh-teamboot-record.service
+    wrote: /etc/systemd/system/vdh-runner-nft.service
+    wrote: /etc/systemd/system/vdh-runner-nft-guard.service
+    wrote: /etc/systemd/system/vdh-runner-nft-guard.timer
+    wrote: /etc/vdh-runner/hosts
+    wrote: /etc/vdh-runner/nsswitch.conf
+    wrote: /etc/vdh-runner/runner.yaml
+    wrote: /etc/vdh-runner/vm.env
++ systemctl daemon-reload
+==> host -> VM ssh key (private key stays on the host, 0600 runner)
++ runuser -u runner -- ssh-keygen -q -t ed25519 -N '' -C runner@vdhwslin01-vm -f /var/lib/forgejo-runner/.ssh/vm_ed25519
+==> nftables (table inet vdh_runner)
+    wrote: /etc/vdh-runner/vdh-runner.nft
++ nft -c -f /etc/vdh-runner/vdh-runner.nft
++ systemctl enable vdh-runner-nft.service
+Created symlink '/etc/systemd/system/multi-user.target.wants/vdh-runner-nft.service' → '/etc/systemd/system/vdh-runner-nft.service'.
++ systemctl restart vdh-runner-nft.service
+    post-check ok: runner -> 172.16.2.1:80 blocked
+    post-check ok: runner -> host 127.0.0.1:22 blocked
+    post-check ok: runner -> internet 443 allowed
+    post-check ok: runner -> envoy-forge 172.16.2.251:443
+==> golden VM image
++ curl -fsSL --proto =https -o /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 https://cloud.debian.org/images/cloud/trixie/20261026-2643/debian-13-genericcloud-amd64-20261026-2643.qcow2
+    base image sha512 ok
++ install -o root -g root -m 0444 /var/cache/vdh-runner/debian-13-genericcloud-amd64-20261026-2643.qcow2 /var/lib/vdh-runner-stage/base.qcow2
++ runuser -u runner -- install -d -m 0750 /var/lib/forgejo-runner/golden-build
++ runuser -u runner -- /usr/local/libexec/vdh-runner/vm-golden-build /var/lib/vdh-runner-stage/base.qcow2 /var/lib/forgejo-runner/golden-build/golden.qcow2 /var/lib/forgejo-runner/golden-build/known_hosts
+xorriso 1.5.8.pl02 : RockRidge filesystem manipulator, libburnia project.
+
+vm-golden-build: pass 1: cloud-init install (up to 30 min)
+qemu-system-x86_64: terminating on signal 15 from pid 4311 (timeout)
+Connection to 172.16.3.205 closed.
+EXIT=124 at 2026-11-23T19:53:15Z
+# diagnosis (read-only): build-console.log 332976 bytes, 'Booting Debian GNU/Linux' x5946, 0 kernel banners => guest resets right after GRUB (KVM, -machine q35,accel=kvm -cpu host -smp 4 -m 4G; qemu-system-x86 11.1.2-1, seabios 1.17.0-2); nft vdh_runner drops: lo 4 pkts, nonpublic 4 pkts

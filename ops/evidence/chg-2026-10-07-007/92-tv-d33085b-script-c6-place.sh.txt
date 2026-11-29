@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh d33085b: one-time placement of FOUR private data files onto PVC travel-vdh-data (mypka).
+# PVC snapshot first; then ONE helper Job from cronjob/travel-vdh (same SA, securityContext, uid 10001, envFrom, data mount;
+# the secrets volume is DROPPED, no new privilege) running the staging image with a sentinel wait loop. Via kubectl exec:
+# (1) read back the state dir in the Job env, (2) stream each file on stdin (never argv, never printed) into <state>/data/
+# mode 0600, (3) re-hash in the pod (prefixes only), then touch the sentinel so the Job completes by itself.
+# usage: c6-place.sh <index-digest> dry|run
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-d33
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+D=${1:?digest}; MODE=${2:?dry|run}; NS=mypka; P=$W/private/payload
+IMG=forge.bluejungle.net/wires-publisher/cluster-wires@$D; PY=/opt/venvs/pka-travel-vdh/bin/python
+STAMP=$(date -u +%Y%m%d%H%M); JOB=travel-vdh-place-d33085b-$STAMP; SNAP=travel-vdh-data-pre-$JOB
+FILES="known-exceptions.json stay-corrections.json sender-deny.json legacy-origins.json"
+echo "== c6 place $MODE k8s-engineer $(date -u +%Y%m%dT%H%M%SZ) job $JOB image $IMG"
+S0=$(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}'); echo "cronjob suspend before: $S0"; [ "$S0" = true ] || { echo "STOP cronjob not suspended"; exit 1; }
+A=$(kubectl -n $NS get pods -o json | jq '[.items[]|select(.status.phase=="Running" or .status.phase=="Pending")|select(any(.spec.volumes[]?; .persistentVolumeClaim.claimName=="travel-vdh-data"))]|length'); echo "running pods on travel-vdh-data: $A"; [ "$A" = 0 ] || { echo "STOP PVC in use"; exit 1; }
+echo "-- source hashes (sha256 prefix 16)"
+for f in $FILES; do echo "  $f $(shasum -a 256 $P/$f | cut -c1-16) $(stat -f %z $P/$f) B"; done
+LOOP='import os,time
+t=time.time()
+while not os.path.exists("/tmp/place-done") and time.time()-t<900: time.sleep(2)'
+kubectl -n $NS create job --from=cronjob/travel-vdh $JOB --dry-run=client -o json \
+ | jq --arg img "$IMG" --arg py "$PY" --arg loop "$LOOP" '
+     .spec.template.spec.containers |= map(if .name=="wire" then (.image=$img | .command=[$py,"-c",$loop] | del(.args)
+        | .volumeMounts=(.volumeMounts|map(select(.name!="secrets")))) else . end)
+   | .spec.template.spec.volumes |= map(select(.name!="secrets"))
+   | .spec.backoffLimit=0 | .spec.activeDeadlineSeconds=1200
+   | .metadata.labels=((.metadata.labels//{})+{"app.kubernetes.io/name":"travel-vdh-place","app.kubernetes.io/part-of":"cluster-wires"})
+   | .spec.template.metadata.labels=((.spec.template.metadata.labels//{})+{"app.kubernetes.io/name":"travel-vdh-place"})
+   | .metadata.annotations=((.metadata.annotations//{})+{"vdhinfra/chg":"chg-2026-10-07-007","vdhinfra/tsk":"tsk-2026-10-07-005"})' > $W/job-$JOB.json
+echo "  helper: image $(jq -r '.spec.template.spec.containers[0].image' $W/job-$JOB.json | sed 's/.*@//'), sa $(jq -r .spec.template.spec.serviceAccountName $W/job-$JOB.json), volumes $(jq -c '[.spec.template.spec.volumes[].name]' $W/job-$JOB.json), mounts $(jq -c '[.spec.template.spec.containers[0].volumeMounts[]|.name+":"+.mountPath]' $W/job-$JOB.json), podSC $(jq -c .spec.template.spec.securityContext $W/job-$JOB.json), containerSC $(jq -c .spec.template.spec.containers[0].securityContext $W/job-$JOB.json)"
+cat > $W/snap-$JOB.yaml <<Y
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: $SNAP
+  namespace: $NS
+  labels: {app.kubernetes.io/name: travel-vdh}
+  annotations: {vdhinfra/chg: chg-2026-10-07-007, vdhinfra/tsk: tsk-2026-10-07-005}
+spec:
+  volumeSnapshotClassName: csi-ceph-blockpool
+  source: {persistentVolumeClaimName: travel-vdh-data}
+Y
+echo "-- server dry run"
+kubectl create --dry-run=server -f $W/snap-$JOB.yaml 2>&1 | sed 's/^/  /'
+kubectl create --dry-run=server -f $W/job-$JOB.json 2>&1 | sed 's/^/  /'
+[ "$MODE" = run ] || { echo "== dry only"; exit 0; }
+echo "-- snapshot"
+kubectl create -f $W/snap-$JOB.yaml | sed 's/^/  /'
+for i in $(seq 1 60); do R=$(kubectl -n $NS get volumesnapshot $SNAP -o jsonpath='{.status.readyToUse}' 2>/dev/null); [ "$R" = true ] && break; sleep 2; done
+echo "  $SNAP readyToUse=$R size=$(kubectl -n $NS get volumesnapshot $SNAP -o jsonpath='{.status.restoreSize}')"; [ "$R" = true ] || { echo "STOP snapshot not ready, nothing placed"; exit 1; }
+echo "-- helper job"
+kubectl create -f $W/job-$JOB.json | sed 's/^/  /'
+kubectl -n $NS wait --for=condition=ready --timeout=300s pod -l job-name=$JOB > /dev/null 2>&1 || { echo "STOP helper pod not ready"; kubectl -n $NS get pods -l job-name=$JOB -o json | jq -r '.items[]|"  \(.metadata.name) \(.status.phase) \(.status.containerStatuses[0].state|keys[0])"'; exit 1; }
+POD=$(kubectl -n $NS get pods -l job-name=$JOB -o jsonpath='{.items[0].metadata.name}'); echo "  pod $POD node $(kubectl -n $NS get pod $POD -o jsonpath='{.spec.nodeName}')"
+X() { kubectl -n $NS exec $POD -c wire -- "$@" < /dev/null; }
+XI() { kubectl -n $NS exec -i $POD -c wire -- "$@"; }
+done_() { X /bin/sh -c ': > /tmp/place-done' ; }
+echo "-- (1) state dir in the Job env (cwd /opt/wires/pka-travel-vdh, the wire's venv)"
+X $PY -I -c '
+import os, sys; sys.path.insert(0, "/opt/wires/pka-travel-vdh")
+from pka_travel_vdh import paths
+s = paths.state_dir(); d = s / "data"
+print("  env TRAVEL_VDH_STATE:", "set" if "TRAVEL_VDH_STATE" in os.environ else "unset", "| env TRAVEL_VDH_DATA:", "set" if "TRAVEL_VDH_DATA" in os.environ else "unset")
+print("  paths.state_dir() =", s, "| resolves to", s.resolve(), "| exists", s.resolve().is_dir(), "| on PVC mount /var/lib/wire:", str(s.resolve()).startswith("/var/lib/wire/"))
+print("  <state>/data exists", d.is_dir(), "| files there now:", sorted(p.name for p in d.iterdir()) if d.is_dir() else [])
+print("  uid", os.getuid(), "gid", os.getgid())
+' || { done_; echo "STOP state readback"; exit 1; }
+SD=$(X $PY -I -c 'import sys; sys.path.insert(0, "/opt/wires/pka-travel-vdh"); from pka_travel_vdh import paths; print(paths.state_dir().resolve())' | tr -d '\r')
+case "$SD" in /var/lib/wire/state/*) ;; *) done_; echo "STOP state dir $SD not under the PVC"; exit 1;; esac
+WRITER='import hashlib, os, sys
+d, n = sys.argv[1], sys.argv[2]
+os.makedirs(d, mode=0o700, exist_ok=True)
+b = sys.stdin.buffer.read(); t = os.path.join(d, "." + n + ".part")
+fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "wb") as f: f.write(b); f.flush(); os.fsync(f.fileno())
+os.chmod(t, 0o600); os.replace(t, os.path.join(d, n))
+print("  wrote", n, len(b), "B, stream sha256", hashlib.sha256(b).hexdigest()[:16])'
+echo "-- (2) place via stdin into $SD/data"
+for f in $FILES; do XI $PY -I -c "$WRITER" "$SD/data" "$f" < $P/$f || { done_; echo "STOP write $f"; exit 1; }; done
+echo "-- (3) re-read from disk in the pod"
+X $PY -I -c '
+import hashlib, os, stat, sys
+d = sys.argv[1]
+for n in sys.argv[2:]:
+    p = os.path.join(d, n); st = os.stat(p)
+    print("  %s sha256 %s mode %s uid %d gid %d size %d" % (n, hashlib.sha256(open(p, "rb").read()).hexdigest()[:16], oct(stat.S_IMODE(st.st_mode)), st.st_uid, st.st_gid, st.st_size))
+print("  data dir mode", oct(stat.S_IMODE(os.stat(d).st_mode)), "entries", len(os.listdir(d)), "| leftover .part files", sum(1 for x in os.listdir(d) if x.endswith(".part")))
+' "$SD/data" $FILES > $W/ev/place-readback.tmp || { done_; echo "STOP readback"; exit 1; }
+cat $W/ev/place-readback.tmp
+OK=1; for f in $FILES; do s=$(shasum -a 256 $P/$f | cut -c1-16); grep -q "^  $f sha256 $s mode 0o600 uid 10001 " $W/ev/place-readback.tmp && echo "  $f: pod hash == source, 0600, uid 10001 OK" || { echo "  $f: MISMATCH"; OK=0; }; done
+mv $W/ev/place-readback.tmp $W/ev/place-readback-$JOB.txt
+echo "-- (4) code lookup in the pod picks the PVC copies"
+X $PY -I -c '
+import json, sys; sys.path.insert(0, "/opt/wires/pka-travel-vdh")
+from pka_travel_vdh import paths, senders
+for n in ("known-exceptions.json", "stay-corrections.json", "sender-deny.json", "legacy-origins.json"):
+    p = paths.data_file(n); print("  %s from %s" % (n, "state/data (PVC)" if str(p.resolve()).startswith("/var/lib/wire/") else "PACKAGED"))
+d = senders.deny_config(); print("  deny_config configured:", d.get("configured", "key absent") if isinstance(d, dict) else type(d).__name__)
+'
+echo "-- (5) persisted state on the PVC, counts only (origin values and stay corrections through the code's own functions)"
+XI $PY -I - < $W/tools/persisted.py || echo "  persisted count failed (non-fatal)"
+done_; kubectl -n $NS wait --for=condition=complete --timeout=60s job/$JOB > /dev/null 2>&1
+kubectl -n $NS get job $JOB -o json | jq -r '"  helper job succeeded=\(.status.succeeded//0) failed=\(.status.failed//0) start \(.status.startTime) end \(.status.completionTime)"'
+echo "cronjob suspend after: $(kubectl -n $NS get cronjob travel-vdh -o jsonpath='{.spec.suspend}')"
+echo "PLACE_OK=$OK JOB=$JOB SNAP=$SNAP"; echo "== c6 done $(date -u +%Y%m%dT%H%M%SZ)"
+[ $OK = 1 ]

@@ -1,0 +1,77 @@
+chg-2026-11-23-003 / tsk-2026-11-26-105  Cause of the ~06:15 local woonkamer demand pause (READ-ONLY)  written 20261126T174205Z
+Sources (all reads): HA REST /api/history (17-11..26-11, recorder keeps 10 days), HA WS recorder/statistics_during_period (hourly, 12-10..26-11),
+HA /config/automations.yaml (grep/sed), automation trace list, recorder DB SELECT on read replica postgres16-2 (pg_is_in_recovery=t),
+cv_ketel_power (Z-Wave plug on the boiler, no cloud lag). NOT touched: Tado (no API call, no token use), OTGW, its Pi, HA config, floor pump.
+Times: Z = UTC, L = local (CET = UTC+1). HA-observed Tado times include the Tado poll/cloud latency (measured below).
+
+1. THE EVENT, per morning (sensor.woonkamer_verwarmen = Tado heating power %, climate.woonkamer target; HA-observed)
+   date   drop seen (Z / L)      demand      target  room   outside  pump off (Z)  burner last normal burn ends -> off until (Z)
+   17-11  05:20Z / 06:20L         27 -> 0     18.5    -      -        -             -
+   19-11  05:20Z / 06:20L         10 -> 5     18.5    18.43  +8.82    -             05:21 -> 05:56
+   20-11  05:19Z / 06:19L         42 -> 0     18.5    18.52  +5.47    05:34         05:07 -> 05:35
+   21-11  05:18Z / 06:18L         20 -> 0     18.5    18.62  +4.54    05:33         05:18 -> 05:39
+   22-11  05:19Z / 06:19L         43 -> 0     18.5    18.57  -0.15    05:34         05:11 -> 05:44
+   23-11  05:18Z / 06:18L         56 -> 4     18.5    18.43  -1.67    -             05:21 -> 05:52
+   24-11  05:21Z / 06:21L         55 -> 11    19.0 M  18.91  -2.47    - (stays 11)  05:26 -> 05:42
+   25-11  05:17Z / 06:17L         59 -> 0     19.0 M  19.01  -0.54    05:32 (15:00) 05:26 -> 05:59
+   26-11  05:19Z / 06:19L         63 -> 0     19.0 M  18.97  -2.43    05:34 (15:00) 05:27 -> 06:00
+   (M = MANUAL overlay held by automation woonkamer_thuis_19.) After the drop demand rebuilds slowly and linearly
+   (25-11: 0,7,18,25,36 over ~75 min; 26-11: 0,16,24,35,43) = a controller restarting from zero, not reacting to the room.
+   Every other sudden drop >=20 points in 10 days: 20:02-20:16L on 16/19/20/22-11 = the evening 19->18.5 schedule change; none after 23-11.
+
+2. IT FOLLOWS THE LOCAL CLOCK (hourly long-term stats, min of the hour): before DST ended (CEST, 20/22/23/24-10) the zero lands in
+   the 04Z hour; from 25-10 (CET) onward in the 05Z hour: 21 of 21 mornings with 04Z demand >0 between 01-11 and 26-11 drop in the
+   05Z hour (to 0, except 4 % on 23-11 and 11 % on 24-11).
+   Both = 06:xx local. Outside temperature ranges +8.8 .. -2.5 across those mornings. -> a timed event on a local-time schedule,
+   not weather, not room physics.
+
+3. TADO LATENCY measured: evening 20:00L block change seen in HA 19:00:08Z..19:16:30Z (0-16 min). Boiler plug (real time) keeps
+   cycling until 05:22-05:27Z, i.e. AFTER HA already showed 0 at 05:17-05:21Z -> the Tado-side cut is about 05:00-05:15Z
+   = 06:00-06:15 local (Tado schedule granularity is 15 min).
+
+4. EXCLUDED, with measurement
+   a. Overlay automation woonkamer_thuis_19: only sends when target != goal or overlay off. Recorder (replica) shows exactly ONE
+      automation-caused write to climate.woonkamer between 23-11 04:30Z and 26-11 06:30Z: 23-11 06:17:35Z (overlay creation).
+      No command on 24/25/26-11; overlay binary_sensor 'on' (termination MANUAL) and target 19.0 unchanged throughout.
+      The dip also exists on 17-22-11 and in Oct/Nov stats, before the automation existed. NOT the cause, and no "re-sent overlay reset".
+   b. Pump automation 1744728869124 (Vloerverwarmingspomp Beheer): triggers only on demand >0 / <1 for 15 min; pump-off lands exactly
+      15:00 after the HA-observed zero (25-11 05:17:36 -> 05:32:36Z; 26-11 05:19:49 -> 05:34:49Z). On 24-11 demand stayed 11 and the
+      pump stayed on, yet the dip happened. It FOLLOWS, it does not cause. (Its pause does deepen the room dip; see 6.)
+   c. Heating-zone schedule boundary: under the MANUAL overlay (23-26-11) neither the 20:00L nor the 07:00-07:15L block boundary
+      produced any demand drop, but the 06:15L one still does. A woonkamer schedule block is therefore not the trigger.
+   d. Window detection, early start, zone/home Tado mode, geofencing: no state change 17-26-11 at that time.
+   e. Other zones: kantoor off (target 5), slaapkamer off/unavailable; no change at 05:00-05:30Z.
+   f. Other HA/automation time triggers: none touch Tado/climate/water_heater at 05:45-06:30L (06:00 irrigation, 06:30 seasonal lights,
+      05:30 lights only). Node-RED deployment is scaled to 0.
+   g. Outdoor temperature: dip from +8.8 to -2.5 C alike.
+
+5. RANKED CAUSE
+   1 (most likely) A Tado-side timed event at 06:00-06:15 local that zeroes the woonkamer CH request, outside the heating-zone setpoint
+     path: the hot-water (DHW) zone schedule boundary on the OpenTherm link (DHW block start/change -> DHW priority or CH request reset).
+     Supporting: local-clock bound, survives the MANUAL overlay, independent of room/outside; boiler signature changes at that moment
+     (normal 8-13 min / 78-85 W burns end, short low-power bursts 60-69 W 05:16-05:27Z, then 30 min off, then larger burns 100-179 W
+     at ~05:42-06:16Z). NOT provable from HA: water_heater.warm_water shows 'auto' 55 C with power on and no overlay, unchanged for
+     days (HA cannot see a block boundary between two ON blocks). The HA tado integration exposes no schedules.
+   2 Boiler-side local-time program (e.g. DHW comfort/eco or storage timer in the boiler itself) reported over OpenTherm and making
+     Tado drop its CH request. Fits the boiler signature equally; cannot be told apart from 1 without OT traffic.
+   3 OTGW or its Pi (scheduled command such as a CH-enable/control-setpoint override). Low: an OTGW override changes what the boiler
+     gets, it would not make Tado's own computed demand fall to 0. NO DATA: opentherm_gw config entry setup_retry
+     ('Could not connect to gateway at socket://172.16.2.98:2000'), zero OTGW entities/history ever.
+
+6. WHY THE ROOM DIPS: after the reset Tado's request restarts at ~P-term only (0 when room = target, 11 % at 0.1 K error) and the pump
+   automation then stops the floor pump for 15 min; with -0.5..-2.5 C outside the slab cannot hold, room 19.0 -> 18.7 by 06:30-07:00Z.
+
+7. DISCRIMINATING READ (no write): read the Tado app schedules (hot water + woonkamer) and note any block boundary at 06:00/06:15,
+   plus the boiler's own clock/DHW program on its display. If DHW has a block at 06:00/06:15 -> cause 1 confirmed.
+   OTGW: needs read-only Pi access (wq-128/131) to rule cause 3 out.
+
+8. PROPOSED CHANGE (not applied)
+   Already live (26-11 14:45Z, this chg): NACHTBOOST 19.5 when home + outside <2 C + 02:00-09:00 local. With 0.5 K error the
+   post-reset P-term is no longer 0 -> canary is the 27-11 morning, measurement only.
+   A (HA, preferred, after the 27-11 reading): pump automation demand_off 'for: 15 min' -> skip/extend to 45 min between 06:00 and 07:30
+     local (the reset pause lasts 30-60 min; floor circulation keeps the slab heat moving). Canary: one morning; pass = no pump-off
+     05:00-06:30Z, room >= 18.8 until 08:00L, pump draws >10 W; auto-rollback = restore automation from the pre-change backup + reload
+     if the pump watchdog or the morning check fails. Never hand-switch the pump.
+   B (Tado-side, owner app, if 7 confirms DHW): move the DHW block start from ~06:00/06:15 to ~04:30 local, before CH demand peaks.
+     Canary one morning; pass = no CH zero at 06:xx and room >= 18.8; rollback = re-enter the original block times (screenshot first).
+   Measurement for the card: three mornings of the table in 1 (drop time, depth, pump-off, burner off, room at 06:30/07:00/08:00Z).

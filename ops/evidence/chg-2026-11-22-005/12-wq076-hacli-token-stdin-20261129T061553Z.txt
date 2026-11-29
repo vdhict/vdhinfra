@@ -1,0 +1,22 @@
+# wq-076 (Argus chg-005 C7) ha-cli.sh token out of argv. Written 2026-11-29T06:15:53Z
+file: ~/Code/homelab-migration/ha-cli.sh (not in git)
+backup: scratchpad ha-cli.sh.20261129T0615Z.bak sha256 398d1834b277fefa585009bd3ce65acf07f00b82d05240acb496dc53a407fb5f
+new sha256: 159a69372fc3198413f4fa15ce545fc770e3c376920f0ddeb85daa06ddefb68b
+
+argv pattern OLD (cmd_ws, line ~115):
+  kubectl exec <pod> -c app -- sh -c "echo '<TOKEN>' > /tmp/ha_token; python3 /tmp/ws.py '<type>' '<json>'; <delete token file>"
+  -> token in kubectl argv (Mac ps), in the exec request (API-server audit log), in the in-pod sh argv, and on the pod's /tmp until deleted
+argv pattern OLD (_get/_post/_del/forecast):
+  curl -fsS -H "Authorization: Bearer <TOKEN>" ...   -> token in local curl argv
+argv pattern NEW (cmd_ws):
+  printf token | kubectl exec -i <pod> -c app -- python3 -c <non-secret source> <type> <json>
+  -> token only on stdin; no token file in the pod, no kubectl cp, no temp file
+argv pattern NEW (REST helpers):
+  curl -fsS -H @/dev/fd/N ...   (header from process substitution; printf is a builtin)
+
+test window 2026-11-29T06:13:36Z..06:13:39Z (wq076_test.sh, token compared in python, never printed):
+samples=14 local_ps_files=14 token_hits_local=0 pod_proc_files=14 token_hits_pod=0
+samples_catching_inpod_python3_-c=7 (positive control: the in-pod process was observed, without token)
+local samples catching 'kubectl -n home-automation exec -i <pod> -c app -- python3 -c' = 9 (positive control)
+ws_get_config_success=6/6 rest_state_ok=3/3
+result: PASS. Token rotation is wq-075 (owner), not done here.

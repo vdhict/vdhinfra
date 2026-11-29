@@ -1,0 +1,15 @@
+chg-2026-11-28-106 B2/B3/B4 mirror push, 20261128T174758Z (date -u), Heph; script hack/ops/chg-2026-11-28-106-mirror-push.py; target vdhict (private infra org)
+layout manifest sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9 platform {'architecture': 'amd64', 'os': 'linux'}
+anonymous manifest GET before: HTTP 401
+minted admforgejo token chg-2026-11-28-106-mirror-push-20261128174758 (write:package), value not shown
+crane push exit 0: 2026/11/28 18:47:59 forge.bluejungle.net/vdhict/minio:RELEASE.2024-09-09T16-59-28Z-linux-amd64: digest: sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9 size: 2007
+crane digest forge.bluejungle.net/vdhict/minio:RELEASE.2024-09-09T16-59-28Z-linux-amd64 -> sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9
+expected                   -> sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9
+byte-equal string compare: EQUAL
+crane validate --remote exit 0: PASS: forge.bluejungle.net/vdhict/minio@sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9
+token rows left: 0
+token after delete: GET /api/v1/user -> HTTP 401
+anonymous manifest GET after: HTTP 401 (must be 401)
+package owner visibility: vdhict|2
+RESULT OK
+exit 0

@@ -1,0 +1,25 @@
+admin JWT minted in-pod 2026-11-23T09:23:30Z, expires +30 min, length 247
+owui-document: 5 modellen gecontroleerd, 0 fouten
+apply exit=0
+owui-document: 5 modellen gecontroleerd, 0 fouten
+verify exit=0
+PASS A ziet de twee knoppen op de eigen agent
+PASS B ziet de knoppen niet op de agent van profiel 2
+PASS A drukt op word: HTTP 200
+PASS A drukt op pdf: HTTP 200
+PASS twee linkregels onder het antwoord
+PASS A downloadt het Word-bestand met alleen de sessiecookie
+PASS B krijgt het Word-bestand niet (404)
+PASS zonder token krijgt niemand het Word-bestand (401)
+PASS A downloadt het PDF-bestand met alleen de sessiecookie
+PASS B krijgt het PDF-bestand niet (404)
+PASS zonder token krijgt niemand het PDF-bestand (401)
+PASS B kan de knop niet op het gesprek van A drukken
+PASS opruimen: gesprek verwijderd
+PASS opruimen: 2 bestand(en) verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opruimen: testaccount verwijderd
+PASS opgeruimd: geen bestanden van de testaccounts over
+PASS opgeruimd: geen testaccounts over
+acceptatie exit=0
+GREEN 2026-11-23T09:23:32Z

@@ -1,0 +1,39 @@
+T1 inventory + proposal (wq-117 / Argus run-278). READ-ONLY. Measured 20261127T090200Z (date -u). Heph.
+Sources: forge DB via CNPG primary forge-pg-2 (status.currentPrimary; read-only txn), git ls-tree HEAD in the forgejo pod. No tokens used/printed. No writes anywhere.
+Note: hack/ops/lib/forge_admin_token.sh no longer exists in the tree (only commit 4e440040 mentions it); primary resolved directly.
+
+IDENTITIES: 1 admforgejo (site admin; = the forge-push-cli-token route), 2 vdhict (org; deploy-key pushes land here), 3 mypka-bot, 4 mypka (org), 6 docs-bot, 10 sheijden, -2 = Actions bot (not in user table).
+
+SCOPE: Actions unit enabled on 43 of 45 repos (all but 17? see list below). Workflow files on default branch (7 repos):
+  mypka-bot/passkey-point-dotnet(2) vdhict/{passkey-point, passkey-point-docs, print3d, print3d-mini, gezin-dashboard, doc-extract-local}(1 each).
+ Runs seen but NO workflow on HEAD now: vdhict/cluster-wires (11 runs, last 25-11), vdhict/secure-access-mobile-app (5 runs, last 24-11).
+ Unit-enabled, no workflow, no run: 34 other repos (dormant: a pushed workflow file would run). Recommend T1 on all 43, or disable the Actions unit where unused.
+
+PER REPO (id, runs total/ last, actor-triggered push runs 30d trigger_user=-2, pushers 30d from action table op_type 5 = push, existing protection)
+ passkey-point 8       | 278 runs, last 27-11 | actions-bot runs 4 | admforgejo 61, sheijden 6, vdhict 4 | branch: NONE, tag: NONE
+ passkey-point-docs 23 | 75, last 27-11 | actions-bot 30 | none recorded | branch main (wl users 6 docs-bot,1 admforgejo; admins 1) ; tag NONE
+ gezin-dashboard 30    | 9, last 26-11 | actions-bot 3 | admforgejo 28, mypka-bot 8 (+4 tag ops) | NONE
+ print3d 33            | 9, last 23-11 | actions-bot 4 | admforgejo 9, sheijden 12 | NONE
+ print3d-mini 50       | 6, last 23-11 | actions-bot 1 | admforgejo 18 | NONE
+ doc-extract-local 49  | 4, last 23-11 | actions-bot 3 | admforgejo 6 | NONE
+ passkey-point-dotnet 27 (mypka-bot) | 27, last 07-11 | none 30d | admforgejo 12 | NONE
+ cluster-wires 20      | 11, last 25-11 | none | admforgejo 155, sheijden 48, vdhict 20 | branch rows 13-17 (main, runner/**, teamregie/**, cutover/**, main-pre-*): wl users [10 sheijden], deploy keys: main only, apply_to_admins true on all; tag row 2 "*": allow users [10]
+ secure-access-mobile-app 34 | 5, last 24-11 | none | admforgejo 30, sheijden 9 | NONE
+ Other protection rows: vault(22) main no whitelist (admins applied); vault-backup(28) main no whitelist. No other tag rules.
+ Deploy keys (write): repo 17 mini, 18 vikunja, 21 exchange-rw, 28 vault-backup, 29 atlas-i9 export; none on the 7 workflow repos.
+ CAVEAT: the action table does not record Actions-bot pushes (so "0" there is not proof). The -2 push-triggered runs above are the only proxy; whether they are job-token pushes or another path is NOT proven here. T3 must settle it.
+ Pushers 30d also note: admforgejo dominates everywhere = the interim CLI-token push route (Argus: non-default branches only). Mack's team: no distinct identity seen except mypka-bot (gezin-dashboard) and sheijden.
+
+PROPOSAL (minimal T1, per workflow repo; and the same rule for the other unit-enabled repos or disable Actions there)
+ Branch rule "**" (NOT "*": a glob "*" does not match slash names such as mack/foo; "**" does): enable_push + whitelist, users = real pushers of THAT repo:
+   sheijden (+mypka-bot on gezin-dashboard and passkey-point-dotnet; +docs-bot, admforgejo already on passkey-point-docs main),
+   deploy keys whitelist on only where write keys exist (none of the 7 today), Actions bot never listed, no force push, apply_to_admins = true (otherwise admforgejo bypasses and any admin-scope token could push; the actions bot is not an admin so it is rejected either way).
+ admforgejo: keep in the whitelist ONLY while the CLI-token push route is the interim (wq-140 not live): it is the main pusher today (61/28/18...), dropping it breaks the daily branch pushes. Remove it when the deploy-key route is live.
+ Tag rule "**" (and "*"): allowed users = sheijden (+admforgejo interim); actions bot not listed.
+ Existing specific rules stay; first match wins and they are older (lower id), so "**" is only the catch-all. Do not edit main on passkey-point-docs except to add sheijden if he pushes there.
+ Mack's daily branch pushes keep working: they go as sheijden/mypka-bot/admforgejo (all whitelisted) to any branch name; only the Actions token (user -2) is refused. Pushes through a deploy key need whitelist_deploy_keys=true on that repo's rule (none needed for these 7).
+ cluster-wires P1 (rows 13-17, tag 2): already T1-compliant for its named patterns (whitelist [sheijden], actions bot absent, admins applied). It is the template, but is NOT a catch-all: any branch outside main/runner/teamregie/cutover/main-pre-* is unprotected, and row 13-17 whitelist excludes admforgejo (155 pushes by it in 30d, so check whether they predate rows' creation ts 1795089983). Add "**" catch-all there too (same users).
+ Readback: API GET .../branch_protections and .../tag_protections per repo; then T3.
+
+T3 NEEDS: one CI run per repo with a probe step by the repo owner's team (Mack's team edits the workflow): git push of refs/heads/ci-probe-${run_id} with the job token (GITHUB_TOKEN) must be REJECTED (protected-branch rejection, not an info/refs GET), plus the C2 /v2 push probe 401/403. T2 (persist-credentials:false, token env empty for third-party steps) in the same workflow change. No CI run on any of these repos before T1 is applied and read back.
+— Heph

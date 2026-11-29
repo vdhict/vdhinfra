@@ -1,0 +1,60 @@
+# chg-2026-11-28-112 (tsk-2026-11-28-202) 01: six configuration questions, READ-ONLY, measured 2026-11-28T15:00Z..15:17Z (date -u).
+# Inputs: origin/main 782342ac manifests; Open WebUI v0.11.4 pod (webui.db opened mode=ro, config keys only, secrets masked);
+# Hermes /opt/data/config.yaml + family-cloud settings.json (keys/booleans only); owui_bijlagen + studiemateriaal source;
+# Open WebUI log counts by endpoint+status since the pod start 2026-11-17. No chat, no name, no email, no secret value.
+# Nothing was created or changed. AGR-109: tests are the gate.
+
+Q1 Voice (STT/TTS) on profiles 1-3
+- Global, not per model (no per-model audio setting exists on the 3 model rows).
+- STT: DB audio.stt.engine = "" = Open WebUI's built-in local faster-whisper, WHISPER_MODEL=base, WHISPER_MODEL_DIR
+  /app/backend/data/cache/whisper/models -> directory ABSENT, HF_HUB_OFFLINE=1/OFFLINE_MODE=true, so the model cannot be
+  fetched. Microphone button is permitted (group perms chat.stt/call = true in owui-profiel-1..3) but a transcription would
+  fail. 0 calls to /api/v1/audio/* in the log since 17-11.
+- TTS: audio.tts.engine = "" = the browser's own speech synthesis (on the device, nothing server-side). chat.tts = true.
+- Answer: read-aloud works in the browser; dictation (STT) is enabled in the UI but has no model, so it does not work.
+
+Q2 Excel (.xlsx) and PowerPoint (.pptx) through the attachment route
+- owui_bijlagen only intercepts IMAGES (prepare_upload: looks_like_image -> Studio OCR); every other file passes to Open WebUI's
+  own extraction, and its text is then inlined as "Bijlage (brontekst)" (prepare_payload/finish_payload).
+- Open WebUI loader (overlay retrieval/loaders/main.py): xls/xlsx -> UnstructuredLoader('xlsx') (fallback pandas), ppt/pptx ->
+  UnstructuredLoader('pptx') (fallback python-pptx). In the pod: unstructured, openpyxl, xlrd, pandas, python-pptx, python-docx
+  all importable. rag.file.allowed_extensions = [] (no type filter), content_extraction_engine "" (built-in).
+- Zip-bomb guard: archives (docx/pptx/xlsx) refused above 100x their size / 100 MB uncompressed. Attachment size cap 25 MiB.
+- Answer: yes by configuration, both are read as text. NOT proven with a real upload (needs a test session).
+
+Q3 Photo route: a photo with no text, and HEIC
+- The photo route is OCR, not description: Studio worker = Apple Vision text recognition, then glm-ocr ("Text Recognition:")
+  or qwen3-vl:8b with the prompt "Transcribe the printed study page ... If unreadable return [UNREADABLE]". Hermes never sees
+  the image (text_only flattens image parts into the transcription), so the models' vision capability is not used.
+- A photo without text -> empty transcription -> the worker refuses ('text' -> unreadable/invalid_image sentence). So: NO
+  description of a photo without text.
+- HEIC/HEIF: refused by container header with its own Dutch sentence (no native decoder in the Open WebUI process; pillow_heif
+  not installed; Argus 17-11 C1, phase 2 on the Studio not built).
+
+Q4 Web search on profiles 2 and 3; "Attach Webpage"
+- Open WebUI web search: OFF globally (env ENABLE_WEB_SEARCH=false, DB web.search.enable=false, engine ""). Group perms carry
+  features.web_search=true for owui-profiel-1..4, but that is inert while the global switch is off. Models 2/3: toolIds none,
+  0 rows in the tool table, capabilities {file_context, file_upload, vision} only.
+- Hermes 2/3: api_server toolsets = [memory, gezin] (no `web`), plugins gezin/huiswerk/lesstof/model-providers. (Profile 1 has
+  toolsets memory/session_search/kennis/web.) So no search tool on 2 or 3.
+- "Attach Webpage": permitted in the UI (DB user.permissions + group perms chat.web_upload = true; env says false but the DB
+  overrides it). The fetch runs in the Open WebUI pod (web.loader.engine "" = built-in loader), whose CNP has NO internet
+  egress and whose DNS allow-list is *.family-ai.svc + authelia only -> the fetch fails (blocked by network, not by a setting;
+  the user sees an error). 0 calls to /api/v1/retrieval/process/web since 17-11.
+- Answer: web search is really off on 2 and 3; Attach Webpage is offered but cannot work.
+
+Q5 Profile 2: local or cloud (Hermes config only)
+- model.provider "family-cloud", default model claude-sonnet-5-5, CLOUD_API_KEY present in the pod env (boolean), family-cloud
+  settings price_confirmed=true, budget_usd 99, soft_fraction 0.8; delegation/auxiliary/cron on custom:family-studio.
+- Answer: CLOUD route is live for interactive turns; the router keeps private_context (attachments), owui_task,
+  not_interactive and history_not_cloud turns on the Studio (route counters in ev 47). Mixed, cloud-first.
+
+Q6 Open WebUI automations / scheduled tasks
+- Global automations.enable = true (DB), but the feature permission is OFF everywhere: env USER_PERMISSIONS_FEATURES_AUTOMATIONS=false,
+  DB user.permissions.features.automations=false, and false in owui-profiel-1, -2, -3 and -4. 0 automation rows, 0 runs.
+- Calendar is on (calendar.enable true, features.calendar true in all four groups), 0 calendar rows.
+- Hermes side: cron block present but no cron toolset in api_server toolsets; 0 cron jobs on profiles 1, 2, 3.
+- Answer: automations are off for every profile (per group), not used; turning them on per test group is possible without
+  touching the family groups.
+
+-- Heph

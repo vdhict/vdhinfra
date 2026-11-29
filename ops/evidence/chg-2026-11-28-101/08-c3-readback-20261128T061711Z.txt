@@ -1,0 +1,27 @@
+measured 2026-11-28T06:17:11Z (Mini), C3 readback after 07 (provision real 06:16:31Z-06:17:00Z)
+box 2026-11-28T06:17:11Z uptime 650.05 boot_id 3bfd7541-f403-4070-8d89-65597b0a19af
+== installed (as root)
+406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53  /usr/local/libexec/vdh-runner/idle-poweroff
+47c270a22abe69cdabd91f70d590e4d417e4c15ab69be0f3e4225576efcb7143  /usr/local/sbin/vdh-provision.sh
+75d097634b7984a8b26179ed5f5b1264cfecaa0677a0c6d825ebebf09c293355  /usr/local/sbin/vdh-provision-tonight
+root:root 755 11726 /usr/local/libexec/vdh-runner/idle-poweroff
+== lock
+test ! -e /run/vdh-runner/provisioning: true (gone)
+total 0
+drwxr-xr-x  2 root root  40 Nov 28 07:17 .
+drwxr-xr-x 32 root root 760 Nov 28 07:16 ..
+== dir
+stat %U:%G %a: root:root 755
+directory
+not a symlink
+== timer
+active
+enabled
+Sat 2026-11-28 07:21:21 CET 4min 10s Sat 2026-11-28 07:16:21 CET 49s ago idle-poweroff.timer idle-poweroff.service
+== services
+vdh-input-sampler: active
+forgejo-runner-vm: active
+vdh-runner-nft: active
+== idle-poweroff this boot
+2026-11-28T07:16:21+01:00 vdhwslin01 idle-poweroff[8980]: idle-poweroff: KEEP: uptime 600s < 7200s
+expect: idle-poweroff 406f5cc06d82d6cef95f32a30a0d052c823c960bb1d582667c3157b70ec03f53, provision 47c270a22abe69cdabd91f70d590e4d417e4c15ab69be0f3e4225576efcb7143, wrapper 75d097634b7984a8b26179ed5f5b1264cfecaa0677a0c6d825ebebf09c293355, lock gone, dir root:root 755

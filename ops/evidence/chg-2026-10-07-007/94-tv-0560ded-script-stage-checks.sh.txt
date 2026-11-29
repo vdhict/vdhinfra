@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh 0560ded stage checks (cw unittest, client filter v2 boolean + location, gitleaks, travel tests).
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-056
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+CB=$HOME/pka-chase/bin; CT=$HOME/.config/pka-chase/v2/client-terms.sha256; T=$(date -u +%Y%m%dT%H%M%SZ)
+echo "# chg-2026-10-07-007 stage checks $T, k8s-engineer, host $(hostname -s)"
+echo "## cluster-wires $(git -C $W/cw rev-parse HEAD) parent $(git -C $W/cw rev-parse HEAD^)"
+( cd $W/cw && python3 -m unittest discover > $W/ev/cw-unittest-$T.log 2>&1 ); echo "  cluster-wires unittest rc=$? $(grep -E '^Ran ' $W/ev/cw-unittest-$T.log) $(tail -1 $W/ev/cw-unittest-$T.log)"
+echo "  $(python3 -I $W/tools/plus_filter.py $CB $CT $W/cw 73c860a..HEAD)"
+echo "  $(python3 -I $W/tools/plus_filter.py $CB $CT $W/src/travel-vdh c8383dd..0560ded)"
+echo "  $(python3 -I $W/tools/plus_filter.py $CB $CT $W/src/travel-vdh b510f6a..0560ded)"
+gitleaks git --no-banner --log-opts=73c860a..HEAD $W/cw > $W/ev/gl1-$T.log 2>&1; echo "  gitleaks cw 73c860a..HEAD rc=$? $(grep -oE '[0-9]+ commits scanned|no leaks found|leaks found: [0-9]+' $W/ev/gl1-$T.log | tr '\n' ' ')"
+gitleaks git --no-banner --log-opts=c8383dd..0560ded $W/src/travel-vdh > $W/ev/gl2-$T.log 2>&1; echo "  gitleaks travel-vdh c8383dd..0560ded rc=$? $(grep -oE '[0-9]+ commits scanned|no leaks found|leaks found: [0-9]+' $W/ev/gl2-$T.log | tr '\n' ' ')"
+gitleaks dir --no-banner $W/src/travel-vdh/pka_travel_vdh > $W/ev/gl3-$T.log 2>&1; echo "  gitleaks dir package tree 0560ded rc=$? $(grep -oE 'no leaks found|leaks found: [0-9]+' $W/ev/gl3-$T.log | tr '\n' ' ')"
+TL=$(ls $W/ev/unittest-venv313-*.log | tail -1); echo "  travel-vdh tests (py 3.13.15 venv from requirements.lock --require-hashes, lock unchanged since b98eae4, venv tv-0e4/venv313): $(grep -E "^Ran " $TL) $(tail -1 $TL) log $(basename $TL)"
+echo "## client filter v2 location (file:line counts per file, no text, no term)"
+for rev in c8383dd 0560ded; do
+  python3 -I $W/tools/where_hit.py $CB $CT $W/src/travel-vdh tree $rev > $W/private/wh-$rev-$T.txt
+  echo "  $(tail -1 $W/private/wh-$rev-$T.txt): $(grep -v '^tree ' $W/private/wh-$rev-$T.txt | awk '{split($2,a,":"); f=a[1]; sub(/^tests\/fixtures\/.*/,"tests/fixtures/*",f); c[f]++} END{for(k in c) printf "%s %d, ", k, c[k]}' | sed 's/, $//')"
+done
+python3 -I $W/tools/where_hit.py $CB $CT $W/src/travel-vdh range c8383dd..0560ded | sed 's/^/  /'; echo "  commit messages c8383dd..0560ded checked (lines above = hits; none = 0)"
+echo "== done $(date -u +%Y%m%dT%H%M%SZ)"

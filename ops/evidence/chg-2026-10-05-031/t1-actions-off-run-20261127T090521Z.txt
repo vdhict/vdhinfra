@@ -1,0 +1,73 @@
+candidates (unit on, 0 runs): 34
+minted token chg-2026-10-05-031-t1-20261127090521 (write:repository), value not shown
+snapshot written: t1-snap-20261127T090521Z.json
+PATCH VDHICT/pka-tennis-sync -> 200
+PATCH VDHICT/pka-voetbal-sync -> 200
+PATCH VDHICT/garmin-health -> 200
+PATCH VDHICT/passkey-point-construction-kit -> 200
+PATCH VDHICT/invoicing -> 200
+PATCH VDHICT/docx-render -> 200
+PATCH VDHICT/prikbord -> 200
+PATCH VDHICT/pka-approve -> 200
+PATCH VDHICT/cycle -> 200
+PATCH VDHICT/_toolchains -> 200
+PATCH VDHICT/vdh-calendar -> 200
+PATCH VDHICT/task-board -> 200
+PATCH VDHICT/cluster-wires-exchange -> 200
+PATCH mypka/vault -> 200
+PATCH mypka/atlas-mypka -> 200
+PATCH mypka/vault-backup -> 200
+PATCH VDHICT/atlas-ops-export -> 200
+PATCH mypka/estate -> 200
+PATCH mypka/dotfiles -> 200
+PATCH VDHICT/atlas-say -> 200
+PATCH VDHICT/blocker-check -> 200
+PATCH VDHICT/ca-bluecollar-test -> 200
+PATCH VDHICT/family-ai-cluster -> 200
+PATCH VDHICT/flight-checkin -> 200
+PATCH VDHICT/hermes-playground -> 200
+PATCH VDHICT/menubar -> 200
+PATCH VDHICT/remote-control -> 200
+PATCH VDHICT/school-sync -> 200
+PATCH VDHICT/studio-family-ai -> 200
+PATCH VDHICT/tcc-probe -> 200
+PATCH VDHICT/travel-google -> 200
+PATCH VDHICT/vlagschema-watch -> 200
+PATCH VDHICT/ortho-sync -> 200
+PATCH VDHICT/omarchy-dotfiles -> 200
+readback VDHICT/pka-tennis-sync has_actions=False
+readback VDHICT/pka-voetbal-sync has_actions=False
+readback VDHICT/garmin-health has_actions=False
+readback VDHICT/passkey-point-construction-kit has_actions=False
+readback VDHICT/invoicing has_actions=False
+readback VDHICT/docx-render has_actions=False
+readback VDHICT/prikbord has_actions=False
+readback VDHICT/pka-approve has_actions=False
+readback VDHICT/cycle has_actions=False
+readback VDHICT/_toolchains has_actions=False
+readback VDHICT/vdh-calendar has_actions=False
+readback VDHICT/task-board has_actions=False
+readback VDHICT/cluster-wires-exchange has_actions=False
+readback mypka/vault has_actions=False
+readback mypka/atlas-mypka has_actions=False
+readback mypka/vault-backup has_actions=False
+readback VDHICT/atlas-ops-export has_actions=False
+readback mypka/estate has_actions=False
+readback mypka/dotfiles has_actions=False
+readback VDHICT/atlas-say has_actions=False
+readback VDHICT/blocker-check has_actions=False
+readback VDHICT/ca-bluecollar-test has_actions=False
+readback VDHICT/family-ai-cluster has_actions=False
+readback VDHICT/flight-checkin has_actions=False
+readback VDHICT/hermes-playground has_actions=False
+readback VDHICT/menubar has_actions=False
+readback VDHICT/remote-control has_actions=False
+readback VDHICT/school-sync has_actions=False
+readback VDHICT/studio-family-ai has_actions=False
+readback VDHICT/tcc-probe has_actions=False
+readback VDHICT/travel-google has_actions=False
+readback VDHICT/vlagschema-watch has_actions=False
+readback VDHICT/ortho-sync has_actions=False
+readback VDHICT/omarchy-dotfiles has_actions=False
+token rows left: 0; after delete GET /user -> HTTP 401
+changed 34; kept-by-workflow 0

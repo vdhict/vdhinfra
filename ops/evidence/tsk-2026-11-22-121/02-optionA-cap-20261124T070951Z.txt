@@ -1,0 +1,56 @@
+tsk-2026-11-22-121 / chg-2026-11-24-001 — Studio option A (64k tag) + model cap. Larry 052135. Written 20261124T070951Z (date -u).
+Synthetic lorem filler only; no client or family data opened. Client-workload finding from config/code files only.
+
+0. GATE (before any write)
+- 2026-11-24T07:05:49Z household :11434 idle: last POST in log 2026-11-23 18:41:59 local (CET), 0 ESTABLISHED conns,
+  nothing loaded (ollama ps empty), kern.memorystatus_vm_pressure_level 1.
+
+1. OPTION A — 64k TAG (done)
+- 07:05:54Z on :11434 (runtime ollama v0.34.0): ollama create qwen3.6:35b-a3b-mtp-64k from Modelfile
+    FROM qwen3.6:35b-a3b-mtp-q4_K_M
+    PARAMETER num_ctx 65536
+  -> "success". New id 2ca98bfaca6e (base c7bd058dd977 unchanged). Free disk delta 80 KiB: no weight copy.
+  Readback: ollama show --parameters = base params + num_ctx 65536.
+- HERDR AGENTS REPOINT: NOTHING REPOINTED. No persistent model config exists for herdr agents on the Studio:
+  ~/.config/herdr/config.toml (no model keys), ~/.codex/config.toml (no model/model_provider/oss_provider),
+  ~/.claude.json and ~/.claude (no settings.json, no 11434/base-URL), launchctl getenv ANTHROPIC_/OPENAI_BASE_URL empty,
+  ~/.local/bin + ~/.local/libexec/pka-herdr + Mini larry-session pka-herdr-workplace: no model names.
+  The model is chosen per launch on the command line by the driving session. Household log: 4x /v1/responses
+  (2026-11-22 21:57-21:59 local, n_ctx_slot 32768, "truncating input prompt"), 0x /v1/messages.
+  To use the tag: launch with model qwen3.6:35b-a3b-mtp-64k (e.g. codex --oss -m qwen3.6:35b-a3b-mtp-64k).
+- COMPAT ENDPOINT CHECK 07:09:21Z: tag unloaded (keep_alive 0), then POST /v1/chat/completions model=tag WITHOUT num_ctx
+  -> runner loaded with CONTEXT 65536 (ollama ps). So OpenAI/Anthropic-compat clients get 64k from the tag alone.
+- CANARY (stream, think=false, options.num_ctx 65536, num_predict 16, temperature 0, pressure sampled 1 s):
+  a) 07:06:17Z 22000 words: prompt_eval_count 24662 (below 32768, sizing run), TTFT 41.42 s, load 3.26 s, 648 tok/s, "OK".
+  b) 07:07:05Z 36000 words same seed: prompt_eval_count 40359, TTFT 39.23 s (prefix of a) reused from cache), "OK".
+  c) 07:07:50Z 36000 words NEW seed (cold, no prefix reuse): prompt_eval_count 40179 > 32768, TTFT 74.30 s,
+     prefill 542.9 tok/s, done_reason stop, answer "OK". RESULT: PASS. Headline TTFT = 74.3 s (cold 40k).
+  Peak memory pressure level 1 in all runs; swap used 409.5 MB (406.5 MB on 22-11); log n_ctx_slot = 65536.
+  MTPLX :8765 answered HTTP 401 (auth, process up) before and after; not touched.
+
+2. MEMORY CAP — NOT APPLIED (STOP per brief)
+- Before value: OLLAMA_MAX_LOADED_MODELS = 2 (plutil -p com.sander.pka-household-ollama.plist). Unchanged; no bootout.
+- Finding (config/code only): client material DOES go to the household :11434.
+  * client document-extraction wire (pka-wires, client-named dir) cli.py: --ollama default env ..._OLLAMA else
+    http://127.0.0.1:11434; models qwen3:30b-a3b + qwen3-vl:8b. Its Mini->Studio wrapper (remote.py) passes args.ollama
+    (same default) to the Studio run. Studio work dir ~/.cache/<wire> exists (mtime 2026-11-04).
+  * doc-extract-local (neutral client document wire, installed on Studio ~/Code/pka-wires/doc-extract-local,
+    data_class client-confidential): default http://127.0.0.1:11434. Studio work dirs mtime 2026-11-12.
+  * estate README: client work via "pka-run <client flag> ... -- ollama run <model>" on the Studio = default OLLAMA_HOST :11434.
+  * herdr on the Studio is declared "client material only here" (herdr config.toml header) and its agents use :11434.
+  * By contrast the client MAIL wires (mailcontrole SPEC step 4, mail-drop-local) are pinned to :11435.
+  -> Separation question for Atlas + Argus: mailcontrole SPEC keeps client mail OFF the household instance, but client
+     documents run ON it. Cap 1 would also serialise/evict the extraction wire's 30B+VL8B pair (two models per document)
+     and the 35B/herdr: behaviour change for that workload.
+- Rollback / apply commands for when it is decided (not run):
+    apply:    plutil -replace EnvironmentVariables.OLLAMA_MAX_LOADED_MODELS -string 1 ~/Library/LaunchAgents/com.sander.pka-household-ollama.plist
+    rollback: plutil -replace EnvironmentVariables.OLLAMA_MAX_LOADED_MODELS -string 2 ~/Library/LaunchAgents/com.sander.pka-household-ollama.plist
+    then:     launchctl bootout gui/$(id -u)/com.sander.pka-household-ollama; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sander.pka-household-ollama.plist
+
+3. MAILCONTROLE :11435 — unchanged. Suggestion (not applied)
+- Larry asked if it needs its own copy: YES, SPEC step 4 forbids :11434 for client mail, so it must stay on :11435.
+- Suggest per-request keep_alive "30s" (or 0) in mailcontrole classify + mail-drop-local, or OLLAMA_KEEP_ALIVE=30s in
+  com.sander.pka-local-bench-ollama: today 5m keeps a 2nd 22 GB copy of the 35B resident after each 4-hourly run
+  (22-11: pressure level 2, MTPLX pressure_trim).
+
+STATE LEFT: tag present; 64k runner loaded on :11434 until keep_alive (20m) expires; canary script ~/.cache/canary-64k-tsk121.py on Studio.

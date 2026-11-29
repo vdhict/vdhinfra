@@ -1,0 +1,53 @@
+# chg-2026-11-28-114 01: Argus B1 (term list from the LIVE profiles, positive control, test prompts), 2026-11-29T05:11Z..05:23Z (date -u).
+# Read-only on the cluster. Live bytes were streamed by `kubectl exec ... cat` into python3 -I -B in memory; no family text
+# written to disk, nothing quoted. Term lists live outside the repo (~/.config/family-ai-eval/, mode 600), never printed.
+# Tools: Mack's bin/prompt-controle + bin/test-prompts + bin/test-cloud-soul at mack/2026-11-28-testprofielen-cloud ecad101
+# (bundle heads verified: 0472935 ecad101 b66b540 0fc621c, SHA256SUMS OK); helper scripts hack/ops/chg-2026-11-28-114-b1/*.
+# AGR-109: tests are the gate.
+
+## Inputs (live)
+- hermes-profiel-1: /opt/data/SOUL.md (13976 B), memories/MEMORY.md (230 B). hermes-profiel-3: /opt/data/SOUL.md (11378 B),
+  plugins/model-providers/family-cloud/cloud-SOUL.md. No USER.md on either; p3 memories/ empty.
+
+## Term list
+- Candidate extraction (b1_extract.py: capitalised mid-sentence words, short generic stoplist): 545 lines read, 102 candidates.
+- Wide list (candidates + person-note list termen-extra.txt + repo profile terms) = 134 terms:
+  positive control live p3 SOUL 66 lines, p3 cloud-SOUL 64, p1 SOUL 107; BUT test SOULs 51 (adult) and 64 (child) lines.
+- Overlap analysis (b1_overlap.py): 39 candidates hit a test SOUL; all are words of the shared child template / adult skills
+  (generic verbs, subject names, helpline names, two team-reviewer names in the shared template, a pronoun). 0 person-note terms.
+- Reduced list (b1_reconcile.py): candidates that occur in the repo's shared template/code (bin/, plugin/, service/,
+  content/*.txt|json; 48 files) removed = 68; person-note terms are never removed. Then 4 generic words removed by hand
+  (2 verbs, 2 "AI-" compounds; seen on test-SOUL lines only, test text is not family content). Kept 30 live terms.
+- FINAL list prompt-termen-live-114-final-20261129.txt: 63 terms (4 repo + 30 live + person notes), sha256 eafc96484a44.
+
+## Results with the FINAL list
+- Positive control, live p1 SOUL: 49 lines flagged (81 term hits, 6 date patterns).
+- Positive control, live p3 SOUL: 2 lines flagged (4 term hits, 1 age + 1 class pattern). < 18: see reconciliation.
+- Test adult SOUL (bin/test-prompts, sha256 88fae54b, 115 lines): exit 0 (0 term, 0 pattern).
+- Test child SOUL (sha256 140b2e29, 167 lines): exit 0 (0 term, 0 pattern).
+- Test child cloud-SOUL (bin/test-cloud-soul, sha256 bdbaf604): exit 0.
+- Negative control: 1-line list -> exit 2 (refusal, never a pass).
+
+## Reconciliation of 18 (ev chg-2026-11-28-112/02a, marker method) vs 2 (prompt-controle), counts only (b1_reconcile_counts.py)
+- live p3 SOUL 167 lines; test child SOUL 167 lines; only 4 lines differ between them.
+- The 18 marker lines (relationship/age/school/place/contact/health words): 15 are BYTE-EQUAL lines of the shared child
+  template (present identically in the test child SOUL, which Mack renders from the same function); 3 differ.
+- prompt-controle's 2 flagged live lines are both among the differing lines; 0 flagged lines are template lines.
+- Live-only tokens on the 4 differing lines (b1_difftokens.py): 7; found anywhere in either test SOUL: 1 = a possessive
+  pronoun (gender swap; 33 occurrences in the shared template, not in any person list). 0 family values carried over.
+- Conclusion: the 18 counted template wording (generic family-relationship words every child prompt carries); the person-
+  specific content of live p3 sits on 4 lines, all replaced in the test SOUL. A single list cannot both flag >=18 live lines
+  and pass the test SOUL, because 15 of those 18 lines are byte-equal in the test SOUL. Argus B1 alternative taken:
+  "the two counting methods are reconciled in writing, counts only". B1 pre-deploy: PASS (with this reconciliation).
+
+## Test delivery (assembled in scratch, assemble_delivery.py; SHA256SUMS sha256 a522b74c44a2)
+- Never copied: any family SOUL, cloud-SOUL, family-cloud settings.json, kennis bronnenlijst/collections, webeerlijk names.
+- Copied from live: p1 config.yaml (df792bfc) and p3 config.yaml minus the huiswerk plugin (669606dd) - both 0 term/pattern
+  hits; plugin code/data whose git blob exists in family-ai-cluster (generic) or public data (CBS places, IANA tlds, licences).
+- New/neutral: kennis instellingen (collection vakkennis-test, list from the made-up sources), webeerlijk names = the two
+  made-up test names, lesstof plugin 940681ce (Mack -lesstof) with collection lesstof-profiel-test-kind, family-cloud 54246efd
+  + test cloud-SOUL + settings (person profiel-test-kind, workspace_id EMPTY -> no cloud call; no CLOUD_API_KEY; no ledger mount).
+- Term scan of every non-code delivery file: 0 term hits except public lists (plaatsen.txt 1, tlds.txt 2); pattern hits only in
+  helpline texts (teksten.json 2), repo price date (settings.json 1), licence dates (BRONNEN.txt 3).
+- B1 part 2 (exit 0 on the bytes read back from the test pods) is a POST-DEPLOY step; until it passes no test session is minted.
+-- Heph

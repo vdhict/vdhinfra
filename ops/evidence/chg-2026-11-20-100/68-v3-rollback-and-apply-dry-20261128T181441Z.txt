@@ -1,0 +1,24 @@
+# chg-2026-11-20-100 v3 dry runs (Argus v3 181226Z C1/C2). Clean worktree 29708a7; rollback target 0a86b93 (live v2).
+admin JWT minted in-pod 2026-11-28T18:14:44Z for the existing admin user, expires +30 min, env only, length 247
+## pre state 2026-11-28T18:14:44Z
+function sha256 09ac130b67fdada7910010c73a3ec0c8fb0f669f3d6916665f6633a4b1e27ac4 active True global False
+hermes-agent-profiel-1 carries_action True block_sha256 183fdb4111d6
+hermes-agent-profiel-2 carries_action True block_sha256 d508dae8a9dc
+hermes-agent-profiel-3 carries_action True block_sha256 9200c91f5fdc
+hermes-agent-profiel-4 carries_action False block_sha256 None
+models_total 5 carriers_total 3
+leftover temp_accounts 0 test_chats 0 orphan_files 2
+## rollback DRY --terugdraaien-naar 0a86b93 (git show source 09ac130b)
+DRY POST /api/v1/models/model/update
+DRY toggle maak_document uit als geen model hem nog draagt
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+rollback dry exit=0
+## apply DRY (source 3ce89ee9)
+DRY POST /api/v1/functions/id/maak_document/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+DRY POST /api/v1/models/model/update
+apply dry exit=0

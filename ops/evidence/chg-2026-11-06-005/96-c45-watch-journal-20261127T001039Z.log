@@ -1,0 +1,58 @@
+watch start 2026-11-27T00:10:39Z (Mini), ssh agent -> sudo journalctl -f
+2026-11-27T01:10:10+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:10:10+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:15:20+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:15:20+01:00 vdhwslin01 idle-poweroff[56892]: idle-poweroff: KEEP: local input 255s ago < 3600s (AGR-114)
+2026-11-27T01:15:20+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:15:20+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:20:25+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:20:25+01:00 vdhwslin01 idle-poweroff[57879]: idle-poweroff: KEEP: local input 559s ago < 3600s (AGR-114)
+2026-11-27T01:20:25+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:20:25+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:25:29+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:25:29+01:00 vdhwslin01 idle-poweroff[59001]: idle-poweroff: KEEP: local input 863s ago < 3600s (AGR-114)
+2026-11-27T01:25:29+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:25:29+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:30:44+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:30:44+01:00 vdhwslin01 idle-poweroff[60015]: idle-poweroff: KEEP: local input 1179s ago < 3600s (AGR-114)
+2026-11-27T01:30:44+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:30:44+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:35:50+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:35:50+01:00 vdhwslin01 idle-poweroff[60997]: idle-poweroff: KEEP: local input 1485s ago < 3600s (AGR-114)
+2026-11-27T01:35:50+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:35:50+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:40:50+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:40:50+01:00 vdhwslin01 idle-poweroff[62153]: idle-poweroff: KEEP: local input 1785s ago < 3600s (AGR-114)
+2026-11-27T01:40:50+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:40:50+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:45:55+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:45:55+01:00 vdhwslin01 idle-poweroff[63135]: idle-poweroff: KEEP: local input 2089s ago < 3600s (AGR-114)
+2026-11-27T01:45:55+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:45:55+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:51:00+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:51:00+01:00 vdhwslin01 idle-poweroff[64210]: idle-poweroff: KEEP: local input 2395s ago < 3600s (AGR-114)
+2026-11-27T01:51:00+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:51:00+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T01:56:19+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T01:56:19+01:00 vdhwslin01 idle-poweroff[65352]: idle-poweroff: KEEP: local input 2713s ago < 3600s (AGR-114)
+2026-11-27T01:56:19+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T01:56:19+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T02:01:35+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T02:01:35+01:00 vdhwslin01 idle-poweroff[66362]: idle-poweroff: KEEP: local input 3029s ago < 3600s (AGR-114)
+2026-11-27T02:01:35+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T02:01:35+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T02:06:35+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T02:06:35+01:00 vdhwslin01 idle-poweroff[67307]: idle-poweroff: KEEP: local input 3330s ago < 3600s (AGR-114)
+2026-11-27T02:06:35+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T02:06:35+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+2026-11-27T02:11:40+01:00 vdhwslin01 systemd[1]: Starting Power off an idle team-started boot (never a boot Sander started)...
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: POWEROFF: started_by=team boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef uptime=48914s input_quiet=3635s runner_idle=none-this-boot
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: User agent is logged in on sshd.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: User sheijden is logged in on tty1.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: Please retry operation after closing inhibitors and logging out other users.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: 'systemd-inhibit' can be used to list active inhibitors.
+2026-11-27T02:11:40+01:00 vdhwslin01 idle-poweroff[68496]: idle-poweroff: KEEP: systemctl poweroff refused (inhibitor?)
+2026-11-27T02:11:40+01:00 vdhwslin01 systemctl[68580]: Alternatively, ignore inhibitors and users with 'systemctl poweroff -i'.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemd[1]: idle-poweroff.service: Deactivated successfully.
+2026-11-27T02:11:40+01:00 vdhwslin01 systemd[1]: Finished Power off an idle team-started boot (never a boot Sander started).
+watch ended rc=255 at 2026-11-27T01:12:32Z

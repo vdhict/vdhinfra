@@ -1,0 +1,52 @@
+# chg-2026-11-24-002 Larry 080542 push e09b6ed + re-stage bump, written 20261125T070919Z. STAGE ONLY: main and source/pka-trip-autopilot NOT moved; atlas/2026-11-25-trip-a20f3a5-bump left as is.
+## 1. push mack/2026-11-25-deploy-hardening (forge-push-cli-token.py, one-repo token, from ~/Code/pka-wires/trip-autopilot), 20261125T070704Z
+  remote mack/2026-11-25-deploy-hardening before: absent
+  minted admforgejo token chg-2026-11-24-002-push-20261125070704 (write:repository), value not shown
+  restricted token id 196 to repo id 20: rows 1
+  control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+  git push exit 0
+    remote: 
+    remote: Create a new pull request for 'mack/2026-11-25-deploy-hardening':        
+    remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...mack/2026-11-25-deploy-hardening        
+    remote: 
+    To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     * [new branch]      mack/2026-11-25-deploy-hardening -> mack/2026-11-25-deploy-hardening
+  token rows left: 0; restriction rows left: 0
+  token after delete: GET /api/v1/user -> HTTP 401
+  remote mack/2026-11-25-deploy-hardening after: e09b6ed470e0bce31d6bfbc9f97e83f150afe198 (expected e09b6ed470e0bce31d6bfbc9f97e83f150afe198) MATCH
+  exit=0
+## 2. staging branch atlas/2026-11-25-trip-e09b6ed-bump (scratch clone of forge-read cluster-wires)
+  commit 7b5b5b6127ea0ca1696779fbb854e04062b5169b, parent 73c860ad758651c29efd63eb69a8dbbdb9654667 (= forge main 73c860a); style of 103ff9c (lock only, author Hephaestus)
+   image/sources.lock | 6 +++++-
+   1 file changed, 5 insertions(+), 1 deletion(-)
+  + lines: 4 comment lines (commit ids, task ids, file names) + pin d164dfc -> e09b6ed470e0bce31d6bfbc9f97e83f150afe198; lock 8 rows, all 40-hex
+## checks on 7b5b5b6
+  cluster-wires tests (python3 -m unittest discover -s tests -t ., Python 3.15.2): Ran 156 tests in 36.507s OK
+  client filter v2: terms=373 range=73c860a..7b5b5b6 plus_lines=5 plus_hit=False msg_hit=False
+  gitleaks 8.30.1 73c860a..7b5b5b6: no leaks found
+## 3. push atlas/2026-11-25-trip-e09b6ed-bump (same route), 20261125T070824Z
+  remote atlas/2026-11-25-trip-e09b6ed-bump before: absent
+  minted admforgejo token chg-2026-11-24-002-push-20261125070825 (write:repository), value not shown
+  restricted token id 197 to repo id 20: rows 1
+  control push --dry-run VDHICT/cycle with the token: exit 128 (must be refused)
+  git push exit 0
+    remote: 
+    remote: Create a new pull request for 'atlas/2026-11-25-trip-e09b6ed-bump':        
+    remote:   https://forge.bluejungle.net/VDHICT/cluster-wires/compare/main...atlas/2026-11-25-trip-e09b6ed-bump        
+    remote: 
+    To https://forge.bluejungle.net/VDHICT/cluster-wires.git
+     * [new branch]      atlas/2026-11-25-trip-e09b6ed-bump -> atlas/2026-11-25-trip-e09b6ed-bump
+  token rows left: 0; restriction rows left: 0
+  token after delete: GET /api/v1/user -> HTTP 401
+  remote atlas/2026-11-25-trip-e09b6ed-bump after: 7b5b5b6127ea0ca1696779fbb854e04062b5169b (expected 7b5b5b6127ea0ca1696779fbb854e04062b5169b) MATCH
+  exit=0
+## readback ls-remote (forge-read) 20261125T070922Z
+  103ff9c5afe9f707811e207209ae0b46ba7eefa2	refs/heads/atlas/2026-11-25-trip-a20f3a5-bump
+  7b5b5b6127ea0ca1696779fbb854e04062b5169b	refs/heads/atlas/2026-11-25-trip-e09b6ed-bump
+  e09b6ed470e0bce31d6bfbc9f97e83f150afe198	refs/heads/mack/2026-11-25-deploy-hardening
+  a20f3a50d5a6dd19985a8b6b0c2831bd226b3655	refs/heads/mack/2026-11-25-hotelcheck-clean
+  73c860ad758651c29efd63eb69a8dbbdb9654667	refs/heads/main
+  066dbb667454bd98716f84fc6c5f3bc0c5d52e86	refs/heads/source/pka-trip-autopilot
+## open
+  C4 (cluster check on the image-pin commit): no image-pin commit exists yet; comes with the deploy commit. NOT done.
+  Finding for Mack: Mini ~/pka-trip-autopilot is a git-archive extract (rev-parse: not a git repository); the e09b6ed suite on a plain archive is FAILED (failures=2, test_deploy_script needs .git), so deploy-to-mini.sh e09b6ed would now stop red at its own remote suite step. Measured on archive here, not on the Mini (no deploy run).

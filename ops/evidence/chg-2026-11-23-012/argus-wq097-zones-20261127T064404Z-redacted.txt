@@ -1,0 +1,47 @@
+Argus verdict wq-097 (card tsk-2026-11-23-110): HA zones route (Mack 075819), commit 821f266 + zones_apply.py
+Measured 2026-11-27T06:44:04Z (date -u). AGR-109: tests are the gate. Read-only. No coordinates and no zone/city names in this file (personal data).
+
+LOCATED
+- 821f266738b8 in ~/Code/pka-wires/trip-autopilot (also in cluster-wires checkout); on forge only as branch mack/mini/2026-11-24-trip-autopilot-ha-zones
+  (ls-remote forge); NOT on main. 8 files +199 -109.
+- blobs @821f266: zones_apply.py c7c52b31, hawebsocket.py b9fcdf3f, zones.py 085fd4b3.
+- MISSING (cannot review, does not exist yet): the HA-side CronJob manifest, its HA user/token, its read key for cluster-wires-exchange.
+  grep zones_apply / HA_ADMIN / ha-zones in vdhinfra kubernetes/ + hack/ = 0 hits.
+- tests: python3 -s -m unittest tests.test_zones (export of 821f266) -> Ran 9, OK.
+
+PROBE (synthetic input, fake HA client, scratchpad only): zones_apply.apply(dry=False) with schema 1 and 502 entries
+  -> "creates sent: 502"; entry 1 passed unchanged: radius 10^8, latitude 999, passive True, icon 'mdi:<script>' (all True);
+  entry 2: 5000+ char name containing '{{' passed, radius -5 passed. WS kinds used: get_states, zone/create, zone/list.
+
+FINDINGS
+ F1 HIGH  no input validation: zones_apply.py:32-39 forwards name/lat/lon/radius/passive/icon from the exchange file straight to zone/create; no count limit,
+          no key set check, no bounds, no allowlist (probe above). A zone placed on/near home with a small radius can flip person state away from "home"
+          and break presence automations; a huge radius/negative values/long names are accepted.
+ F2 HIGH  writers of zones/ha-zones-wanted.json = holders of the SHARED exchange-rw key (cluster-wires deploy/make-secrets.sh:68; mounted by wires voetbal,
+          travel-vdh, tennis, ortho, trip-autopilot, school: deploy/wires/*/externalsecret.yaml) + forge writers of VDHICT/cluster-wires-exchange + readers of
+          1Password item cluster-wires. The file is untrusted input; with F1 any of 6 internet-facing wires can create arbitrary HA zones.
+ F3 MEDIUM token: zone/create needs an HA admin (changes.jsonl:6170, non-admin mypka-team refused by design). HA tokens cannot be scoped: the LLAT can do
+          everything in HA. zones_apply.py:4,26,51 asks for HA_ADMIN_TOKEN; hawebsocket.HAClient.call accepts any message type.
+ F4 MEDIUM get_states (:30) pulls every entity state (incl. person/device_tracker positions) into the pod just to find YAML zones.
+ F5 MEDIUM rollback: create-only, no delete path; state file default is relative 'ha-zones-applied.json' (:47) = lost in a CronJob pod -> created ids lost.
+          Icon is NOT a safe selector: the owner's fixed airport zone (chg-2026-11-23-012) uses the same icon.
+ F6 MEDIUM logs carry destination names: :43 emit created=[names], readback_missing; :44 HAError text with names; :51 prints result incl. would_create names;
+          zones.py tick emits zones=[names] too. log.scrub redacts only "lat, lon" strings and keys ref/code/..; names pass. Coordinates: not logged by the applier.
+ OK       dry-run is the default (--no-dry-run needed); create-only; HAClient refuses userinfo in URL, caps frames 8 MiB, error codes whitelisted (SAFE_CODES).
+
+VERDICT: NO-GO as is (qa_failed). GO when all of:
+ Z1 Applier validates the whole file and fails closed before any HA call: size <= 64 KiB, exact top-level keys, schema 1, source 'trip-autopilot', exact zone keys,
+    <= 40 zones; name must be a key of the vendored city table; lat/lon taken from (or equal within 0.001 to) that table; radius exactly the table radius
+    (15000); passive False; icon fixed. Unknown city = refuse + RED + handoff (manual zone), never geocode on the HA side.
+ Z2 Distance guard: refuse any zone whose centre lies within 50 km of an existing zone not created by this job (computed in memory, never logged); max 5 creates per run.
+ Z3 Dedicated HA admin user for this job only (not owner, not mypka-team, never re-admin mypka-team), LLAT via ExternalSecret into this CronJob only, env not argv;
+    client-side call allowlist {zone/list, zone/create} with a test that zone/update, zone/delete, call_service, get_states raise; drop get_states (F4).
+ Z4 Read the exchange with its OWN read-only deploy key on cluster-wires-exchange, never the shared exchange-rw key; CNP egress only HA service :8123 + forge ssh + DNS;
+[line 40 redacted by Atlas 2026-11-27: client term; original kept out of repo]
+ Z5 Each run: dry + validation, live only if both pass, then readback via zone/list (count only). First live run attended by Atlas.
+ Z6 State file persisted (small PVC or ConfigMap written by the job); reviewed rollback script deletes ONLY ids in that state file, dry run first, readback count.
+ Z7 Logs and job output: counts and HA zone ids only, no names, no coordinates (applier and zones.py tick); a test asserts no table name appears in output.
+ Z8 Delta review of the fix commit + the CronJob manifest before it goes live (one review, then tests are the gate).
+Residual after Z1-Z8 (accepted, low): a holder of the shared key can still request allowlisted city zones at 15 km far from home; admin LLAT exists in one pod.
+— Argus
+ERRATUM 06:48Z (appended): Z2 reads 'within 50 km of zone.home or of any zone whose name is not a key of the city table' (so hand-made city zones from the table do not block neighbours; the owner's fixed zones and home do).

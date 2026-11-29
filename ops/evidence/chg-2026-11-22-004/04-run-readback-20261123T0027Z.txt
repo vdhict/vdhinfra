@@ -1,0 +1,20 @@
+chg-2026-11-22-004 - readback after DSM 7.3.2-86009 Update 6 (Mon 23-11).
+
+D gate: 5001 closed 00:22:08Z (reboot); DSM login + getinfo "DSM 7.3.2-86009 Update 6" at 00:24:20Z (uptime 70 s). Total NAS outage ~3 min.
+  volume_1 normal, pool reuse_1 normal (scrub schedule_done, no resync/repair), disks 8/8 normal; NFS enabled; minio export rule identical to pre-state
+  (client *, rw, async, root_squash root, insecure, crossmnt, sys). Server check available=false.
+E scale-up: minio scaled 1 at 00:24:3xZ, Running on node01; LB /minio/health/ready 200 at 00:25:14Z (one 000 at 00:25:10Z while the LB warmed);
+  in-cluster svc live 200 ready 200; signed ListBuckets (cluster credential, not printed): 7 buckets cnpg-backups, family-ai-volsync, forge-backups,
+  forge-volsync, mac-mini-backups, thanos, volsync (plan listed 6; family-ai-volsync was added after the plan).
+  plex radarr readarr calibre qbittorrent music-assistant scrypted scaled 1, all rolled out 00:25:56Z. 8 HelmReleases resumed, all Ready, not suspended (00:26:32Z).
+F readback (00:26:42-00:27:19Z):
+- NFS from pods (ls of the NFS mount, 0 errors): plex/radarr/readarr /media (MULTIMEDIA) 16 entries; calibre CalibreBooks 1; qbittorrent DS_Download 7;
+  music-assistant MUSIC 1; scrypted /volume1/cluster/scrypted 1. MinIO PVC minio-nfs Bound.
+- DSM: Update 6, uptime 236 s. Packages 33, running 30, identical set to pre-state (0 missing, 0 new).
+- C8: OAuthService stays stopped = decided new state (Larry 22-11 070416: stays off, nobody uses it). QuickConnect enabled + 4 permissions unchanged
+  (separate card tsk-2026-11-22-108). Upgrade.Setting unchanged (hotfix, Sun+Wed 05:05, smart_nano true). enable_spdy true (unchanged). 22 shares. ABB task 2 listed.
+  nas.vdh.lan -> 172.16.2.246 (Mini resolver and UDM).
+- End to end: VolSync family-ai/hermes-profiel-1 lastSyncTime 2026-11-23T00:25:18Z Successful (after the reboot, to MinIO on the NAS).
+  CNPG ContinuousArchiving True again: postgres16 00:25:23Z, forge-pg 00:26:00Z. Blackbox LAN probe for the NAS up=1.
+- Still to see (morning): 03:00 claude-backup, 03:30/04:10 CNPG base backups, 04:30 offsite mirror, 17/17 VolSync after the next hours.
+DSM session logged out. Run finished 00:27Z = 01:27 local, before the 02:25 hard stop. No sound, no notification, no power action.

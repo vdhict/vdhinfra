@@ -1,0 +1,77 @@
+inventory update.* on, measured 2026-11-22T13:40Z (REST /api/states, 116 update entities, 36 on)
+update.0xa4c138909e11e8e9 421410437 -> 423114373
+update.0xa4c138935509f13a 421410437 -> 423114373
+update.0xa4c138bdc1d57e65 421410437 -> 423114373
+update.afvalbeheer_update v6.5.40 -> v6.5.41
+update.auto_backup_update v1.9.0 -> v1.9.1
+update.bubble_card_update v3.4.1 -> v3.4.3
+update.calendar_card_pro_update v4.2.0 -> v5.3.0
+update.clock_weather_card_update v2.9.6 -> v3.1.0
+update.config_template_card_update 1.3.6 -> 2.3.0
+update.evcc_solar_charging_update 2026.10.2 -> 2026.11.2
+update.expander_card_update 7.3.3 -> 7.3.7
+update.flightradar24_update v2.3.0 -> v2.6.0
+update.google_find_my_device_update v1.7.14 -> 1.9.0
+update.kiosk_mode_update v14.2.1 -> v16.0.0
+update.material_you_utilities_material_design_3_color_theme_generation_and_component_modification_update 2.1.26 -> 2.2.1
+update.microsoft_365_calendar_update v1.11.2 -> v1.14.0
+update.mushroom_update v5.2.3 -> v5.3.0
+update.music_assistant_queue_actions_update v0.10.4 -> 0.11.0
+update.navbar_card_update v1.6.1 -> v1.8.0
+update.powercalc_update v1.26.0 -> v1.27.0
+update.scrypted_update 1486ca3 -> f67c504
+update.simple_tabs_card_update v1.5.0 -> v1.6.0
+update.sonos_achtertuin_firmware 2.0.1 -> 2.1.1
+update.sonos_arc_ultra_firmware 2.0.0 -> 2.1.1
+update.sonos_bartafel_firmware 2.0.0 -> 2.1.1
+update.sonos_card_update v10.8.5 -> v10.10.3
+update.sonos_eetkamer_firmware 2.0.0 -> 2.1.1
+update.sonos_keuken_firmware 2.0.0 -> 2.1.1
+update.sonos_play_1_firmware 2.0.1 -> 2.1.1
+update.sonos_sub_firmware 2.0.0 -> 2.1.1
+update.sonos_surround_linksachter_firmware 2.0.1 -> 2.1.1
+update.sonos_surround_rechtsachter_firmware 2.0.0 -> 2.1.1
+update.vdhnas01_dsm_update DSM 7.3.2-86009 Update 5 -> DSM 7.3.2-86009 Update 6
+update.verlichting_schuur_firmware 2.0.0 -> 2.1.1
+update.weather_card_extended_update 1.2.1 -> 1.3.0
+update.zonneplan_update 2026.8.1 -> 2026.10.0
+
+GitHub release dates (published_at):
+update.simple_tabs_card_update 2026-11-17T13:29:48Z 
+update.evcc_solar_charging_update 2026-11-17T13:08:41Z 
+update.kiosk_mode_update 2026-11-11T14:25:00Z BREAKING
+update.navbar_card_update 2026-10-27T16:43:29Z 
+update.weather_card_extended_update 2026-10-19T16:13:53Z 
+update.afvalbeheer_update 2026-11-11T07:52:16Z 
+update.auto_backup_update 2026-10-07T07:55:03Z 
+update.clock_weather_card_update 2026-11-01T15:38:59Z BREAKING
+update.expander_card_update 2026-11-07T19:50:30Z 
+update.music_assistant_queue_actions_update 2026-11-17T18:38:46Z 
+update.microsoft_365_calendar_update 2026-11-05T14:27:58Z 
+update.mushroom_update 2026-11-12T13:38:56Z 
+update.flightradar24_update 2026-11-19T15:30:59Z 
+update.powercalc_update 2026-11-06T13:35:36Z 
+update.bubble_card_update 2026-10-31T13:37:46Z 
+update.calendar_card_pro_update 2026-11-16T20:33:13Z 
+update.sonos_card_update 2026-11-18T21:52:47Z 
+update.google_find_my_device_update 2026-11-11T21:02:58Z BREAKING
+update.material_you_utilities_material_design_3_color_theme_generation_and_component_modification_update 2026-11-22T08:44:52Z 
+update.config_template_card_update 2026-11-20T04:53:31Z 
+update.zonneplan_update 2026-10-28T18:07:13Z 
+
+release notes, 3 cards (fetched via script file after a declined inline loop, AGR-097 dialog-guard):
+=== punxaphil/custom-sonos-card (installed v10.8.5)
+v10.10.3 2026-11-18 
+v10.10.2 2026-11-18 
+v10.10.0 2026-11-18 
+v10.9.2 2026-11-18 
+v10.9.1 2026-11-07 
+v10.9.0 2026-11-06 
+v10.8.6 2026-11-02 
+=== Thyraz/weather-forecast-extended (installed 1.2.1)
+1.3.0 2026-10-19 
+=== Nerwyn/material-you-utilities (installed 2.1.26)
+2.2.1 2026-11-22 
+2.2.0 2026-11-16 
+2.1.28 2026-11-05 
+2.1.27 2026-10-15 

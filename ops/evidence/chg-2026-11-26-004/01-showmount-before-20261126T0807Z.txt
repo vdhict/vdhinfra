@@ -1,0 +1,9 @@
+# chg-2026-11-26-004 showmount before, measured 2026-11-26T08:07:35Z from Mini
+Exports list on 172.16.2.246:
+/volume1/minio                      *
+/volume1/cluster                    172.16.2.0/23
+/volume1/MULTIMEDIA                 172.16.2.0/24
+/volume1/clusterbackup              172.16.2.0/255.255.254.0
+/volume1/RESOURCES                  172.16.2.0/24
+/volume1/DATA                       172.16.2.0/24
+/volume1/BACKUP                     172.16.2.0/24

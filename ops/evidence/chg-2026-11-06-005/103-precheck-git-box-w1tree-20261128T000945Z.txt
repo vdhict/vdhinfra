@@ -1,0 +1,39 @@
+measured 2026-11-28T00:09:45Z on vdhmini01 (k8s-engineer, wq-119/wq-157 night re-run)
+origin/main 6280d7cb145f2a017cf2c7b1bedf93468daaca33
+3c161679 ancestor of origin/main: yes
+files changed 3c161679..origin/main under hack/forgejo-runner/vdhwslin01:
+(end)
+provision.sh@3c161679 493920901a796e659b537cb914da57c9c5777ff9d55d56f2cd8673f168de5f37
+src/idle-poweroff.sh@3c161679 2c593c919e340c9150cd4b1a42e8f41178359ee671d9d9cde67ac76e1f0152a6
+sudo-window/vdh-provision-tonight@3c161679 6e44004b160c5113d42e443411d412e98b5e5483436c2610e8a2a2dadea9a2b8
+provision.sh@origin/main 493920901a796e659b537cb914da57c9c5777ff9d55d56f2cd8673f168de5f37
+src/idle-poweroff.sh@origin/main 2c593c919e340c9150cd4b1a42e8f41178359ee671d9d9cde67ac76e1f0152a6
+sudo-window/vdh-provision-tonight@origin/main 6e44004b160c5113d42e443411d412e98b5e5483436c2610e8a2a2dadea9a2b8
+clean worktree: scratchpad/wq157run/wt
+measured 2026-11-28T00:09:11Z worktree 6280d7cb145f2a017cf2c7b1bedf93468daaca33 porcelain=0
+== build.sh --check
+provision.sh is in sync
+rc=0
+== pin.sh --check
+install-window.sh pins in sync
+rc=
+== idle-poweroff.test.sh
+idle-poweroff tests: 57 passed, 0 failed
+== mutation
+idle-poweroff mutation: 6 killed, 0 survived
+== box state (nc only)
+box 22 open
+box 2222 closed
+control 172.16.2.84:50000 open
+box 2026-11-28T00:09:49Z
+started_by=team
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+via=initramfs-ssh-unlock
+uptime_at_unlock=27.77
+boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef uptime 131602.62
+installed (pre-run):
+8499cdd137842fe51ecb41ad7cf76a52a6b54b90ef3d37800117decf8d5f307c  /usr/local/sbin/vdh-provision.sh
+2ff6417c9055c64d75521e44e78c5d68bbc2dd8812fe9460825ac0dae99c8ee7  /usr/local/sbin/vdh-provision-tonight
+70a106508f60fee769ef10b469b6ad3657f979bb75bc36d73e89e90c81962a34  /usr/local/libexec/vdh-runner/idle-poweroff
+timer active/enabled sampler active runner active
+note: same team boot as 27-11 (boot_id 6ace3283), not woken tonight; no WoL used.

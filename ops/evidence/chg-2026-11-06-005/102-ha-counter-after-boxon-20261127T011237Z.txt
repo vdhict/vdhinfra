@@ -1,0 +1,12 @@
+measured 2026-11-27T01:12:37Z (Mini), REST GET only
+counter.vdhwslin01_team_boots state=0 last_changed=2026-11-26T23:00:00.495688+00:00
+box still on (no off readback possible):
+box 22 open
+box 2222 closed
+control 127.0.0.1:22 open
+boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef timer active sampler active
+ 1 1000 sheijden seat0 1556  user    tty1 no -
+17 1001 agent    -     37769 manager -    no -
+ 2 1000 sheijden -     1576  manager -    no -
+30 1001 agent    -     38142 user    -    no -
+40 1001 agent    -     68813 user    -    no -

@@ -1,0 +1,8 @@
+chg-2026-10-05-031 wq-117: review of R2 test fix bbafd6e (Mack). Measured 2026-11-27T17:38:41Z. AGR-109: tests are the gate. Heph.
+Brief scope: ONE test file, the R2-2 / SEC-14 hunk replacing mkdtempSync(tmpdir()) with a fixed non-/tmp path. Any other file = stop.
+Input: bundle ~/mypka-handoff/mack-pp-wq117-r2-bbafd6e.bundle sha256 255533dbcfe8135f0d88ba2110d52bfb23e135d37c6f4e6dc6289c68762dc2f1 (= .sha256 file, match);
+  git bundle verify okay; head bbafd6ec5cfbe2ece1eb662b48d40969c5f2a6af, parent 1318d6e805fdb5f71103b013eb0ff3ed501a9c33 (= forge mack/2026-11-27-podman-rootless head via forge-read), 1 commit.
+DIFF 1318d6e..bbafd6e (--stat): 1 file +3/-1: test/list-owner-identity.test.ts; no create/delete/mode change.
+HUNK @@ -59 (SEC-14 list-owner test): PP_DATA_DIR mkdtempSync(join(tmpdir(),'pp-lo-')) -> '/srv/pp-data' + 2 comment lines; assertion (ConfigError matching PP_ROSTER_OPERATOR_AUTH=asserted) unchanged.
+  No src change. Imports mkdtempSync/tmpdir still used once elsewhere in the file (no unused import).
+RESULT: IN SCOPE, PASS, proceed to push to new branch mack/2026-11-27-wq117-r2-r5.

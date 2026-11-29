@@ -1,0 +1,81 @@
+# Argus review: showcase bundles (tsk-2026-11-28-202/203/204), on chg-2026-11-28-114 (owner-signed test profiles).
+# Stamp 20261128T175141Z (date -u). Read-only; scratch clone of family-ai-cluster + git bundles. No names, no secrets, no chat content.
+# AGR-109: tests are the gate. Earlier terms that carry over: argus-bundle-20261128T165059Z (B1-B12), argus-dlfix-v2* (V1-V6).
+
+## Measured
+- Bundle 2 diffs == branch deltas: git diff 2fd1efa..foto tip 0579ecc sha256 4f6e25a4 == bundled; 305f8f1..cloudgrens tip e3ef764 7d6dd992 == bundled.
+- Bundle 1: git diff 0a86b93..fc5b7a7 = f5dcc768 != bundled f6f57bb2. Restricted to the 11 files in the .diff = f6f57bb2 (match). The
+  difference is eval/schermtest.py, schermtest_omgeving.py, schermtest-taken.json (947 lines, the schermtest line, disclosed in the
+  letter, NOT in the .diff). Skimmed: a cloud judge (`--beoordelaar codex`, subprocess codex exec) can be fed screen output -> S1.
+- Excel formula guard, isolated uv openpyxl 3.1.5: cells "=HYPERLINK(..)", "+cmd|..", "@SUM(1)", "-1+1" with data_type "s" ->
+  sheet1.xml formula tags 0, string cells 4; negative control "=1+1" default -> 1 formula tag. Guard is real.
+- Family first names: 9 occurrences in the bundle-1 .diff (README context + tests/test_startscherm.py added lines); 0 in the Codex
+  prompt (review-codex-uitvoer.txt does not contain test_startscherm) -> nothing family-named went to the cloud reviewer. Counted, not printed.
+- Cloud route (cloudgrens plugin): wire_is_public scans EVERY message (all roles, history included) for PRIVATE_HEADINGS; cloud_request
+  drops all system messages and sends only the pinned cloud SOUL. So the new heading keeps any request that still carries the
+  description local; and the WAT JE KUNT block (contains the profile's first name) never reaches the cloud wire.
+- prepare_upload: raw HEIC is never stored (worker refuses -> 400; storage wrapper sanitize() refuses HEIF). Raw HEIC (with GPS) is
+  sent to the Studio worker even when HEIC is off; the worker refuses before writing a temp file.
+
+## Bundle 1 (startscherm + maak_document v1.2.0): GO WITH CONDITIONS
+- Excel: PASS (above). No hyperlinks, no external refs, creator "Mijn AI". Residual: a family member re-saving as CSV re-opens
+  injection in other tools - accepted, text-only cells is the industry fix. PowerPoint: PASS - plain runs only, links rendered as text
+  (no clickable URLs on a child's slide), no images/OLE, core props neutral, MAX_DIAS 60, cells capped at 300 chars.
+- Startscherm: PASS on mechanism (vendor meta.suggestion_prompts + params.system, read-back exit 1, foreign suggestions kept).
+S1 Test profiles only: run bin/owui-startscherm ONLY with explicit --model <test-id>=Test:<rol> (without --model it reads
+   content/profiles and writes profiles 1-3). --dry-run first, then real, then --verify-only exit 0. schermtest-live only with the
+   test accounts; `--beoordelaar codex` only on synthetic test-profile output, never on a family session.
+S2 "bijlage_tekst" (in nu_aan) promises Excel and PowerPoint READING; that only exists after bundle 2. Until bundle 2 is live on the
+   same profile, drop "Excel, PowerPoint" from that sentence or split a key `kantoor_lezen`. The block must never promise more than measured.
+S3 Child block: "bied dan wel de beste omweg aan" - for kind, the way round for web/beeld/agenda must be "vraag een ouder", not another
+   site/tool. Fix in kunnen.json (kind variant) before profiles 2/3.
+S4 Known gap (not new, DOCUMENTEN has it too): on cloud turns of profiles 2/3 the system text is replaced by cloud-SOUL, so the
+   honesty block is absent there. Before 2/3: add a name-free capability block to cloud-SOUL (re-pin sha, term-list check exit 0)
+   or accept in writing that cloud turns may overpromise.
+S5 Merge with v3 (V1-V3 + profile 4), v2 live = 09ac130b: do NOT ship v1.2.0 on its own to any profile that has v3. Rebase
+   v1.2.0's commits (7291864, 043f6ea, fc5b7a7 maak_document/tests parts) ONTO the v3 tip, bump to 1.3.0; keep from v3: V1
+   Chats.is_chat_owner check in _link_in_antwoord, V2 is_saved_chat_id, V3 negative group tests + exact TOEGESTANE_GROEPEN incl.
+   profile 4 and the test group. Proof before the function update: grep shows is_chat_owner, is_saved_chat_id and the V3 tests in
+   the merged file; full test_maak_document + mutation run green (V1-V3 mutants caught); git diff 09ac130b..merged touches only the
+   v3 + v1.2.0 hunks. Same function id, updated via the existing route; owui-document --verify-only after.
+S6 Synthetic names in tests/test_startscherm.py (repo hygiene; the repo is private, low).
+
+## Bundle 2 (bijlagen + cloud boundary): GO WITH CONDITIONS (describe + Office readers on TEST profiles); HEIC stays OFF
+- Cloud boundary: PASS in code + tests (4 new, school suite 51 OK, 18 pre-existing reds identical). Ship ONLY together with the
+  overlay/worker change; deploy order: plugin first, then worker/overlay. If the plugin is not live, describe must stay off.
+C1 HEIC: CONFIRMED OFF (OWUI_ATTACHMENT_HEIC default 'uit'; heic_naar_jpeg raises Weigering('heic') first). Profile is weak:
+   (allow file-read*) minus /Users only, and a write regex matching any file directly in every /private/var/folders/*/*/T/. NO-GO to
+   'sandbox' until: allow-list profile from a sandbox trace ON the Studio, write only to a pre-created scratch path, reads limited to
+   system frameworks + own dir, then my re-review with its tests. Optional: overlay refuses HEIC locally while off (no GPS HEIC on the wire).
+C2 Live boundary test on the test child profile with school_attachments_cloud on: (a) photo without text -> route log 'studio';
+   (b) FOLLOW-UP turn without new attachment -> still 'studio' (proves the marked text rides in history/Hermes view); (c) photo
+   with text -> unchanged decision. Any 'cloud' on (a)/(b) = stop, roll back.
+C3 Describe prompt (child safety + privacy): remove "waar lijkt het" (location guessing defeats the GPS strip); add: never guess who
+   a person is, their age or where it is; nudity/violence/injury -> one neutral line, no detail. Test with synthetic images; plus a
+   text fixture that a description line with a crisis phrase triggers crisis_turn/gezin as user text.
+C4 Office readers (in the open-webui process, Codex point 4 partly open): before profiles 1-3: a concurrency slot (1-2 parses at
+   once, like DECODE_SLOTS); lower ZIP_MAX_TOTAL to <=50 MB and ZIP_MAX_PART <=20 MB; iter_rows(max_col=XLSX_MAX_COLS); tests with a
+   billion-laughs xlsx and pptx part (refused or bounded) and a measured peak RSS of the worst allowed file below the pod limit.
+   .xlsm/.pptm stay outside (good); hidden/veryHidden skipped (good); data_only values, no formulas evaluated (good).
+C5 Studio: verify /usr/bin/sips + sandbox-exec presence only (read), restart worker, describe model is local (StudioReader refuses
+   'cloud' names, Ollama on 127.0.0.1) - readback of one described synthetic photo.
+
+## Before ANYTHING reaches profiles 1-3 (both bundles)
+- Test profiles exist per chg-114 with B1-B12 met; schermtest-live green on them for each key added to --kan; S1-S5, C2-C4 met with
+  evidence; HEIC not enabled; canary = one adult profile first, kids (2/3) last and only after C2(b) and C3 are green.
+
+## Bundle 3 (decisions only)
+- Webhook via ENABLE_RAG_LOCAL_WEB_FETCH=true: NO. It turns off Open WebUI's SSRF guard for every user and every fetch (web/RAG
+  included), so the pod could reach in-cluster services. A NetworkPolicy cannot narrow an app-level switch. Alternative: no user
+  webhooks; an Atlas-owned in-cluster relay (CronJob) reads automation-created chats via the admin API and pushes a CONTENT-FREE
+  notice ("er staat een herinnering klaar") to ntfy/HA, night silence honoured. features.automations on the adult test group only: GO.
+- STT server on the Studio: acceptable pattern (Caddy https, token from 0600 file, local MLX model). New token = owner yes first.
+  Plus: bind to the worker address only, no audio/text logging or persistence, max duration/size, kids' voices only with consent.
+- Kid web search via a second SearXNG with safe_search 2: GO in principle, conditions: separate instance reachable only from the
+  child profiles; force safesearch=2 at a proxy (SearXNG lets a request param override the default); snippets only, no page fetch
+  for kids (fetch bypasses safe search); test with benign probe queries; own Argus review when built (new service).
+- Pyodide, image generation, calendar: not reviewed here; image generation for kids and calendar (owner's Google login, named stop) need their own review.
+
+VERDICT: Bundle 1 GO WITH CONDITIONS (S1-S6). Bundle 2 GO WITH CONDITIONS (C1-C5), HEIC NO-GO until C1. Bundle 3: webhook-via-
+local-fetch NO; STT and kid search acceptable with the listed conditions and owner yes for the new token.
+- Argus

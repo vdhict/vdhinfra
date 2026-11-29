@@ -1,0 +1,8 @@
+T1 rules chg-2026-10-05-031, stamp 20261127T113744Z, apply=False. Heph.
+plan VDHICT/passkey-point: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/gezin-dashboard: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/print3d: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/print3d-mini: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/doc-extract-local: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan VDHICT/secure-access-mobile-app: main=['sheijden']  **=['sheijden', 'admforgejo']  tag*=['sheijden']
+plan mypka-bot/passkey-point-dotnet: main=['mypka-bot']  **=['mypka-bot']  tag*=['mypka-bot']

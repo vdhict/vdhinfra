@@ -1,0 +1,6 @@
+pre: 1 sched, 1 spec, actions unit rows 1
+pre has_actions: True HTTP 200
+PATCH HTTP 403 has_actions: None msg: user should be an owner or a collaborator with admin write of a repository
+readback has_actions: True HTTP 200
+token rows left: 0 ; after delete GET /user HTTP 401
+post: 1 sched, 1 spec, actions unit rows 1

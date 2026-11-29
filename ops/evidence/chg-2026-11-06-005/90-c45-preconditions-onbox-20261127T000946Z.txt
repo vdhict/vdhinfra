@@ -1,0 +1,99 @@
+measured 2026-11-27T00:09:46Z (Mini); read-only on box
+box date 2026-11-27T00:09:46Z epoch 1795738186 uptime 45199.93 boot_id 6ace3283-f955-44d2-914a-e81aaf4d01ef
+== sessions
+ 1 1000 sheijden seat0 1556  user    tty1 no -
+14 1001 agent    -     37645 user    -    no -
+15 1001 agent    -     37650 manager -    no -
+ 2 1000 sheijden -     1576  manager -    no -
+-- 1: Name=sheijden TimestampMonotonic=29711462 Seat=seat0 Remote=no Service=sddm-autologin Class=user 
+-- 14: Name=agent TimestampMonotonic=45199840067 Seat= Remote=yes Service=sshd Class=user 
+-- 15: Name=agent TimestampMonotonic=45199858777 Seat= Remote=no Service=systemd-user Class=manager 
+-- 2: Name=sheijden TimestampMonotonic=29779028 Seat= Remote=no Service=systemd-user Class=manager 
+== PCM RUNNING count (expect 0)
+0
+== PCM status file count
+15
+== input state (expect none: sampler not installed)
+cat: /run/vdh-input/state: No such file or directory
+== runner
+active
+total 60
+drwxr-xr-x  2 runner runner   120 Nov 26 12:40 .
+drwxr-xr-x 30 root   root     720 Nov 27 00:48 ..
+srw-------  1 runner runner     0 Nov 26 12:40 docker.sock
+-rw-r--r--  1 runner runner    11 Nov 26 12:40 last-job-end
+-rw-------  1 runner runner     5 Nov 26 12:40 qemu.pid
+-rw-r--r--  1 runner runner 53073 Nov 26 13:00 vm-console.log
+last-job-end 1795693209 age 44977s
+== wq-156: processes of users other than root/system daemons (user,pid,etime,comm)
+USER             PID    PPID     ELAPSED COMMAND
+agent          37650       1       00:00 systemd
+agent          37652   37650       00:00 (sd-pam)
+agent          37667   37645       00:00 sshd-session
+agent          37668   37667       00:00 bash
+agent          37705   37668       00:00 ps
+agent          37706   37668       00:00 awk
+agent          37707   37668       00:00 grep
+runner          1530       1    12:32:50 bash
+runner          3813    1530    12:29:34 qemu-system-x86
+runner          3904    1530    12:29:26 bash
+runner          3906    3904    12:29:26 ssh
+runner          3913    1530    12:29:25 forgejo-runner
+runner          3914    1530    12:29:25 bash
+sheijden        1576       1    12:32:50 systemd
+sheijden        1578    1576    12:32:50 (sd-pam)
+sheijden        1591    1576    12:32:50 dbus-broker-lau
+sheijden        1592    1591    12:32:50 dbus-broker
+sheijden        1593    1576    12:32:50 pipewire
+sheijden        1594    1576    12:32:50 wireplumber
+sheijden        1596    1576    12:32:50 pipewire-pulse
+sheijden        1597    1576    12:32:50 gnome-keyring-d
+sheijden        1606    1556    12:32:50 sh
+sheijden        1643    1576    12:32:49 waitpid
+sheijden        1644    1606    12:32:49 systemctl
+sheijden        1650    1576    12:32:49 bt-agent
+sheijden        1715    1576    12:32:49 start-hyprland
+sheijden        1720    1715    12:32:49 Hyprland
+sheijden        1768    1720    12:32:48 omarchy-launch-
+sheijden        1771    1720    12:32:48 omarchy-hyprlan
+sheijden        1772    1720    12:32:48 udiskie
+sheijden        1773    1720    12:32:48 herdr
+sheijden        1782    1768    12:32:48 quickshell
+sheijden        1806    1720    12:32:48 Xwayland
+sheijden        1812    1576    12:32:48 gvfsd
+sheijden        1818    1576    12:32:48 gvfsd-fuse
+sheijden        1830    1576    12:32:48 at-spi-bus-laun
+sheijden        1837    1830    12:32:48 dbus-broker-lau
+sheijden        1838    1837    12:32:48 dbus-broker
+sheijden        1894    1576    12:32:48 at-spi2-registr
+sheijden        1916    1576    12:32:47 systemd-inhibit
+sheijden        1921    1576    12:32:47 omarchy-crash-w
+sheijden        1922    1576    12:32:47 fcitx5
+sheijden        1926    1576    12:32:47 owed
+sheijden        1927    1576    12:32:47 voxtype
+sheijden        1930    1921    12:32:47 journalctl
+sheijden        1931    1921    12:32:47 omarchy-crash-w
+sheijden        1933    1576    12:32:47 uwsm
+sheijden        1935    1916    12:32:47 omarchy-system-
+sheijden        1936    1576    12:32:47 xdg-desktop-por
+sheijden        1937    1935    12:32:47 dbus-monitor
+sheijden        2006    1576    12:32:47 xdg-permission-
+sheijden        2034    1576    12:32:47 xdg-document-po
+sheijden        2061    1576    12:32:47 xdg-desktop-por
+sheijden        2111    1927    12:32:47 voxtype-osd-gtk
+sheijden        2160    1576    12:32:47 xdg-desktop-por
+sheijden        2318    1782    12:32:47 python3
+sheijden        2320    1782    12:32:47 inotifywait
+sheijden        2510    1782    12:32:46 inotifywait
+sheijden        2556    1773    12:32:46 bash
+sheijden        2701    1771    12:32:46 socat
+sheijden        2966    1782    12:32:46 wl-paste
+sheijden        2969    1782    12:32:46 wl-paste
+sheijden        3549    1576    12:30:16 socat
+== qemu/runner VMs
+3813 qemu-system-x86_64 -name vdh-job-vm -machine q35,accel=kvm,smm=off -cpu host -no-reboot -smp 12 -m 24G -nodefaults -no-user-config -display none -vga none -serial file:/run/forgejo-runner/vm-console.log -drive file=/var/lib/forgejo-runner/vm/job.qcow2,if=virtio,format=qcow2,discard=unmap -netdev user,id=n0,ipv6=off,hostfwd=tcp:127.0.0.1:40022-:22 -device virtio-net-pci,netdev=n0 -device virtio-rng-pci -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny -pidfile /run/forgejo-runner/qemu.pid
+== pka-run claim files
+ls: cannot access '/run/pka-run*': No such file or directory
+ls: cannot access '/run/user/1001/pka*': No such file or directory
+ls: cannot access '/home/agent/.pka*': No such file or directory
+ls: cannot access '/var/lib/pka*': No such file or directory

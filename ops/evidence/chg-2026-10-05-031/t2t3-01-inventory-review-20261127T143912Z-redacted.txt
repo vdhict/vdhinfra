@@ -1,0 +1,34 @@
+chg-2026-10-05-031 wq-166 tsk-2026-11-27-108: T2+T3 bundles (Mack handoff 153552) - inventory (step 1) + diff review (step 3). READ-ONLY. Measured 20261127T143912Z (date -u). Heph.
+Sources: forge DB via CNPG primary forge-pg-2 (read-only txn), git bundle verify/list-heads + git diff --name-only in ~/.team-work/t2t3/<repo>, git remote -v (config only). No app source read. No tokens.
+
+STEP 1 INVENTORY (forge has 45 repos; Actions unit 10)
+[line 5 redacted by Atlas 2026-11-27: client term; original kept out of repo]
+   (~/backups/pka-wires-<repo>.git). No org, no Actions unit, no runs, no protection, no forge pushers, no runner can serve them.
+   -> T1 impossible (no repo); creating forge repos is out of scope. STOP for these 4.
+ trip-autopilot: no own repo. Lives as branches in VDHICT/cluster-wires (id 20); base a9762f0 = cluster-wires mack/mini/2026-11-24-land-2026-10-28
+   (+ mack/mini/2026-11-24-mack-967-baseline). Actions ON. T1 already applied 27-11 (main id13, runner/** 14, teamregie/** 15, cutover/** 16,
+   main-pre-* 17 = [sheijden]; ** id44 = [sheijden, admforgejo]; tag * id2 = [sheijden]; apply_to_admins all true; unprotected_file_patterns empty).
+   Pushers 30d: admforgejo 57 (last 26-11), sheijden 16 (12-11), VDHICT 10 (30-10). Runs: 1 task 30d-window on runner 34 (last 26-11).
+ Re-read of the T1 repos (unchanged since the 11:37Z readback):
+   gezin-dashboard (30) main id47 [sheijden], ** id48 [sheijden, admforgejo], tag * id37 [sheijden]; pushers 30d admforgejo 8, mypka-bot 2 push + 1 tag op (26-11, before T1).
+   doc-extract-local (49) main id53, ** id54, tag id40 same pattern; pushers admforgejo 2.
+   print3d-mini (50) main id51, ** id52, tag id39 same pattern; pushers admforgejo 6.
+   passkey-point-dotnet (mypka-bot, 27) main id57 [mypka-bot], ** id58 [mypka-bot], tag * id42 [mypka-bot]; pushers admforgejo 6 (last 07-11, before T1).
+ Runners: only id 34 vdhwslin01 (labels docker, x86-linux; owner_id 2 = VDHICT org; online). id 1 deleted. All runs on 20/30/49/50 were served by 34.
+   passkey-point-dotnet is owned by mypka-bot: the VDHICT org runner cannot serve it -> no runner for it today.
+
+STEP 3 DIFF REVIEW (bundle verify ok, one commit, parent = stated base, worktree branch = bundle head, for all 9)
+ Changed files in all 9: .forgejo/workflows/ci.yml + scripts/ci/prove-job-token.sh only. prove-job-token.sh identical in all 9 (sha256 3cfcb553e943...).
+ ci.yml hunks: checkout persist-credentials false (T2); T3 step right after checkout with PROOF_TOKEN=github.token; GITHUB/FORGEJO/GITEA/ACTIONS_RUNTIME/
+   ACTIONS_ID_TOKEN_REQUEST_TOKEN "" on the run steps (T2); upload-artifact untouched; passkey-point-dotnet also drops one blank line. Triggers unchanged
+   (push without branch filter, dispatch, cron). runs-on: docker everywhere.
+ T3 script vs Argus R1: pushes refs/heads/probe/t3-<run> AND refs/tags/probe-t3-<run>; PASS only on non-zero exit + "hook declined|protected branch|
+   protected tag" + ls-remote count 0 for both. Finding for Mack (not a stop): ls-remote errors are discarded (2>/dev/null), so a failing ls-remote reads as
+   "absent"; suggest checking its exit code.
+ PUSH-SCOPE CHECK (what the forge would actually receive):
+   gezin-dashboard base 71f4a72 = forge main; print3d-mini base 7b5bd81 = forge main; trip-autopilot base a9762f0 on cluster-wires -> 1 commit each.
+   doc-extract-local: base a80f1e7 is 3 commits AHEAD of forge main 0103a18 (8b8a93b, 4ebd4bc revert, a80f1e7 reapply; Mack, 24-11), touching
+   README.md, doc_extract_local/cli.py, ollama.py, pipeline.py. The push would land 4 files outside T2/T3 -> STOP for this repo (rebase on 0103a18 or land those first).
+   passkey-point-dotnet: rules are mypka-bot only; admforgejo has no write -> push route refused; rules NOT changed (Atlas). No runner either.
+ Push set: VDHICT/gezin-dashboard b03c69e, VDHICT/print3d-mini d0abf18, VDHICT/cluster-wires (trip-autopilot) 98c4de5, branch mack/2026-11-27-t2-t3 (absent on all three).
+— Heph

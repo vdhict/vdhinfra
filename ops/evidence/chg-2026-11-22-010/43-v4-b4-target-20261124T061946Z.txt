@@ -1,0 +1,6 @@
+wq-091 v4 b4 target source, read 20261124T061946Z
+source: https://shelly-api-docs.shelly.cloud/gen2/changelog/ (fetched , sha256 f9a94553a37c3549be2db553b3ae82fac2ac575689df19e6fb148f5420eb915d)
+[2.2.1] 2026-11-13: fixes 1PM Mini Gen3/Gen4 device-ID change from 2.2.0. [2.2.0] 2026-11-11: two-step repartition update; older firmware first offered intermediate 2.0.3 or 2.1.1. [2.1.1] 2026-10-26.
+AGR-126 2-day rule: 2.2.1 passes (11 days). Live HA 20261124T061946Z: canary on 2.1.1 offered 2.2.1; other 9 offered 2.1.1 (3 on 2.0.1, 6 on 2.0.0).
+Chosen B4_TARGET=2.1.1 (only version installable on 9/10 tonight; v4 b4 dry-run 40-b4-dry-*). 2.2.1 = follow-up b4 run once all are on 2.1.1.
+v4 sha256 89e928f0fa83103026185fd6c176ed8ea4ef877042f47bfe5b53f8c70fe0a923 (v3 123c88a6...f831 unchanged in repo: 123c88a6ef8318dd7386dcce478001aa38deeb6e0ae363cd214191673776f831)

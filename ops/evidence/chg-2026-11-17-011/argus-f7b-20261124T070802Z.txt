@@ -1,0 +1,45 @@
+Argus F7-b review, chg-2026-11-17-011 (tsk-2026-11-22-914), 20261124T070802Z
+Commit 93692fdfeb6e64e3eff9db30a70fb0ab20434960 (base origin/main 50c396fa4f0cfdb2007679b923ef9d214721a123)
+cloud_alert.py 213a2aa760ad314aa8ef7c33f7b3e8d14895f7dc7aca2179a02fbe44c778d140 -> 39fcabc0532e4bd255ecd9b86ef68b052a5ec1ff3e64dda4bc2cc49a2a81dd1b
+Bundle SHA256SUMS match: f7b.bundle e237c131..., f7b-cloud-alert.patch dd024707...
+VERDICT: GO with conditions (landing, MONEY_TO_OWNER stays false). NOT sufficient for MONEY_TO_OWNER=true (see R-1).
+
+Tests (Argus rerun, /opt/homebrew/bin/python3 -I -B, git-archive scratch copy):
+  new 93692fdf files:                  CLOUD GUARD TESTS 35/35 passed, rc 0
+  new tests vs old 213a2aa7 alert:     CLOUD GUARD TESTS 33/35 passed, rc 1 (FAIL: race F7 -> MoneyCandidate; FAIL: dedupe key "<off ts>|<month>")
+  (Mack reported 32/33 without the fix; the 35-case file gives 33/35. Count mismatch only; the red is real.)
+
+1 Correctness of episode_off():
+  ok  rebuild: newest earlier off line with kind != same_month_200, ts <= line ts; unparsable ts skipped; ties keep file order.
+  ok  'on' resets to None -> NotMoney (closed episode test green). Key/permission trip -> NotMoney (test green). No off line -> NotMoney, rc 0.
+  ok  dedupe key: ts kept as the original JSON value; Argus probe R3 (file present run, file moved, repeat same_month_200 same month) -> no duplicate.
+  ok  no new exception path: float() guarded in episode_off; the main loop float(ts) is unchanged.
+  R-1 (medium, pre-existing, NOT a regression; blocks MONEY_TO_OWNER=true): off_file still wins over the episode. Argus probe on 39fcabc0:
+      R1 backlog [off/billing, same_month_200, on, off/key], off file = key  -> SameMonth200NotMoney (real money missed as NotMoney)
+      R2 backlog [off/key, same_month_200, on, off/billing], off file = billing -> MoneyCandidate (FALSE money; = false critical to owner once true)
+      Needs a batch spanning off->on->off: realistic after the F3 path holds the cursor (exit 1) or the job is down. Fix: classify by
+      episode_off(transitions, ts) first; use off_file only when it returns None, or only when off_file.ts == episode ts. Add R1/R2 as tests.
+  R-2 (low): dedupe equality with the file assumes the plugin writes the identical ts value into cloud-off.json and the off transition line.
+      The writer (family-cloud plugin 99fb4183) is not in this repo; the test uses one synthetic value. Verify on the plugin source before MONEY_TO_OWNER=true.
+  R-3 (low): a truncated/rotated transitions ledger without the opening off line -> NotMoney (team warning, not silent). Acceptable.
+
+2 Live safety: the changed branch only runs on a same_month_200 line, which only exists inside an off episode; go-live precondition was no off file.
+  Worst case before the flip: one wrong or extra TEAM warning (all severities warning while MONEY_TO_OWNER=false). Landing today is acceptable.
+
+3 Driver pin: origin/main 50c396fa hack/ops/chg-2026-11-17-011-golive.sh has NO ALERTPY and no 213a2aa7 pin
+  (git grep -i "alertpy|213a2aa7" origin/main: 0 hits; git log --all -S ALERTPY: 0 commits). Pins present: PIN_INIT 99fb4183, PIN_PROBE f1d9aed6, PIN_PRE 82fafe60.
+  Mack's instruction is based on a pin that does not exist. Do not add one in this commit (keeps one revertible unit). The driver's rollback reverts
+  only its own A/B commits on a fresh origin/main, so F7-b is independent of it. If the driver is ever rerun with --go, any new alert pin is a
+  driver change with its own snippet test, set to 39fcabc0.
+
+4 Conditions for landing:
+  C1 land 93692fdf as is (cherry-pick/fast-forward onto origin/main); verify git show origin/main:<cloud_alert.py> | shasum == 39fcabc0.
+  C2 after Flux reconciles from main: the alert ConfigMap's cloud_alert.py sha256 == 39fcabc0, and the CronJob references that ConfigMap.
+  C3 readback of the next */5 run that started after C2: Job succeeded (exit 0), log line family_cloud_alert mode prod money_to_owner false,
+     posted 0 (or only alerts explained by transition lines newer than the cursor); no FamilyCloudStateUnreadable.
+  C4 failing C2/C3 -> git revert of the landing commit, push, Flux reconcile, readback sha == 213a2aa7 and next run exit 0.
+  C5 one change-log line (AGR-109: tests are the gate).
+  C6 before MONEY_TO_OWNER=true: R-1 fixed + tested, R-2 verified on the plugin source; that flip gets its own Argus review.
+
+Read-only review: no push, no cluster write, no rm.
+— Argus

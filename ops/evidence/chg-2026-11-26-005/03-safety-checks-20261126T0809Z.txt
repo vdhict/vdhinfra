@@ -1,0 +1,13 @@
+chg-2026-11-26-005 safety checks on branch ops/g1-cmdb-adr-ar002 vs origin/main ad004679 (measured 2026-11-26T08:09:00Z)
+- client_filter on + lines (02-plus-lines): 373 terms loaded, 0 hits (exit 0)
+- gitleaks dir on + lines: no leaks found (git-mode rerun after commit: see 04)
+- secret grep (password/token/secret=, PRIVATE KEY, AGE-SECRET, sk-, ghp_, JWT): none
+- serial grep: none
+- proper nouns on + lines: only the owner's first name (already in 104 files on main); no household or client names
+- facts already public on main: vdhmini01 (77 files), vdhllmsrv01 (17), config/age.key path (5), unifi-api-key path (17); MAC-format strings already in main cmdb (6). Paths only, no key material.
+- yamllint (repo .yamllint.yaml) ops/cmdb.yaml ops/accepted_risks.yaml: exit 0
+- yq: no duplicate risk ids; every depends_on of the 5 new components resolves on the branch
+- ops cmdb show parses hw.mac.mini, hw.mac.studio, k8s.devtools.forgejo
+- ar-002 block byte-identical to the main-worktree copy; meaning unchanged
+- facts re-measured: forgejo chart 17.1.7 / app 15.0.9 = origin/main; Mini macOS updated 26.6.2 -> 26.7.3 build 25G342 (sw_vers)
+- left out: k8s.devtools.forge-monitoring (P6 not on main: metrics/serviceMonitor disabled, no Probe, no forge-backups rule)

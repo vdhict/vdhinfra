@@ -1,0 +1,3 @@
+G4 proof c, c1 fail closed, 20261124T221354Z. i9-chase-c1-export.py once, plist env + C1_DRY=1 + C1_TERMS=/nonexistent-dir/client-terms.sha256, C1_STATE=scratch.
+exit=3; 'c1 export refused rc=3' lines=1; push/would-push lines=0
+exchange refs/heads/main before == after (ls-remote, 12-char compare): yes

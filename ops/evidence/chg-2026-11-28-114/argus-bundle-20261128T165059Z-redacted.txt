@@ -1,0 +1,74 @@
+# Argus review: test-profiles bundle, tsk-2026-11-28-202 / chg-2026-11-28-114 (owner-signed). Design basis: chg-2026-11-20-100
+# argus-testaccess-20261128T141857Z (C1-C12). Stamp 20261128T165059Z (date -u). Read-only; scratch clone of family-ai-cluster.
+# No names, no chat content, no secret values, term list contents not opened into output. AGR-109: tests are the gate.
+VERDICT: GO WITH CONDITIONS (B1-B12). Code is sound: exact sets everywhere, fail-closed ledger, crisis guard kept, family shares untouched.
+
+## Measured (scratch, python3 -I, no bytecode)
+- Bundle heads 0472935/ecad101/b66b540/0fc621c; merge-base per branch = stated base (0a86b93/305f8f1/e5a7e24/2fd1efa); sha256 of
+  `git diff base..tip` == sha256 of each bundled .diff (851b1120/1522b000/705e7dbd/667e73c3). Diffs are what the branches hold.
+- bin/test-prompts reproduced: test SOUL sha 88fae54b (adult, 115 lines), 140b2e29 (child, 167 lines). prompt-controle with the
+  36-term list: both exit 0 (term 0, pattern 0). cloud-SOUL.md (test-cloud-soul, workspace empty) exit 0; 3 adult SKILL.md exit 0.
+  Made-up knowledge: 0 term hits; 3 generic pattern hits (age/class/date) all in fictional text - false positives, checked.
+  Negative control: PROMPT_TERMEN = 1-line list -> exit 2 (never a pass).
+- test-cloud-soul output: plugin __init__.py sha 54246efd; base 305f8f1 plugin = 99fb4183; settings person=profiel-test-kind,
+  budget_usd=99 (from repo cloudmodel.json, same source as family).
+- Child prompt = generic template leren_prompt("Testkind") + 3 exact replacements (count==1 enforced, else REFUSED). It is NOT a
+  copy of any live family SOUL/USER/memory.
+
+## C5 - the 2 vs 18 lines
+- Repo render of profile 3 -> 2 lines; live prompt (k8s-engineer count) -> 18. This proves only that the checker is not vacuous
+  (positive control on a family render fires) and that its recall on the LIVE file is unproven: either live != repo render
+  (drift / appended USER-memory content) or the other count uses a wider definition. It proves nothing bad about the test SOULs,
+  because they are generated from the template, not from the live file. 0 hits = absence of 36 terms + 6 patterns, not of all facts.
+- B1 (before copying, on the LIVE side): build the term list with `termen-bouwen --extra` from the live profile 1 and 3 SOUL, USER.md
+  and memory files (termen-uit-notities, in place, never printed); positive control: prompt-controle --regels on the LIVE profile-3
+  prompt must flag >= the 18 lines (or the two counting methods are reconciled in writing, counts only); then exit 0 on the exact
+  bytes read back from the test pods (SOUL.md, cloud-SOUL.md, skills/*) with sha256 equal to the test-prompts/test-cloud-soul output.
+- B2: test pods start with empty MEMORY.md/USER.md/sessions; nothing copied from a family PVC or pod. Assert by listing (counts).
+
+## Cost ledger
+- person_usd: test turn books reserve/cost only on the sidecar post (`if test`); person_usd untouched (mutants caught); unknown
+  person -> ValueError -> Studio. A test spend can land on a child share ONLY if the test settings.json says a family person.
+- Cap 99: test turns add to the one total `usd` before the call, checked against s['budget_usd'] under the same flock; post cap 5 USD
+  each (reserve = pinned maximum, so cost <= reserve). Sidecar corrupt/future month/over-cap -> ValueError -> test to Studio;
+  family never reads it. Crash between save(state) and write_test_post leaves the post under-counted but the total correct (cap holds).
+- Other readers: bin/cloud-digest reads `month.json` by exact name -> unaffected; but its total now includes test spend with no
+  breakout (low: label, not a leak). Old plugin 99fb4183 reads an unchanged ledger shape -> unaffected.
+- B3: test-kind CLOUD_SPEND_PATH = the SAME file on the SAME volume as profiles 1-3 (prove: one reservation by the test pod is
+  visible in the family ledger total, readback). A separate volume = a second 99 cap = NO-GO.
+- B4: readback of the deployed test settings.json: person == profiel-test-kind, budget_usd byte-equal to family, workspace id same
+  source; adult has no cloud SOUL and no family-cloud settings.
+- B5: the shared /cloud-spend mount gives the test pod write access to the family ledger and the OFF file. Test agents must have the
+  same tool set as profile 3 (no terminal/file/code-exec tool). Assert from the deployed config before first session.
+- B6 (low): digest/expense report shows the test post separately, or notes "total incl. test".
+
+## Kid-test cloud
+- Crisis guard: `person in SCHOOL_PERSONS + SCHOOL_TEST_PERSONS and crisis_turn` -> _private (mutant caught). School blocks open to
+  cloud only via settings list (3/3 keys incl. test-kind). SCHOOL_PERSONS itself unchanged (pinned by test).
+- B7: school_attachments_cloud sends transcribed test-kind uploads to the cloud: test runs upload repo fixtures only; never client,
+  family or real school material (absolute: client data local only). No huiswerk/Magister plugin in the test-kind pod.
+
+## C4 knowledge
+- kennisdienst: per-token exact `col not in mag -> 403`; /prive (KENNIS_EXTRA) merges into a collection by DIRECTORY NAME.
+- B8: KENNIS_TOEGANG: each test token lists exactly its one collection; no dir named lesstof-profiel-test-kind or vakkennis-test
+  exists under KENNIS_EXTRA (assert); denied request (status only) from each test token to a family member and lesstof-profiel-3 = 403.
+- B9: bin/check-bundle (base lines) refuses any `lesstof-*` dir in the image and any lesstof collection outside profiel-2/-3 tokens.
+  Do NOT weaken that guard ad hoc; place the test lesson set on the data dir, or extend the guard with the one exact name in its
+  own reviewed commit with a negative test.
+
+## Exact matching (V3)
+- owui_bijlagen/owui-apply/lesstof/family-cloud all use set/tuple membership; 18-19 negatives per surface (suffix, prefix, case,
+  whitespace, newline, '.*', '|', empty, sibling). Sufficient: exact equality excludes homoglyph/zero-width by construction.
+  owui-apply refuses unknown models with zero API calls; test groups never in the default selection. Test groups in `familie()`
+  only buy sanitising/owner-only checks (knowledge_owner_only, file owner) - no family access.
+- Lesstof: tuple equality; for '-2'/'-3' identical to the old fullmatch; real access stays server-side per token. Not widened.
+
+## Touches profiles 1-3 (more than "nothing")
+- B10: OWUI image with the land3 overlay + restart = all family users (C11: outside 23:00-07:00, /health canary, auto-revert;
+  family upload/attachment eval green after). kennisdienst env change = restart of the shared service (family query canary after).
+  The ledger headroom shrinks by at most 10 USD/month.
+- B11: profiles 1-3 keep family-cloud 99fb4183 and lesstof 372a47ad (readback sha before/after). Do NOT refresh the family plugins:
+  no benefit, and the cloud/lesstof lines carry 79/12 pre-existing red tests (identical base/tip, but not a green gate).
+- B12: C1-C12 of the design verdict still bind (post-check every run; any FAIL -> deactivate both test users first).
+Note: changes.jsonl shows `closed` at the same second as `requested` (15:45:48Z) before planned/approved - bookkeeping only.
+-- Argus

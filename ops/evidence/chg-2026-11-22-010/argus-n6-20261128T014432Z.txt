@@ -1,0 +1,61 @@
+Argus delta review chg-2026-11-22-010 night 6 (wq-091): ONE Shelly.Reboot of the sonos_sub Shelly, then b4 v5 live for the sub only.
+Measured 20261128T014432Z. Read-only. Regime AGR-109. Decision basis: rule 051909 (one device/night, 01:00-06:00, HA window 02:30-05:45 local).
+
+A. NIGHT 5 AGAINST argus-n5 (files 55-63):
+- N1 PASS: 56 has Sys.GetStatus (uptime 10381949, restart_required true, cfg_rev 24), Switch output true, Input state false, HA switch on,
+  update entity 2.0.0->2.1.1. Note: 55 missed lines silently and 56 still has one unlabelled "curl: (28) timed out". Every N1 field
+  is present, so this is LOW: label each RPC line and fail loudly on a miss.
+- N2 PASS: 57 has one Shelly.Reboot, rc=0. No SetConfig, Update or button. 63 shows cfg_rev 24->26 after the OTA, with initial_state/in_mode unchanged.
+- N3 PASS: reachable after 6 s (01:46:52Z) with output true, source init. My F1 prediction (output OFF) was WRONG on the measurement and no restore was needed.
+- N4 PASS: at 58 (01:46:57Z) HA latest was still 2.0.0 (offer absent), so b4 waited. 59 (offer back at 01:47:08Z) and
+  60 (01:47:17Z) show uptime 30, restart_required false, ver 2.0.0, auth_en false, HA 2.0.0/2.1.1, in_progress false. b4 started only after that.
+- N5 PASS: 61 dry at 01:47:23Z, live 15 s later. sha 2f85e8c7...6419, FWSELFTEST 14/14, SKIPSELFTEST PASS, exactly one would-install, 5 skips.
+- N6 PASS: 62 is a new file, run alone, OK after 75 s. 63 shows all 10 read back, .22 fw_id 2.1.1-g07e9ad2 and output true.
+- N7 PASS: the 5 skipped devices are unchanged in 63. No notification found in evidence (not independently observable by me).
+- Rule 051909: one device, 02:46 local, inside the window. PASS.
+
+B. SUB DEVICE NOW (GET only; HA via /api/template device_attr + /api/states; device RPC GET), 2026-11-28T01:43:43Z:
+- configuration_url http://172.16.4.27:80, Shelly 1PM Mini Gen3. GetDeviceInfo: S3SW-001P8EU gen3, fw_id 20260710-101127/2.0.0-g87fbfa4,
+  auth_en false. This is the SAME model and firmware as rechtsachter before night 5.
+- Sys.GetStatus: uptime 11245857 s (130 d), restart_required TRUE, cfg_rev 24, reset_reason 3, available stable 2.1.1. This matches the stuck pattern in 54.
+- Switch.GetConfig id0: in_mode follow, initial_state match_input, auto_on false, auto_off false. This is IDENTICAL to rechtsachter.
+- Switch.GetStatus id0: output true, source init, apower 1.8 W. Input id0: type switch, enable true, invert false, state false.
+- Wifi.GetStatus: rssi -72 (weaker than rechtsachter at -65).
+- HA: switch.sonos_sub on. update.sonos_sub_firmware: installed 2.0.0, latest 2.1.1, in_progress false, skipped null.
+- HA history 00:00-01:43Z: switch.sonos_sub went unavailable 11 times (latest 01:31:14Z -> on 01:31:17Z), while the device uptime is unbroken.
+  So the cause is the HA<->device link, not a device reset. Other plugs did not flap at the same time.
+
+C. RESTART SAFETY (relay must come back ON):
+- On paper, match_input with input false means OFF after boot. MEASURED on the identical config at .22 (57/58/60): the output came back true,
+  source init. The prediction is therefore refuted for this model/fw/config, and it is expected to come back ON. This is evidence by analogy,
+  not a guarantee, so the restore fallback stays. Consequence if it is off: the sub loses power (standby 1.8 W) until one turn_on. That is harmless to the hardware.
+- Do NOT change initial_state or in_mode (a SetConfig is a separate change).
+
+D. NEW RISK (MEDIUM): HA link flapping at rssi -72. fw_one refuses or STOPs when the switch is unavailable, which is fail-closed and good.
+  But an HA-side "NOT OK" during a flap is not proof that the device failed to flash. A false second failure would park the sub under 051909.
+
+VERDICT: GO WITH CONDITIONS
+M1 Window: start only between 02:30 and 05:45 local. One device only (sub). Nothing else in parallel. No other batch.
+M2 Pre-readback, every RPC line labelled, fail loudly on any curl miss: Shelly.GetDeviceInfo, Sys.GetStatus (uptime, restart_required,
+   cfg_rev), Switch.GetConfig, Switch.GetStatus, Input.GetStatus, Wifi rssi, HA switch.sonos_sub and the update entity. Expected: output true,
+   input false, initial_state match_input, in_mode follow, restart_required true, ver 2.0.0. Any deviation: no reboot, report.
+   HA switch.sonos_sub must have been "on" for at least 60 s before the reboot (not during a flap).
+M3 Shelly.Reboot to 172.16.4.27 exactly once. No SetConfig, no Shelly.Update, no button.*_herstarten, no relay toggle.
+   Log it as a device restart under 051909, not as a herstarten press.
+M4 Within 2 min of being reachable again, read Switch.GetStatus. If output is false: ONE switch.turn_on of switch.sonos_sub (restore the
+   logged pre-state), then read back device output true and HA on. If it is not on within 10 min, or the device is unreachable for more than 10 min:
+   stop, safe state, report, no b4.
+M5 Before b4: uptime < 900 s, restart_required false, ver 2.0.0, auth_en false, and a poll (max 10 min) until the HA update entity shows
+   installed 2.0.0, latest 2.1.1, in_progress false. If restart_required is still true or the offer does not return: no b4, report.
+M6 Dry run of v5 (log sha 2f85e8c7...6419; hack/ops copy verified 2f85e8c7 today) within 15 min before live, with the SAME args:
+   --skip for eetkamer, bartafel, keuken and arc_ultra (4). Must show FWSELFTEST 14/14, SKIPSELFTEST PASS, exactly ONE would-install
+   (sonos_sub 2.0.0->2.1.1, in_progress false, pre-state on), rechtsachter "nothing to do", RESULT dry-run=PASS listing exactly the 4 skips.
+M7 Live with identical args, b4 only, new write-once filename. Afterwards read back all 10 installed_version and switch states, plus .27
+   GetDeviceInfo fw_id 2.1.1, restart_required false, output true, initial_state/in_mode unchanged. The other 9 must be unchanged.
+M8 Failure classification: if b4 says NOT OK or STOPs, FIRST read .27 GetDeviceInfo/Sys.GetStatus directly. If the device fw_id is 2.1.1, it is an
+   HA-side lag, NOT a failure: record it, and do not re-run install. If it is still 2.0.0 with in_progress false, that is the SECOND failure for the sub (night 4
+   was the first) under 051909: report, no repeat, no further reboot.
+M9 Silence: no notification, no sound. No family names or client terms in evidence. Never print the HA token.
+CARRY-OVER: auth_en false on all IoT Shellys (n5 F3, LOW, open). Label RPC lines in readback scripts (LOW). Sub wifi rssi -72 plus HA flapping (separate work item;
+   the same class as 48-bartafel-flap). v5 L2/L3/F4 are still open.
+— Argus

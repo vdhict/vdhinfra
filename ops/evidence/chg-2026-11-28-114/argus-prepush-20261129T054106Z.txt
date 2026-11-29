@@ -1,0 +1,56 @@
+# Argus pre-push review, chg-2026-11-28-114 (owner-signed team test access), branch feat/chg-2026-11-28-114-testaccess
+# tip 863a3933, base origin/main 1dc79915, 8 commits. Stamp 20261129T054106Z (date -u). Read-only. Counts only: no prompt line, no name,
+# no term, no secret value. Live bytes streamed by kubectl exec into python3 -I -B in memory; bundles decrypted in memory.
+# AGR-109: tests are the gate.
+VERDICT: NO-GO to push, ONE blocker (B10, push procedure). Branch content: PASS on B1 and every other item below.
+
+## B1 (18 vs 2) - reconciliation SOUND, independently re-measured
+- Test bundles decrypted from the branch: SOUL 88fae54b (adult), 140b2e29 (kind), cloud-SOUL bdbaf604, settings c0491730,
+  config df792bfc / 669606dd = the shas in ev 01/03.
+- live p3 SOUL 153 non-empty lines: 149 present verbatim in the test bundle, 4 not (L001, L032, L066, L152).
+- The 18 marker lines (rel/age/school/place/contact/health): 15 byte-equal in the test-kind SOUL, 3 differ (L001/L032/L066).
+  The 15 were read on the TEST side (the shareable artefact): all are generic child-safety instructions (talk to parents,
+  helplines with public numbers, never ask for address/passwords, memory scope). 0 person-specific facts. Heph is right:
+  a list that flags them would have to fail the test SOUL too.
+- prompt-controle with the final list (63 terms): live p3 flags L001 and L152 = the name/age/class/school line and the name
+  line. The two unflagged differing lines (L032, L066) differ only by gender wording + common words (repo counts 124/358),
+  no name, digit or place: not a personal fact left unflagged. live p3 cloud-SOUL: 2 lines differ, same two wording lines,
+  0 flags.
+- Carry-over: live-only tokens of the 4 lines found in the test bytes: name token 0; a 2-digit number and two common words
+  occur only in generic plugin code/dates (coincidence, not the fact). Proper-noun proxies from all family-only lines of
+  live p1 SOUL, p1 MEMORY, p3 SOUL, p3 cloud-SOUL: 64; in non-code test files 11, of which 0 in the person list, 0 in the
+  final list, the 2 rare ones are generic role nouns. 2+digit numbers: 5, all dates/sha fragments/test-source years.
+- Person-note list (33) on all 30 test files: hits only in 4 plugin .py blobs present in family-ai-cluster (generic regex
+  vocabulary, checked masked) and one entry of the public 2549-line place list. VERDICT B1 pre-deploy: PASS.
+  Test SOUL bytes contain 0 family values from p1/p3. B1 part 2 (exit 0 on bytes read back from the pods) stays a post-deploy gate.
+
+## Branch diff
+- Scope: everything maps to the signed proposal (tokens, 2 Hermes profiles + PVCs, lldap users/password jobs, OWUI
+  groups/models, kennis grants, sessions). Tailnet device, [TEST] row and kid cloud left OUT (narrower = fine). docs/archive
+  chg-112 RBAC/session Secrets referenced by no kustomization. Automations ON for owui-profiel-test only (SHOWCASE const +
+  assert on test group names): in scope ("showcase tools on test profiles only") and covered by argus-showcase bundle 3.
+- Sessions: create_token 24 h in-pod, claim set + lifetime re-checked before writing (<= 24h+60s), file 0600, mint refused
+  without B1-POD PASS + ISOLATION PASS; internal admin token 5 min. owui-in-pod admin token 30 min, no signin. PASS.
+- Exact match: owui pairs as tuple membership, emails exact two, lldap groups == [gezin, own], overlay TEST_GROUPS set. PASS.
+- Kid cloud OFF: no CLOUD_API_KEY, no ledger mount, workspace_id empty, ./cloud not referenced; plus no anthropic CNP
+  (hermes-profiel-3-cloud selects instance hermes-profiel-3 only). PASS.
+- B11: family Hermes tree diff vs main (excluding profiel-test*) = 0 files; ev 02 baseline shas 99fb4183/82fafe60/372a47ad. PASS.
+- Secrets: 5 tokens + 2 passwords ESO-generated with shape guards, refreshInterval 0; bundles SOPS (clear part has no
+  value); no clear secret on + lines. gitleaks 8.30.1 on origin/main..HEAD: 8 commits, no leaks found. PASS.
+- Client terms: + lines (2698) exit 1, BUT both hits are inside SOPS ciphertext (clear part with ENC stripped: 0). Decrypted
+  bundles: 4 plugin files hit (webeerlijk/__init__.py, tlds.txt, kennis/__init__.py, gezin/__init__.py), all BYTE-EQUAL to
+  the family bundles already on main: no new exposure. Note for Atlas: ev 03 "client terms 0" is true only with SOPS excluded;
+  pre-existing generic-code hits are a separate low item, not this change.
+
+## BLOCKER B10 (C11) - family-facing restarts lack the required canary and automatic rollback
+- The push restarts open-webui (overlay ab00b9d8), kennisdienst (env + mounts) and egress-proxy. Runbook step 1 canary =
+  flux Ready, /health 200, /gezond collection counts, hermes 1-3 Ready; rollback "Red: git revert" is MANUAL.
+- Missing vs B10: (a) family upload/attachment eval green after the OWUI restart - the existing in-pod probe
+  hack/ops/chg-2026-10-20-010-canary-probe.py (synthetic account, P1-P8) is not called for owui-profiel-1..3;
+  (b) a family kennis QUERY canary (each family token gets 200 on its own collection; counts alone do not prove auth/env);
+  (c) one squid denied-internal fetch on a family port (3131/3133) after the egress restart;
+  (d) automatic revert (git revert of the range + push + flux reconcile) when any of these is red (AGR-109).
+- Fix = one reviewed script hack/ops/chg-2026-11-28-114-push-canary.sh doing (a)-(d), its dry run in evidence, runbook
+  step 1 calling it. Re-review is limited to that delta.
+- Window: 20261129T054106Z is inside 23:00-07:00 local; push only after 07:00 local even when fixed.
+-- Argus

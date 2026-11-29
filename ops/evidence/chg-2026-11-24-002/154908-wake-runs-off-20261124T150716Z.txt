@@ -1,0 +1,26 @@
+# chg-2026-11-24-002 Mack 154908: wake, runs, off. Read-only run data (names/status only, no log content). Measured 20261124T150716Z
+wake start 2026-11-24T14:51:55Z
+pre 22 closed
+pre 2222 closed
+vdhwslin01: unlock sent, waiting for sshd
+vdhwslin01: up
+boot_id=587187e4-4b03-4422-82c0-f552e17fba8c
+2026-11-24T14:53:08Z
+team-boot-marker=present
+session-users= 5 agent sheijden
+vdhwslin01 stays on; turn it off with: pka-run --off vdhwslin01
+pka-run rc=0 at 2026-11-24T14:53:08Z
+runner34 online 14:55:00Z
+run 441 | repo_id=30 | #7 | failure | controle: step 4 Klanthek (secrets absent, expected)
+run 442 | repo_id=34 | #5 | failure | backend/android/supply-chain/docs/traceability success; ios failure (no macOS runner)
+run 443 | repo_id=8 | #277 | failure | compliance: step 3 Compliance report
+drained (job level) 2026-11-24T15:05:43Z
+off start 2026-11-24T15:05:51Z
+off rc=0
+off readback 2026-11-24T15:06:08Z
+22 closed
+2222 closed
+control Mini:22 open
+runner34 | 15:05:51Z
+vdhict pending jobs | 0
+handoff: ~/mypka-handoff/2026-11-24/160703-atlas-to-mack-ci-runs-154908.md (prescan client hit False, gitleaks clean, 0 emails, 4 secrets masked)

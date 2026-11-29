@@ -1,0 +1,31 @@
+import json, os, sys
+sys.path.insert(0, "/opt/wires/pka-travel-vdh")
+from pka_travel_vdh import paths, classes, sync
+st = paths.state_dir().resolve()
+fn = [f for n, f in vars(classes).items() if n.startswith("origin_is") and callable(f)]
+legacy = set(json.loads(paths.data_file("legacy-origins.json").read_text()))
+corr = sync.load_corrections()
+KNOWN = {"reservations.json", "mails.json", "legs.json", "trips.json", "conflicts.json", "unparsed.json", "watermark.json", "health.json"}
+def walk(x, out):
+    if isinstance(x, dict):
+        out.append(x); [walk(v, out) for v in x.values()]
+    elif isinstance(x, list): [walk(v, out) for v in x]
+tot = {"origin": 0, "legacy": 0, "current": 0, "fn_true": 0, "stays": 0, "stays_dropped": 0}
+print("  origin-check functions found:", len(fn), "| legacy values loaded:", len(legacy), "| corrections loaded:", len(corr), "drop actions", sum(1 for c in corr if c.get("action") == "drop"))
+for name in sorted(os.listdir(st)):
+    p = st / name
+    if not (p.is_file() and name.endswith(".json")): continue
+    label = name if name in KNOWN else "other-json"
+    try: data = json.loads(p.read_text())
+    except ValueError: print("  %s: unreadable json" % label); continue
+    ds = []; walk(data, ds)
+    o = [d for d in ds if "origin" in d]
+    leg = sum(1 for d in o if d.get("origin") in legacy and d.get("origin") != classes.ORIGIN)
+    cur = sum(1 for d in o if d.get("origin") == classes.ORIGIN)
+    ft = sum(1 for d in o if fn and fn[0](d))
+    stays = [d for d in ds if "hotel" in d and "checkin" in d]
+    kept = sync.apply_corrections(stays, corr)
+    print("  %s: records with origin %d (legacy value %d, current value %d, code accepts %d); stay records %d, dropped by corrections %d"
+          % (label, len(o), leg, cur, ft, len(stays), len(stays) - len(kept)))
+    for k, v in (("origin", len(o)), ("legacy", leg), ("current", cur), ("fn_true", ft), ("stays", len(stays)), ("stays_dropped", len(stays) - len(kept))): tot[k] += v
+print("  TOTAL persisted:", tot)

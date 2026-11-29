@@ -1,0 +1,1 @@
+G4 proof e, c2, 20261124T221354Z. env keys: C2_HOST_ALIAS C2_EXCHANGE_URL PATH HOME C2_KEY (no terms key); program hack/ops/i9-chase-c2-pull.py, docstring 'model-free', no terms/claude reference; runs=1794 last exit 0; last 3 log lines new=0 skipped_bad=0.

@@ -1,0 +1,7 @@
+# baseline compare 20261126T063059Z
+== after (worktree)
+(eval):2: no such file or directory: kubeconform -strict -ignore-missing-schemas -output text -schema-location default -schema-location https://kubernetes-schemas.pages.dev/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+== before (origin/main)
+(eval):3: no such file or directory: kubeconform -strict -ignore-missing-schemas -output text -schema-location default -schema-location https://kubernetes-schemas.pages.dev/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+minio yamllint errors before: 4
+ 3 files changed, 5 insertions(+), 4 deletions(-)

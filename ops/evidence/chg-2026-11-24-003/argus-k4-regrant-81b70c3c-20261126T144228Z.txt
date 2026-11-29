@@ -1,0 +1,129 @@
+Argus (security-engineer) review: k4.mjs regrant mode, commit 81b70c3c (v13c gate blocker B1)
+change: chg-2026-11-24-003 (tooling: chg-2026-11-18-001 / ar-011)   measured: 20261126T144228Z (date -u)
+team choice: Larry 123404 B1 (a) regrant with Argus GO, refresh before each E2E run, refresh CronJob suspended outside the wake
+AGR-109: tests are the gate. Read-only review: no tenant calls, no cluster writes.
+
+VERDICT: GO WITH CONDITIONS (C1-C6) for regrant at the next wake. All tenant writes stay in dev tenant 7m5b27gbc.
+
+INPUTS
+bundle ~/mypka-handoff/2026-11-26/vdhinfra-k4-regrant-81b70c3c.bundle sha256 139df6d4d426daaa07511dcf4967aec1f9caa22d3dc70fcd4388293f37e8d4ea (measured equal)
+git bundle verify: ref 81b70c3ce42e19cbef3c4b1073527f2d8234546e refs/heads/mack/2026-11-26-k4-regrant, requires 8546cb67 (= origin/main 8546cb67ebf6)
+worktree: scratchpad/wt-k4 detached at 81b70c3c; 4 files +365/-33
+file sha256 at 81b70c3c:
+8061d6447cd771fabbaac6d101d1c7255e97f785d7864fcb557aea346e3dcf00  hack/ops/chg-2026-11-18-001-ar011-k4.mjs
+20f6f9068b2daf3079b85603aa1df83d12368660aca96d91f8fca8bc861cb119  hack/ops/chg-2026-11-18-001-ar011-k4-regrant.test.mjs
+4a686eb8ccfe328e82032191fa9338c4b8bc5e31e3de33cec61ce4bc88cd2e12  hack/ops/chg-2026-11-18-001-ar011-k4-regrant-mutation.sh
+8a061e87b76fd6b907061e6d0f0ba7f654fd6ad27fafb772314eeee44039d0a9  docs/runbooks/passkey-point-wake.md
+
+CHECKS (with evidence)
+1 pin REGRANT_SHA256: recomputed independently from ops/evidence/chg-2026-11-18-001/40-ar011-plan-20261120t092236z-joblog.txt regrantForWake
+  (not from the test's own id table): 20 entries, keys [role,appRoleId], names == FULL24 minus K4: true, K4 in list 0, unique ids 20
+  sha(sorted list) 7db4ce52073d5e7a91e46c3bfeb14ed406d96808741027ef91b57c10b35d92b9 == REGRANT_SHA256: true
+  origin planSha256 in the same joblog: 33720a3d3cc59152f4a0ac3a1175ed98882da44687ea4927f132d61249186bdb (== cut 42 joblog)
+  planRegrant also refuses when a live Graph role id differs (test 12), and --expect must equal the computed sha (mutant no-expect-check killed).
+2 PARTIAL token kind: set only when want includes 'PARTIAL' (regrantFlow alone passes it); requires K4 subset AND all roles in FULL24.
+  A1 readback + plan refuse a PARTIAL token (/neither exactly/); A3 role outside FULL24 refused; A4 K4 missing refused; A2 resume K4+2 -> 18 POSTs rc 0.
+  The fresh-token check passes ['FULL24'] only, so PARTIAL can never satisfy it (mutant fresh-token-any-kind killed).
+3 POST guard client(): exact URL G/servicePrincipals/8ac9ffda.../appRoleAssignments (no query), principalId === BUILD_SP_ID, key
+  resourceId|appRoleId in grantOk (built from this run's missing roles only, Graph SP id from planBase-checked graphSp), exactly 3 keys.
+  test 8 + A13: other principal, uppercase principal, other resource, unlisted role, 4th field, query string, other SP path,
+  appRoleAssignedTo path, PATCH, client without grantOk -> all 'write not allowed', 0 POSTs reached fetch. wrote=true set before fetch.
+4 readback + fresh token: 3 consecutive reads with nonGraph 0 and sameSet(FULL24) (mutant no-readback killed; test 11 ghost 201 -> rc 6, no token step);
+  fresh signIn(['FULL24']) repeats tid/appid/idtyp/no scp/wids absent|[]|[0997a1d0] only/oid == build SP/F2a roleAssignments empty/F2b transitiveMemberOf empty.
+  A6 bad wids after write -> rc 6 no done; A7 roleAssignments 1 after write -> rc 6; A8 transitiveMemberOf 1 after write -> rc 6; A5 bad wids at start -> 0 POSTs.
+5 fail closed: env gate K4_REGRANT=1 (test 5, mutant killed); wrong --expect -> no write (test 4); POST 403 -> stop, rc 6 via top-level catch (test 6);
+  readback not converged -> rc 6; fresh token not FULL24 -> rc 6 + "refresh job must NOT run" (test 7). Non-Graph assignment at start -> refused, 0 POSTs (A9).
+6 idempotency/resume: FULL24 start writes 0 (test 3); partial after 403 resumes with only the missing roles to 24 (test 6, A2).
+7 cut --state: --state accepted on cut only (test 10); cut without --state after regrant refuses /7d850ff5/, 0 deletes (test 9);
+  wrong --state refuses, 0 deletes (A11); --state equal to a 23-role state's own sha still refuses ("removal list has 19 entries") (A10b);
+  remove==20, K4 keep==4, nothing outside FULL24 and planSha --expect still bind. --state cannot cut a non-FULL24 state.
+  (A10 'not ok' = my own test design: the PARTIAL token is refused at sign-in before cut is reached, which is the stronger guard; replaced by A10b.)
+8 full cycle: regrant -> plan -> cut --expect --state -> readback rc 0; K4 state sha after cut == before regrant (K4 assignment ids kept) (A15, test 9).
+  D1 K4 state sha to compare at readback: efd5106fde43d1a5018e18df823901464c3698cb9b9ebded7a09a05f065c3a08 (40 plan k4StateSha256 == 44 readback2 stateSha256, ok true, K4).
+9 secrets: across 62 RESULT/self-check lines of a full cycle, 0 lines match token patterns (A15); self-check prints counts/kinds only; token errors print status + error code only.
+10 runbook: step 2 per run; "Sleeping again (after each run)": plan -> cut --expect <planSha> --state <fullStateSha256> -> readback -> key-out remove. Ends at K4, key out.
+
+TEST RUNS (Argus, node v22.23.5 on the Mini)
+mack suite: # tests 12
+mack suite: # pass 12
+mack suite: # fail 0
+  ok 1 - pinned list: the 20 reviewed roles hash to REGRANT_SHA256
+  ok 2 - regrant from K4: 20 POSTs, FULL24 read back, fresh FULL24 token, rc 0, state sha printed
+  ok 3 - regrant is idempotent: already FULL24 writes nothing
+  ok 4 - regrant refuses a wrong --expect before any write
+  ok 5 - regrant refuses without K4_REGRANT=1
+  ok 6 - a refused POST stops the run (fail closed), nothing past it; a second run resumes with only the missing roles
+  ok 7 - FAIL CLOSED: the fresh token never shows FULL24 -> failed line, no done line, rc 6
+  ok 8 - write guard: a POST with another principal, another role or an extra field is refused
+  ok 9 - whole cycle per run: regrant, then plan and cut --state go back to K4; cut without --state refuses after a regrant
+  ok 10 - argument parsing: --state only on cut, regrant needs --expect
+  ok 11 - a 201 that never shows in the read-back is not a grant: rc 6 before any token step
+  ok 12 - a Graph role id that differs from the reviewed list refuses before any write
+mutation script (exit 0 = baseline green and every mutant red):
+  MUTANT no-expect-check: killed
+  MUTANT no-env-gate: killed
+  MUTANT fresh-token-not-fatal: killed
+  MUTANT fresh-token-any-kind: killed
+  MUTANT post-403-counts: killed
+  MUTANT principal-unchecked: killed
+  MUTANT extra-fields-ok: killed
+  MUTANT no-pin: killed
+  MUTANT no-readback: killed
+  MUTANT state-ignored: killed
+  scratch: /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/tmp.hk1m3gKIv2
+Argus extra suite (scratchpad/argus-tests/argus-extra.test.mjs, sha256 9c0bf556494f0d4cfec537b5202240996f4c88a9e51f5f86a455b58b197c798c):
+  # A12 {"postFail":"POST DelegatedPermissionGrant.ReadWrite.All -> 403 Authorization_RequestDenied; stopped after 2 of 20","ghost":"read-back did not converge on FULL24","token":"fresh token did not show FULL24; the refresh job must NOT run","alreadyFullTokenFailRc":2}
+  # A15 readback rc=0 lines=62 tokenLike=0
+  ok 1 - A1 PARTIAL token is refused by readback and plan (only regrant may accept it)
+  ok 2 - A2 PARTIAL resume works in regrant (token roles K4+2, directory K4+2)
+  ok 3 - A3 token with a role outside FULL24 refused in regrant, nothing written
+  ok 4 - A4 token missing a K4 role refused in regrant
+  ok 5 - A5 start token wids other than 0997a1d0 refused
+  ok 6 - A6 fresh token with bad wids after full write -> rc 6, no done line
+  ok 7 - A7 directory role assignment appears after write -> fresh token check fails, rc 6
+  ok 8 - A8 transitiveMemberOf non-empty after write -> rc 6
+  ok 9 - A9 non-Graph assignment at start -> refused, no POST
+  not ok 10 - A10 cut --state matching a PARTIAL state still refuses (20 to remove required)
+  ok 11 - A11 cut --state with wrong sha on FULL24 refuses, nothing deleted
+  ok 12 - A12 failure wording per post-write path (record, not assert)
+  ok 13 - A13 POST guard: uppercase principal / resourceId swapped / array body refused
+  ok 14 - A10b cut --state on a 23-role directory (token lags at FULL24) refuses, nothing deleted
+  ok 15 - A14 after exit 6 on a partial regrant, plan/cut cannot run (PARTIAL token) -> only regrant-resume or key-out contains it
+  ok 16 - A15 readback after regrant -> cut --state cycle returns 0 (K4 state sha unchanged); no token in any line
+  # tests 16
+  # pass 15
+  # fail 1
+
+FINDINGS
+F1 low   "refresh job must NOT run" is printed on 1 of 3 post-write failure paths only. A12: POST refused -> "POST DelegatedPermissionGrant.ReadWrite.All -> 403 ...;
+         stopped after 2 of 20"; readback fail -> "read-back did not converge on FULL24"; only fresh-token fail carries the phrase. All three exit 6. -> C1.
+F2 low   No reviewed path from a PARTIAL state back to K4: after exit 6 mid-POST, plan/cut refuse the PARTIAL token (A14). Only a regrant resume (to FULL24, then cut)
+         or key-out contains it. -> C5.
+F3 low   Runbook wake revert of ff017cf6 sets suspend:false on devtenant-refresh-contractor-new (schedule "10 2 * * *" Europe/Amsterdam, refresh-contractor-new-cronjob.yaml:26-28)
+         and readback item 5 expects SUSPEND False; team choice is suspended outside the wake and a refresh after each regrant. A scheduled run is not ordered against regrant/cut. -> C3.
+F4 info  400/409 confirm-by-read matches appRoleId only (not resourceId); covered by planBase at start and the final 3x readback nonGraph==0.
+F5 info  readback mode prints stateSha256 but does not compare it with efd5106f. -> C4.
+F6 info  FULL24 start + fresh token not FULL24 returns 2 (no write by this run) while the directory is FULL24. C1 covers it.
+F7 info  Not run against the real tenant; the first real regrant is the canary and its RESULT lines are the evidence. Mutation script leaves mutant copies in a mktemp dir (no rm by design).
+
+CONDITIONS
+C1 Refresh go = regrant Job exit 0 AND a RESULT line {"step":"done","mode":"regrant","fullStateSha256":...} AND {"step":"fresh-token","ok":true,"rolesCount":24}.
+   Any other outcome (exit 2, 3 or 6, or a missing done line) = no refresh and no E2E. Never infer go from the missing phrase "refresh job must NOT run" (F1).
+C2 E09 ordering proof, logged by Atlas at each run (one changes line + an evidence file, timestamps read from the API with date -u, never estimated):
+   a) regrant Job name, .status.completionTime, exit code, done-line fullStateSha256, fresh-token rolesCount 24;
+   b) refresh Job created by hand: kubectl -n devtenant-build create job --from=cronjob/devtenant-refresh-contractor-new <name>; its
+      .metadata.creationTimestamp and .status.startTime later than (a) completionTime; its own appSignIn self-check pass (24 roles); Complete;
+      the persona's creation time as the job reports it;
+   c) kubectl -n devtenant-build get jobs between (a) and the cut: no refresh Job other than (b) (no unordered scheduled run);
+   d) E2E pair Job startTime and the E09 check time; E09 time minus the persona creation time (b) < 120 min, measured.
+C3 Keep CronJob devtenant-refresh-contractor-new at spec.suspend true for this per-run mode (exclude it from the ff017cf6 revert, or re-suspend it in the same
+   wake commit) and change runbook readback item 5 to match; read back suspend true before the regrant and after the cut.
+C4 Cut in the same session right after the E2E pair, red or green: plan -> cut --expect <planSha> --state <fullStateSha256 of THIS run's done line> -> readback.
+   Readback must show ok true, tokenRolesKind K4 and stateSha256 == efd5106fde43d1a5018e18df823901464c3698cb9b9ebded7a09a05f065c3a08; then key-out remove with
+   its readback. Log the FULL24 dwell (regrant done -> cut done).
+C5 On regrant exit 6: no refresh, no E2E. One regrant resume is allowed (idempotent, same --expect). If that does not end in a done line, run key-out remove at once,
+   open an incident, and do not hand-craft a partial cut: a cut from a partial state needs its own reviewed tool (F2).
+C6 (doc, non-blocking) Runbook step 1 (key back) must also be per run, because "Sleeping again (after each run)" removes the key.
+
+Absolutes: no client named; no secret or token value in this file; tenant/app/SP ids are the public constants already in k4.mjs.
+— Argus

@@ -1,0 +1,47 @@
+chg-2026-11-24-003 / wq-121 S0 preflight (read-only), k8s-engineer (Heph), 20261128T221440Z (date -u), vdhmini01
+Plan: 120-wake-plan-v2-20261127T072809Z.md section 2. Nothing pushed, minted, applied or written to the cluster.
+(Named 121-s0-preflight per Atlas's brief; the plan's name is 121-night-preflight.)
+
+RESULT: NO-GO (2 deviations: S0.1 and S0.5). NO WAKE.
+
+S0.1 git: origin/main = 6e6edb0fe96e9027146af6278830d076f03c1140 (23 commits after 35bf1489)
+  git log 35bf1489..origin/main -- 'kubernetes/main/apps/lab-passkey*' kubernetes/main/apps/devtenant : EMPTY
+  git log 35bf1489..origin/main -- <full plan list incl. alertmanager-secret.yaml, wake runbook, k4.mjs, key-out.sh> : NOT EMPTY
+    f76a4e29 feat(forgejo): forge probes, backup-freshness alerts, pka-team routing (P6) [chg-2026-11-28-107]
+    touches kube-prometheus-stack/app/alertmanager-secret.yaml (+23: component=forge-monitoring route)
+  Plan rule: not empty -> rebase chore/pp-wake-v13c-v2 on origin/main in a fresh worktree, re-render, record new SHAs.
+  The wake patch (120-wake-commits-v2 patch) does not touch alertmanager-secret.yaml, so a conflict is unlikely,
+  but W1/W2/W2b SHAs e3299846/c409af34/ed9f2801 are no longer the push SHAs. Not done here (read-only). -> DEVIATION
+  Hashes on origin/main unchanged: key-out.sh 23e507ed, k4.mjs 8061d644, wake runbook 15613655 (= plan inputs).
+
+S0.2 asleep state: OK
+  Deployments replicas 0, 0 pods: lab-passkey api/web/portal/roster; lab-passkey-dotnet api/web; -maxsession api/web
+  (8 Deployments; the plan text says 7, baseline 80- lists the same 8: plan typo, state matches baseline)
+  CNPG pp-dotnet-pg hibernation=on in both .NET ns; PVC pp-dotnet-pg-1 Bound in both
+  CronJobs suspend=true: passkey-point-e2e, passkey-point-e2e-dotnet, devtenant-refresh-contractor-new
+  Flux Kustomizations passkey|devtenant: 19, all Ready=True
+  ExternalSecret + Secret devtenant-build/atlas-devtenant-build-key: NotFound (key out)
+  HTTPRoutes present: passkey-point-lab, passkey-point-portal-lab, passkey-point-dotnet-lab, passkey-point-dotnet-lab-maxsession (backends at 0)
+S0.3 e2e-dotnet CronJob image = passkey-point-e2e@sha256:efdda5bc...5e73c7: OK
+S0.4 devtenant-refresh-contractor-new suspend = true: OK
+S0.5 df /System/Volumes/Data 40Gi free of 228Gi (17.5%, >= 15%): OK; podman ps: 0 containers: OK
+  key-out.sh dry (origin/main copy, sha 23e507ed): rc=1 -> DEVIATION
+    cause: the dry mode runs `delete externalsecret --dry-run=server`, which is NotFound while the key is out
+    (the asleep state the plan itself requires). Plan defect: S0.5 "exits 0" cannot hold with key out. Output:
+    es NotFound, secret NotFound, users 0, cronjob suspend=true, then NotFound on the dry-run delete.
+S0.6 shasum -c backups/chg-2026-11-24-003/SHA256SUMS: both bundles OK;
+  wake-commits-v2-W1-W2-W2b-c3b9b59.bundle sha256 c925a9010be128abbb14ec86e931c713e2068044aafb451a9356155cc4d658b2: OK
+  scripts/SHA256SUMS: 8/8 OK (incl. palamedes-read-token-b3.py, b3-verify.sh)
+
+Platform: CephCluster rook-ceph HEALTH_OK; postgres16 3/3 "Cluster in healthy state": OK
+
+Decisions:
+  B1: argus-k4-regrant-81b70c3c-20261126T144228Z.txt "GO WITH CONDITIONS (C1-C6)"; team choice (a) in handoff 2026-11-26/123404 (Larry): OK
+  B3: team "no objection" in handoff 2026-11-26/123404; scripts staged, sums OK: OK
+  B5: 110-b5-advisory-merged-20261126T173703Z.txt + changes.jsonl executed 2026-11-26T17:37:09Z;
+      v13c/desk = 3799765ce24e; compliance/advisory-exceptions.yaml: 2 entries CVE-2026-107494, expires "2026-12-24", until_fix true: OK
+      (until_fix lapse when a fix appears was not checked here)
+
+Mini waker (net.vdhict.vdhwslin01-waker, script sha 2627c95e = plist --expect-sha256): targets vdhwslin01 only,
+  queue source is a read-only forge-pg SQL query; no node02 reference in the script. Log 22:13:14Z: box=off jobs=0
+  wakes_today=1 action=none. Does not touch node02: OK

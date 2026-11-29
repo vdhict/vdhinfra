@@ -1,0 +1,15 @@
+domain          entry   state        reason                         LAN probe (nc)                 class  action        next
+opentherm_gw    01JQ4W11 setup_retry  cannot connect socket://172.16.2.98:2000  closed (control 172.16.2.237:8123 open)  a/c? device or ESP gateway down  none (device does not answer)  power/network check of OTGW; no HA entities registered, no automation refs
+homewizard      01JD87RX setup_retry  communication error            172.16.3.205:80 closed          a      none           check device power/wifi
+homewizard      01JEY8PM setup_retry  communication error            172.16.3.26:80 closed           a      none           check device power/wifi
+fully_kiosk     01JPTM45 setup_retry  connect 172.16.3.100:2323 refused  closed                      a      none           tablet off/FKB remote admin off
+mealie          01JK48CR setup_error  Authentication failed          n/a                             c      none (creds not allowed)  reauth by owner (new API token); since 01:43 local
+androidtv_remote 01JEY8YK setup_retry couldn't connect 172.16.3.107:6466  closed                  a/d    none           TV standby/off; likely normal
+androidtv_remote 01JGXY33 setup_retry couldn't connect 172.16.3.194:6466  closed                  a/d    none           same
+androidtv_remote 01JGXY65 setup_retry couldn't connect 172.16.3.116:6466  closed                  a/d    none           same
+twinkly         01JF2702 setup_retry  none                           172.16.3.179:80 closed          a/d    none           seasonal lights, unplugged?
+twinkly         01JF89ZH setup_retry  none                           172.16.3.152:80 closed          a/d    none           same
+ipp             01JD75FX setup_retry  invalid response from printer  172.16.3.126:631 closed         a/d    none           label printer (PT-P750W) sleeps/off
+music_assistant 01JPT3NN not_loaded   source=ignore                  n/a                             d      none           ignored discovery entry, never loads by design
+Reloads performed: 0 (no device answered). No HA 2026.11.2 breakage evidenced (all fail at TCP/auth level). HA log retention only covers the 01:43 start.
+Exporter: disabled_by entries are skipped (commit 395253e3, deployment.yaml). Not skipped: source=ignore entries, enabled-but-offline entries.

@@ -1,0 +1,79 @@
+wq-179 / chg-2026-11-28-106 C10 - forge-pg retention cause (READ-ONLY; nothing pruned or deleted)
+written: 20261128T114222Z (date -u) by k8s-engineer (Heph). AGR-109: tests are the gate.
+
+FINDING
+- Cluster devtools/forge-pg: spec.backup.retentionPolicy=14d (in-tree barmanObjectStore, s3://forge-backups/forge-pg,
+  endpoint http://minio.storage.svc.cluster.local:9000). status.firstRecoverabilityPoint=2026-09-23T10:50:05Z.
+  70 Backup objects, all phase=completed, oldest forge-pg-ondemand-t4 (backupId 20260923T105001).
+- Retention DOES run after every backup (instance log "Applying backup retention policy", retentionPolicy 14d) and FAILS:
+  logger=barman "Error invoking barman-cloud-backup-delete" (stack: barman-cloud v0.7.0 DeleteBackupsByPolicy <-
+  cnpg pkg/management/postgres/backup.go backupMaintenance), stderr:
+    ERROR: Could not delete backup 20260923T105001: An error occurred (MissingContentMD5) when calling the
+    DeleteObjects operation: Missing required header for this request: Content-Md5.
+  Seen on every backup in the 72h log window (26-11 03:10, 26-11 08:12, 27-11 03:10, 28-11 03:10). barman stops at the
+  first (oldest) backup, so nothing at all has been deleted since the cluster was created (66 d).
+- ROOT CAUSE: client/server checksum mismatch, not permissions, clock or lifecycle.
+    forge-pg image postgresql:16.9-22  -> barman-cloud 3.14.0, boto3/botocore 1.40.6  -> FAILS
+    postgres16 image postgresql:16.6-3 -> barman-cloud 3.11.1, boto3 1.35.68          -> WORKS (control: retention 7d,
+      firstRecoverabilityPoint 2026-11-21T02:42:53Z = 7d, same MinIO, same endpoint)
+  boto3 >= 1.36 sends the new default CRC checksum on DeleteObjects instead of Content-MD5; MinIO
+  RELEASE.2024-09-09T16-59-28Z still requires Content-MD5 on DeleteObjects and rejects the request.
+- Excluded: permissions (S3 returned a header error, not AccessDenied; forge-backups-rw.json grants s3:DeleteObject per
+  Argus); clock/TZ (pod date -u = 11:41:18 UTC, TZ unset, equal to the Mini's date -u); MinIO lifecycle (not involved -
+  the failing call is the client DeleteObjects; lifecycle is not CNPG's mechanism). No AWS_*CHECKSUM env set in the pod.
+- Operator: cloudnative-pg 1.30.2.
+
+RISK NOTED
+- postgres16 will break the same way as soon as its image moves to a boto3>=1.36 build (16.6-3 is the only reason it
+  works). The planned barman-cloud plugin sidecar ships a new boto3 too: the enc1 chain would inherit the bug.
+- Once deletes work, the NEXT backup prunes every forge-pg recovery point older than 14d (2026-09-23 .. ~2026-11-14)
+  in one go. That overlaps the C11 purge (Argus sec. 6: irreversible deletion of owner data -> owner yes). Atlas must
+  decide the order before the fix lands; until then the fix is a proposal only.
+
+PROPOSED FIX
+1. Primary: upgrade MinIO to a 2025+ release that accepts CRC checksums on DeleteObjects (vendor image, AGR feedback
+   vendor-images-only; also closes Argus L1). Confirm in the MinIO release notes before picking the tag, and check that
+   the image is still published on quay.io. Shared resource (~20 clients): canary = postgres16 + one VolSync RS backup.
+2. Not chosen: pinning an older postgres image (fights Renovate, AGR-029); a derived image. Setting
+   AWS_REQUEST_CHECKSUM_CALCULATION=when_required in Cluster spec.env is UNTESTED and probably ineffective, because
+   DeleteObjects is a checksum-required operation.
+
+PROPOSED ALERT (metrics exist; validated)
+- metric cnpg_collector_first_recoverability_point (unix s; 0 on non-primary pods, filtered with > 0).
+- promtool check rules in prometheus-kube-prometheus-stack-0: "SUCCESS: 1 rules found".
+- live evaluation now: forge-pg fires (value 5705501 s = 66.0 d); postgres16 does not (7.37 d < 9 d).
+groups:
+  - name: cnpg-retention
+    rules:
+      - alert: CNPGRetentionNotPruning
+        # oldest recoverability point older than retentionPolicy + 2d; 0 = non-primary pods, filtered out
+        expr: |
+          (time() - max by (namespace, job) (cnpg_collector_first_recoverability_point{job="devtools/forge-pg"} > 0)) > (14 + 2) * 86400
+          or
+          (time() - max by (namespace, job) (cnpg_collector_first_recoverability_point{job="database/postgres16"} > 0)) > (7 + 2) * 86400
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: oldest recovery point {{ $value | humanizeDuration }} old, retention is not pruning"
+          description: "Check the instance log for 'Error invoking barman-cloud-backup-delete'."
+  Place it in a PrometheusRule next to the cnpg cluster (database ns) and include it with the C8 alert work.
+  Optional faster companion: a Loki rule on "Error invoking barman-cloud-backup-delete" (count > 0 over 26h).
+
+HOW TO PROVE ONE PRUNE SAFELY (after the fix, and after Atlas settles the C11 order)
+1. Pre-state, read-only: kubectl get backup -n devtools (count + oldest), status.firstRecoverabilityPoint, and
+   barman-cloud-backup-list run with the cluster's credentials in a throw-away pod (lists only).
+2. barman-cloud-backup-delete --dry-run --retention-policy "RECOVERY WINDOW OF 14 DAYS" on the same path: record the
+   exact backup IDs it would remove; every ID must be older than now-14d, and the newest kept backup must predate the
+   window start.
+3. Run one on-demand Backup (retention runs in backupMaintenance after it). Check: the log has "Applying backup retention
+   policy" and no barman-cloud-backup-delete error; the deleted IDs equal the dry-run list exactly;
+   firstRecoverabilityPoint has moved to <= now-14d; the alert clears; the latest backup still restores (chg-104 scratch
+   restore procedure).
+4. If an ID outside the dry-run list disappears: stop, incident.
+
+Commands used (read-only): kubectl get cluster/backup -o json; kubectl logs forge-pg-1/postgres16-2 -c postgres
+--since=72h|grep; kubectl exec ... barman-cloud-backup-delete --version / python3 boto3 version / date; promtool check
+rules + promtool query instant in the prometheus pod.
+Client data: none. Names no client or person. No secret values (options/credentials were stripped from the log lines).
+-- Heph

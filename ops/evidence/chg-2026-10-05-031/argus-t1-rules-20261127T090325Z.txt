@@ -1,0 +1,45 @@
+Argus verdict T1 rule set (wq-166 / wq-117 run-278 follow-up), chg-2026-10-05-031. Measured 2026-11-27T09:03:25Z (date -u). AGR-109: tests are the gate.
+Read-only. Writes = this file + one change line. Inputs: argus-wq117-run278-20261127T085932Z.txt, t1-inventory-20261127T090200Z.txt (+ -addendum.txt),
+Forgejo source branch v15.0/forgejo (codeberg raw): models/git/protected_branch.go, protected_branch_list.go, protected_tag.go,
+services/actions/notifier_helper.go, routers/private/hook_pre_receive.go. No tokens used or printed.
+
+VERDICT: GO WITH CONDITIONS (G1-G8). Nothing applied before G1+G2 are recorded.
+
+Q1 GLOB (source-proven)
+- Branch: protected_branch.go:92 glob.Compile(RuleName, '/') -> "*" stops at "/", "**" matches all incl. slash names. "**" CORRECT.
+- Tag: protected_tag.go:47 glob.Compile(NamePattern) with NO separator -> "*" already matches every tag incl. slashes; "**" equivalent. Either is fine;
+  cluster-wires tag row 2 "*" is already a catch-all -> do NOT add a second tag rule there.
+- Ordering (protected_branch_list.go:27-35): plain names first, then globs by CreatedUnix ascending, FIRST MATCH ONLY. Not by id. New "**" is newest
+  -> catch-all. Consequence: a repo with only "**" has main governed by "**".
+- admforgejo + apply_to_admins true: whitelisted user passes CanUserPush (hook_pre_receive.go:374) -> CLI-token route keeps working. BUT run-278 limited
+  that route to non-default branches and NO tags. So:
+  G3 On every repo add a plain "main" (default-branch) rule BEFORE "**": whitelist sheijden (+mypka-bot on gezin-dashboard, passkey-point-dotnet),
+     admforgejo NOT listed. admforgejo only on "**". Tag rule: sheijden (+mypka-bot on gezin-dashboard, 4 tag ops measured); admforgejo NOT listed.
+  G4 Pre-check before G3: action-table ref_name for admforgejo pushes to the default branch / tags in 30d per repo. Any hit = interim-scope breach
+     already happening -> record it, still exclude admforgejo from main/tags.
+- Known side effects to tell Mack's team: (a) a protected branch can never be deleted (hook_pre_receive.go:285-295), so "**" blocks ALL branch deletes
+  by push or UI; (b) no force push = no rebased feature-branch pushes. Accept, or allow force push for the whitelist on "**" only (main stays off).
+  Decide before apply; not a security blocker either way.
+
+Q2 UNIT OFF: YES, preferred for the 34 with no workflow and no run history (no job token exists = no surface). Not for cluster-wires and
+  secure-access-mobile-app (runs exist; workflows run from the PUSHED ref, so a branch-only workflow file runs) -> T1 there, or unit off if unused.
+  G5 Re-enabling the Actions unit on any repo = T1 applied + read back first (same rule as before first run).
+
+Q3 passkey-point-docs: the 30 "actions-bot" runs are NOT evidence of job-token pushes. notifier_helper.go:137 ignores events whose doer is the
+  Actions user (no workflow triggered), and :616 stamps SCHEDULE runs with TriggerUserID = ActionsUserID (-2). They are most likely schedule runs.
+  G6 Before apply: read its workflow file + action_run.event for those 30 runs. If it does push with the job token: no job-token exception, ever.
+     Use a repo-scoped write deploy key in a repo secret, with a plain-name rule for the publish branch only (whitelist_deploy_keys true), and
+     deploy keys NOT whitelisted on main/"**"/tags. Better still: publish without git push. Its existing main rule (docs-bot, admforgejo) stays as is.
+
+Q4 APPLY: API, YES. DB rows NO (bypasses validation, no audit trail, in-memory glob cache).
+  G1 Pre-snapshot per repo: GET branch_protections + tag_protections + repo units -> write-once evidence file (rollback material).
+  G2 Token: short-lived, scope write:repository (+ admin only if the units PATCH requires it), created, used, DELETE'd, 401 readback, one line each.
+  G7 Readback: GET per repo after apply, diff vs intended set (rule names, whitelists, apply_to_admins, force push off, actions bot absent).
+     Post-check: a push of refs/heads/t1-probe-<ts> by a non-whitelisted identity is REJECTED. T3 (job-token probe in CI) still required per repo.
+
+Q5 ROLLBACK: accepted with correction. Branch protection API addresses rules by NAME (DELETE .../branch_protections/{name}), tags by id; record both.
+  Unit rollback = PATCH has_actions true from the G1 snapshot. G8 Automatic rollback if G7 readback diff is non-empty.
+
+cluster-wires: add "**" branch catch-all only (whitelist sheijden; admforgejo per G3 rules: "**" yes, main no). Tag row 2 unchanged.
+Residual (unchanged): admforgejo is site-admin and can edit protection rules itself; acceptable only until wq-140 retires the route.
+— Argus

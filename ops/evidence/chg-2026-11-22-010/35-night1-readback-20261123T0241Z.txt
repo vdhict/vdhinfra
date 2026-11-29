@@ -1,0 +1,24 @@
+chg-2026-11-22-010 night 1 readback (Mon 23-11). All batches run detached in tmux (C2), each after its own green dry-run; scripts at the reviewed shas (C3), FORCE_WINDOW unset, no git commit/push (C4).
+
+Prechecks 01:43:04Z: script sha 1c8df3e1...6667 and kiosk-verify sha 3dbc5874...cb69 match; NAS DSM window finished 00:27Z; FORCE_WINDOW unset.
+localtuya baseline before any batch: 21-localtuya-baseline-20261123T014325Z.txt (dir absent, 0 entries, .storage versions).
+  (A first attempt at 01:43:13Z created an empty file of that series by a shell mistake; it was moved out of the repo, not deleted.)
+
+skip    dry PASS 01:43:35Z  live PASS 01:43:54Z
+remove  dry PASS 01:44:52Z  live PASS 01:46:32Z (--defer-restart, restart taken by b1)
+b1      dry PASS 01:47:05Z (backup guard: next automatic backup 2026-11-23T04:25:33+00:00, real timestamp, C1)
+        live start 01:47:08Z (02:47 local, before 04:20), RUNNING after 26 s, entity/entry gate PASS, RESULT PASS 01:48:55Z
+b2      dry PASS 01:51:36Z  live PASS 01:55:22Z
+b3      dry PASS 01:57:22Z  live PASS 02:00:54Z
+b4      dry PASS 02:01:02Z  live FAIL 02:06:09Z after device 1 of 10, stopped as designed. FALSE RED:
+        update.verlichting_schuur_firmware went 2.0.0 -> 2.1.1 (read back 02:10Z: installed 2.1.1, in_progress false, switch off = pre-state).
+        Cause: success check l.908 uses jq '.attributes.in_progress // "?"'; jq's // treats false as missing, so a finished update reads "?" and never passes.
+        9 Shellys not updated tonight (wq-091: fix + Argus delta review, other night).
+b5      dry PASS 02:01:01Z  live FAIL 02:41:18Z, same FALSE RED (same function):
+        update.0xa4c138935509f13a installed 421410437 -> 423900805 (finished 02:24:06Z; newer than the 423114373 the script targeted: the device took the newest offered file),
+        in_progress false, switch off = pre-state. UPS-feed plugs refused and stay skipped (state off, skipped 423114373). No herstarten button pressed.
+
+After the run (02:41:31Z): HA 2026.11.2 RUNNING. b1 domains all loaded (evcc_intg, zonneplan_one, afvalbeheer, auto_backup, mass_queue).
+  Config entries 180; enabled-not-loaded 28 = exactly the known set (exception list 9 + powercalc 16 + mealie, fully_kiosk, opentherm_gw); no new ones.
+  update.* still on: 23 (incl. the 9 Shellys).
+localtuya: NOT loaded - not installed yet (no /config/custom_components/localtuya, 0 config entries). Not touched by this change.

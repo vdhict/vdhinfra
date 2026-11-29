@@ -1,0 +1,142 @@
+
+##### [2026-11-26T09:32:21Z] header
+script sha256 73ed641a79316e44985ba6c0026e90230e9412b92406e40e01290e63330df52a
+app: 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7 46619e4a295fdd33bf771a6f9e13cb01525e7e34  dirty=0
+infra: 92eb87cde58d04e78e63419ea61715bf70d107eb 99df0280c7efc9af3845d6217d31dea6ea05aa91  dirty=0
+e2e: 8f16166bf290868d35d8ecf7da7a0787fdf83eeb 46945b76583821a6808bc6d64c5caa93acbe9985  dirty=0
+dotnet ~/.dotnet-sdk-10.0.115/dotnet 10.0.115; sdks: 10.0.115 [~/.dotnet-sdk-10.0.115/sdk] 
+node v24.22.1; podman podman version 6.1.3; grype 0.121.0; syft 1.55.0
+proxy env vars set: 0
+
+##### [2026-11-26T09:32:22Z] venv from app ci/requirements.txt (--require-hashes, wheels only, python3.14)
+
+[notice] A new release of pip is available: 26.2.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+venv python Python 3.14.7 pip 26.3 yaml 6.0.3
+
+##### [2026-11-26T09:32:24Z] holder container (keeps the SDK image from disk-guard prune during the run)
+holder v13c-gate-hold-20261126T093221Z running
+
+##### [2026-11-26T09:32:51Z] APP rows 0..11: ci/run.sh --require-clean (CI_OUT=<scratch>/gate-v13c-20261126/out-20261126T093221Z, PP_E2E_REF=<scratch>/gate-v13c-20261126/e2e)
+
+=== [09:32:52Z] 0 context
+commit 557e3a6fd3ec5f647a64e8f7115e5253c0c3d3b7, uncommitted paths 0, host Darwin arm64
+10.0.115
+
+=== [09:32:52Z] 1 tool restore
+Tool 'cyclonedx' (version '6.3.1') was restored. Available commands: dotnet-CycloneDX
+
+Restore was successful.
+
+=== [09:32:52Z] 1b GitHub Actions workflow files parse (ci/workflow-check.py)
+workflow-check: 2 file(s), 0 problem(s)
+
+=== [09:32:52Z] 1b2 the .NET SDK archive hashes pin global.json (ci/dotnet-sdk-check.sh --hashes)
+dotnet-sdk-check: ci/dotnet-sdk.sha512 pins sdk.version 10.0.115 for linux-x64 and linux-arm64
+
+=== [09:32:52Z] 1c prose style: no en or em dash, no double hyphen as a dash (ci/prose-check.py)
+prose: 0 finding(s)
+
+=== [09:32:52Z] 1d advisory exception validation (offline, maximum 30 days)
+{"exceptions":0,"maximumDays":30}
+
+=== [09:32:52Z] 2 restore (locked mode, NuGetAudit as errors)
+  Determining projects to restore...
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Core/PasskeyPoint.Core.csproj (in 2.34 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Siem/PasskeyPoint.Siem.csproj (in 2.35 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Tap/PasskeyPoint.Tap.csproj (in 2.35 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Graph/PasskeyPoint.Graph.csproj (in 2.36 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.TapSim/PasskeyPoint.TapSim.csproj (in 2.36 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Web/PasskeyPoint.Web.csproj (in 2.52 sec).
+  Restored <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Storage/PasskeyPoint.Storage.csproj (in 2.52 sec).
+  Restored <scratch>/gate-v13c-20261126/app/tests/PasskeyPoint.Tests/PasskeyPoint.Tests.csproj (in 2.54 sec).
+
+=== [09:32:56Z] 3 format --verify-no-changes
+
+=== [09:33:13Z] 4 build Release, warnings as errors
+  PasskeyPoint.Core -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Core/bin/Release/net10.0/PasskeyPoint.Core.dll
+  PasskeyPoint.Graph -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Graph/bin/Release/net10.0/PasskeyPoint.Graph.dll
+  PasskeyPoint.Siem -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Siem/bin/Release/net10.0/PasskeyPoint.Siem.dll
+  PasskeyPoint.Storage -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Storage/bin/Release/net10.0/PasskeyPoint.Storage.dll
+  PasskeyPoint.Tap -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Tap/bin/Release/net10.0/PasskeyPoint.Tap.dll
+  PasskeyPoint.TapSim -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.TapSim/bin/Release/net10.0/PasskeyPoint.TapSim.dll
+  PasskeyPoint.Web -> <scratch>/gate-v13c-20261126/app/src/PasskeyPoint.Web/bin/Release/net10.0/PasskeyPoint.Web.dll
+  PasskeyPoint.Tests -> <scratch>/gate-v13c-20261126/app/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:13.93
+
+=== [09:33:27Z] 5 test (unit, architecture, platform, hosting)
+Running tests from <scratch>/gate-v13c-20261126/app/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64)
+[+119/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(1s)
+
+[+244/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(4s)
+
+[+365/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(7s)
+
+[+417/x0/?0] PasskeyPoint.Tests.dll (net10.0|arm64)(10s)
+
+<scratch>/gate-v13c-20261126/app/tests/PasskeyPoint.Tests/bin/Release/net10.0/PasskeyPoint.Tests.dll (net10.0|arm64) passed (13s 658ms)
+
+  In process file artifacts produced:
+    - <scratch>/gate-v13c-20261126/out-20261126T093221Z/test/tests.trx
+    - <scratch>/gate-v13c-20261126/out-20261126T093221Z/test/main.cobertura.xml
+
+Test run summary: Passed!
+  total: 432
+  failed: 0
+  succeeded: 432
+  skipped: 0
+  duration: 14s 715ms
+tests total=432 passed=432 failed=0 not-passed-other=0
+
+=== [09:33:42Z] 5b storage provider matrix
+--- provider mssql
+Trying to pull mcr.microsoft.com/mssql/server@sha256:cf8f0ab2ebe61feec2eed2629061a07d247f791c2a8ddda74a4ac9f06a291718...
+Getting image source signatures
+Copying blob sha256:16e8436c0cbae7df5a38131161e88f10a497af6e24a9ee6dcc70067e8cb28ae7
+Copying blob sha256:cb5e374be662a562b8271158639e918b9c634aa4dfdc8b3aa31ccfc99cf8c077
+Copying blob sha256:cf76e47c237f9bfde8c738fd3e3fa831b53a62ae5269441600d413890055d8ae
+Copying config sha256:7fb2139341715e8a71843cfc2f02bab6e95f1c52c0fa9f9a6b2e7b761f060780
+Writing manifest to image destination
+storage-db: SQL Server did not come up
+
+ci: FAILED: storage database (mssql)
+RESULT app-gate-0-11: FAIL rc=1
+
+##### [2026-11-26T09:36:12Z] INFRA 92eb87c offline rows
+manifest-check: 6 render(s), 0 problem(s)
+RESULT infra-check_manifests: PASS rc=0
+----------------------------------------------------------------------
+Ran 81 tests in 11.783s
+
+OK
+RESULT infra-unittest: PASS rc=0
+workflow-check: 3 file(s), 0 problem(s)
+RESULT infra-workflow-check: PASS rc=0
+prose: 0 finding(s)
+RESULT infra-prose-check: PASS rc=0
+[90m10:36AM[0m [32mINF[0m [1mscanned ~542004 bytes (542 KB) in 38.5ms[0m
+[90m10:36AM[0m [32mINF[0m [1mno leaks found[0m
+RESULT infra-gitleaks: PASS rc=0
+--- Argus C3: deploy.py environment production, dry run, desk digest sha256:c72abf6ac4c49a56eba5a10f34ee964596d0cb5d5e29bdbafee08b8f5d89c3a6 (refusal expected before any oc call)
+KeyError: 'GITHUB_STEP_SUMMARY'
+RESULT argus-C3-ar019-refusal: FAIL rc=1
+
+##### [2026-11-26T09:36:25Z] E2E 8f16166 unit set (node --test test/e2e-*.test.ts)
+added 167 packages in 1s
+ℹ tests 56
+ℹ pass 56
+ℹ fail 0
+RESULT e2e-unit-8f16166: PASS rc=0
+e2e tree dirty after: 0
+
+##### [2026-11-26T09:36:26Z] cleanup
+holder stopped (--rm)
+proxy userinfo pattern hits in gate output (Argus C4): 2
+/dev/disk3s5   228Gi   172Gi    33Gi    84%    3.4M  345M    1%   /System/Volumes/Data
+
+##### [2026-11-26T09:36:29Z] end

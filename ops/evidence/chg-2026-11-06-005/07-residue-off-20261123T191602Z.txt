@@ -1,0 +1,30 @@
+# residue after RED (read-only)
+uid=958(runner) gid=958(runner) groups=958(runner),990(kvm)
+runner:/var/lib/forgejo-runner:/usr/bin/nologin
+runner L 2026-11-23 -1 -1 -1 -1
+qemu-base 11.1.2-1
+libisoburn 1.5.8.2-1
+ls: cannot open directory '/var/lib/forgejo-runner': Permission denied
+idle-poweroff.service       static  -
+vdh-teamboot-record.service enabled disabled
+idle-poweroff.timer         enabled disabled
+ls: cannot access '/var/lib/vdh-runner-stage': No such file or directory
+/etc/vdh-runner:
+team-keyslot
+binary=absent
+nft=absent
+/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf:0
+/etc/mkinitcpio.conf.d/i2c_hid_of_module.conf:0
+/etc/mkinitcpio.conf.d/nvidia.conf:0
+/etc/mkinitcpio.conf.d/omarchy_hooks.conf:0
+/etc/mkinitcpio.conf.d/omarchy_resume.conf:0
+/etc/mkinitcpio.conf.d/omarchy_vconsole.conf:0
+/etc/mkinitcpio.conf.d/thunderbolt_module.conf:0
+/etc/mkinitcpio.conf.d/zz-remote-unlock.conf:0
+ls: cannot access '/etc/initcpio/install/vdh-teamboot': No such file or directory
+
+off readback 2026-11-23T19:15:45Z
+22 closed
+2222 closed
+control Mini:22 open
+? (172.16.3.205) at d8:bb:c1:94:90:c0 on en0 ifscope [ethernet]

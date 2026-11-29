@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007: Hubble egress of the shadow pod, counted by verdict / destination / port. No payloads, no source IPs.
+# usage: c7-hubble.sh <pod>
+set -uo pipefail
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+POD=${1:?pod}; NODE=$(kubectl -n mypka get pod $POD -o jsonpath='{.spec.nodeName}')
+AG=$(kubectl -n kube-system get pods -l k8s-app=cilium --field-selector spec.nodeName=$NODE -o jsonpath='{.items[0].metadata.name}')
+echo "# chg-2026-10-07-007 Hubble egress of pod $POD (node $NODE, agent $AG), $(date -u +%Y%m%dT%H%M%SZ); verdict destination port, counts only"
+kubectl -n kube-system exec $AG -c cilium-agent -- hubble observe --from-pod mypka/$POD --since 30m --last 20000 -o json 2>/dev/null \
+ | jq -r '.flow // . | select(.verdict!=null) | "\(.verdict) \(if .destination.namespace then "\(.destination.namespace) \((.destination.labels//[])|map(select(startswith("k8s:app.kubernetes.io/name=") or startswith("k8s:k8s-app=")))|.[0]//"?"|sub("^k8s:[^=]+=";"")) " else "\((.destination_names//[])|.[0]//"world") " end)\(.l4.TCP.destination_port // .l4.UDP.destination_port // "-")"' \
+ | sort | uniq -c | sort -rn

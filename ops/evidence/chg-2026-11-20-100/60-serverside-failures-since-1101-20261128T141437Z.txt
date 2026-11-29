@@ -1,0 +1,103 @@
+# 60 server-side health of the family chat (chat host, OWUI, hermes profiles, kennis/bijlagen services, auth), tsk-2026-11-28-202 point 5
+# measured 2026-11-28T14:09Z..14:14Z by observability-engineer (Sibyl). Read-only. COUNTS ONLY: no line, prompt, chat, file name, path id or user name was printed or stored.
+# Days are UTC calendar days. "11-28" is partial (up to ~14:10Z).
+
+## 0. Coverage / missing data
+- Prometheus: prometheus_tsdb_lowest_timestamp_seconds = 1794636000 = 2026-11-14T06:00Z (both replicas). Retention 14 d.
+- Loki: retention_period 14d (HelmRelease loki values); oldest usable day 11-14.
+- => 2026-11-01..2026-11-13 is NOT measurable from any store. No count for those days is claimed (not zero, unknown).
+- loki-gateway Service has 0 endpoints; queries went to svc/loki:3100 direct (finding on its own, see 7).
+- Envoy access-log days are aligned with Prometheus envoy_cluster_upstream_rq_xx: e.g. 11-28 2xx log 308 vs metric 305, 11-15 2xx 119 vs 119.
+- There is no Studio/local-model metric or blackbox probe (no probe_success instance for studio/chat/llm; no metric name matching studio|hermes|owui). Hermes reaches the Studio via FAMILY_LLM_BASE_URL, which shows Envoy traffic only on 11-20 (see 6) -> the normal path bypasses the cluster gateway and is visible only as Hermes log counts.
+
+## 1. HTTP status per route class, chat host (Envoy access log, envoy-internal + envoy-gezin)
+Query base: {namespace="network",container="envoy"} |= "chat.bluejungle.net" | json host=":authority", p="x-envoy-origin-path", code="response_code", m="method" | host="chat.bluejungle.net"
+then sum by (m,code) (count_over_time(... | p=~`<class>` [1d])), step 1d.
+
+all classes, by code
+day    101  200  206  302  304  307  0   401  403  404  405  422  500
+11-14  (no lines)
+11-15    4  119   -    4    5   -   -    -    -    1    -    -    1
+11-16    3   66   -    2    5   -   2    -    -    -    -    -    -
+11-17    -    6   -    -    -   -   -    -    -    -    -    -    -
+11-18  (no lines)
+11-19    1   33   -    1  172   -   -    -    -    -    -    -    -
+11-20   17 1233   2   34    7   2   -    4   33    6    1    7    -
+11-21    1  941   -    -    -   -   -    4    -    5    -    -    -
+11-22    1   46   -    -    -   -   -    2    -    5    -    -    -
+11-23    3  541   -    1    2   -   -    2    -    5    -    -    -
+11-24    2   78   -    1    2   -   -    2    -    5    -    -    -
+11-25..27 (no lines; Prometheus agrees: 0 requests on both chat clusters, series present 2877-2880 samples/day)
+11-28    2  308   -    1    1   -   -    -    -    -    -    -    -
+
+per class (method,code: count)
+login/OIDC  (^/(oauth|oidc|auth)|^/api/v1/auths)
+  11-15 GET200 4, POST200 4 | 11-16 GET200 2, POST200 2 | 11-19 GET200 2, POST200 1
+  11-20 GET200 7, GET302 29, GET307 2, GET403 20, POST200 5, POST403 13, POST405 1, POST422 7
+  11-21 POST200 4 | 11-22 POST200 4 | 11-23 GET200 1, POST200 5 | 11-24 GET200 1, POST200 5 | 11-28 GET200 2, POST200 1
+  403 x33 on 11-20 = response_code_details direct_response, all on envoy-gezin = the deliberate signin/signup/ldap block rules of HTTPRoute open-webui-gezin (rules 0-2). 405/422 (8) = via_upstream on envoy-internal, same day.
+/api/chat/completions
+  11-15 POST200 1 | 11-16 1 | 11-19 1 | 11-20 21 | 11-28 4   -> 28/28 = 200. Max duration 124 ms (streaming handshake).
+file upload/list  /api/v1/files[/?query]
+  11-15 POST200 3, POST500 1 | 11-16 POST0 2 (client reset, flag DR) | 11-20 POST200 6 | 11-21..24 GET200 2/day | 11-28 POST200 2
+file content  /api/v1/files/<id>/content
+  11-20 GET200 4, GET401 4 | 11-21..11-24 each GET200 2, GET401 2, GET404 2 | 11-28 0 requests
+  (ev 48 attributes 11-21..24 to the four acceptance runs, temp accounts; 401/404 are their negative checks)
+files other (/api/files, DELETE etc.)
+  11-15 GET200 3, GET404 1 | 11-20 GET200 24, GET401 4, GET404 6 | 11-21..24 DELETE200 2/day, GET200 5, GET401 2, GET404 4 | 11-28 GET200 2, POST200 2
+action  /api/chat/actions/...
+  11-21..11-24 each POST200 2, POST404 1 (acceptance runs, case B) | 11-28 POST200 5
+websocket /ws/socket.io
+  101 only: 11-15 4, 11-16 3, 11-19 1, 11-20 17, 11-21 1, 11-22 1, 11-23 3, 11-24 2, 11-28 2. 0 failed upgrades.
+
+top failing route classes (non-1xx/2xx/3xx, 11-14..11-28): login 403 x33 (by design, gezin block), files (incl. content) 401 x12 + 404 x23 (acceptance negatives), login 422 x7 + 405 x1 (11-20 only), action 404 x4 (acceptance, case B), upload 500 x1 (11-15), upload aborted (code 0) x2 (11-16).
+
+## 2. Timeouts
+- 504: 0 every day. Response flags UT/UF/URX/UH/UO/NR: 0 every day.
+- Flags seen: websocket DC (client closed) 11-15 4, 11-16 2, 11-20 4, 11-21 1, 11-23 3, 11-24 1, 11-28 2;
+  websocket UC (upstream closed) 11-16 1, 11-19 1, 11-20 13, 11-22 1, 11-24 1; files DR 11-15 1 (on the 200), 11-16 2 (the code-0 uploads).
+- Envoy metrics, chat clusters: increase(rq_timeout + per_try_timeout + cx_connect_fail + pending_failure_eject + rx_reset)[1d] = 0 every day 11-15..11-28. 5xx class counter: no series.
+- Requests >= 30 s (non-websocket): 11-15 4 (3x200, the 1x500 upload), 11-16 1 (code 0 upload).
+- Log lines matching timeout/connection-refused/reset (Loki, per app): open-webui 11-15 1, 11-16 1; hermes (all on profiel-3) 11-16 20, 11-19 1, 11-26 1.
+
+## 3. Pod restarts / OOMKill / CrashLoop (kube-state-metrics, 14 d)
+- family-ai: kube_pod_container_status_restarts_total max = 0 for every container. last_terminated_reason != Completed: none. waiting_reason CrashLoopBackOff/OOMKilled/ImagePull*/CreateContainerConfigError: none.
+- security (auth path): authelia, lldap restarts 0. external-secrets controller pods restarts 1..14 (reason Error), cert-controller 3..18 (Error); rollout of the ESO set 2026-11-20T08:51Z..09:22Z.
+- Pod replacements (rollouts, not crashes), kube_pod_created:
+  open-webui 11-13T11:10Z, 11-17T14:13Z (current pod, 2/2, 0 restarts)
+  hermes-profiel-1 11-13T11:29Z, 11-20T07:24/07:27/07:29/07:31Z, 11-20T14:48Z, 11-24T07:37Z
+  hermes-profiel-2 11-13T10:44Z, 11-17T11:28Z
+  hermes-profiel-3 11-13T10:42Z, 11-17T11:19Z, 11-21T06:49..07:44Z (5x), 11-22T07:01/07:16Z, 11-23T06:44/07:05Z, 11-24T06:41Z
+  hermes-profiel-4 11-13T11:33Z
+  kennisdienst pods daily 16:20Z (scheduled job pods) plus 11-14T09:05Z, 11-16T16:47/17:00Z, 11-17T16:47/17:15Z
+  authelia 11-04T06:18Z, 11-20T08:22Z, 11-27T06:58Z; lldap 10-06, 11-27T06:58Z
+  The 13 websocket UC flags on 11-20 fall on the same day as the hermes-profiel-1 rollouts (hour not cross-checked).
+- Memory peak vs limit (14 d, >50 % only): kennisdienst app 66 %, egress-proxy squid 68 %. OWUI and hermes all below 50 %.
+
+## 4. PVC usage and node disk (kubelet_volume_stats, 14 d max)
+- open-webui-data 0.7 % of 10Gi, open-webui-models 32.1 % of 3Gi, hermes-profiel-data-1..4 0.6-0.7 %, kennis-prive 1.3 %, kennisdienst-models 48.6 % of 2Gi, gezinsdienst-data 0.4 %, egress-proxy-logs 0.5 %, cloud-spend PVCs 0 %. Inodes max 2 % (kennis-prive).
+- family-cloud-digest-state (cephfs RWX) reports no kubelet stats (not measurable).
+- Ceph cluster used 14.6 %. kube_node_status_condition DiskPressure/MemoryPressure/PIDPressure true: 0 over 14 d. Lowest /var free over 14 d: 47.8 % (172.16.2.81).
+
+## 5. Tokens / certs / secrets
+- Wildcard cert bluejungle-net-production (serves chat/auth/api hosts): expires in 32.5 d; ready_status false never (only staging-canary, unrelated).
+- family-ai oidc-proxy-tls: 26.9 d; family-ai-oidc-proxy-ca: 3586.9 d.
+- ExternalSecret sync_calls_error increase 14 d: family-ai-hermes-profiel-3 0, family-ai-owui-bijlagen 0, authelia 0, lldap 0 (other family-ai ES have no error series = 0 calls failed).
+- ExternalSecret Ready=False: 8 family-ai ES (openwebui, hermes-profiel-1..4, gezinsdienst, kennisdienst, searxng-brave) for ~1 min, 2026-11-20T08:55:30Z..08:56Z, during the ESO controller rollout. Now all SecretSynced/True, last sync 4h46m. No app impact (Secrets stay in place).
+- Loki line counts matching "expired": 0 for open-webui, hermes, authelia, lldap, kennisdienst, gezinsdienst, web-extract, searxng.
+- OIDC/LDAP error lines (pattern oauth|oidc|openid AND error|fail|timeout|refused|denied|exception): open-webui 11-20 6; else 0. ldap AND error: 0. lldap error-level lines: 11-15 2. authelia error-level: 0 (authelia logs ~1 line/day except 11-20 92, 11-27 14 = rollouts).
+- Broader auth-word lines (oauth|oidc|ldap|authenticat|unauthorized AND error|fail|denied|invalid), open-webui: 11-15 5, 11-16 1, 11-17 9, 11-20 13, 11-21 3, 11-22 3, 11-23 4, 11-24 8, 11-26 2 (11-21..24 match the acceptance runs' negative 401 checks).
+- Error-level lines total: open-webui 11-15 12, 11-16 8, 11-19 2, 11-20 11, 11-28 2; hermes 11-16 12, 11-17 1, 11-20 1; lldap 11-15 2.
+  Buckets: open-webui oauth 3 (11-20), db/sqlite 4 (11-15 3, 11-16 1), socket 0, files 0; hermes model-call 4 (11-16).
+
+## 6. Studio / local-model backend as seen from the cluster
+- No metric exists (see 0). Envoy host api.bluejungle.net (FAMILY_LLM_BASE_URL): only 11-20, 43x 401, flags none, max 31 ms. Envoy cluster httproute/network/studio-ai: 4xx 17 on 11-20, nothing else.
+- Hermes log lines (studio|ollama|lmstudio|mlx AND error|fail|timeout|refused): 11-19 1, 11-26 1 (both profiel-3). Cloud-backend error lines: 0.
+- ev 48 (same chg) recorded hermes route rule counts since 11-21: profiel-3 studio/cloud_failed 1, cloud_ok 3, cloud_off 4.
+
+## 7. Judgement
+- Measurable window 11-14..11-28 only; 11-01..11-13 is beyond retention in both Prometheus and Loki.
+- No normal family use case fails visibly server-side in that window: login 200, completions 28/28 200 (no 5xx, no 504, no upstream timeout/reset), websocket 101 every time, generated-document actions 5/5 200 on 11-28, uploads 200 except the cases below. No restarts, OOMs or CrashLoops in family-ai; PVCs <= 49 %; no node pressure; certs >= 26 d; no secret sync outage longer than ~1 min.
+- Server-side failures that a user could have seen: (a) 1 file upload 500 after >= 30 s on 11-15, plus 2 uploads cut off by the client on 11-16 (code 0) — a slow/failed upload path, single occurrences; (b) 11-20 config day: 7x 422 + 1x 405 on auth POSTs (envoy-internal), 6 OIDC error lines in OWUI, 13 websocket drops from upstream on the day of the hermes-profiel-1 rollouts; (c) hermes-profiel-3: 20 timeout lines on 11-16 and 5x pod rollouts 11-21 06:49..07:44Z (morning windows on 11-21..24) — chats on profile 3 in those minutes would drop.
+- The 401/404 file-content and action-404 counts 11-21..24 are the acceptance runs' own negative checks (ev 48), not family failures. The 33x 403 on envoy-gezin are the intended signin/signup/ldap blocks.
+- Side finding: loki-gateway Service has 0 endpoints (Grafana/logcli via the gateway would fail); Loki itself serves on :3100.

@@ -1,0 +1,18 @@
+# chg-2026-11-28-114 10: first-login check Job teamtest-login-check-20261129t061140z 20261129T061140Z (date -u); status codes/booleans only, cookie discarded
+teamtest-v:
+  portal reached: True flow_id present: True
+  firstfactor: 200
+  consent info: 200
+  consent accept: 200
+  session cookie: True
+  role user: True groups == [own test group]: True group count: 1 token hours left: 2160.0
+teamtest-k:
+  portal reached: True flow_id present: True
+  firstfactor: 200
+  consent info: 200
+  consent accept: 200
+  session cookie: True
+  role user: True groups == [own test group]: True group count: 1 token hours left: 2160.0
+EXIT 0
+job complete: yes
+-- Heph

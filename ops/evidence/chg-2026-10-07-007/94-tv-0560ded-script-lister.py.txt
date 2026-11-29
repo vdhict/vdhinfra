@@ -1,0 +1,11 @@
+"""Read a flattened image tar on stdin; write 'f opt/wires/<path> <sha256>' / 'l opt/wires/<path> -> <target>' lines, sorted, to argv[1]."""
+import sys, tarfile, hashlib
+out = []
+with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as t:
+    for m in t:
+        n = m.name.lstrip("./")
+        if not n.startswith("opt/wires/"): continue
+        if m.isfile():
+            h = hashlib.sha256(t.extractfile(m).read()).hexdigest(); out.append(f"f {n} {h}")
+        elif m.issym(): out.append(f"l {n} -> {m.linkname}")
+open(sys.argv[1], "w").write("".join(x + "\n" for x in sorted(out)))

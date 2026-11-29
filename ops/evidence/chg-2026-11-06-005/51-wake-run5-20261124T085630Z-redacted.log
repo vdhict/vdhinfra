@@ -1,0 +1,79 @@
+wake start 2026-11-24T08:49:37Z
+pre 22 closed
+pre 2222 closed
+vdhwslin01: unlock sent, waiting for sshd
+vdhwslin01: up
+boot_id=ba89f505-4d9e-4768-bae4-f3b3762f98e5
+2026-11-24 09:50:09
+team-boot-marker=absent
+sessions=5
+vdhwslin01 stays on; turn it off with: pka-run --off vdhwslin01
+pka-run exit 0 at 2026-11-24T08:50:48Z
+aiops
+atlas-chg-2026-11-02-003
+atlas-chg-2026-11-04-001
+atlas-chg-2026-11-04-002
+chg-2026-10-20-010-cutoff
+claude
+claude-backup
+cutover-collector
+dagploeg-wt
+disk-guard
+gh
+gouden-taken
+gouden-taken-handmatig
+herdr
+kc-probe.out
+larry-scratch
+mack-049
+mack-wt-114-alert-suite.log
+mack-wt-114-suite.log
+mack-wt-alert-gp
+mack-wt-vault-carry
+mise
+mypka
+mypka-cycle
+pka-alert
+pka-atlas-say
+pka-atlas-session
+pka-beeper
+pka-bord
+pka-calendar-refresh
+pka-capability-watch
+pka-chase
+pka-chase-c1
+pka-chase-c2
+pka-chase-dryrun
+pka-cockpit
+pka-departure-feed
+pka-deploy-backup
+pka-the client-mail
+pka-dialog-guard
+pka-finance
+pka-gather-pull
+pka-household
+pka-larry-dagploeg
+pka-larry-session
+pka-magister-huiswerk
+pka-mailcontrole
+pka-meeting-prep
+pka-nachtploeg
+pka-run
+pka-runner-projection
+pka-sander-open
+pka-session-draft
+pka-task-index
+pka-team-memory-scan
+pka-toolchain-watch
+pka-usage
+pka-vault-carry
+pka-vault-forge-push
+pka-vault-integrate
+pka-vdh-attachments
+pka-vdh-tripit
+pka-vlagschema-watch
+pka-wires
+pka-wires-integrate
+pka-wires-sync
+pka-wispr-acties-relay
+workqueue

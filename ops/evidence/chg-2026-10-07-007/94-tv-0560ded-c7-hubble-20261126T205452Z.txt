@@ -1,0 +1,52 @@
+# chg-2026-10-07-007 Hubble egress of the 0560ded shadow pod from the capture started 20:53:38Z (before Job create 20:53:56Z) on all 6 agents, stopped after Job end; 20261126T205452Z, k8s-engineer. Counts/destinations/ports only; raw flows private (scratch 0600).
+job pod travel-vdh-stage-0560ded-202611262053-22qfn: flows 1612 on {'vdhclu01master01': 256, 'vdhclu01node02': 10, 'vdhclu01node03': 1346}, first 2026-11-26T20:54:00.359532940Z last 2026-11-26T20:54:19.431459155Z, unparsable lines 0
+egress (non-reply) per destination | proto/port | verdict | kind -> count
+  kube-system/coredns | UDP/53 | FORWARDED | pkt -> 512
+  kube-system/coredns | UDP/53 | REDIRECTED | pkt -> 256
+  graph.microsoft.com (20.190.160.96) | TCP/443 | FORWARDED | seg -> 30
+  graph.microsoft.com (20.190.160.99) | TCP/443 | FORWARDED | seg -> 24
+  graph.microsoft.com (20.190.160.163) | TCP/443 | FORWARDED | seg -> 21
+  graph.microsoft.com (40.126.32.101) | TCP/443 | FORWARDED | seg -> 21
+  graph.microsoft.com (20.190.160.96) | TCP/443 | FORWARDED | SYN -> 20
+  graph.microsoft.com (20.190.160.27) | TCP/443 | FORWARDED | seg -> 18
+  devtools/forgejo | TCP/2222 | FORWARDED | seg -> 16
+  graph.microsoft.com (20.190.160.99) | TCP/443 | FORWARDED | SYN -> 16
+  graph.microsoft.com (20.190.160.164) | TCP/443 | FORWARDED | seg -> 15
+  graph.microsoft.com (20.190.160.98) | TCP/443 | FORWARDED | seg -> 15
+  graph.microsoft.com (40.126.32.26) | TCP/443 | FORWARDED | seg -> 15
+  graph.microsoft.com (20.190.160.163) | TCP/443 | FORWARDED | SYN -> 14
+  graph.microsoft.com (40.126.32.101) | TCP/443 | FORWARDED | SYN -> 14
+  graph.microsoft.com (20.190.160.27) | TCP/443 | FORWARDED | SYN -> 12
+  graph.microsoft.com (20.190.160.164) | TCP/443 | FORWARDED | SYN -> 10
+  graph.microsoft.com (20.190.160.98) | TCP/443 | FORWARDED | SYN -> 10
+  graph.microsoft.com (40.126.32.26) | TCP/443 | FORWARDED | SYN -> 10
+  graph.microsoft.com (20.190.160.26) | TCP/443 | FORWARDED | seg -> 9
+  devtools/forgejo | TCP/2222 | FORWARDED | SYN -> 6
+  graph.microsoft.com (20.190.160.26) | TCP/443 | FORWARDED | SYN -> 6
+  graph.microsoft.com (20.190.160.97) | TCP/443 | FORWARDED | seg -> 6
+  graph.microsoft.com (40.126.32.99) | TCP/443 | FORWARDED | seg -> 6
+  graph.microsoft.com (20.190.160.97) | TCP/443 | FORWARDED | SYN -> 4
+  graph.microsoft.com (40.126.32.99) | TCP/443 | FORWARDED | SYN -> 4
+  graph.microsoft.com (40.126.32.161) | TCP/443 | FORWARDED | seg -> 3
+  login.microsoftonline.com (40.126.31.129) | TCP/443 | FORWARDED | seg -> 3
+  graph.microsoft.com (40.126.32.161) | TCP/443 | FORWARDED | SYN -> 2
+  login.microsoftonline.com (40.126.31.129) | TCP/443 | FORWARDED | SYN -> 2
+egress SYN per destination:port (= new connections):
+  kube-system/coredns:UDP/53 -> 768 (verdicts FORWARDED,REDIRECTED)
+  graph.microsoft.com (20.190.160.96):TCP/443 -> 20 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.99):TCP/443 -> 16 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.163):TCP/443 -> 14 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.101):TCP/443 -> 14 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.27):TCP/443 -> 12 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.98):TCP/443 -> 10 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.164):TCP/443 -> 10 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.26):TCP/443 -> 10 (verdicts FORWARDED)
+  devtools/forgejo:TCP/2222 -> 6 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.26):TCP/443 -> 6 (verdicts FORWARDED)
+  graph.microsoft.com (20.190.160.97):TCP/443 -> 4 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.99):TCP/443 -> 4 (verdicts FORWARDED)
+  login.microsoftonline.com (40.126.31.129):TCP/443 -> 2 (verdicts FORWARDED)
+  graph.microsoft.com (40.126.32.161):TCP/443 -> 2 (verdicts FORWARDED)
+L7 records from the job pod: {'REQUEST dns': 512}
+other: {'ingress/reply to the job pod FORWARDED': 1242, 'flows of other mypka workloads (src app ?) FORWARDED': 56, 'flows of other mypka workloads (src app teamregie) FORWARDED': 29}
+verdicts on job-pod egress: {'FORWARDED': 844, 'REDIRECTED': 256}

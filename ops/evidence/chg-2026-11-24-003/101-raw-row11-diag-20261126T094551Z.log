@@ -1,0 +1,11 @@
+e2e: target image localhost/passkey-point-dotnet:ci-557e3a6 (sha256:d8a417357b74f573da8af57e04806c4434df092a571dac1843d439bd67bf485c)
+  E01: pass
+  E02: pass
+  E04: pass
+  E05: pass
+  E06: pass
+  E07: pass
+  E09: pass
+  E12: pass
+  E19: pass
+e2e: pass 9, fail 0, exit 0

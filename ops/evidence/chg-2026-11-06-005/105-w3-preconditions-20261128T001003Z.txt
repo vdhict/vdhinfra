@@ -1,0 +1,42 @@
+measured 2026-11-28T00:10:03Z (Mini)
+box 2026-11-28T00:10:04Z uptime 131617.69
+== sessions
+ 1 1000 sheijden seat0 1556   user    tty1 no -
+ 2 1000 sheijden -     1576   manager -    no -
+83 1001 agent    -     348728 user    -    no -
+84 1001 agent    -     348733 manager -    no -
+-- 1: Name=sheijden TimestampMonotonic=29711462 Seat=seat0 Remote=no Service=sddm-autologin Class=user 
+-- 2: Name=sheijden TimestampMonotonic=29779028 Seat= Remote=no Service=systemd-user Class=manager 
+-- 83: Name=agent TimestampMonotonic=131617598944 Seat= Remote=yes Service=sshd Class=user 
+-- 84: Name=agent TimestampMonotonic=131617621709 Seat= Remote=no Service=systemd-user Class=manager 
+== PCM RUNNING count
+0
+== input state
+boot_id=6ace3283-f955-44d2-914a-e81aaf4d01ef
+heartbeat=131616
+since=45279
+last_input=99794
+input quiet: 31823s
+== runner
+active
+total 64
+drwxr-xr-x  2 runner runner   120 Nov 27 21:40 .
+drwxr-xr-x 34 root   root     820 Nov 28 00:52 ..
+srw-------  1 runner runner     0 Nov 27 21:40 docker.sock
+-rw-r--r--  1 runner runner    11 Nov 27 21:40 last-job-end
+-rw-------  1 runner runner     7 Nov 27 21:40 qemu.pid
+-rw-r--r--  1 runner runner 53478 Nov 27 22:00 vm-console.log
+== agent processes (non-ssh-session noise filtered)
+ 348735       0 (sd-pam)
+ 348748       0 sshd-session
+== tmux / pka-run claims
+ls: cannot access '/run/pka-run*': No such file or directory
+ls: cannot access '/tmp/pka-run*': No such file or directory
+error connecting to /tmp/tmux-1001/default (No such file or directory)
+== waker queue (dry)
+# installed: commit 955c3b0e25e05c5f46df9c76519134714efc2b0c sha256 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f at 2026-11-26T11:21:00Z
+# file sha256 now: 2627c95e6d3e1e0cb7d656939062c9e081533e1cd372f7b9916a67ec50d0a46f
+2026-11-28T00:10:04Z waker: box=up jobs=0 oldest=0s wakes_today=0 action=none: box is up (never touch a running box)
+# waker dry tick exit code: 0 (0 = self-check passed and a decision was printed; 3 = self-check refused)
+== Mini pka-run processes
+(none)

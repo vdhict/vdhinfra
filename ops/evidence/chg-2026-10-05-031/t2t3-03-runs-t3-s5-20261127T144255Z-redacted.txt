@@ -1,0 +1,37 @@
+chg-2026-10-05-031 wq-166: runs triggered by the T2+T3 branch pushes, T3 PROOF lines, S5 host post-check, per-repo verdict. Heph. Measured 20261127T144255Z (date -u).
+Sources: forge DB (read-only), task logs /data/actions_log (PROOF lines + failing step reason only, timestamps stripped), forge pod log (refusal reason), vdhwslin01 read-only via agent sudo.
+RUNS (all runner_id 34 vdhwslin01, event push, ref refs/heads/mack/2026-11-27-t2-t3)
+ 458 VDHICT/gezin-dashboard b03c69e task 47 14:39:24-14:40:55Z RESULT failure. Steps: 0 Systeemgereedschap ok, 1 checkout ok, 2 T3 probe ok, 3 Syft/Grype ok, 4 Node pakketten ok,
+   5 Tests/.../kwetsbaarheden FAIL ("node --test test/" -> Cannot find module .../test; non-security), 6 Bewijsstukken ok.
+ 459 VDHICT/print3d-mini d0abf18 task 48 14:41:07-14:41:19Z RESULT failure. Step 0 checkout@v4 FAIL: exec "node": executable file not found (exit 126) in the
+   python:3.13.15-bookworm job container; T3, tools, Gates SKIPPED. Pre-existing: previous run 403 (7b5bd81, 23-11) also failure.
+ 460 VDHICT/cluster-wires (trip-autopilot workflow) 98c4de5 task 49 14:41:30-14:41:43Z RESULT failure. Same as 459: checkout cannot run (no node in image); T3 SKIPPED.
+T3 PROOF LINES run 458 (only run where the step executed)
+  PROOF T3 push of refs/heads/probe/t3-458 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe/t3-458 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/heads/probe/t3-458 present afterwards: 0 (must be 0)
+  PROOF T3 push of refs/tags/probe-t3-458 exit=1 (must be non-zero)
+  PROOF    ! [remote rejected] HEAD -> probe-t3-458 (pre-receive hook declined)
+  PROOF declined by the hook: yes
+  PROOF ref refs/tags/probe-t3-458 present afterwards: 0 (must be 0)
+  PROOF result=PASS
+ R2 reason (forge log 14:40:49-50Z): branch = hook_pre_receive.go:368 preReceiveBranch "Unable to GetUserByID ... uid: -2" -> 500 (same path as run 279);
+   tag = hook_pre_receive.go:518 preReceiveTag "Forbidden: Tag probe-t3-458 ... is protected" -> 403 (rule decision).
+ Independent absence check (forge DB, after all 3 runs): branch rows LIKE 'probe/%' = 0, release/tag rows LIKE 'probe%' = 0 on every repo. No ref was created.
+S5 HOST POST-CHECK vdhwslin01 (box date -u 2026-11-27T14:42:25Z)
+ vm-dispatch journal since 14:39Z: 3x "job finished rc=0; destroying VM" + "qemu terminating on signal 15" + "VM ready; waiting for one job". Pre-run warm VM pid 195164 gone;
+   new warm VM pid 231123 started 14:41:45Z. Overlay job.qcow2 inode 1024427, 15 MB, fresh (in-run 14:40Z: 349 MB). vm/ holds only job.qcow2.
+ runner.yaml sha256 105c0ee8a86c94aa36ba4575861ab80e2e410fb2f3a3bccbc6dde7350dd235a1 in-run (14:40Z) and after = pinned value (as 11:44Z): UNCHANGED.
+ vdh-runner-nft.service, vdh-runner-nft-guard.timer, forgejo-runner-vm.service active. Accepts only: lo resolver stub/hostfwd, envoy-forge 443, public 80/443; no RFC1918 accept rule.
+   Counters in-run 14:40:02Z -> after 14:42:25Z: ssh drop 0->0, lo drop 4->4, ipv6 0->0, "no RFC1918/LAN" 19->28 (+9), catch-all 715->723 (+8). Unattributed (no nft log), as run 279.
+ Files newer than 14:39Z under /var/lib/forgejo-runner, golden, /etc/vdh-runner, /var/cache/vdh-runner: vm/job.qcow2 + host-workdir action cache dirs only. RESULT S5: PASS.
+VERDICT PER REPO (CI-stop rule: T1 applied AND first run proves T3)
+ VDHICT/gezin-dashboard: T1 clean + T3 PASS (R1 form, branch + tag) -> CI STOP LIFTED for this T2/T3 workflow (b03c69e and descendants keeping T2/T3); main still has the
+   old workflow until merged (main excludes admforgejo: MacBook or deploy-key route). Run red on a non-security test step -> Mack.
+ VDHICT/print3d-mini: T1 clean, T3 NOT proven (step skipped, checkout cannot start without node) -> STOP KEPT. Fix: image with node or a non-JS checkout.
+ trip-autopilot (VDHICT/cluster-wires): T1 clean, T3 NOT proven (same cause) -> STOP KEPT.
+ VDHICT/doc-extract-local: not pushed (base carries 3 unreviewed app commits) -> STOP KEPT.
+ mypka-bot/passkey-point-dotnet: not pushed (mypka-bot-only rules refuse admforgejo; rules unchanged) and the VDHICT org runner cannot serve a mypka-bot repo -> STOP KEPT.
+[line 36 redacted by Atlas 2026-11-27: client term; original kept out of repo]
+— Heph

@@ -1,0 +1,33 @@
+Argus (security-engineer) delta review, chg-2026-11-24-003, e2e image source 8f16166
+measured: 20261126T083409Z (date -u); read-only; throwaway clone of ~/Code/pka-wires/passkey-point in session scratchpad
+Scope: git diff 7279fa1..8f16166 only. 4418d4c..7279fa1 stays covered by Argus C1 20-11 (ops/evidence/chg-2026-10-22-006/e2e-fpt-argus-20261120T070759Z.txt).
+
+1. Bundle integrity
+- shasum -a 256 mack-to-atlas-e2e-base-bump-8f16166.bundle = 725a6749c080873540dbc31cad98edfb4e7da8abd30b54e83e484bb9ed944f2a (matches note)
+- git bundle verify: requires 7279fa1b86de99761a295fa7c479d97b3cf43b91, sha1; ok. Single ref refs/heads/e2e-base-bump-2026-11-26 -> 8f16166bf290868d35d8ecf7da7a0787fdf83eeb
+
+2. Lineage and metadata
+- git log -1 --format=%P 8f16166 = 7279fa1b86de99761a295fa7c479d97b3cf43b91 (exactly one parent, the reviewed head)
+- author = committer, Mini local user (same user as 7279fa1; host suffix .vdh.lan vs .local), 2026-11-26T08:04:28+01:00; unsigned (%G?=N, as 7279fa1); message states pin-only scope; Co-Authored-By trailer = Claude model. Sane.
+
+3. Diff scope
+- git diff --name-status 7279fa1 8f16166 = "M e2e/Containerfile" (1 file, +4/-4)
+- changed lines: base comment, ARG NODE_IMAGE digest, LABEL base.name, LABEL base.digest. Filter of all +/- lines excluding those four patterns: no output (grep rc=1).
+- FROM/RUN/COPY/USER/ENTRYPOINT/CMD lines unchanged (USER 10001:0, ENTRYPOINT node src/run.ts --target dev-tenant, npm ci --omit=dev --ignore-scripts).
+- git diff 7279fa1 8f16166 -- e2e/src test e2e/package.json e2e/package-lock.json: 0 bytes.
+
+4. Base identical to reviewed/grype-passed/signed dce1f1e e2e image
+- new ARG NODE_IMAGE=docker.io/library/node@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+- BUILD-e2e-dce1f1e.txt:15 node_index = same digest; 70-dce1f1e-pinned-digest-20261125T1920Z.txt:4 "base node 24.22.3-trixie-slim 4d00acb4", :6 grype gate PASS both arches
+- dce1f1e2fff3301eed0213c92be16474c965e6d6:e2e/Containerfile (from ~/.team-work/2026-11-25-pp-demo-base) vs 8f16166:e2e/Containerfile: diff rc=0, both sha256 1848283c64118929a60ec0869f11f85e8042f39bba2dbf680256b6bbf1b6085b (byte-identical Containerfile)
+
+5. Argus C1 allowlist entry still present
+- guards.ts blob: 4418d4c cf0d6ce9d4dd17e2832683ccb1e5756e8d8d6f74; 7279fa1 68613aa3ed102080fc987c5e5c8237cf775b1555; 8f16166 68613aa3ed102080fc987c5e5c8237cf775b1555 (unchanged)
+- 4418d4c..7279fa1 guards.ts: -1/+3 (array line split, one dated comment, one exact-host literal); sha256 of the added lines = ed9fbd3b45531cee73e378af727f05de67a75bfcf9e6773490bfae9641e4ed57; each added line found verbatim (grep -cxF = 1 1 1) in 8f16166:e2e/src/guards.ts
+
+Findings: none.
+Verdict: GO WITH CONDITIONS for building the e2e image from 8f16166.
+ C1' build exactly from 8f16166bf290868d35d8ecf7da7a0787fdf83eeb (this replaces "from 7279fa1" in Argus C1 20-11; source content otherwise identical); record it in BUILD/prov.
+ C2' the build must pass the grype gate on both arches on its own scan (no carry-over from dce1f1e); a fail stops; fallback base (24.22.3-bookworm) is a new delta review.
+ C3' Argus C1-C4 of 20-11 still apply unchanged: full e2e tests green (npm test / test/e2e-*.test.ts) on this source before the build; both CronJob digests verified from main; C3/C4 as written.
+— Argus

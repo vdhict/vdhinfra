@@ -1,0 +1,2 @@
+# addendum 20261126T120008Z to stage-push-20261126T114601Z (write-once; original kept)
+helper exit is empty for the same PIPESTATUS reason as this morning; the push result rests on the helper lines (git push exit 0, MATCH, 0 token rows, 401) and the independent ls-remote readback in the same file.

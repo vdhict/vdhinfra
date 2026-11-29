@@ -1,0 +1,28 @@
+attempt 3 readback 2026-11-24T07:37:37Z, origin/main 98d606fa applied by Flux (family-ai-hermes)
+pods:
+hermes-profiel-1-69b8899cc5-cr94t             446a0c6a-de50-4698-af59-2e6255b308b7   0     true    2026-11-24T07:37:03Z
+hermes-profiel-2-6ff4968bbb-85mbg             02910867-1b06-4458-9e67-480a99991d7f   0     true    2026-11-17T11:28:49Z
+hermes-profiel-3-65db987f96-kkz7l             f4b00a44-5a19-42bf-bc3e-cf7b0bdab2fe   0     true    2026-11-24T06:41:32Z
+hermes-profiel-4-6bb5849cbf-pps92             ac74ecdd-8df7-4c3a-9ced-0593335aaf29   0     true    2026-11-13T11:33:43Z
+p4 webeerlijk: feffcb0e441e5e686447486e8783390d860702b724dfd6724f852138b7cdae4a
+p3 CNP hermes-profiel-3-cloud spec sha256: 75e93c2f3a039319b6a00c891667f61f3450a99e03090a3ff20b7cd028dd985f gen 1
+probe CronJob family-cloud-probe spec sha256: 3c3fbe530ef63648d456f9e5df3e680c8f085b21684e60907f90c0f2230912a9 gen 7
+alert CronJob MONEY_TO_OWNER: false
+p1 pod files:
+15e9bbc7ca7c2e2624f585b7982a0b8feb1efc12ae2de917597837987e8fb834  SOUL.md
+14512de2af756c42fa6f367e3aa9e6667aca8cbbc569bc01a1245814fccf70c0  plugins/kennis/__init__.py
+e4f829850e5d522570f065d74d25175319b64b3c92efcf60bb92a4bf017090e4  plugins/kennis/instellingen.json
+96018cc87246cae10cdd39ef13646555e7fa4661cb08bc6174575aa35946b44b  plugins/kennis/plugin.yaml
+c4f3ca034f88659db5c822e07aa88177b1aa1cdb3972748a8771f944083d83c6  plugins/model-providers/custom/__init__.py
+c51fe8e037bcaef6052c195eab6e27af49078a011e4d0437c59f4cd26a976d20  plugins/model-providers/custom/plugin.yaml
+6fd21f14f802e683268ae92c074589994535ff2b71f66ab830c8b3d1e6d1f024  plugins/webeerlijk/BRONNEN.txt
+9f323a3e687a0a5cb77b1da738c4892af291d0b5e5dc5491381c0ce3feb9df19  plugins/webeerlijk/__init__.py
+81c998a2b271df292373cd1ac0f39183787500ff9d39bb82018aa5c418714aa6  plugins/webeerlijk/instellingen.json
+2ad23e5a02cd1d88503d9a56f97b370bd36acec1c63b8b90c0be6e7ce504b825  plugins/webeerlijk/plaatsen.txt
+eab6305e5c1c229f508fe9df72597a5c3e7a0ddd77bc0a2aba7930ef9062bc00  plugins/webeerlijk/plugin.yaml
+aa0a75a9860b2cba07d7fe8172f4546d981be3674bf6764fb0d5f39a45940d25  plugins/webeerlijk/tlds.txt
+memories files: 2
+SPECIALIST appraisal in SOUL: 1
+Traceback in errors.log: 0
+root-owned (helper 7f734851 from origin/main, python -I -B):
+{"errors": 0, "first": [], "per_root": {"plugins": 0}, "plugins_present": true, "root_owned": 0, "scanned": 16}

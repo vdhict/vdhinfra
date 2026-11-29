@@ -1,0 +1,10 @@
+chg-2026-11-26-002 summary (wq-122, tsk-2026-10-17-005 done-when "fallback to the Studio tested")
+provoke  ae15ed549545be8990f0b31b52b68d756585fc0c  pushed 06:38:50Z  CNP hermes-profiel-3-cloud pruned 06:39:2xZ
+canary 1 06:39:32Z-06:39:55Z  studio/cloud_failed  ConnectError  http 200  22.5 s  off=false  ledger +0.204800 (retained reservation, by design; no API call reached the provider)
+revert   ad004679c9184df16cc0fdf9672d5cf822433256  pushed 06:40:06Z  CNP restored, .spec md5 == repo == pre-test snapshot
+canary 2 06:40:46Z-06:40:48Z  cloud/cloud_ok  http 200  2.6 s  ledger +0.015526
+p3 cloud egress absent ~06:39:2xZ-06:40:3xZ (under 2 min). p1/p2/p4 pod uid + restarts unchanged throughout; other 20 CNPs unchanged.
+No off state, no transition, no alert (connect errors never trip; no rule watches the failure log line). No push, no sound.
+Ledger month 2026-11: 0.252628 -> 0.472954 USD of budget 99 (0.48%).
+Together with chg-2026-11-17-011 G4 3b (studio/cloud_off, 2026-11-24T06:42Z) both Studio fallback rules are now proven live.
+Not covered live: timeout and 5xx (same except-branch as ConnectError; covered offline in test_cloud_router_w2c.py M3).

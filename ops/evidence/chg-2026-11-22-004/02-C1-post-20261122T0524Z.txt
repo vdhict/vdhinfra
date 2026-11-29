@@ -1,0 +1,5 @@
+chg-2026-11-22-004 C1 post 20261122T0524Z
+OAuthService status (fresh GET): stop
+DSM API answers on LAN (getinfo): DSM 7.3.2-86009 Update 5
+MinIO /minio/health/live from Mini: HTTP 200
+QuickConnect permissions unchanged: ["mobile_apps=true","cloudstation=true","file_sharing=true","dsm_portal=true"]

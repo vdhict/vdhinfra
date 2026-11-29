@@ -1,0 +1,10 @@
+# pre-readback 2026-11-26T11:37Z (step 1)
+origin/main cloud_alert.py sha256 f60e2261adb67f2338d936e0ab5b23cf9d62c1e22e1c77c1ffc938222fc06a2d (== fada1b78)
+live cm family-cloud-cutover-scripts-t62dkhdkhf data[cloud_alert.py] sha256 f60e2261adb67f2338d936e0ab5b23cf9d62c1e22e1c77c1ffc938222fc06a2d
+cronjob family-cloud-alert volume scripts -> family-cloud-cutover-scripts-t62dkhdkhf; env MONEY_TO_OWNER=false; flux ks family-ai-cloud-cutover applied 955c3b0e
+
+# change: commit 4c972b15 pushed ff to main, flux applied refs/heads/main@sha1:4c972b15 at ~11:38:58Z; live env MONEY_TO_OWNER=true
+
+# live run after flip
+job.batch/family-cloud-alert-29928220 2026-11-26T11:40:00Z succeeded=1
+{"family_cloud_alert": {"mode": "prod", "money_to_owner": true, "notes": [], "pending_money": 0, "posted": 0}}

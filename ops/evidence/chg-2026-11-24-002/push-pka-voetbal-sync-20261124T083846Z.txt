@@ -1,0 +1,1 @@
+local mini/2026-11-24-fix-soupsieve-4-2026-11-19 is 95cbdfe7dbbec8159304ec5bb8ae20e48aaed279, expected 95cbdfe7dbbec8159304ec5bb8ae20e48aaed279 mini/2026-11-24-main=95cbdfe7dbbec8159304ec5bb8ae20e48aaed279 mini/2026-11-24-sec-pyasn1-0.6.5=29b50bce9aee7edbf050207d8d882183e63dc563 ; refusing

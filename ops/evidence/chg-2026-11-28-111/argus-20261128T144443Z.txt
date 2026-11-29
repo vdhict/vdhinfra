@@ -1,0 +1,32 @@
+# Argus security review chg-2026-11-28-111 (wq-183), commit 1b91c58f, branch fix/wq182-loki-gateway-orphan
+# Stamp 2026-11-28T14:44:43Z (date -u). Read-only. Sources: git show 1b91c58f; wt ops/evidence/chg-2026-11-28-111/01,02;
+# main repo kubernetes/main/apps/security/authelia/app/config/configuration.yaml:89-97; argus-testaccess-20261128T141857Z.txt:59-60.
+VERDICT: GO with conditions
+
+Checks
+1 JMESPath: `contains(groups[*],'admins') && 'Admin' || contains(groups[*],'users') && 'Viewer'` is correct; && binds tighter than ||,
+  so admins wins first, users second, else false. Missing/non-list groups -> null or type error -> empty role -> role_attribute_strict
+  denies (fail closed). Rendered ini (01, helm template 10.5.15) shows it in [auth.generic_oauth] with strict=true and
+  allow_assign_grafana_admin=false; dead [auth.generic_oauth.group_mapping] section gone. Offline jmespath 1.0.1 table matches.
+2 Admin path: only LLDAP `admins` membership gives Admin. Measured profiles (01): admins has 2 of 6 accounts (the one OIDC user and
+  the LLDAP service admin, which also holds lldap_admin). 3 family + 1 kitchen accounts are in neither admins nor users -> denied.
+  `users` -> Viewer today matches nobody beyond the 2 admins. A family member becomes Admin only if someone with lldap_admin adds
+  them to `admins`; that is an LLDAP admin act, same trust boundary as today. Org Admin only; never Server Admin via OIDC.
+3 Lockout fallback: auth.basic enabled, 1 local Admin (server_admin=t) untouched by OIDC strict; with oauth_auto_login=true the UI
+  fallback is /login?disableAutoLogin, API fallback basic auth. Rollback = git revert + Flux. Adequate.
+4 C8 interaction: positive. Test accounts are `gezin`-only and C8 forbids 2FA; the Authelia grafana client is two_factor
+  (configuration.yaml:93), so they cannot reach Grafana, and with strict they would now get no role instead of Viewer.
+  This closes the C8 note "Grafana: set role_attribute_strict=true separately".
+5 Viewer->Admin for the one OIDC account: acceptable. It is the original intent of the mapping, the account is in admins + 2FA-gated
+  at Authelia, and allow_assign_grafana_admin=false caps it at org Admin.
+
+Conditions
+G1 Do NOT run readback step 4 as written (new LLDAP account): a gezin-only account without 2FA cannot pass Authelia two_factor, so
+   it would not test strict at all; one with 2FA would breach C8. Record step 4 as offline-proven (jmespath table) instead.
+G2 Before merge AND after Flux reconciles from main: local admin GET /api/user via basic auth -> 200 (steps 3a), recorded.
+G3 Step 2 readback of the live grafana.ini must show strict=true and allow_assign_grafana_admin=false in [auth.generic_oauth].
+G4 Groups claim source: Grafana reads groups from id_token or api_url userinfo. If the OIDC admin login (3b) is refused with
+   "invalid role", treat as groups-claim absence, not a mapping bug; revert is not needed (local admin works), log and fix claims.
+   3b unobserved until the owner logs in: report it as unobserved, not done.
+G5 Any future change to LLDAP `admins` membership is a Grafana Admin grant; note it in the change line when it happens.
+— Argus

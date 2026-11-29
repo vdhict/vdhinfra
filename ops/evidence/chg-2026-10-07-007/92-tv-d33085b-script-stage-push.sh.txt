@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# chg-2026-10-07-007 travel-vdh d33085b: push the lock-only staging branch with a one-repo CLI token (deleted, 401 proven), readback.
+set -uo pipefail
+W=/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/tv-d33
+eval "$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash 2>/dev/null)"
+BR=atlas/2026-11-26-travel-d33085b-bump; SHA=$(git -C $W/cw rev-parse $BR)
+echo "# chg-2026-10-07-007 staging branch push $(date -u +%Y%m%dT%H%M%SZ), k8s-engineer. STAGE ONLY: main and the vdhinfra pin NOT moved."
+echo "## commit $SHA parent $(git -C $W/cw rev-parse $BR^) (= forge main $(git -C $W/cw ls-remote origin refs/heads/main | cut -c1-7)); files: $(git -C $W/cw diff --name-only $BR^ $BR | tr '\n' ' ')"
+echo "## push (hack/ops/forge-push-cli-token.py, control VDHICT/cycle)"
+python3 ~/Code/homelab-migration/vdhinfra/hack/ops/forge-push-cli-token.py chg-2026-10-07-007 VDHICT/cluster-wires $W/cw $W/pushscratch VDHICT/cycle "$BR=$SHA" 2>&1 | sed 's/^/  /'
+echo "  helper exit ${PIPESTATUS[0]}"
+echo "## readback ls-remote (forge-read) $(date -u +%Y%m%dT%H%M%SZ)"
+git -C $W/cw ls-remote origin | grep -E 'refs/heads/(main|atlas/2026-11-26-travel)' | sed 's/^/  /'

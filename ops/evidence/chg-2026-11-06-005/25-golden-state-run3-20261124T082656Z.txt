@@ -1,0 +1,26 @@
+total 2921980
+drwxr-xr-x 1 runner runner         80 Nov 24 09:16 .
+drwxr-x--- 1 runner runner         76 Nov 24 09:16 ..
+-rw-r--r-- 1 runner runner     133743 Nov 24 09:18 build-console.log
+-rw-r--r-- 1 runner runner 2991652864 Nov 24 09:18 build.qcow2
+drwxr-xr-x 1 runner runner         36 Nov 24 09:16 seed
+-rw-r--r-- 1 runner runner     378880 Nov 24 09:16 seed.iso
+2026-11-24 09:18:27.038737170 +0100
+GRUB boots: 1
+kernel banners: 1
+[    2.342658] cloud-init[535]: Cloud-init v. 25.1.4 running 'init-local' at Tue, 24 Nov 2026 08:16:41 +0000. Up 2.33 seconds.
+[    4.527774] cloud-init[535]: Cloud-init v. 25.1.4 running 'init' at Tue, 24 Nov 2026 08:16:43 +0000. Up 4.52 seconds.
+[    4.895413] cloud-init[535]: Cloud-init v. 25.1.4 running 'modules:config' at Tue, 24 Nov 2026 08:16:44 +0000. Up 4.88 seconds.
+[    4.970070] cloud-init[535]: Cloud-init v. 25.1.4 running 'modules:final' at Tue, 24 Nov 2026 08:16:44 +0000. Up 4.95 seconds.
+[  106.253306] cloud-init[535]: Cloud-init v. 25.1.4 finished at Tue, 24 Nov 2026 08:18:25 +0000. Datasource DataSourceNoCloud [seed=/dev/vdb].  Up 106.24 seconds
+[  107.713999] reboot: Power down
+/var/lib/forgejo-runner/vm/:
+total 0
+drwxr-x--- 1 runner runner   0 Nov 23 20:22 .
+drwx------ 1 runner runner 126 Nov 23 20:23 ..
+
+/var/lib/vdh-runner-golden/:
+total 0
+drwxr-xr-x 1 root root   0 Nov 23 20:22 .
+drwxr-xr-x 1 root root 498 Nov 23 20:22 ..
+no qemu

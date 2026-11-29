@@ -1,0 +1,15 @@
+# c7 capture start 20261126T205338Z
+  vdhclu01node03 agent cilium-48n2l pid 43949
+  vdhclu01master01 agent cilium-g98vw pid 43950
+  vdhclu01master02 agent cilium-lv689 pid 43951
+  vdhclu01node02 agent cilium-pp9mt pid 43952
+  vdhclu01master03 agent cilium-x2zx7 pid 43953
+  vdhclu01node01 agent cilium-zqbd7 pid 43954
+# capture running; waiting
+tools/c7-capture.sh: line 16: 43949 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+tools/c7-capture.sh: line 16: 43950 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+tools/c7-capture.sh: line 16: 43953 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+tools/c7-capture.sh: line 16: 43954 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+tools/c7-capture.sh: line 16: 43951 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+tools/c7-capture.sh: line 16: 43952 Terminated: 15          kubectl -n kube-system exec $a -c cilium-agent -- hubble observe --namespace mypka --follow -o json > $D/$n.jsonl 2> $D/$n.err
+# c7 capture ended 20261126T205449Z

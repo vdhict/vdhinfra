@@ -1,0 +1,6 @@
+k8s.ns.devtools: 1
+k8s.devtools.forge-pg: 1
+k8s.devtools.forgejo: 1
+hw.mac.mini: 1
+hw.mac.studio: 1
+ar-002: 1

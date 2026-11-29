@@ -1,0 +1,9 @@
+# wq-080 (Argus A5) inertness proof. Measured 2026-11-29T06:18:13Z, HA 2026.11.2, pod home-assistant-56bbdd7f75-89wtp
+1. HASS_HTTP_TRUSTED_PROXY_1..3 env (HelmRelease): grep HASS_HTTP in site-packages/homeassistant = 0 hits; /entrypoint.sh = 0 hits (PID1: catatonit -- /entrypoint.sh). Not consumed.
+2. /config/configuration.yaml http: block (lines 19-27: use_x_forwarded_for true, trusted_proxies 10.42.0.0/16 + 172.16.2.0/23):
+   .storage/http yaml_migration_done=true; components/http/config.py:237 'if store.yaml_migration_done' -> YAML ignored, repair issue yaml_still_present_after_migration raised (breaks_in 2027.2.0).
+   Effective = .storage/http stable: trusted_proxies ["10.42.0.0/16"], use_x_forwarded_for true, pending none.
+   chg-007 canary (06-canary-post) followed the storage value (forged XFF from node 172.16.2.x -> 400), so the YAML 172.16.2.0/23 is not applied.
+3. Git change: worktree ../wt-wq080 branch chore/ha-wq080-drop-inert-proxy-env commit af69aefd (from origin/main), NOT pushed. Removes the 3 env lines; adds hack/ops/chg-2026-11-22-007-a5-postcheck.sh.
+4. configuration.yaml http block: NOT in git (lives only on the PVC), so it cannot go via git/Flux. Not edited. Note: it is also the seed HA would re-migrate if .storage/http were ever lost, and it holds the looser pre-007 list.
+Baseline (pre): 09-wq080-a5-baseline-pre-20261129T061751Z.txt = PASS, env count 3.

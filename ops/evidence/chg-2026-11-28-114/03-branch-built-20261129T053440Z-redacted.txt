@@ -1,0 +1,34 @@
+# chg-2026-11-28-114 03: step (a) branch built, NOT pushed. 2026-11-29T05:34:40Z (date -u). k8s-engineer.
+# Scope = the signed proposal (grant chg-2026-11-28-114.e8e80f69..., signed bytes == requested+planned lines 6647/6650,
+# verified). AGR-109: tests are the gate. No cluster write in this step (read-only probes only, ev 01/02).
+
+branch feat/chg-2026-11-28-114-testaccess, worktree /Users/sheijden/Code/homelab-migration/wt-chg-114
+base origin/main 1dc79915; tip 863a3933f3f534f7bd6197a0d3c3eaa261a0c8f0 (8 commits)
+  3a2f7bce 51e78f6e 7b9bfa3f 89800ef2 0224d8cc  = prep chg-112 commits (cherry-picked; 2800203b skipped, already on main 4f80bd61)
+  425b7646 manifests: test bundles, Flux family-ai-teamtest-hermes, tokens + lldap-teamtest un-suspended, kennis grants
+  07efba1c Open WebUI overlay owui_bijlagen 0fc621c (exact test groups) = OWUI restart (B10/C11)
+  863a3933 tooling: sessions.sh, 114-check.sh, B1 helpers, owui/lldap exact-match fixes, rollback, runbook
+
+Bundles (SOPS): profiel-test bundle.tar.gz sha256 f93dbc3155e7 (13 files), profiel-test-kind be9535335ea0 (15 files);
+  delivery SHA256SUMS a522b74c44a2 (ev 01). SOUL 88fae54b / 140b2e29, cloud-SOUL bdbaf604, settings c0491730, lesstof 940681ce.
+Offline checks: kustomize build of every touched tree OK; teamtest/hermes renders exactly 14 objects (2 Deployments,
+  2 Services, 2 PVCs hermes-profiel-data-test(-kind), 2 bundle Secrets, 2 ExternalSecrets, 4 ConfigMaps); family Hermes
+  tree byte-unchanged vs main; kubeconform invalid only on SOPS Secrets (same as main); yamllint 0.
+Public-repo check on all + lines (2642, SOPS excluded): client terms 0; family term list hits = generic words already
+  public (collection name, "incident", "policies") + a generic all-school-types regex; emails = the two .invalid test
+  addresses; age/class patterns = made-up test persona text only.
+
+Design deltas vs the prep branch (each to meet a hard rule):
+- Sessions: OIDC cookie = JWT_EXPIRES_IN 90 d > 24 h -> minted in the open-webui pod with create_token 24 h; the login
+  Job is verify-only and discards its cookie; reader SA + session Secrets archived (no longer needed).
+- Step (c) admin token: create_token 30 min in-pod (prep used signin = 90 d).
+- Exact matching (Argus answer 8): owui-in-pod test pairs/emails and lldap email check (prep used prefix/suffix).
+- C5: no suggestion_prompts/avatar/tags copied from family models; Open WebUI system prompts empty for test models.
+- B8/C4: one made-up collection per test token (prep had a family member-openbaar + placeholder); kennisdienst dependsOn tokens.
+- Showcase: automations on the adult test group only (Argus showcase bundle 3); showcase code (bundles 1/2) not in scope.
+
+Left out: tailnet test device (needs its own headscale ACL review, Argus answer 7); [TEST] parents row (Mack's bundle has
+  no gezinsdienst part -> test-kind gezin token has no subject, refused = fail closed); kid-test cloud (OFF as signed).
+Window: the push restarts Open WebUI, kennisdienst and egress-proxy (family-facing): push outside 23:00-07:00 local (C11).
+Post-push steps: docs/runbooks/family-ai-teamtest.md (b)-(e); B1 part 2 + isolation gate before any session.
+-- Heph

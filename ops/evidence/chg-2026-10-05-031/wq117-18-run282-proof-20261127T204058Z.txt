@@ -1,0 +1,19 @@
+chg-2026-10-05-031 wq-117 R5: compliance run triggered by the push of ded8f96 (wq117-17). Heph. Written 2026-11-27T20:41Z (date -u). Source: forge DB (read-only), task log 56 (/data/actions_log, PROOF/gate/grype lines only).
+run id 467, run number 282, ref refs/heads/mack/2026-11-27-wq117-r5-on-r2, sha ded8f96, event push, created 20:35:49Z, task 56 started 20:35:50Z stopped 20:40:21Z, runner_id 34 (vdhwslin01). RESULT: failure (status 2).
+STEPS (1 success, 2 failure): 0 System packages 1; 1 S1 1; 2 checkout 1; 3 Install dependencies 1; 4 T3 probe + C2 1; 5 Compliance report 2; 6 S4 1; 7 Keep the report 1
+S1:  PROOF docker daemon Name=vdh-job-vm; S3 registry credential entries 0
+T3:  refs/heads/probe/t3-467 refused (pre-receive hook declined), ref absent: PASS
+     refs/tags/probe-t3-467 refused (pre-receive hook declined), ref absent: PASS; PROOF result=PASS
+C2:  /v2/ with job token, scheme token http=401, scheme Bearer http=401; PROOF result=PASS
+REPORT STEP (5):
+  20:36:20.765Z preparing pinned grype 0.120.0 and DB built 2026-11-27T06:22:11Z
+  20:37:28Z next line (tests start): prepareGrype returned without error = binary + DB downloaded, sha256 of both MATCHED the pins
+    (a mismatch throws before tar/import), `grype db import` rc 0, `db status` built == pinned built. No explicit "verified" log line exists.
+  DB age at import: 06:22:11Z -> 20:36:20Z = about 14.2 h (limit 5 days). Fail-closed mismatch path NOT exercised (pins matched).
+  gate tests: PASS 668 tests: 653 pass, 0 fail, 15 skipped (node v24.21.0). FAILING TEST names: none.
+  gate typecheck PASS; performance PASS; sast PASS; requirements-source PASS; sbom PASS (WARN image component hashes)
+  local images api, web, roster linux/amd64: built from ded8f96, not pushed (3/3)
+  20:40:18.823Z downloading osv-scanner 2.6.0 (linux_amd64) -> compliance generator failed: TypeError: fetch failed (exit 2)
+  => the grype scan of the SBOMs (vulnerabilities()) and the vulnerability gate did NOT run; failure is the osv-scanner download, not grype.
+S4:  PROOF *.oci.tar files found: 0
+REF CHECK after the run (20:40:58Z): branch repo 8 probe%: 0; release tag probe%: 0; ls-remote forge-read probe heads+tags: 0. No ref created.
