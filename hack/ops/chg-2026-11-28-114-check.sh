@@ -51,15 +51,21 @@ done
 chk_b1() { # deploy path want_sha
   local got; got="$(podsha "$1" "$2")"
   if [ "$got" != "$3" ]; then echo "FAIL B1 $1 $2 sha256 ${got:0:8} != ${3:0:8}"; B1FAIL=1; FAIL=1; return; fi
-  local out; out="$(kubectl -n $NS exec "deploy/$1" -c app -- cat "$2" | /usr/bin/python3 -I -B "$B1/b1_check_stdin.py" "$B1/prompt-controle" "$TERMEN" "$B1/persona-toegestaan.txt" | grep -v '^regelnummers')"
-  local rc=${PIPESTATUS[1]}
+  # rc = exit of the checker (pipefail: rightmost non-zero; cat succeeds); filter line numbers afterwards
+  local out rc; out="$(kubectl -n $NS exec "deploy/$1" -c app -- cat "$2" | /usr/bin/python3 -I -B "$B1/b1_check_stdin.py" "$B1/prompt-controle" "$TERMEN" "$B1/persona-toegestaan.txt")"; rc=$?
+  out="$(printf '%s\n' "$out" | grep -v '^regelnummers')"
   [ "$rc" = 0 ] && echo "PASS B1 $1 $2 sha ${got:0:8} exit 0 ($out)" || { echo "FAIL B1 $1 $2 exit $rc ($out)"; B1FAIL=1; FAIL=1; }
 }
 chk_b1 hermes-profiel-test /opt/data/SOUL.md 88fae54b06094dc170dcce342a819cd79bc2aa41bacf8c1a5cce6c7efe4e9287
 chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md 140b2e29090720a46ef6b78dd33e51c67b9def9e909a3be82caadb2e7d05e5b9
 chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md bdbaf604480024817c07b0148acd6241e197dd71babb3011c3eb03188fbcfe34
-n="$(kubectl -n $NS exec deploy/hermes-profiel-test -c app -- sh -c 'find /opt/data -path /opt/data/plugins -prune -o -name SKILL.md -print | wc -l' 2>/dev/null | tr -d ' ')"
-[ "$n" = 0 ] && ok "B1 no separate SKILL.md in hermes-profiel-test (specialists are inside SOUL.md)" || bad "B1 hermes-profiel-test has $n SKILL.md files outside plugins (unchecked)"
+# SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
+# Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
+skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+for p in test test-kind; do
+  a="$(skset hermes-profiel-$p)"; b="$(skset hermes-profiel-1)"
+  [ -n "$a" ] && [ "$a" = "$b" ] && ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)" || bad "B1 hermes-profiel-$p SKILL.md set $a != profiel-1 $b"
+done
 [ "$B1FAIL" = 0 ] && echo "B1-POD PASS" || echo "B1-POD FAIL"
 
 # 3. B2 (SETUP=1, first run only): nothing in memory or sessions; nothing copied from a family PVC
@@ -81,8 +87,10 @@ names={e["name"] for e in c.get("env",[])}; mounts={m["mountPath"] for m in c.ge
 print("cloudkey" if "CLOUD_API_KEY" in names else "", "spend" if "CLOUD_SPEND_PATH" in names or "/cloud-spend" in mounts else "")')"
   [ -z "$(echo "$e" | tr -d ' ')" ] && ok "B4 hermes-profiel-$p: no CLOUD_API_KEY, no CLOUD_SPEND_PATH, no /cloud-spend mount" || bad "B4 hermes-profiel-$p cloud wiring present: $e"
 done
-kubectl -n $NS exec deploy/hermes-profiel-test-kind -c app -- printenv 2>/dev/null | grep -c '^CLOUD_API_KEY=' | grep -q '^0$' \
-  && ok "B4 test-kind pod env has no CLOUD_API_KEY" || bad "B4 test-kind pod env carries CLOUD_API_KEY"
+# count first, compare after (grep -c exits 1 on a 0 count; under pipefail that read as FAIL). Positive control: profiel-3.
+nk="$(kubectl -n $NS exec deploy/hermes-profiel-test-kind -c app -- printenv 2>/dev/null | grep -c '^CLOUD_API_KEY=')"
+n3="$(kubectl -n $NS exec deploy/hermes-profiel-3 -c app -- printenv 2>/dev/null | grep -c '^CLOUD_API_KEY=')"
+[ "$nk" = 0 ] && [ "$n3" = 1 ] && ok "B4 test-kind pod env has no CLOUD_API_KEY (control profiel-3: 1)" || bad "B4 CLOUD_API_KEY test-kind=$nk control profiel-3=$n3"
 want_ts() { # pod expected-toolsets-json
   local got; got="$(kubectl -n $NS exec "deploy/$1" -c app -- cat /opt/data/config.yaml 2>/dev/null | /usr/bin/python3 -I -c '
 import sys
