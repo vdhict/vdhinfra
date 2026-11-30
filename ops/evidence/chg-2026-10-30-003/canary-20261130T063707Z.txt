@@ -1,0 +1,9 @@
+# canary chg-2026-10-30-003 wq-145 2026-11-30T06:37:07Z
+rv before: 327379419
+job.batch/teamregie-flows-canary-063707 created
+job.batch/teamregie-flows-canary-063707 condition met
+PASS canary job teamregie-flows-canary-063707 complete
+teamregie-flows-writer: wrote 26 series, 2625 bytes, read resourceVersion 327379419
+PASS P3 writer run logs wrote N series
+rv after: 327381939
+RESULT PASS

@@ -1,0 +1,7 @@
+# n2-mypka-throwaway-no-prom chg-2026-10-30-003 wq-145 2026-11-30T06:37:25Z
+prom-svc DROP TimeoutError
+prom-pod-ip DROP TimeoutError
+control-dns OPEN
+PASS mypka throwaway -> Prometheus dropped (CCNP)
+PASS control: DNS works in the probe
+RESULT PASS

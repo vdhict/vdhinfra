@@ -1,0 +1,10 @@
+# p4-prune-set chg-2026-10-30-003 wq-145 2026-11-30T06:37:57Z
+configmap/teamregie-flows
+role.rbac.authorization.k8s.io/teamregie-flows-writer
+rolebinding.rbac.authorization.k8s.io/teamregie-flows-writer
+PASS P4 prune set is exactly CM + Role + RoleBinding
+mypka_teamregie-flows-writer_rbac.authorization.k8s.io_Role
+mypka_teamregie-flows-writer_rbac.authorization.k8s.io_RoleBinding
+mypka_teamregie-flows__ConfigMap
+PASS P4 Flux inventory has 3 entries
+RESULT PASS

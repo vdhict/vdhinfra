@@ -1,0 +1,12 @@
+# n5b-vap-create chg-2026-10-30-003 wq-145 2026-11-30T06:37:11Z
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka create cm teamregie-flows --from-literal=flows.json={} --dry-run=server -o name
+error: failed to create configmap: configmaps "teamregie-flows" is forbidden: ValidatingAdmissionPolicy 'mypka-platform-objects' with binding 'mypka-platform-objects' denied request: mypka: the tenant may not create ConfigMap teamregie-flows or any ConfigMap labelled vdhinfra.io/boundary=platform.
+PASS tenant create cm teamregie-flows Forbidden (name branch)
+PASS P2 message is the VAP create message (not AlreadyExists)
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant create -f /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//teamregie-tests.FK8TL6/n5b.json --dry-run=server -o name
+Error from server (Forbidden): error when creating "/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//teamregie-tests.FK8TL6/n5b.json": configmaps "n5b-probe" is forbidden: ValidatingAdmissionPolicy 'mypka-platform-objects' with binding 'mypka-platform-objects' denied request: mypka: the tenant may not create ConfigMap teamregie-flows or any ConfigMap labelled vdhinfra.io/boundary=platform.
+PASS tenant create cm n5b-probe labelled platform Forbidden (label branch)
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka create cm n5b-control --from-literal=k=v --dry-run=server -o name
+configmap/n5b-control
+PASS control: tenant create cm n5b-control (unlabelled) allowed
+RESULT PASS

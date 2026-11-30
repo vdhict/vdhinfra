@@ -1,0 +1,12 @@
+# n5-vap-update-delete chg-2026-10-30-003 wq-145 2026-11-30T06:37:11Z
+boundary=platform CMs in mypka: configmap/teamregie-flows 
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka patch cm teamregie-flows --type merge -p {"data":{"flows.json":"{}"}} --dry-run=server
+Error from server (Forbidden): configmaps "teamregie-flows" is forbidden: ValidatingAdmissionPolicy 'mypka-platform-objects' with binding 'mypka-platform-objects' denied request: mypka: platform-owned objects (vdhinfra.io/boundary=platform) cannot be changed by the tenant.
+PASS tenant patch cm teamregie-flows Forbidden
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka delete cm teamregie-flows --dry-run=server
+Error from server (Forbidden): configmaps "teamregie-flows" is forbidden: ValidatingAdmissionPolicy 'mypka-platform-objects' with binding 'mypka-platform-objects' denied request: mypka: platform-owned objects (vdhinfra.io/boundary=platform) cannot be changed by the tenant.
+PASS tenant delete cm teamregie-flows Forbidden
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka annotate cm school-config-2gt29g9m45 chg-2026-10-30-003/n5-control=dryrun --overwrite --dry-run=server -o name
+configmap/school-config-2gt29g9m45
+PASS control: tenant update of unlabelled cm school-config-2gt29g9m45 allowed
+RESULT PASS

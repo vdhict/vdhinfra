@@ -1,0 +1,23 @@
+# n6-writer-rbac chg-2026-10-30-003 wq-145 2026-11-30T06:37:11Z
+can-i get configmaps/teamregie-flows -n mypka -> yes (want yes)
+can-i patch configmaps/teamregie-flows -n mypka -> yes (want yes)
+can-i update configmaps/teamregie-flows -n mypka -> yes (want yes)
+can-i update configmaps/other -n mypka -> no (want no)
+can-i delete configmaps/teamregie-flows -n mypka -> no (want no)
+can-i create configmaps -n mypka -> no (want no)
+can-i list configmaps -n mypka -> no (want no)
+can-i watch configmaps -n mypka -> no (want no)
+can-i get secrets -n mypka -> no (want no)
+can-i list pods --all-namespaces -> no (want no)
+can-i patch configmaps -n observability -> no (want no)
+can-i patch configmaps -n default -> no (want no)
+can-i patch configmaps -n kube-system -> no (want no)
+can-i patch configmaps -n flux-system -> no (want no)
+can-i patch configmaps -n family-ai -> no (want no)
+can-i create serviceaccounts/token -n observability -> no (want no)
+PASS N6 writer RBAC exact
+C4 automount=False token_exp=600 containers=1
+C4 PASS
+SA automountServiceAccountToken=false
+PASS C4 projected token
+RESULT PASS

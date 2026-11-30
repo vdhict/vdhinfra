@@ -15,7 +15,9 @@
 #          n5b         VAP: tenant create teamregie-flows Forbidden; create other name + platform label Forbidden (C2)
 #          n6          writer SA rights: only get/patch/update on the one CM (C4)
 #          c7          debug Job with the writer's labels: allowed targets connect, others drop (C7)
+#          p4          Argus P4 (C9): the mypka-teamregie-flows prune set is exactly CM + Role + RoleBinding
 #          post        all post tests in order (canary first)
+# Argus canary P1 = n5, P2 = n5b (+ exact VAP message), P3 = c7 + n6 + canary "wrote N series", P4 = p4.
 #
 # Evidence: ops/evidence/chg-2026-10-30-003/<test>-<UTC>.txt, write-once (noclobber), client-term checked.
 # Every kubectl write here is either --dry-run=server or a Job with ttlSecondsAfterFinished (no deletes).
@@ -170,6 +172,7 @@ t_canary() {
   kubectl -n observability create job --from=cronjob/teamregie-flows-writer "$job" >> "$F" 2>&1
   if kubectl -n observability wait --for=condition=complete --timeout=120s "job/$job" >> "$F" 2>&1; then pass "canary job $job complete"; else fail "canary job $job not complete"; fi
   kubectl -n observability logs "job/$job" >> "$F" 2>&1 || true
+  grep -q "teamregie-flows-writer: wrote [0-9]* series" "$F" && pass "P3 writer run logs wrote N series" || fail "P3 writer run did not write"
   echo "rv after: $(kubectl -n mypka get cm teamregie-flows -o jsonpath='{.metadata.resourceVersion}')" >> "$F"
   finish
 }
@@ -272,6 +275,10 @@ t_n5b() {
   F="$(ev n5b-vap-create)"
   expect_forbidden "tenant create cm teamregie-flows Forbidden (name branch)" \
     kubectl --as="$TENANT" -n mypka create cm teamregie-flows --from-literal=flows.json={} --dry-run=server -o name
+  # Argus P2: while the platform CM exists the answer must be the VAP message, not AlreadyExists
+  local msg; msg="$(kubectl --as="$TENANT" -n mypka create cm teamregie-flows --from-literal=flows.json={} --dry-run=server -o name 2>&1 || true)"
+  if grep -q "the tenant may not create ConfigMap teamregie-flows" <<<"$msg" && ! grep -qi "already exists" <<<"$msg"; then
+    pass "P2 message is the VAP create message (not AlreadyExists)"; else fail "P2 message is not the VAP create message"; fi
   kubectl create cm n5b-probe --from-literal=k=v --dry-run=client -o json \
     | python3 -I -c 'import json,sys; d=json.load(sys.stdin); d["metadata"]["namespace"]="mypka"; d["metadata"]["labels"]={"vdhinfra.io/boundary":"platform"}; print(json.dumps(d))' >| "$WORK/n5b.json"
   expect_forbidden "tenant create cm n5b-probe labelled platform Forbidden (label branch)" \
@@ -333,14 +340,27 @@ except Exception as e:
   finish
 }
 
+t_p4() {
+  F="$(ev p4-prune-set)"
+  local got; got="$(kubectl -n mypka get cm,role,rolebinding -l kustomize.toolkit.fluxcd.io/name=mypka-teamregie-flows -o name | sort)"
+  echo "$got" >> "$F"
+  local want; want="$(printf '%s\n' configmap/teamregie-flows role.rbac.authorization.k8s.io/teamregie-flows-writer rolebinding.rbac.authorization.k8s.io/teamregie-flows-writer | sort)"
+  [ "$got" = "$want" ] && pass "P4 prune set is exactly CM + Role + RoleBinding" || fail "P4 prune set differs"
+  kubectl -n flux-system get kustomization mypka-teamregie-flows -o jsonpath='{range .status.inventory.entries[*]}{.id}{"\n"}{end}' >> "$F"
+  [ "$(kubectl -n flux-system get kustomization mypka-teamregie-flows -o jsonpath='{.status.inventory.entries[*].id}' | wc -w | tr -d ' ')" = 3 ] \
+    && pass "P4 Flux inventory has 3 entries" || fail "P4 Flux inventory not 3 entries"
+  finish
+}
+
 case "${1:-}" in
   vap-dryrun) t_vap_dryrun ;;
   p1) t_p1 ;;
   n4) t_n4 ;;
   pre) t_vap_dryrun; t_p1; t_n4 ;;
   canary) t_canary ;;
+  p4) t_p4 ;;
   p2) t_p2 ;; n1) t_n1 ;; n2) t_n2 ;; n3) t_n3 ;; n5) t_n5 ;; n5b) t_n5b ;; n6) t_n6 ;; c7) t_c7 ;;
-  post) t_canary; t_p2; t_n3; t_n5; t_n5b; t_n6; t_n1; t_n2; t_c7 ;;
+  post) t_canary; t_p2; t_n3; t_n5; t_n5b; t_n6; t_n1; t_n2; t_c7; t_p4 ;;
   *) sed -n '2,25p' "$0"; exit 2 ;;
 esac
 echo "OVERALL $([ "$FAIL" = 0 ] && echo PASS || echo FAIL) (evidence: $EVD/*-$TS.txt)"

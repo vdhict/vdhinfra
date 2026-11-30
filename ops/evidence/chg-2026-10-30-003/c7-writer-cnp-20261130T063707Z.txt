@@ -1,0 +1,18 @@
+# c7-writer-cnp chg-2026-10-30-003 wq-145 2026-11-30T06:37:41Z
+allow-prom-svc OPEN
+allow-prom-pod-ip OPEN
+allow-apiserver OPEN
+deny-alertmanager DROP gaierror
+deny-prom-other-port DROP TimeoutError
+deny-internet DROP TimeoutError
+deny-lan-gw DROP TimeoutError
+deny-dns-other-name DROP gaierror
+PASS allow-prom-svc
+PASS allow-prom-pod-ip
+PASS allow-apiserver
+PASS deny-alertmanager
+PASS deny-prom-other-port
+PASS deny-internet
+PASS deny-lan-gw
+PASS deny-dns-other-name
+RESULT PASS
