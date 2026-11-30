@@ -30,6 +30,11 @@ cilium-hubble = "1.19.3"
 "aqua:jqlang/jq" = "1.8.1"
 "aqua:mikefarah/yq" = "4.54.1"
 
+# Supply chain (image signature + registry reads; chg-2026-11-24-003 wq-203).
+# Exact pins; the aqua backend verifies checksums (+ cosign/SLSA/GitHub attestations where the registry has them).
+"aqua:sigstore/cosign" = "3.1.4"
+"aqua:google/go-containerregistry" = "0.22.1"
+
 # Validation & linting
 "aqua:yannh/kubeconform" = "0.7.0"
 "pipx:flux-local" = "latest"

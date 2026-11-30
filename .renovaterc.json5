@@ -133,6 +133,12 @@
       ignoreTests: true,
     },
     {
+      description: "Signature/registry tools used by wake runbooks: only releases at least 14 days old (chg-2026-11-24-003 wq-203)",
+      matchManagers: ["mise"],
+      matchPackageNames: ["/sigstore/cosign/", "/google/go-containerregistry/"],
+      minimumReleaseAge: "14 days",
+    },
+    {
       description: "Auto-merge patch/digest container & Helm bumps (non-critical paths)",
       matchDatasources: ["docker", "helm"],
       automerge: true,
