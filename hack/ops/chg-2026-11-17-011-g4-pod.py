@@ -46,7 +46,7 @@ import time
 import types
 from pathlib import Path
 
-PIN = '99fb4183deb1793c4cecf3e2abece50e4375b37962f44fa53c358bf581c37496'
+PIN = 'baba6f5b002498da6fe88dbf11a0e6352ab2540b0c6f657202903f667772e1aa'
 PLUGIN = Path(os.environ.get('G4_PLUGIN_DIR', '/opt/data/plugins/model-providers/family-cloud'))   # env: local tests only
 LEDGER = Path(os.environ.get('CLOUD_SPEND_PATH', '/cloud-spend/month.json'))
 DIR = LEDGER.parent

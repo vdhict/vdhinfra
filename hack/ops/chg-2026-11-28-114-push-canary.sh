@@ -71,7 +71,7 @@ print(("PASS" if same else "FAIL"), "A kennis family collection counts == baseli
 for spec in "hermes-profiel-2 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
             "hermes-profiel-3 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
             "hermes-profiel-2 model-providers/family-cloud/__init__.py 82fafe60ce93a8173f600fb095fb47a2f63ae2ca370a2d301dc6a33b09b757ae" \
-            "hermes-profiel-3 model-providers/family-cloud/__init__.py 99fb4183deb1793c4cecf3e2abece50e4375b37962f44fa53c358bf581c37496"; do
+            "hermes-profiel-3 model-providers/family-cloud/__init__.py baba6f5b002498da6fe88dbf11a0e6352ab2540b0c6f657202903f667772e1aa"; do
   read -r dpl f want <<<"$spec"
   got="$(kubectl -n $NS exec "deploy/$dpl" -c app -- sha256sum "/opt/data/plugins/$f" 2>/dev/null | cut -d' ' -f1)"
   [ "$got" = "$want" ] && ok "A B11 $dpl $f ${want:0:8}" || bad "A B11 $dpl $f ${got:0:8} != ${want:0:8}"
