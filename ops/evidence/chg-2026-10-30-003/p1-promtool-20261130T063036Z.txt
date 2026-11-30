@@ -1,0 +1,17 @@
+# p1-promtool chg-2026-10-30-003 wq-145 2026-11-30T06:30:36Z
+promtool, version 3.7.2 (branch: HEAD, revision: 7f2e7c86f800230ce13ce022cddaeba7cd2a9cc1)
+Checking rules.yaml
+  SUCCESS: 7 rules found
+
+PASS check rules
+  SUCCESS
+
+PASS test rules (T1-T4)
+  FAILED:
+    expr: "{__name__=~\"teamregie:.+\",instance!=\"x\"}", time: 5m,
+        exp: {__name__="teamregie:cronjob_last_failed_job_timestamp_seconds", cronjob="school"} 8E+02, {__name__="teamregie:cronjob_last_schedule_timestamp_seconds", cronjob="school"} 1.1E+03, {__name__="teamregie:cronjob_last_success_timestamp_seconds", cronjob="school"} 1E+03, {__name__="teamregie:cronjob_suspended", cronjob="school"} 0E+00, {__name__="teamregie:cronjob_suspended", cronjob="tennis"} 1E+00, {__name__="teamregie:wires_heartbeat_checked", host="vdhmini01"} 6E+00, {__name__="teamregie:wires_heartbeat_last_run_timestamp_seconds", host="vdhmini01"} 2E+03, {__name__="teamregie:wires_heartbeat_stale", host="vdhmini01"} 1E+00
+        got: {__name__="teamregie:cronjob_last_failed_job_timestamp_seconds", cronjob="school"} 8E+02, {__name__="teamregie:cronjob_last_schedule_timestamp_seconds", cronjob="school"} 1.1E+03, {__name__="teamregie:cronjob_last_success_timestamp_seconds", cronjob="school"} 1E+03, {__name__="teamregie:cronjob_suspended", cronjob="school"} 0E+00, {__name__="teamregie:cronjob_suspended", cronjob="tennis"} 1E+00, {__name__="teamregie:wires_heartbeat_checked", host="vdhmini01"} 6E+00, {__name__="teamregie:wires_heartbeat_last_run_timestamp_seconds", host="vdhmini01"} 2E+03, {__name__="teamregie:wires_heartbeat_stale", host="vdhmini01"} 1E+00, {__name__="teamregie:wires_heartbeat_stale", host="vdhmini01", instance="172.16.2.201:9100", job="mac-node", role="agent-host"} 9.9E+01
+
+
+PASS mutation control: T3 fails without job/instance matchers
+RESULT PASS

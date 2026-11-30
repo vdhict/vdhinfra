@@ -1,0 +1,81 @@
+# vap-dryrun chg-2026-10-30-003 wq-145 2026-11-30T06:30:36Z
+## 1. server-side diff of VAP mypka-platform-objects (dry-run, API server compiles + type-checks the CEL)
+diff -u -N /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/LIVE-1065609885/admissionregistration.k8s.io.v1.ValidatingAdmissionPolicy..mypka-platform-objects /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/MERGED-3289905975/admissionregistration.k8s.io.v1.ValidatingAdmissionPolicy..mypka-platform-objects
+--- /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/LIVE-1065609885/admissionregistration.k8s.io.v1.ValidatingAdmissionPolicy..mypka-platform-objects	2026-11-30 07:30:36
++++ /var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/MERGED-3289905975/admissionregistration.k8s.io.v1.ValidatingAdmissionPolicy..mypka-platform-objects	2026-11-30 07:30:36
+@@ -2,12 +2,7 @@
+ kind: ValidatingAdmissionPolicy
+ metadata:
+   creationTimestamp: "2026-10-05T09:23:30Z"
+-  generation: 1
+-  labels:
+-    app.kubernetes.io/name: mypka-boundary
+-    app.kubernetes.io/part-of: mypka
+-    kustomize.toolkit.fluxcd.io/name: mypka-boundary
+-    kustomize.toolkit.fluxcd.io/namespace: flux-system
++  generation: 2
+   name: mypka-platform-objects
+   resourceVersion: "242610597"
+   uid: 7d655538-73c6-479e-b0fe-46712e4c2fdc
+@@ -41,12 +36,32 @@
+       resources:
+       - ciliumnetworkpolicies
+       scope: '*'
++    - apiGroups:
++      - ""
++      apiVersions:
++      - v1
++      operations:
++      - CREATE
++      - UPDATE
++      - DELETE
++      resources:
++      - configmaps
++      scope: '*'
+   validations:
+-  - expression: '!has(oldObject.metadata.labels) || !(''vdhinfra.io/boundary'' in
+-      oldObject.metadata.labels) || oldObject.metadata.labels[''vdhinfra.io/boundary'']
+-      != ''platform'''
++  - expression: request.operation == 'CREATE' || !has(oldObject.metadata.labels) ||
++      !('vdhinfra.io/boundary' in oldObject.metadata.labels) || oldObject.metadata.labels['vdhinfra.io/boundary']
++      != 'platform'
+     message: 'mypka: platform-owned objects (vdhinfra.io/boundary=platform) cannot
+       be changed by the tenant.'
++    reason: Forbidden
++  - expression: |-
++      request.operation != 'CREATE' || ((!has(object.metadata.name) || object.metadata.name != 'teamregie-flows') &&
++
++       (!has(object.metadata.labels) ||
++        !('vdhinfra.io/boundary' in object.metadata.labels) ||
++        object.metadata.labels['vdhinfra.io/boundary'] != 'platform'))
++    message: 'mypka: the tenant may not create ConfigMap teamregie-flows or any ConfigMap
++      labelled vdhinfra.io/boundary=platform.'
+     reason: Forbidden
+ status:
+   observedGeneration: 1
+PASS VAP accepted by API server dry-run (diff rc=1)
+## 2. the new rules evaluated against every live ConfigMap in mypka and the tenant's Flux inventory
+live configmaps in mypka: 11
+  cluster-wires-known-hosts                platform=False ownerRefs=False
+  kube-root-ca.crt                         platform=False ownerRefs=False
+  mypka-runner-config-2bd88g92tm           platform=False ownerRefs=False
+  mypka-runner-prompt-477gg7d2d9           platform=False ownerRefs=False
+  ortho-config-7ct8d8hhbc                  platform=False ownerRefs=False
+  school-config-2gt29g9m45                 platform=False ownerRefs=False
+  teamregie-config-45k6cg5d2b              platform=False ownerRefs=False
+  tennis-config-bgf72kgb4g                 platform=False ownerRefs=False
+  travel-vdh-config-5fbh42tgf6             platform=False ownerRefs=False
+  trip-autopilot-config-5k557h2gcf         platform=False ownerRefs=False
+  voetbal-config-5fbh42tgf6                platform=False ownerRefs=False
+tenant (mypka-wires, as mypka-tenant) ConfigMaps in inventory: 10 ['cluster-wires-known-hosts', 'mypka-runner-config-2bd88g92tm', 'mypka-runner-prompt-477gg7d2d9', 'ortho-config-7ct8d8hhbc', 'school-config-2gt29g9m45', 'teamregie-config-45k6cg5d2b', 'tennis-config-bgf72kgb4g', 'travel-vdh-config-5fbh42tgf6', 'trip-autopilot-config-5k557h2gcf', 'voetbal-config-5fbh42tgf6']
+WOULD DENY tenant UPDATE/DELETE on configmaps: none
+WOULD DENY tenant CREATE on configmaps (re-create of a live name): none
+tenant inventory names colliding with teamregie-flows: none
+platform-labelled SA/CNP (already protected before this change, unchanged): ['CiliumNetworkPolicy/platform-allow-dns', 'CiliumNetworkPolicy/platform-default-deny', 'ServiceAccount/mypka-tenant']
+VERDICT_TENANT_IMPACT NONE
+PASS no existing tenant ConfigMap is denied
+## 3. tenant create of a hash-suffixed generated CM (the normal cluster-wires change path), current VAP
+$ kubectl --as=system:serviceaccount:mypka:mypka-tenant -n mypka create cm school-config-dryrun-1796020236 --from-literal=k=v --dry-run=server -o name
+configmap/school-config-dryrun-1796020236
+PASS tenant create cm school-config-dryrun (unlabelled) allowed
+RESULT PASS

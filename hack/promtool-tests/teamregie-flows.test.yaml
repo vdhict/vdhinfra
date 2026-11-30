@@ -1,0 +1,116 @@
+---
+# promtool unit tests for PrometheusRule teamregie-flows (chg-2026-10-30-003,
+# wq-145, test P1 + Argus C5/C6). Not deployed; kept outside kubernetes/ so
+# `just validate` (kubeconform) does not read it.
+#
+# Run from a scratch dir (promtool 3.7.2 = the live Prometheus version):
+#   yq '.spec' <repo>/kubernetes/main/apps/observability/teamregie-flows/app/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/teamregie-flows.test.yaml .
+#   promtool test rules teamregie-flows.test.yaml
+# hack/ops/chg-2026-10-30-003-teamregie-tests.sh p1 does exactly this, plus a
+# mutation control (drop the job="" matcher from the writer query: T3 must FAIL).
+#
+# What is proven:
+#   T1  every record keeps ONLY cronjob or host; instance, pod, role, file,
+#       job, namespace, kubernetes_node are dropped; other namespaces excluded.
+#   T2  two kube-state-metrics replicas collapse to one series per cronjob (max).
+#   T3  the writer's EXACT query {__name__=~"teamregie:.+",job="",instance=""}
+#       returns the 7 records and NOT a scraped look-alike
+#       teamregie:wires_heartbeat_stale{job="mac-node",instance=...} (C5).
+#   T4  node_textfile_mtime_seconds (file = a home path) never enters a record.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      # kube-state-metrics, two replicas (T2), mypka + another namespace.
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="school",job="kube-state-metrics",instance="10.42.2.46:8080",pod="ksm-a",kubernetes_node="vdhclu01node03"}'
+        values: '1000x10'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="school",job="kube-state-metrics",instance="10.42.1.9:8080",pod="ksm-b",kubernetes_node="vdhclu01node01"}'
+        values: '900x10'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="cloud-digest",job="kube-state-metrics",instance="10.42.2.46:8080",pod="ksm-a"}'
+        values: '5000x10'
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="mypka",cronjob="school",job="kube-state-metrics",instance="10.42.2.46:8080",pod="ksm-a"}'
+        values: '1100x10'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="school",job="kube-state-metrics",instance="10.42.2.46:8080",pod="ksm-a"}'
+        values: '0x10'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="tennis",job="kube-state-metrics",instance="10.42.2.46:8080",pod="ksm-a"}'
+        values: '1x10'
+      # Recorded by mypka-wires-heartbeat (other rule file); fed directly here.
+      - series: 'namespace_cronjob:kube_job_failed_created_timestamp:max{namespace="mypka",cronjob="school"}'
+        values: '800x10'
+      # Mac textfile metrics: platform host label, plus role/instance/file noise.
+      - series: 'pka_heartbeat_check_last_run_timestamp_seconds{job="mac-node",host="vdhmini01",role="agent-host",instance="172.16.2.201:9100"}'
+        values: '2000x10'
+      - series: 'pka_heartbeat_check_wires_checked{job="mac-node",host="vdhmini01",role="agent-host",instance="172.16.2.201:9100"}'
+        values: '6x10'
+      - series: 'pka_heartbeat_check_wires_stale{job="mac-node",host="vdhmini01",role="agent-host",instance="172.16.2.201:9100"}'
+        values: '1x10'
+      # T4: the path-carrying textfile series must never cross.
+      - series: 'node_textfile_mtime_seconds{job="mac-node",host="vdhmini01",role="agent-host",instance="172.16.2.201:9100",file="/Users/someone/textfile/pka.prom"}'
+        values: '2000x10'
+      # T3: a scraped look-alike, as if a textfile metric were named teamregie:*.
+      - series: 'teamregie:wires_heartbeat_stale{job="mac-node",host="vdhmini01",role="agent-host",instance="172.16.2.201:9100"}'
+        values: '99x10'
+    promql_expr_test:
+      # T1 + T2 (cronjob records)
+      - expr: teamregie:cronjob_last_success_timestamp_seconds
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:cronjob_last_success_timestamp_seconds{cronjob="school"}'
+            value: 1000
+      - expr: teamregie:cronjob_last_schedule_timestamp_seconds
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:cronjob_last_schedule_timestamp_seconds{cronjob="school"}'
+            value: 1100
+      - expr: teamregie:cronjob_suspended
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:cronjob_suspended{cronjob="school"}'
+            value: 0
+          - labels: 'teamregie:cronjob_suspended{cronjob="tennis"}'
+            value: 1
+      - expr: teamregie:cronjob_last_failed_job_timestamp_seconds
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:cronjob_last_failed_job_timestamp_seconds{cronjob="school"}'
+            value: 800
+      # T1 (host records): host only, role/instance/job dropped.
+      - expr: teamregie:wires_heartbeat_last_run_timestamp_seconds
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:wires_heartbeat_last_run_timestamp_seconds{host="vdhmini01"}'
+            value: 2000
+      - expr: teamregie:wires_heartbeat_checked
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:wires_heartbeat_checked{host="vdhmini01"}'
+            value: 6
+      # T3: the writer's exact query. 8 records (school x4, tennis x1 suspend,
+      # vdhmini01 x3); the look-alike (value 99, job=mac-node) is NOT among them.
+      - expr: '{__name__=~"teamregie:.+",job="",instance=""}'
+        eval_time: 5m
+        exp_samples:
+          - labels: 'teamregie:cronjob_last_success_timestamp_seconds{cronjob="school"}'
+            value: 1000
+          - labels: 'teamregie:cronjob_last_schedule_timestamp_seconds{cronjob="school"}'
+            value: 1100
+          - labels: 'teamregie:cronjob_suspended{cronjob="school"}'
+            value: 0
+          - labels: 'teamregie:cronjob_suspended{cronjob="tennis"}'
+            value: 1
+          - labels: 'teamregie:cronjob_last_failed_job_timestamp_seconds{cronjob="school"}'
+            value: 800
+          - labels: 'teamregie:wires_heartbeat_last_run_timestamp_seconds{host="vdhmini01"}'
+            value: 2000
+          - labels: 'teamregie:wires_heartbeat_checked{host="vdhmini01"}'
+            value: 6
+          - labels: 'teamregie:wires_heartbeat_stale{host="vdhmini01"}'
+            value: 1
+      # T4: no record carries a file label.
+      - expr: '{__name__=~"teamregie:.+",file!=""}'
+        eval_time: 5m
+        exp_samples: []

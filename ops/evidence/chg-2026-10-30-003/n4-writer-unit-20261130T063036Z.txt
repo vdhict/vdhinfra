@@ -1,0 +1,47 @@
+# n4-writer-unit chg-2026-10-30-003 wq-145 2026-11-30T06:30:36Z
+test_64_series_ok (__main__.Contract.test_64_series_ok) ... teamregie-flows-writer: wrote 64 series, 5596 bytes, read resourceVersion 4242
+ok
+test_extra_label_instance_exit1_nothing_written (__main__.Contract.test_extra_label_instance_exit1_nothing_written) ... teamregie-flows-writer: CONTRACT VIOLATION: unexpected label set on teamregie:cronjob_suspended; nothing written
+ok
+test_extra_name_exit1_nothing_written (__main__.Contract.test_extra_name_exit1_nothing_written) ... teamregie-flows-writer: CONTRACT VIOLATION: unexpected name; nothing written
+ok
+test_happy_path_put_carries_rv_and_only_flows_json (__main__.Contract.test_happy_path_put_carries_rv_and_only_flows_json) ... teamregie-flows-writer: wrote 3 series, 333 bytes, read resourceVersion 4242
+ok
+test_host_not_in_allowlist_exit1 (__main__.Contract.test_host_not_in_allowlist_exit1) ... teamregie-flows-writer: CONTRACT VIOLATION: host not in ALLOWED_HOSTS; nothing written
+ok
+test_label_value_pattern_exit1 (__main__.Contract.test_label_value_pattern_exit1) ... teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+teamregie-flows-writer: CONTRACT VIOLATION: label value of cronjob fails the pattern; nothing written
+ok
+test_more_than_64_series_exit1 (__main__.Contract.test_more_than_64_series_exit1) ... teamregie-flows-writer: CONTRACT VIOLATION: 65 series > 64; nothing written
+ok
+test_non_finite_value_exit1 (__main__.Contract.test_non_finite_value_exit1) ... teamregie-flows-writer: CONTRACT VIOLATION: non-finite value; nothing written
+ok
+test_prom_unavailable_exit0_nothing_written (__main__.Contract.test_prom_unavailable_exit0_nothing_written) ... teamregie-flows-writer: prometheus unavailable (URLError); nothing written
+ok
+test_scraped_lookalike_never_reaches_writer (__main__.Contract.test_scraped_lookalike_never_reaches_writer) ... teamregie-flows-writer: CONTRACT VIOLATION: unexpected label set on teamregie:wires_heartbeat_stale; nothing written
+ok
+test_size_cap (__main__.Contract.test_size_cap) ... teamregie-flows-writer: CONTRACT VIOLATION: document larger than 100 bytes; nothing written
+ok
+test_wrong_label_for_record_exit1 (__main__.Contract.test_wrong_label_for_record_exit1) ... teamregie-flows-writer: CONTRACT VIOLATION: unexpected label set on teamregie:cronjob_suspended; nothing written
+ok
+test_connection_refused_is_unavailable (__main__.PromHTTP.test_connection_refused_is_unavailable) ... ok
+test_error_status_is_unavailable (__main__.PromHTTP.test_error_status_is_unavailable) ... ok
+test_exactly_one_request_with_the_fixed_query (__main__.PromHTTP.test_exactly_one_request_with_the_fixed_query) ... ok
+test_client_has_no_create_list_or_apply (__main__.Target.test_client_has_no_create_list_or_apply) ... ok
+test_get_404_refused_never_creates (__main__.Target.test_get_404_refused_never_creates) ... teamregie-flows-writer: TARGET REFUSED: GET -> HTTP 404; nothing written
+ok
+test_missing_boundary_label_refused (__main__.Target.test_missing_boundary_label_refused) ... teamregie-flows-writer: TARGET REFUSED: target lacks vdhinfra.io/boundary=platform: refusing; nothing written
+ok
+test_owner_references_refused (__main__.Target.test_owner_references_refused) ... teamregie-flows-writer: TARGET REFUSED: target has ownerReferences: refusing; nothing written
+ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.525s
+
+OK
+PASS writer unit tests
+RESULT PASS
