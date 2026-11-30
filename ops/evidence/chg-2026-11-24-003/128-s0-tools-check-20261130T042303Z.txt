@@ -1,0 +1,35 @@
+S0 tools check start 2026-11-30T04:23:03Z on vdhmini01
+script sha256 2cffd69722fe95467afabbd139156359aaa564888e4c833c07eb6f484d113c14
+-- T1 tools present at the pins
+   cosign /Users/sheijden/.local/share/mise/installs/aqua-sigstore-cosign/3.1.4/cosign sha256 9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4
+   crane /Users/sheijden/.local/share/mise/installs/aqua-google-go-containerregistry/0.22.1/crane sha256 712be73700414edb792c9d7dd07315ff6ef1200decd6b2363e4ab834babb302d
+   rc=0
+   cosign GitVersion v3.1.4
+   rc=0
+   crane version 0.22.1
+   note: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-wq203/.mise.toml has "aqua:sigstore/cosign" = "3.1.4"
+   note: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-wq203/.mise.toml has "aqua:google/go-containerregistry" = "0.22.1"
+-- T2 positive: keyless cosign verify registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a identity krel-trust@k8s-releng-prod.iam.gserviceaccount.com issuer https://accounts.google.com
+   stderr| 
+   stderr| Verification for registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a --
+   stderr| The following checks were performed on each of these signatures:
+   stderr|   - The cosign claims were validated
+   stderr|   - Existence of the claims in the transparency log was verified offline
+   stderr|   - The code-signing certificate was verified using trusted certificate authority certificates
+   rc=0
+   T2 PASS (signature verified, as expected)
+-- T3 negative: same image, wrong identity not-the-signer@example.invalid
+   stderr| Error: no matching signatures: none of the expected identities matched what was in the certificate, got subjects [krel-trust@k8s-releng-prod.iam.gserviceaccount.com] with issuer https://accounts.google.com
+   stderr| error during command execution: no matching signatures: none of the expected identities matched what was in the certificate, got subjects [krel-trust@k8s-releng-prod.iam.gserviceaccount.com] with issuer https://accounts.google.com
+   rc=12
+   T3 PASS (verify refused the wrong identity, as expected)
+-- T4 forge registry reachable without a credential: crane digest forge.bluejungle.net/palamedes/passkey-point-dotnet@sha256:4ae7bb9aaadbf251697e6739cb47ab60a501d6aa0923232ac1f52c105bd9908d
+   stderr| 2026/11/30 05:23:06 No matching credentials were found for "forge.bluejungle.net"
+   stderr| 2026/11/30 05:23:06 HEAD request failed, falling back on GET: GET https://forge.bluejungle.net/v2/token?scope=repository%3Apalamedes%2Fpasskey-point-dotnet%3Apull&service=container_registry: UNAUTHORIZED: 
+   stderr| 2026/11/30 05:23:06 No matching credentials were found for "forge.bluejungle.net"
+   stderr| Error: GET https://forge.bluejungle.net/v2/token?scope=repository%3Apalamedes%2Fpasskey-point-dotnet%3Apull&service=container_registry: UNAUTHORIZED: 
+   rc=1
+   T4 PASS (registry answered UNAUTHORIZED/DENIED: reachable, auth needed)
+end 2026-11-30T04:23:06Z
+S0 TOOLS: PASS (cosign v3.1.4, crane 0.22.1; keyless pos PASS, neg FAIL as expected; forge reachable)
+rc=0

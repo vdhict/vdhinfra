@@ -1,0 +1,20 @@
+chg-2026-11-24-003 wq-203 offline test of scripts-v4 b3-verify (stubs, no token), 2026-11-30T04:23:11Z, vdhmini01
+ok    all stubs pass -> PASS, exit 0                       want rc=0 got rc=0 
+ok    stub cosign stderr kept in log on PASS               want rc=0 got rc=0 
+ok    bad signature -> exit 1, FAIL line                   want rc=1 got rc=1 
+ok    bad signature -> cosign error kept in log            want rc=1 got rc=1 
+ok    bad signature -> token/Bearer redacted               want rc=1 got rc=1 
+ok    bad signature -> auth JSON + Basic redacted          want rc=1 got rc=1 
+ok    bad signature -> cosign rc recorded                  want rc=1 got rc=1 
+ok    crane manifest error -> exit 1, stderr kept          want rc=1 got rc=1 
+ok    crane error -> token= value redacted                 want rc=1 got rc=1 
+ok    cosign missing -> tool FAIL, not a sig FAIL          want rc=1 got rc=1 
+ok    crane missing -> tool FAIL                           want rc=1 got rc=1 
+ok    cosign wrong version -> tool FAIL                    want rc=1 got rc=1 
+ok    crane wrong version -> tool FAIL                     want rc=1 got rc=1 
+ok    no DOCKER_CONFIG -> refuses                          got rc=1
+ok    argument given -> refuses                            got rc=1
+ok    S0: pinned tools absent -> FAIL closed               got rc=1
+RESULT: 16 ok, 0 wrong (logs in <tmp>)
+rc=
+correction 2026-11-30T04:23:21Z: the rc= line above is empty because the caller shell was zsh (no PIPESTATUS); re-run measured in bash: rc=0
