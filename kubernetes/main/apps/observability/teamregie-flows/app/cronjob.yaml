@@ -1,0 +1,84 @@
+---
+# Teamregie flows writer (chg-2026-10-30-003, wq-145). Every 5 min: one fixed
+# Prometheus query -> validated JSON -> PUT mypka/teamregie-flows data.flows.json.
+# Contract and exit codes: files/teamregie_flows_writer.py. Prometheus down =
+# exit 0 and nothing written (the page ages to "onbekend" after 15 min);
+# contract violation or a target that is not ours = exit 1 (KubeJobFailed,
+# warning -> ntfy day route).
+# Image: the vendor python image, digest-pinned and Renovate-tracked, the same
+# pin as family-ai (cloud-cutover, cloud-digest). No derived image; stdlib only.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: teamregie-flows-writer
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: teamregie-flows-writer
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 60
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: teamregie-flows-writer
+        spec:
+          restartPolicy: Never
+          serviceAccountName: teamregie-flows-writer
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+          containers:
+            - name: writer
+              image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
+              command: ["python3", "-I", "/scripts/teamregie_flows_writer.py"]
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+                - {name: PROM_URL, value: "http://prometheus-operated.observability.svc.cluster.local:9090"}
+                - {name: ALLOWED_HOSTS, value: "vdhmini01,vdhllmsrv01"}
+                - {name: TOKEN_PATH, value: /var/run/secrets/teamregie-flows/token}
+                - {name: CA_PATH, value: /var/run/secrets/teamregie-flows/ca.crt}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: kube-api, mountPath: /var/run/secrets/teamregie-flows, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: scripts
+              configMap: {name: teamregie-flows-writer-script, defaultMode: 0444}
+            # Argus C4: short-lived token, writer container only.
+            - name: kube-api
+              projected:
+                defaultMode: 0444
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - {key: ca.crt, path: ca.crt}
+            - name: tmp
+              emptyDir: {sizeLimit: 8Mi}

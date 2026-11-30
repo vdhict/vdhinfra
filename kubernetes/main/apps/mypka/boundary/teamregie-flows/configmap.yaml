@@ -1,0 +1,27 @@
+---
+# Platform-owned display document for teamregie (chg-2026-10-30-003, wq-145,
+# design docs/design/teamregie-metrics-proxy.md option C).
+#
+# Written every 5 min by CronJob observability/teamregie-flows-writer (PUT with
+# the read resourceVersion, data.flows.json only). Mounted read-only by the
+# teamregie `sync` container (cluster-wires). DISPLAY ONLY: nothing may use
+# flows.json to drive alerts, silences or automation (Argus C8).
+#
+# Flux creates it ONCE (ssa: IfNotPresent) and never overwrites the writer's
+# data. If it is deleted, Flux recreates it with the placeholder below and the
+# page shows "onbekend" until the next writer run.
+# The label marks it platform-owned: VAP mypka-platform-objects denies the
+# tenant identity UPDATE, DELETE and CREATE on it (Argus C1/C2). The writer
+# refuses to write unless this label is present and there are no
+# ownerReferences (Argus C3).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: teamregie-flows
+  namespace: mypka
+  labels:
+    vdhinfra.io/boundary: platform
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data:
+  flows.json: '{"generated_at": 0, "series": []}'

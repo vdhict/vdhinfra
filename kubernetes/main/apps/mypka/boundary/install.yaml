@@ -29,3 +29,34 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Teamregie flows target (chg-2026-10-30-003, wq-145): the platform ConfigMap
+# mypka/teamregie-flows plus the one-name Role/RoleBinding for the writer in
+# observability. Its own Kustomization so that it dependsOn mypka-boundary:
+# kustomize-controller applies this only after mypka-boundary is Ready at the
+# SAME source revision, i.e. after the VAP mypka-platform-objects covers
+# configmaps (Argus C1/C9). A revert of the writer removes this Kustomization
+# and prunes CM + Role + RoleBinding together; the VAP rule stays.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app mypka-teamregie-flows
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      app.kubernetes.io/part-of: mypka
+  dependsOn:
+    - name: mypka-boundary
+  path: ./kubernetes/main/apps/mypka/boundary/teamregie-flows
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

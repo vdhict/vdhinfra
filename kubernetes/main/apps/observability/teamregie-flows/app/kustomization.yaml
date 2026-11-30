@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./prometheusrule.yaml
+  - ./serviceaccount.yaml
+  - ./networkpolicy.yaml
+  - ./cronjob.yaml
+configMapGenerator:
+  - name: teamregie-flows-writer-script
+    files:
+      - files/teamregie_flows_writer.py
+generatorOptions:
+  disableNameSuffixHash: true

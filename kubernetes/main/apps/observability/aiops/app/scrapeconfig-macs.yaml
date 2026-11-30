@@ -28,3 +28,12 @@ spec:
       labels:
         host: vdhllmsrv01
         role: local-model-host
+  # chg-2026-10-30-003 (wq-145, Argus C5): the textfile collector on the Macs
+  # is written by myPKA. A textfile metric NAMED teamregie:<x> would look like
+  # one of the platform recording rules that the teamregie-flows writer reads.
+  # Drop any such name at scrape time (the writer's query also excludes series
+  # that carry job/instance).
+  metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: "teamregie:.*"
+      action: drop

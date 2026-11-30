@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# Teamregie "stalled flows" contract (chg-2026-10-30-003, wq-145; design
+# docs/design/teamregie-metrics-proxy.md). These 7 records are the ONLY series
+# the writer (CronJob teamregie-flows-writer) may read and push into
+# mypka/teamregie-flows. `max by (cronjob)` / `max by (host)` drops instance,
+# role, job, file, pod and every other label by construction (Argus C6, P1).
+# Records carry no job/instance label; the writer queries
+#   {__name__=~"teamregie:.+",job="",instance=""}
+# so a scraped look-alike named teamregie:* (which always has job and
+# instance) never reaches it (Argus C5). The mac-node ScrapeConfig also drops
+# teamregie:* at scrape time.
+# Unit tests: hack/promtool-tests/teamregie-flows.test.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: teamregie-flows
+spec:
+  groups:
+    - name: teamregie-flows
+      interval: 1m
+      rules:
+        - record: teamregie:cronjob_last_success_timestamp_seconds
+          expr: max by (cronjob) (kube_cronjob_status_last_successful_time{namespace="mypka"})
+        - record: teamregie:cronjob_last_schedule_timestamp_seconds
+          expr: max by (cronjob) (kube_cronjob_status_last_schedule_time{namespace="mypka"})
+        - record: teamregie:cronjob_suspended
+          expr: max by (cronjob) (kube_cronjob_spec_suspend{namespace="mypka"})
+        # Source recorded by PrometheusRule mypka-wires-heartbeat (mypka-wires-alerts).
+        - record: teamregie:cronjob_last_failed_job_timestamp_seconds
+          expr: max by (cronjob) (namespace_cronjob:kube_job_failed_created_timestamp:max{namespace="mypka"})
+        - record: teamregie:wires_heartbeat_last_run_timestamp_seconds
+          expr: max by (host) (pka_heartbeat_check_last_run_timestamp_seconds{job="mac-node"})
+        - record: teamregie:wires_heartbeat_checked
+          expr: max by (host) (pka_heartbeat_check_wires_checked{job="mac-node"})
+        - record: teamregie:wires_heartbeat_stale
+          expr: max by (host) (pka_heartbeat_check_wires_stale{job="mac-node"})

@@ -1,0 +1,40 @@
+---
+# Writer pod network (Argus C7): egress ONLY to the Prometheus pods :9090,
+# the kube-apiserver :6443 and kube-dns :53 (one name). Ingress: none.
+# observability has no default-deny, so this policy is what puts the writer
+# pod into default-deny in both directions (enableDefaultDeny).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: teamregie-flows-writer
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: teamregie-flows-writer
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: kube-prometheus-stack
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: prometheus-operated.observability.svc.cluster.local
