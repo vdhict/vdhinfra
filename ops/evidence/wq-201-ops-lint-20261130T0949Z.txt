@@ -1,0 +1,17 @@
+wq-201 ops lint test, 2026-11-30T09:49:52Z
+PASS clean change new accepted
+PASS clean change event accepted
+PASS owner name accepted
+PASS existing changes.jsonl still parses (list)
+PASS no bad-json warning
+PASS client term nested refused
+PASS log unchanged after client refusal (byte compare)
+PASS family term in summary refused
+PASS log unchanged after family refusal
+PASS incident new client refused
+PASS incident event family refused
+PASS incidents/changes unchanged
+PASS missing client list fails closed
+PASS missing family list fails closed
+PASS log unchanged after fail-closed
+pass=15 fail=0

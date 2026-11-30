@@ -100,6 +100,86 @@ def next_id(prefix: str, log: Path) -> str:
     return f"{prefix}-{today}-{n + 1:03d}"
 
 
+def _lint_load():
+    """Load client + family term lists once (wq-201). Fail closed on any problem."""
+    import hashlib, unicodedata
+    def die(msg):
+        sys.exit("REFUSED (fail closed): %s" % msg)
+    home = os.path.expanduser("~")
+    test = os.environ.get("OPS_LINT_TEST") == "1"
+    def pick(env, default):
+        return os.environ[env] if test and os.environ.get(env) else default
+    terms_path = pick("OPS_LINT_CLIENT_TERMS", os.path.join(home, ".config/pka-chase/v2/client-terms.sha256"))
+    family_path = pick("OPS_LINT_FAMILY_LIST", os.path.join(home, ".config/family-ai-eval/prompt-termen.txt"))
+    filter_dir = pick("OPS_LINT_FILTER_DIR", os.path.join(home, "Code/pka-wires/chase/bin"))
+    hooks = OPS_DIR.parent / "hack" / "git-hooks"
+    if not os.path.isfile(os.path.join(filter_dir, "client_filter.py")):
+        die("client_filter.py missing")
+    sys.path.insert(0, filter_dir)
+    try:
+        from client_filter import load_terms, hits
+        cterms = load_terms(terms_path)
+    except Exception as e:
+        die("client term list unusable (%s)" % type(e).__name__)
+    if not os.path.isfile(family_path):
+        die("family term list missing")
+    with open(family_path, encoding="utf-8") as f:
+        raw = [l.strip() for l in f if l.strip() and not l.lstrip().startswith("#")]
+    if not raw:
+        die("family term list empty")
+    def read_list(name):
+        try:
+            with open(hooks / name, encoding="utf-8") as f:
+                return [l.strip() for l in f if l.strip() and not l.lstrip().startswith("#")]
+        except OSError:
+            if name == "owner-allow.txt":
+                die("owner-allow.txt missing")
+            return []
+    owner = {w.lower() for w in read_list("owner-allow.txt")}
+    fps = {x.lower() for x in read_list("term-allow.txt") if re.fullmatch(r"[0-9a-fA-F]{64}", x)}
+    def strip_accents(x):
+        return "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))
+    fam = []
+    for t in raw:
+        ws = re.findall(r"[a-z0-9]+", strip_accents(t).lower())
+        if ws and not all(w in owner for w in ws):
+            fam.append(re.escape(strip_accents(t).strip()))
+    fam_re = re.compile(r"(?<![A-Za-z0-9])(?:%s)(?![A-Za-z0-9])" % "|".join(fam), re.I) if fam else None
+    return cterms, hits, fam_re, fps, strip_accents, hashlib
+
+
+def lint_event(evt: dict) -> None:
+    """Refuse an event holding a client or non-owner family term in any string. Names the field path only."""
+    cterms, hits, fam_re, fps, strip_accents, hashlib = _lint_load()
+    found = []
+
+    def check(path, text):
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() in fps:
+            return
+        if hits(text, cterms):
+            found.append((path, "client"))
+        if fam_re and (fam_re.search(text) or fam_re.search(strip_accents(text))):
+            found.append((path, "family"))
+
+    def walk(path, v):
+        if isinstance(v, str):
+            check(path, v)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk("%s.%s" % (path, k) if path else str(k), x)
+                if isinstance(k, str):
+                    check("%s.%s[key]" % (path, k) if path else "%s[key]" % k, k)
+        elif isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                walk("%s[%d]" % (path, i), x)
+
+    walk("", evt)
+    if found:
+        for path, kind in found:
+            print("REFUSED: field %s (%s)" % (path, kind), file=sys.stderr)
+        sys.exit(1)
+
+
 def append_event(log: Path, evt: dict) -> None:
     line = json.dumps(evt, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
     with log.open("a") as f:
@@ -338,6 +418,7 @@ def cmd_change_new(args):
             "requested_by": args.requested_by or args.actor,
         },
     }
+    lint_event(evt)
     append_event(CHANGES, evt)
     print(chg)
 
@@ -355,6 +436,7 @@ def cmd_change_event(args):
         "actor": args.actor or "infra-ops",
         "payload": payload,
     }
+    lint_event(evt)
     append_event(CHANGES, evt)
     print(f"appended {args.event} to {args.chg}")
 
@@ -402,6 +484,7 @@ def cmd_incident_new(args):
         "severity": args.severity,
         "payload": {"summary": args.summary or ""},
     }
+    lint_event(evt)
     append_event(INCIDENTS, evt)
     print(inc)
 
@@ -417,6 +500,7 @@ def cmd_incident_event(args):
         "actor": args.actor or "infra-ops",
         "payload": payload,
     }
+    lint_event(evt)
     append_event(INCIDENTS, evt)
     print(f"appended {args.event} to {args.inc}")
 
