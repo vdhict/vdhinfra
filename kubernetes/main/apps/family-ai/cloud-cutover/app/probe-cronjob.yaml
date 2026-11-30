@@ -53,7 +53,7 @@ spec:
               image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
               command: ["/opt/hermes/.venv/bin/python", "-I", "/probe/probe_run.py"]
               env:
-                - {name: PIN_INIT_SHA256, value: "99fb4183deb1793c4cecf3e2abece50e4375b37962f44fa53c358bf581c37496"}
+                - {name: PIN_INIT_SHA256, value: "506f0ecc6544719b3b3612db4fd525567b857b82c950728c9b5f952e7b554160"}
                 - {name: PIN_PROBE_SHA256, value: "f1d9aed6b482808cc72217803e603e2b58b4f581a2c7c362ba259f4fc2e6bba7"}
                 - {name: MAX_BUDGET_USD, value: "99"}
                 - {name: HOME, value: /tmp}
