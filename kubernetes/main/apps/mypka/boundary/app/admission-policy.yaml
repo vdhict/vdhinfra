@@ -206,6 +206,20 @@ spec:
 # label vdhinfra.io/boundary=platform cannot be changed or deleted by the
 # tenant identity. Only requests made AS the tenant are matched, so Flux
 # (cluster-apps / mypka-boundary) still manages them.
+#
+# ConfigMaps (chg-2026-10-30-003, wq-145, Argus C1 + C2): the platform
+# ConfigMap mypka/teamregie-flows (written by observability/teamregie-flows-
+# writer, mounted read-only by teamregie) is covered the same way for
+# UPDATE and DELETE. CREATE is covered for ConfigMaps only: the tenant Role
+# allows create and RBAC resourceNames cannot restrict create, so without
+# this the tenant could create teamregie-flows itself before Flux does (or
+# after a prune), and Flux's ssa: IfNotPresent would then leave the
+# tenant-owned object in place. Denied on CREATE: the name teamregie-flows,
+# and any ConfigMap that carries vdhinfra.io/boundary=platform. Tenant
+# ConfigMaps without that label and with another name are unaffected.
+# This rule lands BEFORE the ConfigMap (its own commit, and Kustomization
+# mypka-teamregie-flows dependsOn mypka-boundary) and is NOT part of the
+# writer revert, so it leaves last (Argus C9).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -223,15 +237,32 @@ spec:
         apiVersions: ["*"]
         operations: ["UPDATE", "DELETE"]
         resources: ["ciliumnetworkpolicies"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["configmaps"]
   matchConditions:
     - name: is-tenant
       expression: "request.userInfo.username == 'system:serviceaccount:mypka:mypka-tenant'"
   validations:
+    # UPDATE / DELETE: the object as it is NOW must not be platform-owned.
+    # (CREATE has no oldObject; it is judged by the next rule.)
     - expression: >-
+        request.operation == 'CREATE' ||
         !has(oldObject.metadata.labels) ||
         !('vdhinfra.io/boundary' in oldObject.metadata.labels) ||
         oldObject.metadata.labels['vdhinfra.io/boundary'] != 'platform'
       message: "mypka: platform-owned objects (vdhinfra.io/boundary=platform) cannot be changed by the tenant."
+      reason: Forbidden
+    # CREATE (ConfigMaps only, per resourceRules): not the platform name, and
+    # not carrying the platform label. generateName requests have no name yet.
+    - expression: >-
+        request.operation != 'CREATE' ||
+        ((!has(object.metadata.name) || object.metadata.name != 'teamregie-flows') &&
+         (!has(object.metadata.labels) ||
+          !('vdhinfra.io/boundary' in object.metadata.labels) ||
+          object.metadata.labels['vdhinfra.io/boundary'] != 'platform'))
+      message: "mypka: the tenant may not create ConfigMap teamregie-flows or any ConfigMap labelled vdhinfra.io/boundary=platform."
       reason: Forbidden
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
