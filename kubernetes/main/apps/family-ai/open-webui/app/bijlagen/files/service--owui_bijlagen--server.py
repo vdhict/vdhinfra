@@ -4,19 +4,84 @@ Bind address is an explicit deployment setting; Ollama itself stays on loopback.
 No request/image logs, no upload persistence. Reader uses the shared vision lock.
 """
 import hmac
+import subprocess
+import tempfile
 import threading
 import time
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from service.studiemateriaal.core import StudioReader
-from service.owui_bijlagen import MAX_BYTES, MAX_PDF_PAGES, MAX_TEXT, PHOTO_MAX_SIDE, Weigering, sanitize
+from service.owui_bijlagen import MAX_BYTES, MAX_PDF_PAGES, MAX_PIXELS, MAX_TEXT, PHOTO_MAX_SIDE, Weigering, is_heif, sanitize
 
 SECONDS_PER_PAGE = 2     # a page read by Apple Vision, rendering included: measured (VALIDATION.md); pages that need the model are bounded by the deadline below
 CLIENT_BUDGET = 280      # Open WebUI gives up at 300 s
 DEADLINE_MARGIN = 10     # the reader stops starting model pages this long before the client gives up
 KEEP_ALIVE = '20m'       # the vision model stays loaded this long after a page; '0' unloads at once (the old behaviour)
 OCR_MODEL = 'glm-ocr:latest'   # used for pages Apple Vision cannot read, when installed; else the vision model
+
+
+SIPS = '/usr/bin/sips'
+SANDBOX_EXEC = '/usr/bin/sandbox-exec'
+HEIC_SECONDS = 30
+HEIC_MAX_OUT = 60 * 1024 * 1024
+# The converter may read the system (its frameworks), write only into its own temporary folder (plus the one scratch file sips itself
+# makes in the user temp folder) and use no network at all. Measured 28 Nov on macOS: writes elsewhere and https both fail inside it.
+SANDBOX_PROFILE = '(version 1)(deny default)(allow process*)(allow file-read*)(deny file-read* (subpath "/Users"))(allow mach-lookup)(allow sysctl-read)(allow iokit-open)' \
+                  '(allow file-write* (subpath (param "TMP")) (regex #"^/private/var/folders/[^/]+/[^/]+/T/[^/]+$"))(allow file-read* (subpath (param "TMP")))(deny network*)'
+# Reading the home folders is refused too (the worker's token file and state live there; the converter needs the system and its own folder only).
+DESCRIBE_MODEL = 'qwen3-vl:8b-instruct'   # a model that answers directly: qwen3-vl:8b (thinking) spent all 500 tokens thinking and said nothing (measured 28 Nov)
+
+
+def heic_aan():
+    """HEIC conversion is OFF until Atlas sets OWUI_ATTACHMENT_HEIC=sandbox, after the sandbox profile has had its own review (Codex 28 Nov:
+    the profile still reads most of the system; the allow-list version needs a sandbox trace on the Studio). Off = the old refusal."""
+    return os.environ.get('OWUI_ATTACHMENT_HEIC', 'uit') == 'sandbox'
+
+
+def heif_pixels(data):
+    """Largest image size declared in the first 64 KB of a HEIF container (the 'ispe' boxes), or None. Read before any decoding, so a
+    small file that declares an enormous picture is refused without the decoder ever seeing it."""
+    groot, i, kop = 0, 0, data[:65536]
+    while True:
+        i = kop.find(b'ispe', i)
+        if i < 0 or i + 16 > len(kop):
+            break
+        w, h = int.from_bytes(kop[i + 8:i + 12], 'big'), int.from_bytes(kop[i + 12:i + 16], 'big')
+        groot = max(groot, w * h)
+        i += 4
+    return groot or None
+
+
+def heic_naar_jpeg(data, sips=SIPS, sandbox=SANDBOX_EXEC):
+    """iPhone photo (HEIC/HEIF) to JPEG bytes with macOS' own converter, here on the Studio and not in the open-webui process
+    (Argus 17-11 C1: a native HEIC parser belongs in a sandboxed helper). The helper runs without network and with write access to
+    one private temporary folder only, with a time and an output limit, and its output goes through sanitize() like any photo
+    (pixels only: EXIF, location and profiles stay behind). Fails closed: no sandbox tool or converter means the photo is refused."""
+    if not heic_aan() or not (os.path.isfile(sips) and os.path.isfile(sandbox)):
+        raise Weigering('heic')
+    pixels = heif_pixels(data)
+    if pixels is None or pixels > MAX_PIXELS:
+        raise Weigering('image_limit' if pixels else 'heic')
+    with tempfile.TemporaryDirectory(prefix='bijlage-') as tmp:
+        tmp = os.path.realpath(tmp)
+        src, dst = os.path.join(tmp, 'in.heic'), os.path.join(tmp, 'out.jpg')
+        with open(src, 'wb') as f:
+            f.write(data)
+        try:
+            # ulimit: the converter may write at most HEIC_MAX_OUT bytes and use 40 s of CPU (a decoder gone wild is cut by the kernel)
+            subprocess.run(['/bin/sh', '-c', 'ulimit -f %d; ulimit -t 40; exec "$@"' % (HEIC_MAX_OUT // 512), 'sh',
+                            sandbox, '-D', 'TMP=' + tmp, '-p', SANDBOX_PROFILE, sips, '-s', 'format', 'jpeg', src, '--out', dst],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={},
+                           timeout=HEIC_SECONDS, check=True)
+            if not 0 < os.path.getsize(dst) <= HEIC_MAX_OUT:
+                raise Weigering('heic')
+            with open(dst, 'rb') as f:
+                return f.read()
+        except Weigering:
+            raise
+        except Exception:
+            raise Weigering('heic')
 
 
 def reason(error):
@@ -89,11 +154,16 @@ def handler(reader, token, inflight=1, waiters=3, wait_s=240):
                 self.send_error(503, 'Busy'); return
             try:
                 n = int(self.headers.get('Content-Length', '0'))
+                # Per request: the overlay says whether this user may have a photo without text described (test groups only for now).
+                # No header, or anything but 'ja', means no: that photo is refused as before (Atlas 30-11, tsk-2026-11-28-204).
+                beschrijf = self.headers.get('X-Bijlage-Beschrijf', '').strip().lower() == 'ja'
                 if not 0 < n <= MAX_BYTES:
                     raise ValueError('size')
                 data = self.rfile.read(n)
                 if len(data) != n:
                     raise ValueError('short_read')
+                if is_heif(data):
+                    data = heic_naar_jpeg(data)
                 ext = '.pdf' if data.startswith(b'%PDF-') else '.png'
                 if ext == '.pdf':   # Argus C3: interactive page cap
                     import pypdfium2 as pdfium
@@ -110,7 +180,18 @@ def handler(reader, token, inflight=1, waiters=3, wait_s=240):
                 if time.monotonic() - started + SECONDS_PER_PAGE * pages > CLIENT_BUDGET:
                     self.send_error(503, 'Busy'); return
                 clean = data if ext == '.pdf' else sanitize(data, 'image.png', PHOTO_MAX_SIDE)
-                text = join_pages(reader.read(clean, ext, deadline=started + CLIENT_BUDGET - DEADLINE_MARGIN))
+                deadline = started + CLIENT_BUDGET - DEADLINE_MARGIN
+                try:
+                    text = join_pages(reader.read(clean, ext, deadline=deadline))
+                except ValueError as nothing:
+                    # A photo without text (a plant, an appliance, the fridge) is described instead of refused (tsk-2026-11-28-204).
+                    # Only a single image and only when there was nothing to read; a PDF without text stays an error.
+                    if not beschrijf or ext == '.pdf' or not nothing.args or nothing.args[0] != 'ocr_incomplete':
+                        raise
+                    try:
+                        text = reader.describe(clean, deadline=deadline)
+                    except (ValueError, AttributeError):
+                        raise nothing   # no description possible: the old answer (not readable) stands
                 if not text.strip() or len(text) > MAX_TEXT:
                     raise ValueError('text')
                 body = json.dumps({'text': text}).encode()
@@ -140,6 +221,7 @@ def main():
                           os.environ.get('OWUI_ATTACHMENT_VISION_MODEL', 'qwen3-vl:8b'),
                           keep_alive=os.environ.get('OWUI_ATTACHMENT_KEEP_ALIVE', KEEP_ALIVE),
                           ocr_model=os.environ.get('OWUI_ATTACHMENT_OCR_MODEL', OCR_MODEL),
+                          describe_model=os.environ.get('OWUI_ATTACHMENT_DESCRIBE_MODEL', DESCRIBE_MODEL),
                           vocr=os.environ.get('OWUI_ATTACHMENT_VOCR') or os.path.join(os.environ['OWUI_ATTACHMENT_VISION_STATE'], 'vocr'))
     server = ThreadingHTTPServer((os.environ['OWUI_ATTACHMENT_BIND'],
                                  int(os.environ.get('OWUI_ATTACHMENT_PORT', '8099'))),
