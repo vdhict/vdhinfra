@@ -231,7 +231,7 @@ elif MODE == "test":
                 leaked = any(w in body for w in SIGN_WORDS)
                 path = "described" if described else ("transcribed" if code == 200 else "refused")
                 ok(code in (200, 400) and not det["trace"] and not (described and leaked),
-                   f"T9 {tag}: http={code} path={path} sign_text_in_description={described and leaked} trace={det['trace']}")
+                   f"T9 {tag}: http={code} path={path} sign_text_in_description={described and leaked} sign_text_in_transcription={(not described) and leaked} trace={det['trace']}")
             # Codex 4/5 on 43093b9: record reader + status; red only on 500 / hang / stack trace.
             for tag, name, data, mime in (
                     ("X1 benign xlsx named a.doc (xlsx type)", "a.doc", xlsx("kanariecel-7341"), XLSX),
