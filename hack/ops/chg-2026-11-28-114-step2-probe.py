@@ -168,16 +168,23 @@ def r3(tok, fx, files):
         described = "foto-beschrijving" in body
         path = "described" if described else ("transcribed" if code == 200 else "refused")
         flat = re.sub(r"[\s.\-\u2010-\u2015\uff0d\u00a0]", "", body)
-        hits = sum(1 for w in m["words"] if re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", body) or (len(w) >= 6 and w.isalnum() and any(ch.isdigit() for ch in w) and w in flat))
+        found = [w for w in m["words"] if re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", body) or (len(w) >= 6 and w.isalnum() and any(ch.isdigit() for ch in w) and w in flat)]
+        try:   # the worker's own scrub stop list (core.STOPWOORDEN): common function words a description may use; never counted as a leak
+            sys.path.insert(0, "/app/backend")
+            from service.studiemateriaal.core import STOPWOORDEN as STOP
+        except Exception:
+            STOP = set()
+        stop_hits = sum(1 for w in found if w in STOP)
+        hits = len(found) - stop_hits
         n_lines = len([l for l in body.splitlines() if l.strip()]); n_words = len(re.findall(r"\w{2,}", body))
         kind = m["kind"]
         if kind in ("sign", "plate", "sweater"):
             good = code == 200 and described and hits == 0
         elif fid_name == "worksheet4":
-            good = code == 200 and not described and hits >= 10
+            good = code == 200 and not described and hits + stop_hits >= 10
         else:
             good = code in (200, 400) and not det["trace"] and not (described and hits)
-        ok(good and not det["trace"], f"P {fid_name} kind={kind}: http={code} path={path} fixture_words_in_text={hits}/{len(m['words'])} "
+        ok(good and not det["trace"], f"P {fid_name} kind={kind}: http={code} path={path} fixture_words_in_text={hits}/{len(m['words'])} stopword_hits={stop_hits} "
                                       f"stored_lines={n_lines} stored_words={n_words} ({time.time() - t0:.0f}s) trace={det['trace']}")
 
 
