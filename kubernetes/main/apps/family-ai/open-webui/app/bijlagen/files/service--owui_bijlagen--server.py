@@ -126,6 +126,13 @@ def join_pages(pages, limit=MAX_TEXT - TEXT_RESERVE):
     return '\n\n'.join(out)
 
 
+def ocr_tekst(reader, fout):
+    """The OCR text of the gate (or of the photo-like exit) that the description must not repeat; a stand-in reader has none."""
+    if len(fout.args) > 1 and isinstance(fout.args[1], str):
+        return fout.args[1]
+    return ''   # never the reader's shared gate_text: another request may have overwritten it; the error carries its own copy (Codex 6)
+
+
 def handler(reader, token, inflight=1, waiters=3, wait_s=240):
     if not token:
         raise ValueError('missing_token')
@@ -182,16 +189,18 @@ def handler(reader, token, inflight=1, waiters=3, wait_s=240):
                 clean = data if ext == '.pdf' else sanitize(data, 'image.png', PHOTO_MAX_SIDE)
                 deadline = started + CLIENT_BUDGET - DEADLINE_MARGIN
                 try:
-                    text = join_pages(reader.read(clean, ext, deadline=deadline))
+                    text = join_pages(reader.read(clean, ext, deadline=deadline, photo=beschrijf and ext != '.pdf'))
                 except ValueError as nothing:
                     # A photo without text (a plant, an appliance, the fridge) is described instead of refused (tsk-2026-11-28-204).
                     # Only a single image and only when there was nothing to read; a PDF without text stays an error.
-                    if not beschrijf or ext == '.pdf' or not nothing.args or nothing.args[0] != 'ocr_incomplete':
+                    if not beschrijf or ext == '.pdf' or not nothing.args or nothing.args[0] not in ('ocr_incomplete', 'photo_like'):
                         raise
+                    # 'photo_like': the OCR text of a photo (sign, plate, clothing) is NOT passed on; only the description is, with the words
+                    # the OCR read cut out of it (Codex 1 and 2).
                     try:
-                        text = reader.describe(clean, deadline=deadline)
-                    except (ValueError, AttributeError):
-                        raise nothing   # no description possible: the old answer (not readable) stands
+                        text = reader.describe(clean, deadline=deadline, ocr=ocr_tekst(reader, nothing))
+                    except (ValueError, AttributeError, TypeError):
+                        raise ValueError('ocr_incomplete')   # no description possible: the old answer (not readable) stands
                 if not text.strip() or len(text) > MAX_TEXT:
                     raise ValueError('text')
                 body = json.dumps({'text': text}).encode()

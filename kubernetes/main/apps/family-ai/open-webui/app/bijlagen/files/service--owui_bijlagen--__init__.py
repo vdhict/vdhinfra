@@ -797,7 +797,9 @@ def office_soort(file, path):
             grootte = os.fstat(f.fileno()).st_size
             aantal = _zip_aantal(f, grootte) if kop.startswith(b'PK') else None
     except OSError:
-        return None
+        if beweerd or oud:
+            raise Weigering('file_failed')   # Codex 5: an unreadable header of a claimed Office file is a refusal, not a pass
+        return None   # ole_weren refuses the unreadable file on the new path
     if oud or (beweerd and kop.startswith(OLE_MAGIC)):
         raise Weigering('file_failed')       # .xls/.ppt: Open WebUI's reader needs far more memory for them (851 MB measured)
     if not kop.startswith(b'PK') or aantal is None:
@@ -845,6 +847,31 @@ async def office_documents(file, path):
     return [Document(page_content=text, metadata={'source': file.filename})]
 
 
+OLE_BINAIR_EXT = {'.doc', '.dot', '.msg', '.oft', '.pst', '.wps', '.wpd', '.vsd', '.pub', '.mpp'}
+OLE_BINAIR_CT = {'application/msword', 'application/vnd.ms-outlook', 'application/vnd.ms-word.document.macroenabled.12',
+                 'application/vnd.ms-word.template.macroenabled.12', 'application/vnd.ms-works', 'application/vnd.ms-publisher',
+                 'application/vnd.ms-project', 'application/vnd.visio'}
+
+
+def ole_weren(file, path):
+    """P3 (Argus 30-11): Open WebUI's own reader takes .doc and .msg for everyone and reads old binary containers with far more memory
+    than the hardened readers (851 MB measured for a .xls). On the new path a file is refused (Weigering 'file_failed') when it claims
+    to be an old binary Office/Outlook format by its extension or content type, or when it is an OLE container under ANY name. The
+    check reads 8 bytes. A file that is none of these is left to the own reader as before."""
+    suffix = Path(getattr(file, 'filename', '') or '').suffix.lower()
+    meta = getattr(file, 'meta', None) or {}
+    ctype = str(meta.get('content_type') or '').split(';')[0].strip().lower()
+    if suffix in OLE_BINAIR_EXT or ctype in OLE_BINAIR_CT:
+        raise Weigering('file_failed')
+    try:
+        with open(path, 'rb') as f:
+            kop = f.read(8)
+    except OSError:
+        raise Weigering('file_failed')   # Codex 5: a header that cannot be read is not checked, so it is not passed on to the own reader
+    if kop.startswith(OLE_MAGIC):
+        raise Weigering('file_failed')
+
+
 async def extract_documents(request, loader_config, file, path, user, build_loader):
     """Per-user local OWUI extraction, without changing global RAG configuration.
 
@@ -859,6 +886,7 @@ async def extract_documents(request, loader_config, file, path, user, build_load
             if not any(doc.page_content.strip() for doc in office):
                 raise ValueError('file_extraction_empty')
             return office
+        await asyncio.to_thread(ole_weren, file, path)   # P3: what the Office reader leaves must not reach Open WebUI's own reader as OLE
     if not await scoped(user.id):
         loader = build_loader(request, loader_config)
     else:
