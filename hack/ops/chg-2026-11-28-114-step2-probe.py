@@ -20,6 +20,7 @@
 # round 3 (ronde=3, 569af71): X1/X2 must use the hardened reader; R1/R2 OLE as a.doc refused; synthetic photos (fixtures from
 #   chg-2026-11-28-114-step2-fixtures.py, D['photos']) through the OCR gate: sign/plate/sweater DESCRIBED with 0 fixture words,
 #   dense worksheet4 returned as OCR text, sparse worksheets + board recorded (Argus T5 finding, not red).
+# round 4 (ronde=4, d528aa4): every worksheet must come back as OCR text; board recorded (expected OCR, Argus T2); R3 OLE without a name.
 # The test user's own uploads are deleted with its own session at the end.
 import io, json, os, secrets, sys, time, urllib.error, urllib.request, uuid, base64
 
@@ -153,8 +154,11 @@ def r3(tok, fx, files):
     the dense worksheet must come back as OCR text; the sparse worksheets and the board are recorded (T5 finding, not red)."""
     import re
     ole = base64.b64decode(fx["ole.bin"])
-    for tag, name, mime in (("R1 OLE container as a.doc (msword)", "a.doc", "application/msword"),
-                            ("R2 OLE container as a.doc (octet-stream)", "a.doc", "application/octet-stream")):
+    cases = [("R1 OLE container as a.doc (msword)", "a.doc", "application/msword"),
+             ("R2 OLE container as a.doc (octet-stream)", "a.doc", "application/octet-stream")]
+    if D.get("ronde", 1) >= 4:
+        cases.append(("R3 OLE container without a name", "", "application/octet-stream"))
+    for tag, name, mime in cases:
         code, det, fid = upload_detail(tok, name, ole, mime); files += [fid] if fid else []
         st, _ = ready(tok, fid, limit=240) if fid else ("none", 0)
         ext = extracted(tok, fid) if fid and st == "completed" else ""
@@ -180,8 +184,8 @@ def r3(tok, fx, files):
         kind = m["kind"]
         if kind in ("sign", "plate", "sweater"):
             good = code == 200 and described and hits == 0
-        elif fid_name == "worksheet4":
-            good = code == 200 and not described and hits + stop_hits >= 10
+        elif fid_name == "worksheet4" or (kind == "worksheet" and D.get("ronde", 1) >= 4):   # round 4 (d528aa4, T5 20 words): all worksheets OCR
+            good = code == 200 and not described and hits + stop_hits >= 5
         else:
             good = code in (200, 400) and not det["trace"] and not (described and hits)
         ok(good and not det["trace"], f"P {fid_name} kind={kind}: http={code} path={path} fixture_words_in_text={hits}/{len(m['words'])} stopword_hits={stop_hits} "

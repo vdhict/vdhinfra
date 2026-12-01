@@ -5,6 +5,7 @@
   chg-2026-11-28-114-step2-run.py <evidence-file> test <amp.xlsx> <ole.bin>  team test adult session (after the push only)
   chg-2026-11-28-114-step2-run.py <evidence-file> test2 <amp.xlsx> <ole.bin> same + round 2 (a4fcc07): OLE/truncated JPEG as .jpg, sign photos, Codex 4/5 cases
   chg-2026-11-28-114-step2-run.py <evidence-file> test3 <amp.xlsx> <ole.bin> <fixture-dir>  round 3 (569af71): + OLE as .doc, OCR-gate photo fixtures
+  ... test4 <amp.xlsx> <ole.bin> <fixture-dir>  round 4 (d528aa4): all worksheets OCR, board recorded, OLE without a name
 
 The probe, its mode and (test only) the session token travel as ONE JSON document on kubectl's stdin: never on argv, never
 printed. The token is read from ~/.config/family-ai-eval/schermtest-sessies.json (written by -sessions.sh mint).
@@ -59,7 +60,7 @@ def main():
     if mode == "family":
         for g in FAMILY:
             runs.append({"script": script, "mode": "family", "group": g, "token": "", "fixtures": {}})
-    elif mode in ("test", "test2", "test3"):
+    elif mode in ("test", "test2", "test3", "test4"):
         amp, ole = sys.argv[3], sys.argv[4]
         sess = json.load(open(os.path.expanduser("~/.config/family-ai-eval/schermtest-sessies.json")))
         tok = (sess.get("volwassen") or {}).get("token") or ""
@@ -69,7 +70,7 @@ def main():
               "ole.bin": base64.b64encode(open(ole, "rb").read()).decode()}
         w(f"fixtures amp_4mb_d8.xlsx sha256 {sh('shasum', '-a', '256', amp)[:16]}, ole.bin sha256 {sh('shasum', '-a', '256', ole)[:16]}")
         photos = {}
-        if mode == "test3":
+        if mode in ("test3", "test4"):
             fxd = sys.argv[5]
             meta = json.load(open(os.path.join(fxd, "fixtures.json")))
             for k, v in meta.items():
@@ -77,10 +78,10 @@ def main():
                              "png": base64.b64encode(open(os.path.join(fxd, k + ".png"), "rb").read()).decode()}
             w(f"photo fixtures {len(photos)} from {os.path.basename(fxd)}, fixtures.json sha256 {sh('shasum', '-a', '256', os.path.join(fxd, 'fixtures.json'))[:16]}")
         runs.append({"script": script, "mode": "test", "group": "owui-profiel-test", "token": tok, "fixtures": fx, "photos": photos,
-                     "ronde": {"test": 1, "test2": 2, "test3": 3}[mode]})
+                     "ronde": {"test": 1, "test2": 2, "test3": 3, "test4": 4}[mode]})
         tok = None
     else:
-        sys.exit("mode family | test | test2 | test3")
+        sys.exit("mode family | test | test2 | test3 | test4")
     red = 0
     for r in runs:
         res = subprocess.run(["kubectl", "-n", NS, "exec", "-i", p, "-c", "app", "--", "python3", "-I", "-B", "-c", BOOT],
