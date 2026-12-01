@@ -1,0 +1,21 @@
+# loopback measurement teamregie v1-2746e8c 20261201T084150Z (no forge, no credential)
+  amd64 child sha256:9adf307599d1c6ae2d9c35b9e20e39a86502ca351179157104f99bd3d96b3100 id 8b434d0d62492007f9b674492a2a197ff9cd8e05828d479b36b6c260dddeb70c arch amd64 user 10020
+  arm64 child sha256:dbe1c55bc449924325e761e5bbcf5d75605e0ce02f80495913ae6d150c735b56 id 1f17e0c0f8109f7d6f251088a547e37a57d35a505be15723c1ea82be5b6ce0b7 arch arm64 user 10020
+Trying to pull docker.io/library/registry:2...
+Getting image source signatures
+Copying blob sha256:95459497489f07b9d71d294c852a09f9bbf1af51bb35db752a31f6f48935e293
+Copying blob sha256:ddcb6d98388d2ab9e73e34a33bc0795566eefbdc2be62c3d8e63f8d44d21d6ec
+Copying blob sha256:8bbaad1488a8714e2cc69c2d60095bc20bf1b00df2cbd398f4dc6a36e1abf207
+Copying blob sha256:bd39ca3613a666408241996cb540196c3a89d30375c8f12b33b9cd4fd7530e6f
+Copying blob sha256:9a6b3f59ebc2e050b970e37757f7a57120b76c52798fcf5aaf1dc6eb8d8e8b47
+Copying config sha256:33eeff39e0aaabe61ca826fd7502396183462451be0783133e1a8fa944fc7350
+Writing manifest to image destination
+  push rc 0
+  pushed index sha256:3529d53ba7d2bd519c2febd141e507b80f8265572dde42e36b94c62e27cc1314
+  index re-hash OK
+  amd64 sha256:c7050fd6950eb8a15dec7980f807df0ad98093fa4a5af37744015723579b4dee re-hash OK config sha256:8b434d0d62492007f9b674492a2a197ff9cd8e05828d479b36b6c260dddeb70c = built id
+  amd64 /opt/teamregie entries 14, tests/fixtures/deploy: 0
+  arm64 sha256:1588fe5cef16810bb01efbf77c18d547ed367e189040b7f93d6fa1b6fdc36911 re-hash OK config sha256:1f17e0c0f8109f7d6f251088a547e37a57d35a505be15723c1ea82be5b6ce0b7 = built id
+  arm64 /opt/teamregie entries 14, tests/fixtures/deploy: 0
+  amd64 list == arm64 list
+  loopback registry stopped (--rm)

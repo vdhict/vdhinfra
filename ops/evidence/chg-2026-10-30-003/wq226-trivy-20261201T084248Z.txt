@@ -1,0 +1,12 @@
+== trivy k8s-engineer 20261201T084248Z host vdhmini01 Version: 0.75.0
+DB: UpdatedAt 2026-12-01T07:10:20.651039486Z
+loopback re-push index sha256:3529d53ba7d2bd519c2febd141e507b80f8265572dde42e36b94c62e27cc1314 (want 3529d53b...)
+pull auth: mypka Secret cluster-wires-pull-v8 copied 0600 (value not shown)
+  new-amd64 @sha256:c7050fd6950eb8a15dec7980f807df0ad98093fa4a5af37744015723579b4dee: CRITICAL 3 (fix 0), HIGH 131 (fix 13)
+  new-arm64 @sha256:1588fe5cef16810bb01efbf77c18d547ed367e189040b7f93d6fa1b6fdc36911: CRITICAL 3 (fix 0), HIGH 131 (fix 13)
+  live-amd64 @sha256:48bd625b4526db7e35456eb8f59e7d324569940e25d6d8d71fa1812fbae5f909: CRITICAL 3 (fix 0), HIGH 131 (fix 13)
+  live-arm64 @sha256:3359d7876967a47e2c789051f073b8062ade1608be17d0b4b05d673890622aa6: CRITICAL 3 (fix 0), HIGH 131 (fix 13)
+pull auth copy emptied: 0 B
+loopback registry stopped (--rm)
+  live v1-01b6e00 -> new amd64: only-in-live 0, only-in-new 0
+  live v1-01b6e00 -> new arm64: only-in-live 0, only-in-new 0

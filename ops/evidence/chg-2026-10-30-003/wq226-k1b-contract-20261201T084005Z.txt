@@ -1,0 +1,19 @@
+# K1 contract check (re-run) chg-2026-10-30-003 wq-226 20261201T084005Z (Heph, read-only)
+Reader: cluster-wires mack/teamregie-flows-read 2746e8c (bundle d9c23b41 verified; git archive), teamregie/stromen.py sha256 d27f243ed12db0f2f136494fec76a41e171cde07f5ae8000c7c679b52d1264bc
+Writer: vdhinfra origin/main b0021375; live CM mypka/teamregie-flows
+live doc: age_s=4 series=26 bytes=2626 generated_at_type=int
+reader on live doc: rows=11 onbekend=0 by status=[(('cronjob', 'faalt'), 1), (('cronjob', 'gepauzeerd'), 6), (('cronjob', 'ok'), 2), (('host', 'ok'), 2)]
+  PASS reader parses live writer output, 0 onbekend
+P2-equivalent: cronjobs=9 rows=9 mismatches=0 suspended=6 shown gepauzeerd=6
+  PASS P2-equivalent
+N7 sim (gen+20m01s): [('onbekend', 'verouderd')]
+  PASS N7 -> onbekend verouderd
+  PASS edge gen+14m59s not onbekend
+  PASS missing file -> ontbreekt
+  PASS 16385 B -> te groot
+  PASS exactly 16384 B -> parsed
+  PASS ISO generated_at == epoch result
+  PASS writer MAX_BYTES 16384 == reader MAX_BYTES 16384
+  PASS mount /etc/teamregie-flows readOnly + CM teamregie-flows optional:true + default path
+  PASS web container gets no flows mount
+RESULT PASS

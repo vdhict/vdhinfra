@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# wq-226 chg-2026-10-30-003 teamregie v1-2746e8c publish via hack/ops/chg-2026-10-07-007-routeA.sh (wake/mint/push/revoke/dormant).
+set -uo pipefail
+export ROUTEA_REPO=wires-publisher/teamregie VER=v1-2746e8c TAG=v1-2746e8c
+export WANT=sha256:3529d53ba7d2bd519c2febd141e507b80f8265572dde42e36b94c62e27cc1314
+export WANT_AMD=sha256:c7050fd6950eb8a15dec7980f807df0ad98093fa4a5af37744015723579b4dee
+export WANT_ARM=sha256:1588fe5cef16810bb01efbf77c18d547ed367e189040b7f93d6fa1b6fdc36911
+export CFG_AMD=sha256:8b434d0d62492007f9b674492a2a197ff9cd8e05828d479b36b6c260dddeb70c
+export CFG_ARM=sha256:1f17e0c0f8109f7d6f251088a547e37a57d35a505be15723c1ea82be5b6ce0b7
+export PREV_TAG=v1-01b6e00 PREV_IDX=sha256:83bdacf79d7451fe0191d4cd858cd83b6bccc0fe47493fc5c4e56f3f25f46d27
+export PREV_CHILDREN="sha256:48bd625b4526db7e35456eb8f59e7d324569940e25d6d8d71fa1812fbae5f909 sha256:3359d7876967a47e2c789051f073b8062ade1608be17d0b4b05d673890622aa6"
+export ROUTEA_WORK=wq226-k1b-2746e8c/routeA
+export PATH="$HOME/.local/opt/podman-6.1.3/bin:$PATH"
+RA=/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/chg-2026-10-07-007-routeA.sh
+mkdir -p "$ROUTEA_WORK"; chmod 700 "$ROUTEA_WORK"
+step() { echo "== routeA $1 $(date -u +%H:%M:%SZ)"; "$RA" "$1"; r=$?; echo "-- $1 rc $r"; return $r; }
+echo "# teamregie publish, k8s-engineer, $(date -u +%Y%m%dT%H%M%SZ), WANT $WANT"
+podman manifest exists "localhost/teamregie:$TAG" && echo "local list localhost/teamregie:$TAG present" || { echo "STOP local list missing"; exit 1; }
+step wake || exit 1
+step mint || { step revoke; step dormant; exit 1; }
+step push; PR=$?
+step revoke; RR=$?
+step dormant; DR=$?
+echo "# publish done $(date -u +%Y%m%dT%H%M%SZ): push $PR revoke $RR dormant $DR"
+[ $PR = 0 ] && [ $RR = 0 ] && [ $DR = 0 ]

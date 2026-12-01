@@ -40,9 +40,13 @@ spec:
   # v13 (chg-2026-10-07-007, Argus range 83ccac6..73c860a, 2026-11-19): image v13-f230ac4 (index 3bf1cee4;
   # pyasn1 0.6.5 + oauthlib 4.0.1), runner C4 mirror fixes (b372957, 81f7fdd, 1e8dfaa), trip-autopilot shadow without
   # the Prague seed. Forge main = runner/2026-11-05-fence-v4 = 73c860a. Rollback: commit 83ccac6, same branch.
+  # Teamregie Stromen read side (chg-2026-10-30-003, wq-226, Argus argus-flows-read-20261201T065917Z K1-K2 on 42b846e +
+  # argus-flows-image-fix-20261201T083933Z on 2746e8c, 2026-12-01): range 73c860a..f715c31 = Mini-only pka:summary lines
+  # (f3b2394, af53cb3), Stromen reader 5bb948f + 42b846e, image fix 2746e8c, digest pin f715c31 (teamregie v1-2746e8c,
+  # index 3529d53b). Forge main stays 73c860a. Rollback: branch runner/2026-11-05-fence-v4 commit 73c860a.
   ref:
-    branch: runner/2026-11-05-fence-v4
-    commit: 73c860ad758651c29efd63eb69a8dbbdb9654667
+    branch: atlas/2026-12-01-teamregie-flows-read
+    commit: f715c310b7ba45596088007c5c5d03e18785e047
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*

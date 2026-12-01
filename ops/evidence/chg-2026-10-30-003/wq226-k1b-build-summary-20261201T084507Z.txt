@@ -1,0 +1,12 @@
+# K1b build summary chg-2026-10-30-003 wq-226 20261201T084507Z (Heph)
+source: bundle mack-teamregie-image-fix-2746e8c sha256 d9c23b41 (match), verify OK (requires 42b846e); 42b846e..2746e8c = 1 commit, Containerfile only +5 -3; Argus argus-flows-image-fix-20261201T083933Z qa_passed
+contract on 2746e8c: wq226-k1b-contract-20261201T084005Z.txt RESULT PASS (stromen.py d27f243e unchanged)
+podman --target test amd64 (--no-cache): Ran 24 tests in 15.335s, OK; test_teamregie ok 13, test_stromen ok 11, not-ok 0
+podman --target test arm64 (--no-cache): Ran 24 tests in 1.003s, OK; test_teamregie ok 13, test_stromen ok 11, not-ok 0
+(the earlier 42b846e+3-line probe did run test_teamregie: Ran 24; its 1 error was the access test lacking deploy/, which Mack's 4th line fixes)
+runtime manifest localhost/teamregie:v1-2746e8c amd64+arm64: /opt/teamregie = bin + teamregie/{__init__,sander_open,stromen,sync,web}.py + static; no test_*/fixture/kustomization files; uid 10020; Sync.stromen on live flows.json 11 rows 0 onbekend both arches (wq226-runtime-probe-20261201T084130Z.txt)
+as-pushed: index 3529d53b, amd64 c7050fd6 (config 8b434d0d), arm64 1588fe5c (config 1f17e0c0); trivy 0.75.0 DB 2026-12-01T07:10Z: C3 H131 (fix H13) both arches, set identical to live v1-01b6e00 (0 new, 0 gone)
+publish route A: token 246 write:package (5x403), push == WANT, read-back hashes OK x3, crane validate both PASS, v1-01b6e00 untouched; DELETE 204, /api/v1/user 401, /v2/token 401; bot dormant (old password 401)
+pin commit f715c31 (parent 2746e8c): deploy/kustomization.yaml teamregie digest 83bdacf7 -> 3529d53b + comment; kustomize build OK; 167 py + 5 node OK
+range 73c860a..f715c31: client terms 0 (+ lines 371, messages 32), family terms 0, gitleaks 0; descends from live pin 73c860a
+forge push forge-push-cli-token.py: token 247 restricted to cluster-wires, control VDHICT/cycle refused (128), new branch atlas/2026-12-01-teamregie-flows-read = f715c310 MATCH, token rows 0, 401; forge main untouched 73c860a

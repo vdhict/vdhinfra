@@ -1,0 +1,10 @@
+== amd64
+arch x86_64 uid 10020
+opt/teamregie: ['bin', 'teamregie'] teamregie/: ['__init__.py', 'sander_open.py', 'static', 'stromen.py', 'sync.py', 'web.py']
+test/fixture/kustomization files outside /usr: []
+Sync.stromen rows=11 onbekend=0 [(('cronjob', 'faalt'), 1), (('cronjob', 'gepauzeerd'), 6), (('cronjob', 'ok'), 2), (('host', 'ok'), 2)]
+== arm64
+arch aarch64 uid 10020
+opt/teamregie: ['bin', 'teamregie'] teamregie/: ['__init__.py', 'sander_open.py', 'static', 'stromen.py', 'sync.py', 'web.py']
+test/fixture/kustomization files outside /usr: []
+Sync.stromen rows=11 onbekend=0 [(('cronjob', 'faalt'), 1), (('cronjob', 'gepauzeerd'), 6), (('cronjob', 'ok'), 2), (('host', 'ok'), 2)]
