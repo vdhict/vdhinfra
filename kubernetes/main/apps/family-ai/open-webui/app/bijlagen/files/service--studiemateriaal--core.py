@@ -19,6 +19,7 @@ import json
 import os
 import platform
 import re
+import unicodedata
 import socket
 import subprocess
 import time
@@ -35,7 +36,7 @@ MIN_CONF = 0.45
 MAX_LOW_SHARE = 0.30
 MAX_BAD_SHARE = 0.08      # share of words unknown to the Dutch and English spell checkers: clean pages 0 to 4.5 percent, a garbled read 11.5 (measured)
 MIN_WORDS = 20
-DOC_MIN_WORDS = 40        # OCR gate (Codex 1): a single image counts as a document (page, screenshot, worksheet) only with this many words ...
+DOC_MIN_WORDS = 20        # OCR gate (Codex 1, T5): a single image counts as a document (page, screenshot, worksheet) only with this many words ... (Vision counts about half of the visible words: worksheets of 8 to 11 lines gave 21 to 33, measured 1 Dec)
 DOC_MIN_LINES = 8         # ... on this many lines, both from the Vision result itself. A sign, plate or sweater has a handful of words.
 MATH_LINES = 3            # this many lines with formula marks send the page to the model (Vision flattens formulas)
 BLANK_EDGES = 0.0002      # share of edge pixels in a 512 px copy (2 percent border cut): empty scans 0.0000, a page number alone 0.0003, text 0.002 and up
@@ -77,8 +78,12 @@ STOPWOORDEN = {'een', 'het', 'van', 'voor', 'met', 'dat', 'die', 'dit', 'zijn', 
 
 # A Dutch plate is six letters and digits in groups of 1 to 3. In the description: compact (12ABC3) or with hyphens or dots, any case. The check for
 # "has a digit and a letter" runs on the match itself, never as a lookahead (it borrowed letters from the text after the match, Codex 3).
-D = r'\-\u2010-\u2015\u2212'   # hyphen and the Unicode dashes
+D = r'\-\u2010-\u2015\u2212\uff0d\ufe63'   # hyphen and the Unicode dashes (also fullwidth and small hyphen-minus)
 KENTEKEN = re.compile(r'(?<![\w' + D + r'])[\dA-Z]{1,3}(?:[.' + D + r'][\dA-Z]{1,3}){2}(?![\w' + D + r'])|(?<![\w' + D + r'])[\dA-Z]{6}(?![\w' + D + r'])', re.I)
+# a plate written with spaces (and any run of spaces, dots or dashes between the groups) in the description: capitals only, so "met 2 op" stays prose.
+# Overlapping starts too ("NR 12 AB 34" holds the plate 12 AB 34 although "NR 12 AB" matches first); the union of the spans goes.
+SEP = r'(?:\s*[.' + D + r']\s*|\s+)'
+KENTEKEN_TEKST = re.compile(r'(?=(?<![\w' + D + r'])([\dA-Z]{1,3}(?:' + SEP + r'[\dA-Z]{1,3}){2})(?![\w' + D + r']))')
 # overlapping starts (lookahead): "Nr 12 AB 34" holds the plate 12 AB 34 although "Nr 12 AB" matches first
 KENTEKEN_OCR = re.compile(r'(?=(?<!\w)([\dA-Z]{1,3}(?:[\s.' + D + r'][\dA-Z]{1,3}){2}(?!\w)|[\dA-Z]{6}(?!\w)))')
 OCR_KOPPELTEKEN = re.compile(r'\w+(?:[' + D + r']\w+)+')
@@ -89,6 +94,31 @@ def _is_kenteken(vorm):
     return len(tekens) == 6 and any(c.isdigit() for c in tekens) and any(c.isalpha() for c in tekens)
 
 
+# four or more single letters in a row, separated by spaces, dots or dashes: a name or word spelled out letter by letter
+GESPELD = re.compile(r'(?<![\w' + D + r'])[^\W\d_](?:[\s.' + D + r'][^\W\d_]){2,}(?![\w' + D + r'])')
+
+
+def _gespeld_weg(m):
+    return 'tekst'
+
+
+def _kentekens_in_tekst(text):
+    spans = [m.span(1) for m in KENTEKEN_TEKST.finditer(text) if _is_kenteken(m.group(1))]
+    for a, b in reversed(sorted(_samenvoegen(spans))):
+        text = text[:a] + 'tekst' + text[b:]
+    return text
+
+
+def _samenvoegen(spans):
+    uit = []
+    for a, b in sorted(spans):
+        if uit and a <= uit[-1][1]:
+            uit[-1] = (uit[-1][0], max(b, uit[-1][1]))
+        else:
+            uit.append((a, b))
+    return uit
+
+
 def _kenteken_weg(m):
     return 'tekst' if _is_kenteken(m.group(0)) else m.group(0)
 
@@ -96,10 +126,15 @@ def _kenteken_weg(m):
 def zonder_ocr_woorden(text, ocr):
     """Codex 2: words the Vision pass read in the photo (names, street names, plates, quoted or not) are cut out of the description, so
     the filter does not depend on quote marks. Words under 3 characters and a few common words stay."""
-    ocr = ocr or ''
+    ocr = unicodedata.normalize('NFKC', ocr or '')   # fullwidth letters, digits and dashes and no-break spaces become plain ones
+    text = unicodedata.normalize('NFKC', text)
+    text = GESPELD.sub(_gespeld_weg, text)         # P I E T E R, P.I.E.T.E.R, P-I-E-T-E-R: a name spelled out, whatever the OCR read
+    text = _kentekens_in_tekst(text)
     text = KENTEKEN.sub(_kenteken_weg, text)   # a plate-shaped group in the description goes whatever the OCR said
     woorden = {w.lower() for w in re.findall(r'\w{3,}', ocr)} - STOPWOORDEN
     delen = [re.escape(w) for w in woorden]
+    # the same words spelled out in the description (P I E T E R) also go
+    delen += [(r'[\s.' + D + r']*').join(map(re.escape, w)) for w in woorden if len(w) >= 3]
     # a token with a hyphen (AB-CD) goes whole, also when its parts are short (Codex 4)
     for token in OCR_KOPPELTEKEN.findall(ocr):
         groepen = re.split(r'[' + D + r']', token)

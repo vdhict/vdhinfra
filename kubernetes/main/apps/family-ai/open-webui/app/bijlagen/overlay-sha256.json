@@ -1,5 +1,5 @@
 {
- "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py, server.py and studiemateriaal/core.py from family-ai-cluster 569af71 (a4fcc07 + 43093b9 P4a-c/P3/P5/T4 + Codex NO-GO repairs 0f3f62c/e9df6f4/793073c/569af71: OCR gate for photos, OCR words scrubbed from descriptions, OLE refused on the new path; per-user switch, test groups only; chg-2026-11-28-114, Argus T1-T5 20261201T144652Z)",
+ "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py and server.py from family-ai-cluster 569af71, studiemateriaal/core.py from d528aa4 (T5 doc threshold 20 words, F1 scrub; Argus 20261201T174438Z); base 569af71 (a4fcc07 + 43093b9 P4a-c/P3/P5/T4 + Codex NO-GO repairs 0f3f62c/e9df6f4/793073c/569af71: OCR gate for photos, OCR words scrubbed from descriptions, OLE refused on the new path; per-user switch, test groups only; chg-2026-11-28-114, Argus T1-T5 20261201T144652Z)",
  "doel": "land 3 overlay, sha256 per ConfigMap key ('/' encoded as '--'); init container refuses on mismatch",
  "sha256": {
   "open_webui--config.py": "0ab5a98b6b1500177d25c37f5604795267c6df6ca9e9e02f6ecc25a81d957dec",
@@ -20,6 +20,6 @@
   "service--owui_bijlagen--__init__.py": "64b88e0941ac03db1370361762582c7feed43d693112671d64b2205d8195e2dc",
   "service--owui_bijlagen--server.py": "9596ef981db0f064caf45e63b4cff043ec77187f5b86317376b78d702525238b",
   "service--studiemateriaal--__init__.py": "a51eb6cbf23cb8cd48c0b745407c42d17953c1debedaf42da9bb430251af3971",
-  "service--studiemateriaal--core.py": "995742a9b7eed3cd88edcc6473c0a42cdb819a905f934d91142bf44b1dc3a133"
+  "service--studiemateriaal--core.py": "03d1feff7c2a5d0762edb3cbd67f869cf5a067698104ab3cb8ac710e5dd17072"
  }
 }
