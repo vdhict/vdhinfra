@@ -1,0 +1,14 @@
+# K1 image defect chg-2026-10-30-003 wq-226 20261201T070613Z (Heph) -- STOP before build/publish/pin
+Source: cluster-wires 42b846e (git archive). image/teamregie/Containerfile unchanged since 01b6e00: COPY lists __init__.py sander_open.py sync.py web.py, NOT stromen.py.
+sync.py Sync.stromen() loads Path(__file__).with_name('stromen.py') and maps any exception to one row onbekend/fout.
+Probe 1 (podman 6.1.3, arm64 runtime stage of 42b846e as-is, --network none --read-only, live flows.json mounted at TEAMREGIE_FLOWS):
+  files: ['__init__.py', 'sander_open.py', 'static', 'sync.py', 'web.py']
+  Sync.stromen -> [{'soort': 'alle', 'naam': 'stromen', 'status': 'onbekend', 'reden': 'fout'}]
+  -> with 42b846e the page would ALWAYS show 'onbekend (fout)': K2(c) red by construction. Not published, not pinned.
+Probe 2 (same, Containerfile + stromen.py in runtime COPY; test stage adds test_stromen + fixture), diff: k1-image-fix-proposal-20261201T070613Z.diff
+  files: ['__init__.py', 'sander_open.py', 'static', 'stromen.py', 'sync.py', 'web.py']
+  Sync.stromen rows=11 onbekend=0 [(('cronjob', 'faalt'), 1), (('cronjob', 'gepauzeerd'), 6), (('cronjob', 'ok'), 2), (('host', 'ok'), 2)]
+  test stage arm64: Ran 24, test_stromen 11/11 ok; 1 error = known pre-existing test_only_teamregie_group_by_default_and_in_the_deployment (reads deploy/, not copied; same as v1-01b6e00 evidence 2026-10-30)
+Why stop: shipping 42b846e fails K2(c); shipping 42b846e+fix departs from the Argus-verified commit (K1) and changes tenant build source. Needs a commit on top of 42b846e (Mack) + Argus delta on that one file.
+Unit tests missed it: tests import stromen.py from the source tree, the image test stage copies only test_teamregie.
+Pin route finding: 42b846e is NOT on the forge (only Mini remote ~/backups/pka-wires-cluster-wires.git); forge main = live pin 73c860a. 42b846e descends from 73c860a. Push route for a non-protected branch exists (hack/ops/forge-push-cli-token.py, atlas/* branches, used 2026-11-26); GitRepository can pin a commit on such a branch -> no owner main push needed for the rollout.

@@ -1,0 +1,20 @@
+--- a/image/teamregie/Containerfile
++++ b/image/teamregie/Containerfile	2026-12-01 08:05:38
+@@ -13,7 +13,7 @@
+     rm -rf /var/lib/apt/lists/*; \
+     useradd -u 10020 -M -d /var/lib/teamregie -s /usr/sbin/nologin teamregie; \
+     mkdir -p /var/lib/teamregie /run/teamregie/data && chown 10020:10020 /var/lib/teamregie /run/teamregie/data
+-COPY teamregie/__init__.py teamregie/sander_open.py teamregie/sync.py teamregie/web.py /opt/teamregie/teamregie/
++COPY teamregie/__init__.py teamregie/sander_open.py teamregie/stromen.py teamregie/sync.py teamregie/web.py /opt/teamregie/teamregie/
+ COPY teamregie/static/ /opt/teamregie/teamregie/static/
+ COPY bin/teamregie /opt/teamregie/bin/teamregie
+ USER 10020
+@@ -22,5 +22,6 @@
+ 
+ # Verification stage, never pushed: the teamregie tests inside this exact runtime.
+ FROM runtime AS test
+-COPY tests/__init__.py tests/test_teamregie.py /opt/teamregie/tests/
+-RUN cd /opt/teamregie && HOME=/tmp python3 -B -m unittest tests.test_teamregie -v
++COPY tests/__init__.py tests/test_teamregie.py tests/test_stromen.py /opt/teamregie/tests/
++COPY tests/fixtures/teamregie-flows-sample.json /opt/teamregie/tests/fixtures/
++RUN cd /opt/teamregie && HOME=/tmp python3 -B -m unittest tests.test_teamregie tests.test_stromen -v
