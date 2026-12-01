@@ -4,6 +4,7 @@
   chg-2026-11-28-114-step2-run.py <evidence-file> family                  p1..p4, temporary accounts (before AND after the push)
   chg-2026-11-28-114-step2-run.py <evidence-file> test <amp.xlsx> <ole.bin>  team test adult session (after the push only)
   chg-2026-11-28-114-step2-run.py <evidence-file> test2 <amp.xlsx> <ole.bin> same + round 2 (a4fcc07): OLE/truncated JPEG as .jpg, sign photos, Codex 4/5 cases
+  chg-2026-11-28-114-step2-run.py <evidence-file> test3 <amp.xlsx> <ole.bin> <fixture-dir>  round 3 (569af71): + OLE as .doc, OCR-gate photo fixtures
 
 The probe, its mode and (test only) the session token travel as ONE JSON document on kubectl's stdin: never on argv, never
 printed. The token is read from ~/.config/family-ai-eval/schermtest-sessies.json (written by -sessions.sh mint).
@@ -58,7 +59,7 @@ def main():
     if mode == "family":
         for g in FAMILY:
             runs.append({"script": script, "mode": "family", "group": g, "token": "", "fixtures": {}})
-    elif mode in ("test", "test2"):
+    elif mode in ("test", "test2", "test3"):
         amp, ole = sys.argv[3], sys.argv[4]
         sess = json.load(open(os.path.expanduser("~/.config/family-ai-eval/schermtest-sessies.json")))
         tok = (sess.get("volwassen") or {}).get("token") or ""
@@ -67,10 +68,19 @@ def main():
         fx = {"amp_4mb_d8.xlsx": base64.b64encode(open(amp, "rb").read()).decode(),
               "ole.bin": base64.b64encode(open(ole, "rb").read()).decode()}
         w(f"fixtures amp_4mb_d8.xlsx sha256 {sh('shasum', '-a', '256', amp)[:16]}, ole.bin sha256 {sh('shasum', '-a', '256', ole)[:16]}")
-        runs.append({"script": script, "mode": "test", "group": "owui-profiel-test", "token": tok, "fixtures": fx, "ronde": 2 if mode == "test2" else 1})
+        photos = {}
+        if mode == "test3":
+            fxd = sys.argv[5]
+            meta = json.load(open(os.path.join(fxd, "fixtures.json")))
+            for k, v in meta.items():
+                photos[k] = {"kind": v["kind"], "words": v["words"],
+                             "png": base64.b64encode(open(os.path.join(fxd, k + ".png"), "rb").read()).decode()}
+            w(f"photo fixtures {len(photos)} from {os.path.basename(fxd)}, fixtures.json sha256 {sh('shasum', '-a', '256', os.path.join(fxd, 'fixtures.json'))[:16]}")
+        runs.append({"script": script, "mode": "test", "group": "owui-profiel-test", "token": tok, "fixtures": fx, "photos": photos,
+                     "ronde": {"test": 1, "test2": 2, "test3": 3}[mode]})
         tok = None
     else:
-        sys.exit("mode family | test | test2")
+        sys.exit("mode family | test | test2 | test3")
     red = 0
     for r in runs:
         res = subprocess.run(["kubectl", "-n", NS, "exec", "-i", p, "-c", "app", "--", "python3", "-I", "-B", "-c", BOOT],

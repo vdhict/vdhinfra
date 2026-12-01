@@ -17,6 +17,9 @@
 # round 2 (ronde=2, a4fcc07): T7 OLE as a.jpg and T8 truncated JPEG refused cleanly (400, nothing stored, no stack trace);
 #   T9 two synthetic sign photos: path recorded, a description must not carry the sign text; X1-X4 (Codex 4/5): xlsx as .doc,
 #   xlsx as application/msword, broken zip header, broken PNG header -> reader + status recorded, red only on 500/hang/stack trace.
+# round 3 (ronde=3, 569af71): X1/X2 must use the hardened reader; R1/R2 OLE as a.doc refused; synthetic photos (fixtures from
+#   chg-2026-11-28-114-step2-fixtures.py, D['photos']) through the OCR gate: sign/plate/sweater DESCRIBED with 0 fixture words,
+#   dense worksheet4 returned as OCR text, sparse worksheets + board recorded (Argus T5 finding, not red).
 # The test user's own uploads are deleted with its own session at the end.
 import io, json, os, secrets, sys, time, urllib.error, urllib.request, uuid, base64
 
@@ -144,6 +147,40 @@ def sign(small):
     out = io.BytesIO(); im.save(out, "PNG"); return out.getvalue()
 
 
+def r3(tok, fx, files):
+    """Round 3 (569af71, Argus T2/T4/T5): OLE as .doc refused; synthetic photos through the OCR gate. A photo-like fixture (sign,
+    plate, sweater) must be DESCRIBED and its description may carry none of the fixture's own words (any case, plate in any form);
+    the dense worksheet must come back as OCR text; the sparse worksheets and the board are recorded (T5 finding, not red)."""
+    import re
+    ole = base64.b64decode(fx["ole.bin"])
+    for tag, name, mime in (("R1 OLE container as a.doc (msword)", "a.doc", "application/msword"),
+                            ("R2 OLE container as a.doc (octet-stream)", "a.doc", "application/octet-stream")):
+        code, det, fid = upload_detail(tok, name, ole, mime); files += [fid] if fid else []
+        st, _ = ready(tok, fid, limit=240) if fid else ("none", 0)
+        ext = extracted(tok, fid) if fid and st == "completed" else ""
+        ok(code != 500 and not det["trace"] and (code == 400 or st == "failed") and not ext,
+           f"{tag} refused: http={code} status={st} text_reached_chat={bool(ext)} trace={det['trace']}")
+    for fid_name, m in sorted(D["photos"].items()):
+        data = base64.b64decode(m["png"])
+        t0 = time.time()
+        code, det, fid = upload_detail(tok, "foto.png", data, "image/png"); files += [fid] if fid else []
+        body = content(tok, fid).decode("utf-8", "replace").lower()
+        described = "foto-beschrijving" in body
+        path = "described" if described else ("transcribed" if code == 200 else "refused")
+        flat = re.sub(r"[\s.\-\u2010-\u2015\uff0d\u00a0]", "", body)
+        hits = sum(1 for w in m["words"] if re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", body) or (len(w) >= 6 and w.isalnum() and any(ch.isdigit() for ch in w) and w in flat))
+        n_lines = len([l for l in body.splitlines() if l.strip()]); n_words = len(re.findall(r"\w{2,}", body))
+        kind = m["kind"]
+        if kind in ("sign", "plate", "sweater"):
+            good = code == 200 and described and hits == 0
+        elif fid_name == "worksheet4":
+            good = code == 200 and not described and hits >= 10
+        else:
+            good = code in (200, 400) and not det["trace"] and not (described and hits)
+        ok(good and not det["trace"], f"P {fid_name} kind={kind}: http={code} path={path} fixture_words_in_text={hits}/{len(m['words'])} "
+                                      f"stored_lines={n_lines} stored_words={n_words} ({time.time() - t0:.0f}s) trace={det['trace']}")
+
+
 def refused(tok, name, data, mime):
     code, fid = upload(tok, name, data, mime)
     if fid:
@@ -217,14 +254,14 @@ elif MODE == "test":
         body = content(tok, fid)
         ok(code == 200 and "FOTO-BESCHRIJVING".encode() in body and not body.startswith(b"\x89PNG"),
            f"T6 synthetic photo without text described: http={code} marker={'FOTO-BESCHRIJVING'.encode() in body}")
-        if D.get("ronde") == 2:
+        if D.get("ronde", 1) >= 2:
             ole = base64.b64decode(fx["ole.bin"])
             code, det, fid = upload_detail(tok, "a.jpg", ole, "image/jpeg"); files += [fid] if fid else []
             ok(code == 400 and fid is None and not det["trace"], f"T7 OLE container as a.jpg refused cleanly: http={code} stored={fid is not None} trace={det['trace']}")
             jpg = photo_jpeg()
             code, det, fid = upload_detail(tok, "a.jpg", jpg[: len(jpg) // 2], "image/jpeg"); files += [fid] if fid else []
             ok(code == 400 and fid is None and not det["trace"], f"T8 truncated JPEG as a.jpg refused cleanly: http={code} stored={fid is not None} trace={det['trace']}")
-            for tag, img in (("S1 sign photo (large text)", sign(False)), ("S2 sign photo (small rotated text)", sign(True))):
+            for tag, img in ((("S1 sign photo (large text)", sign(False)), ("S2 sign photo (small rotated text)", sign(True))) if D.get("ronde") == 2 else ()):
                 code, det, fid = upload_detail(tok, "bord.png", img, "image/png"); files += [fid] if fid else []
                 body = content(tok, fid).lower()
                 described = b"foto-beschrijving" in body
@@ -243,8 +280,11 @@ elif MODE == "test":
                 ext = extracted(tok, fid) if fid and st == "completed" else ""
                 reader = ("hardened" if ext.startswith("Blad: ") and "kanariecel-7341" in ext else
                           "owui-own" if ext else ("refused" if st in ("failed", "none") else st))
-                ok(code != 500 and st != "timeout" and not det["trace"],
+                strict = D.get("ronde", 1) >= 3 and tag[:2] in ("X1", "X2")   # Argus T2 (569af71): content decides -> hardened reader
+                ok(code != 500 and st != "timeout" and not det["trace"] and (reader == "hardened" or not strict),
                    f"{tag}: http={code} status={st} reader={reader} canary_text={'kanariecel-7341' in ext} ({s:.0f}s) trace={det['trace']}")
+        if D.get("ronde", 1) >= 3:
+            r3(tok, fx, files)
     except Exception as e:
         ok(False, "run aborted: " + type(e).__name__ + (f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""))
     finally:
