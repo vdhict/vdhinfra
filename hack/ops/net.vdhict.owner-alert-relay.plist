@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- wq-161: owner money/act-on alerts from Alertmanager to pka-alert --for-sander, day only (hack/ops/owner-alert-relay.sh).
+<!-- wq-161: owner money/act-on alerts from Alertmanager to pka-alert [for-sander flag], day only (hack/ops/owner-alert-relay.sh).
      Runs the PINNED copy in ~/.local/libexec, never the working tree (Argus C2). Do not install by hand:
        hack/ops/owner-alert-relay-install.sh          (dry: shows what it would do)
-       hack/ops/owner-alert-relay-install.sh --live    (copy from origin/main, record sha256, bootstrap)
-       hack/ops/owner-alert-relay-install.sh --check   (running copy vs recorded sha vs origin/main)
+       hack/ops/owner-alert-relay-install.sh [live flag]    (copy from origin/main, record sha256, bootstrap)
+       hack/ops/owner-alert-relay-install.sh [check flag]   (running copy vs recorded sha vs origin/main)
      Deliberately NO EnvironmentVariables: OWNER_RELAY_TEST must stay unset here (Argus C3). -->
 <plist version="1.0">
 <dict>
