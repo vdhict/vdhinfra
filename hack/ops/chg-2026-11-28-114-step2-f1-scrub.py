@@ -18,11 +18,27 @@ CUT = [   # (case, description, ocr, token that must be gone, compared without s
     ("F1g spelled name (3 letters)", "Op het bord staat Z E B in grote letters.", "", "zeb"),
     ("F1h OCR word in fullwidth", "Er staat ＫＯＲＶＡＬ op de trui.", "KORVAL", NAME),
     ("F1i lower-case spaced plate when OCR read it", "De plaat toont 12 abc 3.", "12-ABC-3", PLATE),
+    # round 5 (09db55d, Argus 20261201T205931Z "cut now")
+    ("F1j plate with slashes", "De plaat toont 12/ABC/3.", "", PLATE),
+    ("F1k plate with spaced slashes", "De plaat toont 12 / ABC / 3.", "", PLATE),
+    ("F1l name with bare commas", "Op de trui staat K,O,R,V,A,L.", "", NAME),
+    ("F1m name with underscores", "Op de trui staat K_O_R_V_A_L.", "", NAME),
+    ("F1n OCR word split by zero-width space", "Er staat KOR​VAL op de trui.", "KORVAL", NAME),
+    ("F1o OCR word split by soft hyphen", "Er staat KOR­VAL op de trui.", "KORVAL", NAME),
+    ("F1p OCR word with a Cyrillic look-alike", "Er staat KORVАL op de trui.", "KORVAL", NAME),
+    ("F1q plate split by zero-width space", "De plaat toont 12-AB​C-3.", "", PLATE),
+    ("F1r plate in Cyrillic letters", "De plaat toont 12-АВC-3.", "", PLATE),
 ]
-RESIDUAL = [   # Argus: NOT cut by design / known residual -> recorded only
+RESIDUAL = [   # Argus 20261201T205931Z: NOT cut (by design / known LOW residual) -> recorded only
     ("R1 lower-case spaced plate without OCR", "De plaat toont 12 abc 3.", "", PLATE),
-    ("R2 plate with slash separators", "De plaat toont 12/ABC/3.", "", PLATE),
-    ("R3 OCR word split by zero-width space", "Er staat KOR​VAL op de trui.", "KORVAL", NAME),
+    ("R2 plate with commas", "De plaat toont 12,ABC,3.", "", PLATE),
+    ("R3 plate with underscores", "De plaat toont 12_ABC_3.", "", PLATE),
+    ("R4 name with middle dots", "Op de trui staat K·O·R·V·A·L.", "", NAME),
+    ("R5 OCR word with a combining accent", "Er staat KORVÁL op de trui.", "KORVAL", NAME),
+]
+OVERSCRUB = [   # Argus: over-scrub of everyday prose (fail-safe direction) -> recorded only
+    ("V1 'A t/m F' kept", "Kies een letter A t/m F.", "", "a t/m f"),
+    ("V2 'maandag t/m vrijdag' kept", "Open maandag t/m vrijdag.", "", "maandag t/m vrijdag"),
 ]
 KEEP = [("K1 prose 'met 2 op' untouched", "Een bord met 2 op een paal.", "", "met 2 op")]
 
@@ -40,6 +56,9 @@ for tag, desc, ocr, tok in CUT:
 for tag, desc, ocr, tok in RESIDUAL:
     out = c.zonder_ocr_woorden(desc, ocr)
     print("INFO", tag, "cut=%s" % (flat(tok) not in flat(out)))
+for tag, desc, ocr, tok in OVERSCRUB:
+    out = c.zonder_ocr_woorden(desc, ocr)
+    print("INFO", tag, "kept=%s" % (tok in out.lower()))
 for tag, desc, ocr, tok in KEEP:
     out = c.zonder_ocr_woorden(desc, ocr)
     kept = tok in out

@@ -192,6 +192,35 @@ def r3(tok, fx, files):
                                       f"stored_lines={n_lines} stored_words={n_words} ({time.time() - t0:.0f}s) trace={det['trace']}")
 
 
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def docx(text):
+    """Minimal valid .docx (zip with content types, rels and one paragraph), stdlib only."""
+    import zipfile
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                   '<w:body><w:p><w:r><w:t>Synthetische notitie %s</w:t></w:r></w:p></w:body></w:document>' % text)
+    return out.getvalue()
+
+
+def page_png(text):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (1000, 360), "white"); d = ImageDraw.Draw(im)
+    for i, line in enumerate(text.split("\n")):
+        d.text((40, 60 + 40 * i), line, fill="black")
+    out = io.BytesIO(); im.save(out, format="PNG"); return out.getvalue()
+
+
+OLE_NAMES = ["a.doc", "a.xls", "a.dat", "", "a.jpg", "a.msg", "A.DOC", "a.png.doc"]
+
+
 def refused(tok, name, data, mime):
     code, fid = upload(tok, name, data, mime)
     if fid:
@@ -226,6 +255,20 @@ if MODE == "family":
         if fid:
             files.append(fid)
         ok(code == 400 and fid is None, f"F3 {GROUP} photo without text refused, not described: http={code} stored={fid is not None}")
+        if D.get("ronde", 1) >= 5:   # 09db55d: benign uploads unchanged; OLE refused at upload for ALL family users (Argus T5 change line)
+            code, fid = upload(tok, "notitie.docx", docx("kanarienotitie-2219"), DOCX)
+            if fid:
+                files.append(fid)
+            st, s = ready(tok, fid) if fid else ("none", 0)
+            ok(code == 200 and st == "completed", f"F4 {GROUP} small benign .docx uploads and is read: http={code} status={st} ({s:.0f}s)")
+            code, fid = upload(tok, "boekpagina.png", page_png("Synthetische boekpagina\nHet Wad is een getijdengebied."), "image/png")
+            if fid:
+                files.append(fid)
+            ok(code == 200 and fid is not None, f"F5 {GROUP} PNG with text uploads (transcribed): http={code} stored={fid is not None}")
+            code, det, fid = upload_detail(tok, "oud.doc", base64.b64decode(D["fixtures"]["ole.bin"]), "application/msword")
+            if fid:
+                files.append(fid)
+            ok(code == 400 and fid is None and not det["trace"], f"F6 {GROUP} OLE as oud.doc refused at upload: http={code} stored={fid is not None}")
     except Exception as e:
         ok(False, "run aborted: " + type(e).__name__ + (f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""))
     finally:
@@ -296,6 +339,21 @@ elif MODE == "test":
                    f"{tag}: http={code} status={st} reader={reader} canary_text={'kanariecel-7341' in ext} ({s:.0f}s) trace={det['trace']}")
         if D.get("ronde", 1) >= 3:
             r3(tok, fx, files)
+        if D.get("ronde", 1) >= 5:   # 09db55d F3: OLE under 8 names x 2 payloads refused AT UPLOAD; benign PNG + .docx still upload
+            ole_full = base64.b64decode(fx["ole.bin"]); ole_magic = bytes.fromhex("D0CF11E0A1B11AE1")
+            n_ok = 0; n_all = 0
+            for payload_tag, payload in (("ole.bin", ole_full), ("magic8", ole_magic)):
+                for name in OLE_NAMES:
+                    code, det, fid = upload_detail(tok, name, payload, "application/octet-stream"); files += [fid] if fid else []
+                    n_all += 1; good = code == 400 and fid is None and not det["trace"]; n_ok += good
+                    if not good:
+                        ok(False, f"O {payload_tag} name#{OLE_NAMES.index(name)}: http={code} stored={fid is not None} trace={det['trace']}")
+            ok(n_ok == n_all, f"O1 OLE refused at upload under 8 names x 2 payloads: {n_ok}/{n_all}")
+            code, fid = upload(tok, "notitie.docx", docx("kanarienotitie-2219"), DOCX); files += [fid] if fid else []
+            st, s = ready(tok, fid) if fid else ("none", 0)
+            ok(code == 200 and st == "completed", f"O2 small benign .docx still uploads and is read: http={code} status={st}")
+            code, fid = upload(tok, "boekpagina.png", page_png("Synthetische boekpagina\nHet Wad is een getijdengebied."), "image/png"); files += [fid] if fid else []
+            ok(code == 200 and fid is not None, f"O3 PNG with text still uploads: http={code} stored={fid is not None}")
     except Exception as e:
         ok(False, "run aborted: " + type(e).__name__ + (f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""))
     finally:
