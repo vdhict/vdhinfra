@@ -85,7 +85,7 @@ spec:
           securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 0, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
           initContainers:
             - name: desk-ready
-              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:7d7a9228a656a2aa69025d84bc870f6001af7e1f78a9fe973a79bad5a489f30b
               command:
                 - node
                 - -e
@@ -168,7 +168,7 @@ spec:
                 - {name: gate-tmp, mountPath: /gate-tmp}
           containers:
             - name: e2e
-              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:efdda5bc78a2bad9cc7ba066ad2d0e985c683f92e2acc8e2c2b9c6e8bd5e73c7
+              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:7d7a9228a656a2aa69025d84bc870f6001af7e1f78a9fe973a79bad5a489f30b
               args: ["--set", "nightly"]
               env:
                 - {name: E2E_SECRETS_DIR, value: /secrets}
