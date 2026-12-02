@@ -410,14 +410,19 @@ runner:
   fetch_timeout: 30s
   fetch_interval: 10s
   report_interval: 1s
+  # wq-204: the golden image's pre-loaded compliance tools (read-only mount below).
+  envs:
+    PP_COMPLIANCE_PRELOAD: /opt/vdh-preload
 cache:
   enabled: false
 container:
   network: ""
   enable_ipv6: false
   privileged: false
-  options: "--add-host=${FORGE_HOST}:${ENVOY_FORGE_IP}"
-  valid_volumes: []
+  # wq-204: /opt/vdh-preload is a path in the job VM (the docker_host below),
+  # root-owned and filled at golden build time; mounted read-only, nothing else.
+  options: "--add-host=${FORGE_HOST}:${ENVOY_FORGE_IP} -v /opt/vdh-preload:/opt/vdh-preload:ro"
+  valid_volumes: ["/opt/vdh-preload"]
   # The VM's dockerd, reached over the ssh-forwarded socket at the same path
   # the VM uses; this is also what job containers get mounted (the VM's own).
   docker_host: "unix:///run/forgejo-runner/docker.sock"
@@ -529,13 +534,25 @@ step_firewall() {
   else warn "runner cannot reach envoy-forge ${ENVOY_FORGE_IP}:443 yet (is envoy-forge landed?). Jobs need it (Argus R9)."; fi
 }
 
+# wq-204: sha256 over the golden build script and the base image pin.
+golden_recipe() {
+  { payload_vm_golden_build; printf '%s\n' "$BASE_SHA512"; } | sha256sum | cut -d' ' -f1
+}
+
 step_golden() {
   say "golden VM image"
   local golden=/var/lib/vdh-runner-golden/golden.qcow2 pin=/etc/vdh-runner/golden.sha256
+  # wq-204: the golden image is rebuilt when its recipe changes (the build
+  # script, which carries the cloud-init and pre-load pins, plus the base pin).
+  # The wrapper passes fixed arguments, so --rebuild-golden alone cannot do it.
+  local recipe_file=/etc/vdh-runner/golden.recipe recipe
+  recipe="$(golden_recipe)"
   if (( ! REBUILD_GOLDEN )) && [[ -f "$golden" && -f "$pin" && -f /etc/vdh-runner/vm_known_hosts ]] \
-     && [[ "$(sha256sum "$golden" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$pin")" ]]; then
-    info "present, sha256 matches pin $(cut -c1-16 "$pin")..."; return 0
+     && [[ "$(sha256sum "$golden" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$pin")" ]] \
+     && [[ -f "$recipe_file" && "$(cat "$recipe_file")" == "$recipe" ]]; then
+    info "present, sha256 matches pin $(cut -c1-16 "$pin")..., recipe ${recipe:0:16}..."; return 0
   fi
+  [[ -f "$golden" ]] && info "rebuilding: recipe ${recipe:0:16}... differs from the built one (or no pin)"
   local base=/var/cache/vdh-runner/${BASE_NAME}
   if [[ -f "$base" ]] && [[ "$(sha512sum "$base" | cut -d' ' -f1)" == "$BASE_SHA512" ]]; then info "base image cached, sha512 ok"
   else
@@ -568,7 +585,8 @@ step_golden() {
   [[ -n "$kh" ]] || die "VM known_hosts from the build is empty"
   printf '%s\n' "$kh" | write_file /etc/vdh-runner/vm_known_hosts 0644 root:root
   sha256sum "$golden" | cut -d' ' -f1 | write_file "$pin" 0644 root:root
-  info "golden sha256: $(cat "$pin")"
+  printf '%s\n' "$recipe" | write_file "$recipe_file" 0644 root:root
+  info "golden sha256: $(cat "$pin"), recipe ${recipe:0:16}..."
   if (( was_active )); then run systemctl start forgejo-runner-vm.service; fi
   return 0
 }
@@ -746,6 +764,7 @@ step_report() {
   info "provision.sh sha256: $(sha256sum "$0" | cut -d' ' -f1)"
   info "forgejo-runner: $(/usr/local/bin/forgejo-runner --version 2>/dev/null || echo missing)"
   info "golden sha256: $(cat /etc/vdh-runner/golden.sha256 2>/dev/null || echo missing)"
+  info "golden recipe: $(cat /etc/vdh-runner/golden.recipe 2>/dev/null || echo missing) (want $(golden_recipe))"
   info "runner registered: $([[ -s /var/lib/forgejo-runner/.runner ]] && echo yes || echo no)"
   info "registration scope expected: org ${RUNNER_SCOPE} (Atlas verifies owner/repo of the runner on the forge)"
   info "job image: ${JOB_IMAGE}"

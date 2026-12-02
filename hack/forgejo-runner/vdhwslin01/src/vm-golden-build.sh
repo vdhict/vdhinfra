@@ -5,6 +5,7 @@
 #
 #   vm-golden-build <verified-base.qcow2> <out.qcow2> <known_hosts-out>
 #   vm-golden-build --check-console <console.log>   (pass 1 marker check only; tests)
+#   vm-golden-build --check-preload <answer.txt>    (pass 2 pre-load check only; tests)
 #
 # Boots the checksum-verified Debian 13 cloud image once with a NoCloud seed:
 # installs docker.io, makes dockerd also listen on /run/forgejo-runner/
@@ -13,6 +14,19 @@
 # prove ssh + docker work and to record the VM host key, and flattens it.
 # provision.sh installs the output root-owned 0444 and pins its sha256.
 set -euo pipefail
+
+# Compliance tool pre-load (wq-204, chg-2026-11-06-005). Job steps that fetch
+# a tool AFTER the docker buildx image builds fail with "fetch failed" (runs
+# 280-282, 476, 488, 489); the same hosts answer before the builds. The pinned
+# osv-scanner is fetched here, at golden build time, and checked in pass 2.
+# Jobs see it read-only at /opt/vdh-preload (runner.yaml valid_volumes +
+# options) with PP_COMPLIANCE_PRELOAD=/opt/vdh-preload (runner.yaml envs).
+# The pin must equal compliance/compliance.yaml osv-scanner linux_amd64 in the
+# passkey-point repo; run.ts refuses a file whose sha256 differs.
+PRELOAD_DIR=/opt/vdh-preload
+OSV_VERSION=2.6.0
+OSV_URL="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+OSV_SHA256=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
 
 # Pass 1 is good only if the serial console shows exactly one of each marker,
 # in this order by line number: GRUB "Booting" < kernel banner < cloud-init
@@ -76,8 +90,21 @@ qemu_died() { # qemu_died <pid> <console log>
   echo "qemu (pid $pid) exited rc=${rc} while waiting for ssh; console tail:"
   tail -c 2000 "$con" 2>/dev/null | tr -cd '\11\12\15\40-\176'; echo
 }
+# wq-204: the pass 2 answer of
+#   stat -c '%U:%G %a' DIR FILE && sha256sum FILE
+# must be exactly three lines: the dir root:root 755, the file root:root 755,
+# and "<OSV_SHA256>  <FILE>". Anything else (missing, other owner or mode,
+# other hash, extra lines) is RED.
+preload_ok() { # preload_ok <ssh output>
+  local want
+  want="root:root 755"$'\n'"root:root 755"$'\n'"${OSV_SHA256}  ${PRELOAD_DIR}/osv-scanner_linux_amd64"
+  [[ "$1" == "$want" ]]
+}
 if [[ "${1:-}" == --check-console ]]; then
   console_ok "${2:?console log}"; exit
+fi
+if [[ "${1:-}" == --check-preload ]]; then
+  preload_ok "$(cat "${2:?pass 2 preload answer}")"; exit
 fi
 
 base="${1:?base image}"; out="${2:?output image}"; kh_out="${3:?known_hosts output}"
@@ -127,6 +154,10 @@ runcmd:
   - [systemctl, enable, --now, docker]
   # same digest as JOB_IMAGE in provision.in.sh (tests/run-all.sh checks they match)
   - [docker, pull, "node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413"]
+  # wq-204 pre-load; a wrong sha256 leaves no file (pass 2 then fails the build)
+  - [install, -d, -o, root, -g, root, -m, "0755", ${PRELOAD_DIR}]
+  - [curl, -fsSL, --proto, "=https", --retry, "3", -o, ${PRELOAD_DIR}/.osv.part, "${OSV_URL}"]
+  - [sh, -c, "echo '${OSV_SHA256}  ${PRELOAD_DIR}/.osv.part' | sha256sum -c - && chmod 0755 ${PRELOAD_DIR}/.osv.part && mv -f ${PRELOAD_DIR}/.osv.part ${PRELOAD_DIR}/osv-scanner_linux_amd64"]
   - [touch, /etc/cloud/cloud-init.disabled]
   - [fstrim, -av]
 power_state:
@@ -199,6 +230,12 @@ done
 sshv 'test -e /etc/cloud/cloud-init.disabled' || { log "FAIL: cloud-init still enabled"; exit 1; }
 sshv 'docker -H unix:///run/forgejo-runner/docker.sock info --format "{{.ServerVersion}}"' \
   || { log "FAIL: docker not answering on /run/forgejo-runner/docker.sock"; exit 1; }
+# wq-204: the pre-loaded osv-scanner is present, root-owned, 0755, and its
+# sha256 is the pin. Anything else is RED (fail closed, no golden).
+pre="$(sshv "stat -c '%U:%G %a' ${PRELOAD_DIR} ${PRELOAD_DIR}/osv-scanner_linux_amd64 && sha256sum ${PRELOAD_DIR}/osv-scanner_linux_amd64")" \
+  || { log "FAIL: pre-loaded osv-scanner missing in ${PRELOAD_DIR}"; exit 1; }
+if ! preload_ok "$pre"; then log "FAIL: pre-load check: ${pre//$'\n'/; }"; exit 1; fi
+log "pre-load ok: osv-scanner ${OSV_VERSION} linux_amd64 sha256 ${OSV_SHA256:0:16}..."
 # vsock = virtio device id 0x0013. The /dev/vsock node is NOT a probe: the
 # guest kernel creates it without any vsock device (wq-113).
 sshv 'ls /sys/bus/virtio/devices | wc -l; findmnt -t virtiofs,9p -n || echo no-host-share'
