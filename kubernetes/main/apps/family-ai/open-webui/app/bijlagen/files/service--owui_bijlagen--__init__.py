@@ -119,12 +119,22 @@ IMAGE_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.
 HEIF_BRANDS = {b'heic', b'heix', b'heim', b'heis', b'hevc', b'hevx', b'mif1', b'msf1'}
 
 
+OLE_MAGIC = bytes.fromhex('d0cf11e0a1b11ae1')   # old binary Office/Outlook container; read from the first 8 bytes, never via olefile or Pillow
+
+
+def is_ole(data):
+    """OLE container by its first 8 bytes, whatever the name or extension (Argus 1-12, F3). Needs neither Pillow nor olefile."""
+    return bytes(data[:8]) == OLE_MAGIC
+
+
 def is_heif(data):
     """HEIC/HEIF by its container header, never by name; only used to refuse it."""
     return data[4:8] == b'ftyp' and data[8:12] in HEIF_BRANDS
 
 
 def looks_like_image(data):
+    if is_ole(data):
+        return True   # sanitize() refuses it (without olefile Pillow does not recognise it at all)
     from PIL import Image, UnidentifiedImageError
     if is_heif(data):
         return True
@@ -145,9 +155,11 @@ def sanitize(data, filename='', max_side=None):
     HEIC/HEIF is refused with its own sentence (no native decoder in this process). With max_side the long side is reduced to it
     (never enlarged); a photo from a phone camera (up to MAX_PIXELS) is accepted instead of refused.
     """
-    from PIL import Image, ImageOps, UnidentifiedImageError
     if not 0 < len(data) <= MAX_BYTES:
         raise Weigering('attachment_size')
+    if is_ole(data):
+        raise Weigering('invalid_image')   # F3: an OLE container is refused under any name, with or without olefile in the venv
+    from PIL import Image, ImageOps, UnidentifiedImageError
     if is_heif(data):
         # Argus 17-11 (C1): no native HEIC parser inside the open-webui process; phase 2 is separate (Studio, sandboxed).
         raise Weigering('heic')
@@ -766,7 +778,6 @@ OFFICE_CT = OFFICE_OUD_CT | {'application/vnd.openxmlformats-officedocument.spre
                              'application/vnd.openxmlformats-officedocument.presentationml.presentation',
                              'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
                              'application/vnd.ms-powerpoint.presentation.macroenabled.12'}
-OLE_MAGIC = bytes.fromhex('d0cf11e0a1b11ae1')
 
 
 def _zip_aantal(f, grootte):

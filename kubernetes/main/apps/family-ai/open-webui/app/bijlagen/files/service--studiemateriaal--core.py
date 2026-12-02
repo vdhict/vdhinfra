@@ -37,7 +37,7 @@ MAX_LOW_SHARE = 0.30
 MAX_BAD_SHARE = 0.08      # share of words unknown to the Dutch and English spell checkers: clean pages 0 to 4.5 percent, a garbled read 11.5 (measured)
 MIN_WORDS = 20
 DOC_MIN_WORDS = 20        # OCR gate (Codex 1, T5): a single image counts as a document (page, screenshot, worksheet) only with this many words ... (Vision counts about half of the visible words: worksheets of 8 to 11 lines gave 21 to 33, measured 1 Dec)
-DOC_MIN_LINES = 8         # ... on this many lines, both from the Vision result itself. A sign, plate or sweater has a handful of words.
+DOC_MIN_LINES = 8         # ... on this many lines, both from the Vision result itself. A sign, plate or sweater scores 0 to 2 words on 1 to 3 lines (measured). Line and word counts do NOT separate a notice board from a worksheet (board 9 lines, 36 words, inside the worksheet range, measured 1 Dec): a board passes this gate until the layout test of DESIGN-ocr-photo.md exists.
 MATH_LINES = 3            # this many lines with formula marks send the page to the model (Vision flattens formulas)
 BLANK_EDGES = 0.0002      # share of edge pixels in a 512 px copy (2 percent border cut): empty scans 0.0000, a page number alone 0.0003, text 0.002 and up
 
@@ -78,7 +78,7 @@ STOPWOORDEN = {'een', 'het', 'van', 'voor', 'met', 'dat', 'die', 'dit', 'zijn', 
 
 # A Dutch plate is six letters and digits in groups of 1 to 3. In the description: compact (12ABC3) or with hyphens or dots, any case. The check for
 # "has a digit and a letter" runs on the match itself, never as a lookahead (it borrowed letters from the text after the match, Codex 3).
-D = r'\-\u2010-\u2015\u2212\uff0d\ufe63'   # hyphen and the Unicode dashes (also fullwidth and small hyphen-minus)
+D = r'\-\u2010-\u2015\u2212\uff0d\ufe63/'   # hyphen, the Unicode dashes (also fullwidth and small hyphen-minus), and slash (Argus 1-12, F1)
 KENTEKEN = re.compile(r'(?<![\w' + D + r'])[\dA-Z]{1,3}(?:[.' + D + r'][\dA-Z]{1,3}){2}(?![\w' + D + r'])|(?<![\w' + D + r'])[\dA-Z]{6}(?![\w' + D + r'])', re.I)
 # a plate written with spaces (and any run of spaces, dots or dashes between the groups) in the description: capitals only, so "met 2 op" stays prose.
 # Overlapping starts too ("NR 12 AB 34" holds the plate 12 AB 34 although "NR 12 AB" matches first); the union of the spans goes.
@@ -86,7 +86,7 @@ SEP = r'(?:\s*[.' + D + r']\s*|\s+)'
 KENTEKEN_TEKST = re.compile(r'(?=(?<![\w' + D + r'])([\dA-Z]{1,3}(?:' + SEP + r'[\dA-Z]{1,3}){2})(?![\w' + D + r']))')
 # overlapping starts (lookahead): "Nr 12 AB 34" holds the plate 12 AB 34 although "Nr 12 AB" matches first
 KENTEKEN_OCR = re.compile(r'(?=(?<!\w)([\dA-Z]{1,3}(?:[\s.' + D + r'][\dA-Z]{1,3}){2}(?!\w)|[\dA-Z]{6}(?!\w)))')
-OCR_KOPPELTEKEN = re.compile(r'\w+(?:[' + D + r']\w+)+')
+OCR_KOPPELTEKEN = re.compile(r'[^\W_]+(?:[' + D + r'][^\W_]+)+')
 
 
 def _is_kenteken(vorm):
@@ -95,7 +95,8 @@ def _is_kenteken(vorm):
 
 
 # four or more single letters in a row, separated by spaces, dots or dashes: a name or word spelled out letter by letter
-GESPELD = re.compile(r'(?<![\w' + D + r'])[^\W\d_](?:[\s.' + D + r'][^\W\d_]){2,}(?![\w' + D + r'])')
+# a bare comma or underscore also separates (P,I,E,T,E,R; P_I_E_T_E_R), but not "A, B, C" with spaces (a list in prose)
+GESPELD = re.compile(r'(?<![\w' + D + r',])[^\W\d_](?:(?:\s*[.' + D + r']\s*|\s+|[,_])[^\W\d_]){2,}(?![\w' + D + r',])')
 
 
 def _gespeld_weg(m):
@@ -123,18 +124,39 @@ def _kenteken_weg(m):
     return 'tekst' if _is_kenteken(m.group(0)) else m.group(0)
 
 
+# Characters that are invisible in a chat but split a word for a regex: zero-width space/joiners, word joiner, BOM, soft hyphen, bidi marks
+ONZICHTBAAR = dict.fromkeys([*range(0xfe00, 0xfe10), *range(0xe0100, 0xe01f0), *range(0xe0020, 0xe0080)])   # variation selectors and tag characters
+ONZICHTBAAR.update(dict.fromkeys(map(ord, '\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u034f\u180e')))
+# Cyrillic and Greek letters that look like Latin ones: a plate or name written with them must match the Latin spelling the OCR read.
+# Applied to the description and the OCR text alike, so the words still compare; a Dutch description has no Cyrillic text to lose.
+LOOKALIKE = str.maketrans({
+    '\u0410': 'A', '\u0412': 'B', '\u0415': 'E', '\u041a': 'K', '\u041c': 'M', '\u041d': 'H', '\u041e': 'O', '\u0420': 'P', '\u0421': 'C',
+    '\u0422': 'T', '\u0425': 'X', '\u0406': 'I', '\u0408': 'J', '\u0405': 'S', '\u0423': 'Y',
+    '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
+    '\u0455': 's', '\u043a': 'k', '\u043d': 'h', '\u0442': 't', '\u043c': 'm', '\u0432': 'b',
+    '\u0391': 'A', '\u0392': 'B', '\u0395': 'E', '\u0396': 'Z', '\u0397': 'H', '\u0399': 'I', '\u039a': 'K', '\u039c': 'M', '\u039d': 'N',
+    '\u039f': 'O', '\u03a1': 'P', '\u03a4': 'T', '\u03a5': 'Y', '\u03a7': 'X', '\u03bf': 'o', '\u03bd': 'v', '\u03c1': 'p',
+})
+
+
+def normaliseer(t):
+    """NFKC (fullwidth, no-break space), then drop invisible characters, then Cyrillic/Greek look-alikes to Latin."""
+    t = unicodedata.normalize('NFKC', t or '')
+    return t.translate(ONZICHTBAAR).translate(LOOKALIKE)
+
+
 def zonder_ocr_woorden(text, ocr):
     """Codex 2: words the Vision pass read in the photo (names, street names, plates, quoted or not) are cut out of the description, so
     the filter does not depend on quote marks. Words under 3 characters and a few common words stay."""
-    ocr = unicodedata.normalize('NFKC', ocr or '')   # fullwidth letters, digits and dashes and no-break spaces become plain ones
-    text = unicodedata.normalize('NFKC', text)
+    ocr = normaliseer(ocr)   # fullwidth letters, digits and dashes, no-break spaces, zero-width and soft-hyphen characters, Cyrillic look-alikes
+    text = normaliseer(text)
     text = GESPELD.sub(_gespeld_weg, text)         # P I E T E R, P.I.E.T.E.R, P-I-E-T-E-R: a name spelled out, whatever the OCR read
     text = _kentekens_in_tekst(text)
     text = KENTEKEN.sub(_kenteken_weg, text)   # a plate-shaped group in the description goes whatever the OCR said
-    woorden = {w.lower() for w in re.findall(r'\w{3,}', ocr)} - STOPWOORDEN
+    woorden = {w.lower() for w in re.findall(r'[^\W_]{3,}', ocr)} - STOPWOORDEN   # no underscore inside a word: it is a separator (no ambiguity in the generated regex)
     delen = [re.escape(w) for w in woorden]
     # the same words spelled out in the description (P I E T E R) also go
-    delen += [(r'[\s.' + D + r']*').join(map(re.escape, w)) for w in woorden if len(w) >= 3]
+    delen += [(r'[\s.,_' + D + r']*').join(map(re.escape, w)) for w in woorden if len(w) >= 3]
     # a token with a hyphen (AB-CD) goes whole, also when its parts are short (Codex 4)
     for token in OCR_KOPPELTEKEN.findall(ocr):
         groepen = re.split(r'[' + D + r']', token)
@@ -148,7 +170,7 @@ def zonder_ocr_woorden(text, ocr):
         delen.append((r'[\s.' + D + r']*').join(map(re.escape, tekens)))
     if not delen:
         return text
-    patroon = re.compile(r'(?<!\w)(?:' + '|'.join(sorted(delen, key=len, reverse=True)) + r')(?!\w)', re.I)
+    patroon = re.compile(r'(?<![^\W_])(?:' + '|'.join(sorted(delen, key=len, reverse=True)) + r')(?![^\W_])', re.I)   # an underscore is no word edge: Jan_Pieter_Jansen
     return patroon.sub('tekst', text)
 
 
