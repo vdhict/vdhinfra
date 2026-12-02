@@ -17,7 +17,7 @@ set -euo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 PROV=/usr/local/sbin/vdh-provision.sh
-PROV_SHA256=8aafab43ac71a8b16b45bda500911a2432fc7a3de1cd1176a1a8406e88afdac9
+PROV_SHA256=f0a1029bc36cec7ec14f99df23f28ff58cd959a3bb1f5f8621e1aa67dc38ba1c
 DROPIN=/etc/sudoers.d/90-agent-provision
 # shellcheck disable=SC2054  # the --steps value is one comma-separated word
 ARGS=(--forge-url https://forge.bluejungle.net

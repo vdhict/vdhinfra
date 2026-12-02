@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wq-204 (chg-2026-11-06-005): osv-scanner pre-load in the golden image, mounted
+# wq-204 (chg-2026-11-06-005): osv-scanner + semgrep-rules pre-load in the golden image, mounted
 # read-only into job containers, PP_COMPLIANCE_PRELOAD set by runner.yaml, and
 # a golden rebuild whenever the golden recipe changes. Offline; no box needed.
 # ok() always returns 0, so "check && ok || bad" is a safe if-then-else here.
@@ -16,36 +16,94 @@ G=src/vm-golden-build.sh
 pin="$(sed -n 's/^OSV_SHA256=\([0-9a-f]\{64\}\)$/\1/p' "$G")"
 [[ -n "$pin" ]] && ok "OSV_SHA256 is a 64-hex pin" || bad "OSV_SHA256 missing or not 64 hex"
 F=/opt/vdh-preload/osv-scanner_linux_amd64
+scommit="$(sed -n 's/^SEMGREP_RULES_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' "$G")"
+spin="$(sed -n 's/^SEMGREP_RULES_SHA256=\([0-9a-f]\{64\}\)$/\1/p' "$G")"
+stree="$(sed -n 's/^SEMGREP_RULES_TREE_SHA256=\([0-9a-f]\{64\}\)$/\1/p' "$G")"
+[[ -n "$scommit" ]] && ok "SEMGREP_RULES_COMMIT is a 40-hex commit" || bad "SEMGREP_RULES_COMMIT missing or not 40 hex"
+[[ -n "$spin" ]] && ok "SEMGREP_RULES_SHA256 is a 64-hex pin" || bad "SEMGREP_RULES_SHA256 missing or not 64 hex"
+[[ -n "$stree" ]] && ok "SEMGREP_RULES_TREE_SHA256 is 64 hex" || bad "SEMGREP_RULES_TREE_SHA256 missing or not 64 hex"
+S="/opt/vdh-preload/semgrep-rules-${scommit}.tar.gz"
 
 # --- pass 2 check (preload_ok via --check-preload)
-check() { printf '%s' "$2" > "$T/a"; if bash "$G" --check-preload "$T/a"; then r=0; else r=1; fi; [[ "$r" == "$1" ]]; }
-good="root:root 755"$'\n'"root:root 755"$'\n'"${pin}  ${F}"
-check 0 "$good" && ok "pre-load: dir+file root:root 755 and pinned sha256 -> green" || bad "good pre-load refused"
-check 1 "${good/${pin:0:8}/00000000}" && ok "pre-load: other sha256 -> red" || bad "other sha256 accepted"
-check 1 "root:root 755"$'\n'"root:root 777"$'\n'"${pin}  ${F}" && ok "pre-load: file 777 -> red" || bad "file 777 accepted"
-check 1 "root:root 755"$'\n'"fr:fr 755"$'\n'"${pin}  ${F}" && ok "pre-load: file owned by fr -> red" || bad "fr-owned file accepted"
-check 1 "fr:docker 775"$'\n'"root:root 755"$'\n'"${pin}  ${F}" && ok "pre-load: dir not root -> red" || bad "non-root dir accepted"
-check 1 "root:root 755"$'\n'"root:root 755" && ok "pre-load: no hash line -> red" || bad "missing hash accepted"
+check() { printf '%s' "$2" > "$T/a"; if bash "${3:-$G}" --check-preload "$T/a"; then r=0; else r=1; fi; [[ "$r" == "$1" ]]; }
+ans() { # ans <dir> <osv> <rules> <osv hash line> <rules hash line>
+  printf '%s\n%s\n%s\n%s\n%s' "$1" "$2" "$3" "$4" "$5"; }
+OK="root:root 755"; OKR="root:root 644"; HO="${pin}  ${F}"; HS="${spin}  ${S}"
+good="$(ans "$OK" "$OK" "$OKR" "$HO" "$HS")"
+check 0 "$good" && ok "pre-load: dir+osv root:root 755, rules root:root 644, both pinned -> green" || bad "good pre-load refused"
+check 1 "$(ans "$OK" "$OK" "$OKR" "${HO/${pin:0:8}/00000000}" "$HS")" && ok "pre-load: other osv sha256 -> red" || bad "other osv sha256 accepted"
+check 1 "$(ans "$OK" "$OK" "$OKR" "$HO" "${HS/${spin:0:8}/00000000}")" && ok "pre-load: other rules sha256 -> red" || bad "other rules sha256 accepted"
+check 1 "$(ans "$OK" "$OK" "$OKR" "$HS" "$HO")" && ok "pre-load: hash lines swapped -> red" || bad "swapped hash lines accepted"
+check 1 "$(ans "$OK" "root:root 777" "$OKR" "$HO" "$HS")" && ok "pre-load: osv 777 -> red" || bad "osv 777 accepted"
+check 1 "$(ans "$OK" "fr:fr 755" "$OKR" "$HO" "$HS")" && ok "pre-load: osv owned by fr -> red" || bad "fr-owned osv accepted"
+check 1 "$(ans "$OK" "$OK" "root:root 666" "$HO" "$HS")" && ok "pre-load: rules 666 -> red" || bad "rules 666 accepted"
+check 1 "$(ans "$OK" "$OK" "root:root 755" "$HO" "$HS")" && ok "pre-load: rules 755 -> red" || bad "rules 755 accepted"
+check 1 "$(ans "$OK" "$OK" "fr:docker 644" "$HO" "$HS")" && ok "pre-load: rules owned by fr -> red" || bad "fr-owned rules accepted"
+check 1 "$(ans "fr:docker 775" "$OK" "$OKR" "$HO" "$HS")" && ok "pre-load: dir not root -> red" || bad "non-root dir accepted"
+check 1 "$OK"$'\n'"$OK"$'\n'"$HO" && ok "pre-load: osv only, no rules (the pre-semgrep answer) -> red" || bad "answer without rules accepted"
+check 1 "$OK"$'\n'"$OK"$'\n'"$OKR" && ok "pre-load: no hash lines -> red" || bad "missing hashes accepted"
 check 1 "$good"$'\n'"extra" && ok "pre-load: extra line -> red" || bad "extra line accepted"
 check 1 "" && ok "pre-load: empty answer -> red" || bad "empty answer accepted"
-check 1 "root:root 755"$'\n'"root:root 755"$'\n'"${pin}  /tmp/osv-scanner_linux_amd64" && ok "pre-load: other path -> red" || bad "other path accepted"
+check 1 "$(ans "$OK" "$OK" "$OKR" "${pin}  /tmp/osv-scanner_linux_amd64" "$HS")" && ok "pre-load: other osv path -> red" || bad "other osv path accepted"
+check 1 "$(ans "$OK" "$OK" "$OKR" "$HO" "${spin}  /opt/vdh-preload/semgrep-rules.tar.gz")" && ok "pre-load: other rules file name -> red" || bad "other rules name accepted"
+# wrong pin in the recipe: the same (real) answer must go red
+sed 's/^SEMGREP_RULES_SHA256=.*/SEMGREP_RULES_SHA256=0000000000000000000000000000000000000000000000000000000000000000/' "$G" > "$T/g-badpin.sh"
+check 1 "$good" "$T/g-badpin.sh" && ok "wrong SEMGREP_RULES_SHA256 in the recipe -> red" || bad "wrong rules pin still green"
+sed 's/^OSV_SHA256=.*/OSV_SHA256=0000000000000000000000000000000000000000000000000000000000000000/' "$G" > "$T/g-badosv.sh"
+check 1 "$good" "$T/g-badosv.sh" && ok "wrong OSV_SHA256 in the recipe -> red" || bad "wrong osv pin still green"
 
 # --- cloud-init: fetch, verify, then rename; the pass 2 check is wired in
 grep -qF 'OSV_URL="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"' "$G" \
   && ok "OSV_URL is the upstream release asset" || bad "OSV_URL changed"
 grep -qF "sha256sum -c - && chmod 0755 \${PRELOAD_DIR}/.osv.part && mv -f \${PRELOAD_DIR}/.osv.part \${PRELOAD_DIR}/osv-scanner_linux_amd64" "$G" \
   && ok "cloud-init renames the file into place only after sha256sum -c" || bad "rename not gated on sha256sum -c"
+grep -qF 'SEMGREP_RULES_URL="https://github.com/semgrep/semgrep-rules/archive/${SEMGREP_RULES_COMMIT}.tar.gz"' "$G" \
+  && ok "SEMGREP_RULES_URL is the upstream archive (the URL sast.ts downloads)" || bad "SEMGREP_RULES_URL changed"
+grep -qF "sha256sum -c - && chmod 0644 \${PRELOAD_DIR}/.semgrep-rules.part && mv -f \${PRELOAD_DIR}/.semgrep-rules.part \${PRELOAD_DIR}/\${SEMGREP_RULES_FILE}" "$G" \
+  && ok "cloud-init renames the rules archive into place only after sha256sum -c" || bad "rules rename not gated on sha256sum -c"
+grep -qF 'SEMGREP_RULES_FILE="semgrep-rules-${SEMGREP_RULES_COMMIT}.tar.gz"' "$G" \
+  && ok "rules file name is semgrep-rules-<commit>.tar.gz (the name sast.ts looks for)" || bad "rules file name changed"
 grep -qE '^if ! preload_ok "\$pre"; then log "FAIL' "$G" && ok "pass 2 fails the build on a bad pre-load" || bad "pass 2 pre-load check not wired"
 
-# --- cross-repo: the pin is the one run.ts checks (skipped when the repo is not here)
-pp="${PP_REPO:-$HOME/Code/pka-wires/passkey-point}"
-if [[ -r "$pp/compliance/compliance.yaml" ]]; then
-  # shellcheck disable=SC2016  # awk program
-  ppin="$(awk '/^  osv-scanner:/{f=1} f && /linux_amd64:/{print $2; exit}' "$pp/compliance/compliance.yaml")"
-  pver="$(awk '/^  osv-scanner:/{f=1} f && /version:/{print $2; exit}' "$pp/compliance/compliance.yaml")"
-  [[ "$ppin" == "$pin" ]] && ok "pin equals passkey-point compliance.yaml osv-scanner linux_amd64" || bad "pin ${pin:0:16} != passkey-point ${ppin:0:16}"
+# --- cross-repo: the pins are the ones run.ts / sast.ts check, read from the
+# passkey-point commit this pre-load targets (PP_REV; skipped when the repo or
+# the commit is not here). A clone at another HEAD does not change the answer.
+pp="${PP_REPO:-$HOME/Code/pka-wires/passkey-point}"; prev="${PP_REV:-2d18851}"
+if git -C "$pp" show "${prev}:compliance/compliance.yaml" > "$T/compliance.yaml" 2>/dev/null; then
+  cy="$T/compliance.yaml"
+  # shellcheck disable=SC2016  # awk programs
+  ppin="$(awk '/^  osv-scanner:/{f=1} f && /linux_amd64:/{print $2; exit}' "$cy")"
+  pver="$(awk '/^  osv-scanner:/{f=1} f && /version:/{print $2; exit}' "$cy")"
+  [[ "$ppin" == "$pin" ]] && ok "pin equals passkey-point ${prev} compliance.yaml osv-scanner linux_amd64" || bad "pin ${pin:0:16} != passkey-point ${ppin:0:16}"
   [[ "$pver" == "$(sed -n 's/^OSV_VERSION=//p' "$G")" ]] && ok "version equals passkey-point ($pver)" || bad "version differs from passkey-point ($pver)"
-else echo "(passkey-point compliance.yaml not here: cross-repo pin not compared)"; fi
+  rsec="$(awk '/^  semgrep:/{f=1; next} f && /^  [a-z]/{exit} f' "$cy")"
+  rcommit="$(sed -n 's/^ *commit: \([0-9a-f]\{40\}\).*/\1/p' <<<"$rsec")"
+  rtree="$(sed -n 's/^ *tree_sha256: \([0-9a-f]\{64\}\).*/\1/p' <<<"$rsec")"
+  rurl="$(sed -n 's/^ *url: "\([^"]*\)".*/\1/p' <<<"$rsec")"
+  rdirs="$(sed -n 's/^ *dirs: \[\(.*\)\].*/\1/p' <<<"$rsec")"
+  [[ "$rcommit" == "$scommit" ]] && ok "semgrep-rules commit equals passkey-point ${prev}" || bad "rules commit ${scommit:0:12} != passkey-point ${rcommit:0:12}"
+  [[ "$rtree" == "$stree" ]] && ok "SEMGREP_RULES_TREE_SHA256 equals passkey-point ${prev} tree_sha256" || bad "tree ${stree:0:16} != passkey-point ${rtree:0:16}"
+  [[ "${rurl/\{commit\}/$scommit}" == "https://github.com/semgrep/semgrep-rules/archive/${scommit}.tar.gz" ]] \
+    && ok "passkey-point downloads from the same URL" || bad "passkey-point rules url differs: $rurl"
+  [[ "$rdirs" == "javascript, typescript" ]] && ok "rule dirs are javascript, typescript" || bad "rule dirs differ: $rdirs"
+else echo "(passkey-point ${prev} not here: cross-repo pins not compared)"; fi
+
+# --- the archive itself (SEMGREP_RULES_ARCHIVE=<path to a copy>; skipped when unset):
+# its bytes match SEMGREP_RULES_SHA256 and its rule tree, extracted the way
+# sast.ts extracts it, is SEMGREP_RULES_TREE_SHA256. So the byte pin implies
+# the tree pin passkey-point checks.
+if [[ -n "${SEMGREP_RULES_ARCHIVE:-}" ]]; then
+  a="$SEMGREP_RULES_ARCHIVE"
+  [[ "$(shasum -a 256 "$a" | cut -d' ' -f1)" == "$spin" ]] && ok "archive sha256 equals SEMGREP_RULES_SHA256" || bad "archive sha256 differs from the pin"
+  mkdir "$T/rules"
+  if tar -xzf "$a" -C "$T/rules" --strip-components=1 "semgrep-rules-${scommit}/javascript" "semgrep-rules-${scommit}/typescript" "semgrep-rules-${scommit}/LICENSE"; then
+    got="$(python3 -I tests/rule-tree-sha256.py "$T/rules" javascript typescript)" || got=""
+    [[ "$got" == "$stree" ]] && ok "archive rule tree sha256 (sast.ts method) equals SEMGREP_RULES_TREE_SHA256" || bad "archive rule tree ${got:0:16} != ${stree:0:16}"
+    printf 'x' >> "$(find "$T/rules/javascript" -name '*.yaml' | sort | head -n1)"
+    got2="$(python3 -I tests/rule-tree-sha256.py "$T/rules" javascript typescript)" || got2=""
+    [[ -n "$got2" && "$got2" != "$stree" ]] && ok "one changed rule file changes the tree sha256 (helper not constant)" || bad "tree sha256 blind to a changed rule"
+  else bad "archive does not extract the way sast.ts extracts it"; fi
+else echo "(SEMGREP_RULES_ARCHIVE not set: archive bytes and rule tree not checked)"; fi
 
 # --- runner.yaml as provision.sh renders it
 fn_body() { # fn_body <function name> : print the function definition from provision.sh
@@ -83,6 +141,9 @@ r3="$(bash -c ". '$T/gr.sh'; BASE_SHA512=00; golden_recipe")" || r3=""
 sed 's/^OSV_SHA256=.*/OSV_SHA256=0000/' "$T/gr.sh" > "$T/gr2.sh"
 r4="$(bash -c ". '$T/gr2.sh'; golden_recipe")" || r4=""
 [[ -n "$r1" && "$r4" != "$r1" ]] && ok "golden_recipe changes with the pre-load pin" || bad "pre-load pin does not change the recipe"
+sed 's/^SEMGREP_RULES_SHA256=.*/SEMGREP_RULES_SHA256=0000/' "$T/gr.sh" > "$T/gr3.sh"
+r5="$(bash -c ". '$T/gr3.sh'; golden_recipe")" || r5=""
+[[ -n "$r1" && "$r5" != "$r1" ]] && ok "golden_recipe changes with the semgrep-rules pin" || bad "rules pin does not change the recipe"
 
 # --- step_golden keeps the old golden only when the recipe file matches
 sg="$(fn_body step_golden)"

@@ -60,7 +60,7 @@ echo "== qemu start without -daemonize (run 4: sandbox + -daemonize exits 1)"
 bash tests/qemu-start.test.sh
 echo "== wq-113: exit 143, qemu-died in ssh waits (F3), comm check before kill (F4), vsock by device id (+ mutations)"
 bash tests/wq113.test.sh
-echo "== wq-204: osv-scanner pre-load in the golden image, read-only job mount, recipe-driven golden rebuild"
+echo "== wq-204: osv-scanner + semgrep-rules pre-load in the golden image, read-only job mount, recipe-driven golden rebuild"
 bash tests/wq204.test.sh
 echo "== no secrets / client names in the bundle"
 ! grep -nEi 'BEGIN [A-Z ]*PRIVATE KEY|password=[^"$]|token=[A-Za-z0-9]{20,}' provision.sh src/* mini/* || { echo "secret-like string found" >&2; exit 1; }

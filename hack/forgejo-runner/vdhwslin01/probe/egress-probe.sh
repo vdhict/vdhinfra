@@ -11,6 +11,8 @@
 # Exit 0 = every expected line held; non-zero = the first failing class.
 set -uo pipefail
 PRELOAD_PIN=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+RULES_FILE=/opt/vdh-preload/semgrep-rules-a84ff9cc2453ca91d581380de4b8b3f272f6f4be.tar.gz
+RULES_PIN=b227c2d234ffd9c84c4dbd6619a5897a7192637c141baeace3bfc37b0715a887
 # name|url|expect: "ok" = HTTP 2xx/3xx, "blocked" = must NOT connect (LAN by design)
 TARGETS=(
   "github-release|https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64|ok"
@@ -42,8 +44,9 @@ docker image rm --force wq204-probe:local >/dev/null 2>&1 || true
 round B
 if [[ "${PP_COMPLIANCE_PRELOAD:-}" == /opt/vdh-preload ]] && [[ -r /opt/vdh-preload/osv-scanner_linux_amd64 ]] \
    && [[ "$(sha256sum /opt/vdh-preload/osv-scanner_linux_amd64 | cut -d' ' -f1)" == "$PRELOAD_PIN" ]] \
+   && [[ -f "$RULES_FILE" && ! -L "$RULES_FILE" && "$(sha256sum "$RULES_FILE" | cut -d' ' -f1)" == "$RULES_PIN" ]] \
    && ! touch /opt/vdh-preload/.w 2>/dev/null; then
-  echo "preload ok: PP_COMPLIANCE_PRELOAD set, file pinned, mount read-only"
+  echo "preload ok: PP_COMPLIANCE_PRELOAD set, osv-scanner and semgrep-rules pinned, mount read-only"
 else echo "preload NOT ok (env='${PP_COMPLIANCE_PRELOAD:-}')"; rc=3; fi
 echo "probe end $(date -u +%Y%m%dT%H%M%SZ) rc=$rc"
 exit "$rc"
