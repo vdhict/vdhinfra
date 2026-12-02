@@ -13,7 +13,8 @@ spec:
     - {}
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
-# All pods (the namespace holds only the E2E runner): DNS for exactly three names; TCP 443 to the two Entra FQDNs.
+# All pods (the namespace holds only the E2E runner): DNS for the names below; TCP 443 to the Microsoft FQDNs below.
+# 2026-12-02: fpt.dfp.microsoft.com (Microsoft fraud-protection device fingerprint) follows the e2e allow-list (97eeb38).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -39,6 +40,7 @@ spec:
               - matchName: aadcdn.msauth.net
               - matchName: logincdn.msauth.net
               - matchName: login.microsoft.com
+              - matchName: fpt.dfp.microsoft.com
     - toFQDNs:
         - matchName: login.microsoftonline.com
         - matchName: graph.microsoft.com
@@ -46,6 +48,7 @@ spec:
         - matchName: aadcdn.msauth.net
         - matchName: logincdn.msauth.net
         - matchName: login.microsoft.com
+        - matchName: fpt.dfp.microsoft.com
       toPorts:
         - ports: [{port: "443", protocol: TCP}]
 ---
