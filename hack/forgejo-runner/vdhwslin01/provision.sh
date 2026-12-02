@@ -425,7 +425,7 @@ while true; do
 done
 VDH_PAYLOAD_EOF
 }
-# --- from src/vm-golden-build.sh (sha256 5ae30f743f0ccfe2)
+# --- from src/vm-golden-build.sh (sha256 3daf1811873cc197)
 payload_vm_golden_build() {
 cat <<'VDH_PAYLOAD_EOF'
 #!/usr/bin/env bash
@@ -435,6 +435,7 @@ cat <<'VDH_PAYLOAD_EOF'
 #
 #   vm-golden-build <verified-base.qcow2> <out.qcow2> <known_hosts-out>
 #   vm-golden-build --check-console <console.log>   (pass 1 marker check only; tests)
+#   vm-golden-build --check-preload <answer.txt>    (pass 2 pre-load check only; tests)
 #
 # Boots the checksum-verified Debian 13 cloud image once with a NoCloud seed:
 # installs docker.io, makes dockerd also listen on /run/forgejo-runner/
@@ -443,6 +444,19 @@ cat <<'VDH_PAYLOAD_EOF'
 # prove ssh + docker work and to record the VM host key, and flattens it.
 # provision.sh installs the output root-owned 0444 and pins its sha256.
 set -euo pipefail
+
+# Compliance tool pre-load (wq-204, chg-2026-11-06-005). Job steps that fetch
+# a tool AFTER the docker buildx image builds fail with "fetch failed" (runs
+# 280-282, 476, 488, 489); the same hosts answer before the builds. The pinned
+# osv-scanner is fetched here, at golden build time, and checked in pass 2.
+# Jobs see it read-only at /opt/vdh-preload (runner.yaml valid_volumes +
+# options) with PP_COMPLIANCE_PRELOAD=/opt/vdh-preload (runner.yaml envs).
+# The pin must equal compliance/compliance.yaml osv-scanner linux_amd64 in the
+# passkey-point repo; run.ts refuses a file whose sha256 differs.
+PRELOAD_DIR=/opt/vdh-preload
+OSV_VERSION=2.6.0
+OSV_URL="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+OSV_SHA256=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
 
 # Pass 1 is good only if the serial console shows exactly one of each marker,
 # in this order by line number: GRUB "Booting" < kernel banner < cloud-init
@@ -506,8 +520,21 @@ qemu_died() { # qemu_died <pid> <console log>
   echo "qemu (pid $pid) exited rc=${rc} while waiting for ssh; console tail:"
   tail -c 2000 "$con" 2>/dev/null | tr -cd '\11\12\15\40-\176'; echo
 }
+# wq-204: the pass 2 answer of
+#   stat -c '%U:%G %a' DIR FILE && sha256sum FILE
+# must be exactly three lines: the dir root:root 755, the file root:root 755,
+# and "<OSV_SHA256>  <FILE>". Anything else (missing, other owner or mode,
+# other hash, extra lines) is RED.
+preload_ok() { # preload_ok <ssh output>
+  local want
+  want="root:root 755"$'\n'"root:root 755"$'\n'"${OSV_SHA256}  ${PRELOAD_DIR}/osv-scanner_linux_amd64"
+  [[ "$1" == "$want" ]]
+}
 if [[ "${1:-}" == --check-console ]]; then
   console_ok "${2:?console log}"; exit
+fi
+if [[ "${1:-}" == --check-preload ]]; then
+  preload_ok "$(cat "${2:?pass 2 preload answer}")"; exit
 fi
 
 base="${1:?base image}"; out="${2:?output image}"; kh_out="${3:?known_hosts output}"
@@ -557,6 +584,10 @@ runcmd:
   - [systemctl, enable, --now, docker]
   # same digest as JOB_IMAGE in provision.in.sh (tests/run-all.sh checks they match)
   - [docker, pull, "node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413"]
+  # wq-204 pre-load; a wrong sha256 leaves no file (pass 2 then fails the build)
+  - [install, -d, -o, root, -g, root, -m, "0755", ${PRELOAD_DIR}]
+  - [curl, -fsSL, --proto, "=https", --retry, "3", -o, ${PRELOAD_DIR}/.osv.part, "${OSV_URL}"]
+  - [sh, -c, "echo '${OSV_SHA256}  ${PRELOAD_DIR}/.osv.part' | sha256sum -c - && chmod 0755 ${PRELOAD_DIR}/.osv.part && mv -f ${PRELOAD_DIR}/.osv.part ${PRELOAD_DIR}/osv-scanner_linux_amd64"]
   - [touch, /etc/cloud/cloud-init.disabled]
   - [fstrim, -av]
 power_state:
@@ -629,6 +660,12 @@ done
 sshv 'test -e /etc/cloud/cloud-init.disabled' || { log "FAIL: cloud-init still enabled"; exit 1; }
 sshv 'docker -H unix:///run/forgejo-runner/docker.sock info --format "{{.ServerVersion}}"' \
   || { log "FAIL: docker not answering on /run/forgejo-runner/docker.sock"; exit 1; }
+# wq-204: the pre-loaded osv-scanner is present, root-owned, 0755, and its
+# sha256 is the pin. Anything else is RED (fail closed, no golden).
+pre="$(sshv "stat -c '%U:%G %a' ${PRELOAD_DIR} ${PRELOAD_DIR}/osv-scanner_linux_amd64 && sha256sum ${PRELOAD_DIR}/osv-scanner_linux_amd64")" \
+  || { log "FAIL: pre-loaded osv-scanner missing in ${PRELOAD_DIR}"; exit 1; }
+if ! preload_ok "$pre"; then log "FAIL: pre-load check: ${pre//$'\n'/; }"; exit 1; fi
+log "pre-load ok: osv-scanner ${OSV_VERSION} linux_amd64 sha256 ${OSV_SHA256:0:16}..."
 # vsock = virtio device id 0x0013. The /dev/vsock node is NOT a probe: the
 # guest kernel creates it without any vsock device (wq-113).
 sshv 'ls /sys/bus/virtio/devices | wc -l; findmnt -t virtiofs,9p -n || echo no-host-share'
@@ -1500,14 +1537,19 @@ runner:
   fetch_timeout: 30s
   fetch_interval: 10s
   report_interval: 1s
+  # wq-204: the golden image's pre-loaded compliance tools (read-only mount below).
+  envs:
+    PP_COMPLIANCE_PRELOAD: /opt/vdh-preload
 cache:
   enabled: false
 container:
   network: ""
   enable_ipv6: false
   privileged: false
-  options: "--add-host=${FORGE_HOST}:${ENVOY_FORGE_IP}"
-  valid_volumes: []
+  # wq-204: /opt/vdh-preload is a path in the job VM (the docker_host below),
+  # root-owned and filled at golden build time; mounted read-only, nothing else.
+  options: "--add-host=${FORGE_HOST}:${ENVOY_FORGE_IP} -v /opt/vdh-preload:/opt/vdh-preload:ro"
+  valid_volumes: ["/opt/vdh-preload"]
   # The VM's dockerd, reached over the ssh-forwarded socket at the same path
   # the VM uses; this is also what job containers get mounted (the VM's own).
   docker_host: "unix:///run/forgejo-runner/docker.sock"
@@ -1619,13 +1661,25 @@ step_firewall() {
   else warn "runner cannot reach envoy-forge ${ENVOY_FORGE_IP}:443 yet (is envoy-forge landed?). Jobs need it (Argus R9)."; fi
 }
 
+# wq-204: sha256 over the golden build script and the base image pin.
+golden_recipe() {
+  { payload_vm_golden_build; printf '%s\n' "$BASE_SHA512"; } | sha256sum | cut -d' ' -f1
+}
+
 step_golden() {
   say "golden VM image"
   local golden=/var/lib/vdh-runner-golden/golden.qcow2 pin=/etc/vdh-runner/golden.sha256
+  # wq-204: the golden image is rebuilt when its recipe changes (the build
+  # script, which carries the cloud-init and pre-load pins, plus the base pin).
+  # The wrapper passes fixed arguments, so --rebuild-golden alone cannot do it.
+  local recipe_file=/etc/vdh-runner/golden.recipe recipe
+  recipe="$(golden_recipe)"
   if (( ! REBUILD_GOLDEN )) && [[ -f "$golden" && -f "$pin" && -f /etc/vdh-runner/vm_known_hosts ]] \
-     && [[ "$(sha256sum "$golden" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$pin")" ]]; then
-    info "present, sha256 matches pin $(cut -c1-16 "$pin")..."; return 0
+     && [[ "$(sha256sum "$golden" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$pin")" ]] \
+     && [[ -f "$recipe_file" && "$(cat "$recipe_file")" == "$recipe" ]]; then
+    info "present, sha256 matches pin $(cut -c1-16 "$pin")..., recipe ${recipe:0:16}..."; return 0
   fi
+  [[ -f "$golden" ]] && info "rebuilding: recipe ${recipe:0:16}... differs from the built one (or no pin)"
   local base=/var/cache/vdh-runner/${BASE_NAME}
   if [[ -f "$base" ]] && [[ "$(sha512sum "$base" | cut -d' ' -f1)" == "$BASE_SHA512" ]]; then info "base image cached, sha512 ok"
   else
@@ -1658,7 +1712,8 @@ step_golden() {
   [[ -n "$kh" ]] || die "VM known_hosts from the build is empty"
   printf '%s\n' "$kh" | write_file /etc/vdh-runner/vm_known_hosts 0644 root:root
   sha256sum "$golden" | cut -d' ' -f1 | write_file "$pin" 0644 root:root
-  info "golden sha256: $(cat "$pin")"
+  printf '%s\n' "$recipe" | write_file "$recipe_file" 0644 root:root
+  info "golden sha256: $(cat "$pin"), recipe ${recipe:0:16}..."
   if (( was_active )); then run systemctl start forgejo-runner-vm.service; fi
   return 0
 }
@@ -1836,6 +1891,7 @@ step_report() {
   info "provision.sh sha256: $(sha256sum "$0" | cut -d' ' -f1)"
   info "forgejo-runner: $(/usr/local/bin/forgejo-runner --version 2>/dev/null || echo missing)"
   info "golden sha256: $(cat /etc/vdh-runner/golden.sha256 2>/dev/null || echo missing)"
+  info "golden recipe: $(cat /etc/vdh-runner/golden.recipe 2>/dev/null || echo missing) (want $(golden_recipe))"
   info "runner registered: $([[ -s /var/lib/forgejo-runner/.runner ]] && echo yes || echo no)"
   info "registration scope expected: org ${RUNNER_SCOPE} (Atlas verifies owner/repo of the runner on the forge)"
   info "job image: ${JOB_IMAGE}"

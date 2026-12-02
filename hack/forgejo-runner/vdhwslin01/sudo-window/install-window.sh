@@ -10,8 +10,8 @@
 # root:root copies, validates the sudoers drop-in with visudo, and starts a
 # 3 h backstop timer that removes the drop-in no matter what.
 set -euo pipefail
-PROV_SHA256=6ac2fe2f5078dca833d3c18431b154822cc78b161fd9d07a4fead641699574a0
-WRAP_SHA256=65b8bdda169858256c49005a58a44f2133b940499044167c9ea580cb326ed09f
+PROV_SHA256=8aafab43ac71a8b16b45bda500911a2432fc7a3de1cd1176a1a8406e88afdac9
+WRAP_SHA256=1ceccd9898994051d0b8f7195a2522bd395a39a5e8433bbfc8662c11aa15d7c2
 DROPIN_SHA256=108c432d900bc4ed877df49877c3407152a4a1bde6fa35c5723eefc1c19b356b
 DROPIN=/etc/sudoers.d/90-agent-provision
 say() { echo "==> $*"; }
