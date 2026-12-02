@@ -6,7 +6,7 @@ SC="${SHELLCHECK:-shellcheck}"
 echo "== shellcheck"
 "$SC" -S style -s bash provision.in.sh provision.sh build.sh src/idle-poweroff.sh src/input-sampler.sh src/vm-dispatch.sh \
   src/vm-golden-build.sh src/initcpio-install-vdh-teamboot.sh tests/idle-poweroff.test.sh tests/idle-poweroff.mutation.sh tests/provision-lock.test.sh tests/input-sampler.test.sh tests/run-all.sh tests/arch-container.sh tests/nft-guard.test.sh tests/nft-kernel.sh tests/sudo-window-container.sh tests/remote-unlock.test.sh tests/user-groups.test.sh tests/sudo-check.test.sh tests/golden-console.test.sh tests/qemu-start.test.sh tests/wq113.test.sh tests/wq204.test.sh \
-  sudo-window/vdh-provision-tonight sudo-window/install-window.sh sudo-window/verify-revoked.sh sudo-window/pin.sh sudo-window/larry/sweep-count.sh mini/make-webhook-id.sh mini/teamkey-pull.sh mini/team-stage.sh owner/owner-session.sh tests/owner-session-container.sh mini/install-waker.sh mini/ha-cap-readback.sh tests/run-in-pod.sh post-run-checks.sh
+  sudo-window/vdh-provision-tonight sudo-window/install-window.sh sudo-window/verify-revoked.sh sudo-window/pin.sh sudo-window/larry/sweep-count.sh mini/make-webhook-id.sh mini/teamkey-pull.sh mini/team-stage.sh owner/owner-session.sh tests/owner-session-container.sh mini/install-waker.sh mini/ha-cap-readback.sh tests/run-in-pod.sh post-run-checks.sh probe/egress-probe.sh
 "$SC" -S style -s sh src/teamboot-shell.sh src/teamboot-record.sh src/nft-guard.sh
 echo "== provision.sh in sync with sources"
 ./build.sh --check
