@@ -47,7 +47,8 @@ spec:
   # Weerbutler (chg-2026-10-07-007, tsk-2026-11-09-955, wq-235): range f715c31..36da6b6 = one commit, Mack's 1b76512
   # cherry-picked unchanged (range-diff "="): new wire weerbutler lands suspend: true, WIRE_MODE=shadow,
   # WIRE_IMAGE=v14-pending; CNP egress DNS, forge :2222, feeds.meteoalarm.org + api.open-meteo.com :443 only;
-  # PVC weerbutler-data 1Gi; ES exchange-key only. Image stays v13 until the v14 build. ARGUS RANGE REVIEW PENDING.
+  # PVC weerbutler-data 1Gi; ES exchange-key only. Image stays v13 until the v14 build. Argus GO with conditions
+  # (C1-C2 now, C3-C6 before unsuspend): ops/evidence/chg-2026-10-07-007/argus-weerbutler-20261203T043326Z.txt.
   # Rollback: branch atlas/2026-12-01-teamregie-flows-read commit f715c31.
   ref:
     branch: atlas/2026-12-03-weerbutler
