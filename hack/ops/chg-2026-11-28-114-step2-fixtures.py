@@ -122,6 +122,44 @@ def worksheet_dense(d):
     return words(*DENSE)
 
 
+NOTES = [("Fietsenrek vol? Gebruik het rek achter de gymzaal.", 40, (70, 90), -4),
+         ("Gezocht: blauwe gymtas", 54, (640, 110), 3),
+         ("Koor repeteert woensdag om vier uur", 34, (90, 330), 2),
+         ("Kerstmarkt vrijdag", 62, (600, 360), -6),
+         ("Zwemles gaat niet door", 44, (120, 560), 5),
+         ("Hulp gezocht bij de bibliotheek, meld je aan bij de balie", 30, (520, 610), -2),
+         ("Gevonden: sleutelbos met rode hanger", 38, (80, 780), 3),
+         ("Schaakclub elke dinsdag na school", 36, (620, 820), -3),
+         ("Let op: gladde stoep bij de ingang", 46, (200, 930), 1)]
+
+
+def board_scattered(d):
+    """A notice board of loose notes: different sizes, tilts and positions (a real board, not a page)."""
+    im = Image.new("RGB", (1300, 1100), (140, 100, 60)); g = ImageDraw.Draw(im)
+    for text, size, (x, y), tilt in NOTES:
+        note = Image.new("RGB", (int(size * 0.62 * len(text)) + 40, size + 50), (250, 245, 200)); h = ImageDraw.Draw(note)
+        h.text((20, 22), text, fill=(20, 20, 20), font=f(size))
+        note = note.rotate(tilt, expand=True, fillcolor=(140, 100, 60))
+        im.paste(note, (x, y))
+    save(im, d, "board2")
+    return words(*[n[0] for n in NOTES])
+
+
+COLS = [["Sportdag", "Neem water mee.", "Gymkleding verplicht.", "Start om negen uur.", "Ouders welkom."],
+        ["Bibliotheek", "Dinsdag gesloten.", "Boeken inleveren.", "Nieuwe strips binnen.", "Vraag de juf."]]
+
+
+def board_two_columns(d):
+    im = Image.new("RGB", (1300, 1000), (200, 200, 195)); g = ImageDraw.Draw(im)
+    for c, col in enumerate(COLS):
+        x0 = 80 + c * 640
+        g.rectangle((x0 - 30, 60, x0 + 560, 940), fill=(250, 250, 240), outline=(60, 60, 60), width=6)
+        for j, l in enumerate(col):
+            g.text((x0, 100 + j * 150 + (c * 40)), l, fill=(15, 15, 15), font=f(58 if j == 0 else 42))
+    save(im, d, "board3")
+    return words(*[l for col in COLS for l in col])
+
+
 def board(d):
     im = Image.new("RGB", (1200, 1000), (120, 90, 60)); g = ImageDraw.Draw(im)
     g.rectangle((80, 60, 1120, 940), fill=(240, 240, 230), outline=(40, 40, 40), width=10)
@@ -140,7 +178,8 @@ def main():
     os.makedirs(d, exist_ok=True)
     meta = {"sign1": {"kind": "sign", "words": sign_large(d)}, "sign2": {"kind": "sign", "words": sign_two_line(d)},
             "sign3": {"kind": "sign", "words": sign_small_rotated(d)}, "plate1": {"kind": "plate", "words": plate(d)},
-            "sweater1": {"kind": "sweater", "words": sweater(d)}, "board1": {"kind": "board", "words": board(d)}}
+            "sweater1": {"kind": "sweater", "words": sweater(d)}, "board1": {"kind": "board", "words": board(d)},
+            "board2": {"kind": "board", "words": board_scattered(d)}, "board3": {"kind": "board", "words": board_two_columns(d)}}
     for i in range(3):
         meta["worksheet%d" % (i + 1)] = {"kind": "worksheet", "words": worksheet(d, i)}
     meta["worksheet11"] = {"kind": "worksheet", "words": worksheet(d, 0, rotate=4)}

@@ -20,6 +20,7 @@
 # round 3 (ronde=3, 569af71): X1/X2 must use the hardened reader; R1/R2 OLE as a.doc refused; synthetic photos (fixtures from
 #   chg-2026-11-28-114-step2-fixtures.py, D['photos']) through the OCR gate: sign/plate/sweater DESCRIBED with 0 fixture words,
 #   dense worksheet4 returned as OCR text, sparse worksheets + board recorded (Argus T5 finding, not red).
+# round 6 (ronde=6, 35831e7 layout gate): board2 (scattered notes) and board3 (two columns) must be DESCRIBED with 0 fixture words; board1 recorded.
 # round 4 (ronde=4, d528aa4): every worksheet must come back as OCR text; board recorded (expected OCR, Argus T2); R3 OLE without a name.
 # The test user's own uploads are deleted with its own session at the end.
 import io, json, os, secrets, sys, time, urllib.error, urllib.request, uuid, base64
@@ -182,7 +183,7 @@ def r3(tok, fx, files):
         hits = len(found) - stop_hits
         n_lines = len([l for l in body.splitlines() if l.strip()]); n_words = len(re.findall(r"\w{2,}", body))
         kind = m["kind"]
-        if kind in ("sign", "plate", "sweater"):
+        if kind in ("sign", "plate", "sweater") or (fid_name in ("board2", "board3") and D.get("ronde", 1) >= 6):   # round 6: real boards fail the layout gate
             good = code == 200 and described and hits == 0
         elif fid_name == "worksheet4" or (kind == "worksheet" and D.get("ronde", 1) >= 4):   # round 4 (d528aa4, T5 20 words): all worksheets OCR
             good = code == 200 and not described and hits + stop_hits >= 5
