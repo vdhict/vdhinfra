@@ -42,6 +42,7 @@ MELDINGEN = {
     'vision_down': 'Het lezen van de bijlage lukt nu niet. Probeer het over een paar minuten nog eens.',
     'unreadable': 'De tekst op deze foto of pagina is niet goed te lezen. Probeer een scherpere foto met goed licht. ' + WAT_WERKT,
     'file_wait': 'Het bestand wordt nog gelezen. Wacht even en stuur je bericht daarna opnieuw.',
+    'oud_office': "Dit bestand is in een oud formaat van Word, Excel of PowerPoint (zoals .doc, .xls of .ppt) en dat kan ik niet lezen. Open het bestand in Word, Excel of PowerPoint, kies 'Opslaan als' en bewaar het als .docx, .xlsx of .pptx. Upload dan dat bestand.",
     'file_failed': 'Het bestand kon niet worden gelezen. ' + WAT_WERKT,
 }
 STANDAARD_MELDING = 'Dit bestand kan ik niet lezen. ' + WAT_WERKT
@@ -158,7 +159,7 @@ def sanitize(data, filename='', max_side=None):
     if not 0 < len(data) <= MAX_BYTES:
         raise Weigering('attachment_size')
     if is_ole(data):
-        raise Weigering('invalid_image')   # F3: an OLE container is refused under any name, with or without olefile in the venv
+        raise Weigering('oud_office')   # F3: an OLE container is refused under any name, with or without olefile in the venv
     from PIL import Image, ImageOps, UnidentifiedImageError
     if is_heif(data):
         # Argus 17-11 (C1): no native HEIC parser inside the open-webui process; phase 2 is separate (Studio, sandboxed).
@@ -197,7 +198,7 @@ def sanitize(data, filename='', max_side=None):
     return out.getvalue()
 
 
-WORKER_REASONS = {'page_limit', 'unreadable', 'invalid_image', 'image_limit', 'image_format', 'heic', 'attachment_size'}
+WORKER_REASONS = {'page_limit', 'unreadable', 'invalid_image', 'image_limit', 'image_format', 'heic', 'attachment_size', 'oud_office'}
 
 
 def worker_reason(error):
@@ -812,7 +813,7 @@ def office_soort(file, path):
             raise Weigering('file_failed')   # Codex 5: an unreadable header of a claimed Office file is a refusal, not a pass
         return None   # ole_weren refuses the unreadable file on the new path
     if oud or (beweerd and kop.startswith(OLE_MAGIC)):
-        raise Weigering('file_failed')       # .xls/.ppt: Open WebUI's reader needs far more memory for them (851 MB measured)
+        raise Weigering('oud_office')       # .xls/.ppt: Open WebUI's reader needs far more memory for them (851 MB measured)
     if not kop.startswith(b'PK') or aantal is None:
         if beweerd:
             raise Weigering('file_failed')
@@ -873,14 +874,14 @@ def ole_weren(file, path):
     meta = getattr(file, 'meta', None) or {}
     ctype = str(meta.get('content_type') or '').split(';')[0].strip().lower()
     if suffix in OLE_BINAIR_EXT or ctype in OLE_BINAIR_CT:
-        raise Weigering('file_failed')
+        raise Weigering('oud_office')
     try:
         with open(path, 'rb') as f:
             kop = f.read(8)
     except OSError:
         raise Weigering('file_failed')   # Codex 5: a header that cannot be read is not checked, so it is not passed on to the own reader
     if kop.startswith(OLE_MAGIC):
-        raise Weigering('file_failed')
+        raise Weigering('oud_office')
 
 
 async def extract_documents(request, loader_config, file, path, user, build_loader):

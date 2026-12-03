@@ -91,6 +91,8 @@ def reason(error):
         return 'page_limit'
     if code == 'ocr_incomplete':
         return 'unreadable'
+    if code == 'oud_office':
+        return 'oud_office'
     if isinstance(error, Weigering) or code in ('invalid_image', 'image_limit', 'image_format', 'attachment_size'):
         return code if code in ('invalid_image', 'image_limit', 'image_format', 'heic', 'attachment_size') else 'invalid_image'
     return 'failed'

@@ -16,6 +16,7 @@ import base64
 import fcntl
 import io
 import json
+import math
 import os
 import platform
 import re
@@ -186,26 +187,51 @@ def zonder_ocr_woorden(text, ocr):
 
 # Layout test of DESIGN-ocr-photo.md round 4 (board versus worksheet). The four rules and their numbers come from the
 # design note; the numbers are PROVISIONAL until Atlas has measured the P4b worksheets and board1 on real Vision output.
-LAYOUT_COLUMN_SHARE = 0.70   # PROVISIONAL (design note): at least this share of the lines have their left edge ...
+LAYOUT_COLUMN_SHARE = 0.70   # Atlas 3 Dec (synthetic only): worksheets 0.91-1.00, boards 0.00-0.11, so 0.70 already separates. At least this share of the lines have their left edge ...
 LAYOUT_COLUMN_TOL = 0.03     # PROVISIONAL (design note): ... within this of the median left edge (one column)
-LAYOUT_HEIGHT_CV = 0.25      # PROVISIONAL (design note): line heights vary less than this (coefficient of variation)
+LAYOUT_HEIGHT_CV = 0.30      # Atlas 3 Dec: the tilted worksheet sits 0.018 under the old 0.25. MEASURED ON SYNTHETIC FIXTURES ONLY, not on real family photos
 LAYOUT_PAGE_AREA = 0.35      # PROVISIONAL (design note): the text bounding box covers at least this share of the image
-LAYOUT_WIDE_GAP = 0.15       # PROVISIONAL (not in the design note, a guess to be measured): a jump in sorted left edges this big is a gap
+LAYOUT_WIDE_GAP = 0.04       # Atlas 3 Dec: pages max 0.013, boards from 0.062. MEASURED ON SYNTHETIC FIXTURES ONLY, not on real family photos. A jump in sorted left edges this big is a gap
 LAYOUT_MAX_GAPS = 1          # PROVISIONAL (design note): at most one wide gap in the left edges
 
 
+# KNOWN RESIDUAL (Atlas 3 Dec, board1): one column of typed text on a board has the layout of a worksheet and still counts as a
+# document; no layout rule separates the two. Accepted, not solved here.
+
+def _boxes_ok(boxes):
+    """The boxes as a list of (x, y, w, h) float tuples, or None when anything is wrong: not a non-empty list, an entry that is not a
+    list of 4 plain numbers (dicts, strings, bools), NaN or infinity, or a value outside the normalised 0 to 1 range."""
+    if not isinstance(boxes, list) or not boxes:
+        return None
+    out = []
+    for b in boxes:
+        if not isinstance(b, (list, tuple)) or len(b) < 4:
+            return None
+        v = b[:4]
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v):
+            return None
+        try:
+            v = tuple(float(x) for x in v)
+        except OverflowError:   # a huge JSON integer
+            return None
+        if not all(math.isfinite(x) and -0.01 <= x <= 1.0 for x in v) or v[0] + v[2] > 1.01 or v[1] + v[3] > 1.01:   # Vision boxes are not clipped: a hair over the edge is fine
+            return None
+        out.append(v)
+    return out
+
+
 def layout_boxes(result):
-    """The line boxes [minX, minY, width, height] (normalised, one per line) of a Vision result, or None when the helper is old."""
-    boxes = result[6] if result and len(result) > 6 else None
-    return boxes if isinstance(boxes, list) and boxes else None
+    """The checked line boxes [minX, minY, width, height] of a Vision result, or None when the helper is old (6 fields) or the boxes are unusable."""
+    return _boxes_ok(result[6]) if result and len(result) > 6 else None
 
 
 def layout_pagina(boxes):
-    """True when the line boxes look like one page of text (one column, even lines, a page-sized text block), not a board or sign."""
-    try:
-        boxes = [tuple(float(v) for v in b[:4]) for b in boxes if len(b) >= 4 and b[2] > 0 and b[3] > 0]
-    except (TypeError, ValueError):
+    """True when the line boxes look like one page of text (one column, even lines, a page-sized text block), not a board or sign.
+    Unusable boxes (see _boxes_ok) are a photo."""
+    boxes = _boxes_ok(boxes)
+    if boxes is None:
         return False
+    boxes = [b for b in boxes if b[2] > 0 and b[3] > 0]
     if len(boxes) < 2:
         return False
     lefts = sorted(b[0] for b in boxes)
@@ -225,11 +251,12 @@ def layout_pagina(boxes):
 
 def document_achtig(result):
     """OCR gate: True when the Vision result (text, conf, low, lines, words, bad[, boxes]) looks like a page of text rather than a photo with a sign in it.
-    Counts first; then, when the helper gave line boxes (7th field), the layout test too. A helper without boxes keeps the old counts-only behaviour."""
+    Counts first; then the layout test on the line boxes (7th field). No usable boxes, also from a helper without them, is a photo."""
     if not (bool(result) and result[3] >= DOC_MIN_LINES and result[4] >= DOC_MIN_WORDS):
         return False
-    boxes = layout_boxes(result)
-    return True if boxes is None else layout_pagina(boxes)
+    if len(result) < 7:
+        return False   # no boxes at all: fail closed, a photo (Argus C4)
+    return layout_pagina(result[6])   # a 7th field that is empty, not a list or malformed is a photo (Argus F-A, F-B, F-C)
 
 
 def neutraliseer(text):
@@ -478,9 +505,7 @@ class StudioReader:
             value = json.loads(done.stdout.decode().strip().splitlines()[-1])
             result = (value['text'], float(value['conf']), int(value.get('low', 0)), int(value['n']),
                       int(value.get('words', 0)), int(value.get('bad', 0)))
-            boxes = value.get('boxes')   # 7th field, only from a helper that prints line boxes; 6 fields stay valid
-            if isinstance(boxes, list) and boxes:
-                result += (boxes,)
+            result += (value.get('boxes'),)   # always 7 fields; a missing key is None   # 7th field kept raw, even empty or malformed: document_achtig then calls it a photo
             self.vision_failures = 0
             return result
         except Exception:

@@ -1,5 +1,5 @@
 {
- "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/server.py from family-ai-cluster 569af71, __init__.py from 09db55d (F3 OLE header refused at upload for ALL family users; Argus 20261201T205931Z), studiemateriaal/core.py from 35831e7 (vocr line boxes as 7th field, layout gate TEST-only with provisional LAYOUT_* thresholds, F1 wide redaction; Argus 20261203T084605Z); base 569af71 (a4fcc07 + 43093b9 P4a-c/P3/P5/T4 + Codex NO-GO repairs 0f3f62c/e9df6f4/793073c/569af71: OCR gate for photos, OCR words scrubbed from descriptions, OLE refused on the new path; per-user switch, test groups only; chg-2026-11-28-114, Argus T1-T5 20261201T144652Z)",
+ "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py, server.py and studiemateriaal/core.py from family-ai-cluster 0b64980 (35831e7 + b3645bb t6 oud_office reason for ALL family users + vocr p13 fail-closed layout gate, WIDE_GAP 0.04 / HEIGHT_CV 0.30 synthetic-measured; Argus 20261203T115131Z + T0 20261203T120915Z)",
  "doel": "land 3 overlay, sha256 per ConfigMap key ('/' encoded as '--'); init container refuses on mismatch",
  "sha256": {
   "open_webui--config.py": "0ab5a98b6b1500177d25c37f5604795267c6df6ca9e9e02f6ecc25a81d957dec",
@@ -17,9 +17,9 @@
   "open_webui--utils--access_control--__init__.py": "f0c4d033fcb1c6829b1d2506d0d54fab3061625db4c8e93b637b0ab8f01f0bd4",
   "open_webui--utils--files.py": "4183622e47f152a0becd6cc2397e009750d14a30444c03ed50cd2c5f0d91711c",
   "open_webui--utils--middleware.py": "0a791bdef3616a9a9dbd27931698418670f612ff84a0aa888c362515c239482b",
-  "service--owui_bijlagen--__init__.py": "bac481ca9dee5921bb8f4daf5c9bc18130ab4dd04000220e35cddff5504d0ac5",
-  "service--owui_bijlagen--server.py": "9596ef981db0f064caf45e63b4cff043ec77187f5b86317376b78d702525238b",
+  "service--owui_bijlagen--__init__.py": "d5d114a3689b42ef9251f41bfa55450b0370000602440a58f88704784ff447ea",
+  "service--owui_bijlagen--server.py": "15cacbe3cedf5e3984b2a4ac625bdec1b974e6d650e164574be5b2896c301353",
   "service--studiemateriaal--__init__.py": "a51eb6cbf23cb8cd48c0b745407c42d17953c1debedaf42da9bb430251af3971",
-  "service--studiemateriaal--core.py": "fd36040b7db744ab7c352d8faf54ee834cf0528a171311cb5b9575dbfe64dd19"
+  "service--studiemateriaal--core.py": "5f29bffc3e6b00cd1bd0bc4a0481c0c79a8a67b4a546ca61721bee23cd54cba1"
  }
 }
