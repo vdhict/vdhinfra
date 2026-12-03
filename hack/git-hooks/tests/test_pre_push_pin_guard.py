@@ -117,6 +117,44 @@ class PrePushPinGuard(unittest.TestCase):
         self.assertEqual(self.push(self.commit("weaken + unpin")), 1, self.out)
         self.assertIn("[origin/main guard", self.out)
 
+    # CI 2026-12-03 06:26Z: on Linux the guard copy sat at /tmp/<dir>/guard.py and crashed on its own --root
+    # default (parents[3]); macOS temp paths are deep enough to hide it. The guard must run at repo depth.
+    def test_guard_runs_at_repo_depth(self):
+        self.write("hack/ops/pin-guard/cluster-wires-pin-guard.py", textwrap.dedent("""\
+            import pathlib, sys
+            f = pathlib.Path(__file__)
+            ok = f.parts[-4:] == ("hack", "ops", "pin-guard", "cluster-wires-pin-guard.py") and len(f.parents) > 3
+            print("PIN-GUARD GREEN (repo): depth probe" if ok else "RED depth probe: " + str(f.parts[-4:]))
+            sys.exit(0 if ok else 1)
+            """))
+        self.assertEqual(self.push(self.commit("depth probe guard")), 0, self.out)
+        self.assertIn("depth probe", self.out)
+
+    # Dry run 2026-12-03 with PATH=/usr/bin first: /usr/bin/python3 imports a user-site PyYAML without -I, was
+    # chosen, and the guard (run with -I) said "PyYAML missing" on a harmless push. The probe must use -I too.
+    def test_yaml_probe_uses_isolated_mode(self):
+        fake = pathlib.Path(self.tmp.name) / "pyfake"
+        fake.write_text("#!/bin/sh\n"
+                        "for a in \"$@\"; do [ \"$a\" = -I ] && { echo 'PIN-GUARD ERROR: PyYAML missing'; exit 2; }; done\n"
+                        "exit 0\n")
+        fake.chmod(0o755)
+        env = dict(os.environ)
+        env.pop("PREPUSH_TEST", None)
+        self.write(f"{SRC}/gitrepository.yaml", gitrepo().replace("30m", "10m"))
+        lsha = self.commit("interval")
+        # not in test mode, so the real candidate list is used, with the fake as "sys.executable"
+        p = subprocess.run([sys.executable, "-I", "-c",
+                            "import sys; sys.executable = sys.argv[1]; sys.argv = [sys.argv[2]]; "
+                            "exec(compile(open(sys.argv[0]).read(), sys.argv[0], 'exec'))", str(fake), str(HELPER)],
+                           input=f"refs/heads/main {lsha} refs/heads/main {self.base}\n", cwd=self.r,
+                           capture_output=True, text=True, env=env, timeout=600)
+        self.assertNotIn("PyYAML missing", p.stdout + p.stderr)
+
+    def test_no_verdict_names_the_cause(self):
+        self.write("hack/ops/pin-guard/cluster-wires-pin-guard.py", 'raise IndexError("probe cause")\n')
+        self.assertEqual(self.push(self.commit("crashing guard")), 1, self.out)
+        self.assertIn("no verdict (IndexError: probe cause)", self.out)
+
     def test_checks_pushed_tree_not_working_tree(self):
         self.write(f"{SRC}/gitrepository.yaml", gitrepo(commit=False))
         red = self.commit("unpin")

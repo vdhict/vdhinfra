@@ -1,0 +1,31 @@
+chg-2026-11-13-002, wq-140 - CI red on c21025ed (run 47050034284, 06:26Z) + Mini hook dry run
+Written 20261203T064119Z by k8s-engineer (Heph) on vdhmini01. Branch wq-140-pin-guard-ci-fix from origin/main c21025ed.
+Not pushed. No secret printed. No client named. The hook is not weaker: every change below is in how the guard is
+started, not in what it checks; red pushes are still refused (dry run 3).
+
+Cause 1 (CI): the helper wrote the guard copy to <tmp>/guard-pushed.py. The guard computes its --root default as
+  Path(__file__).resolve().parents[3] at argparse time. On the Linux runner <tmp> = /tmp/prepush-pin-guard-x, which has
+  3 parents -> IndexError, exit 1, empty stdout -> "exit 1, no verdict" (4 tests). macOS temp paths
+  (/private/var/folders/...) are deep enough, so the Mini was green. Proof: PurePosixPath("/tmp/prepush-pin-guard-x/
+  guard-pushed.py").parents -> 3 entries; parents[3] -> "IndexError 3".
+  Fix: the guard copy is written at repo depth: <tmp>/guard-<label>/hack/ops/pin-guard/cluster-wires-pin-guard.py.
+  "no verdict" now also prints the last stderr line (e.g. the exception), so a runner difference is readable.
+Cause 2 (Mini dry run, found today): with PATH=/usr/bin first, /usr/bin/python3 imports PyYAML from the user site
+  (~/Library/Python/3.9/...) without -I but not with -I. The interpreter probe ran without -I, picked it, and the guard
+  (run with -I) said "PIN-GUARD ERROR: PyYAML missing" on a harmless push -> refused. Fix: probe with -I.
+
+Tests: new test_guard_runs_at_repo_depth, test_no_verdict_names_the_cause, test_yaml_probe_uses_isolated_mode.
+  Red at base (helper from origin/main c21025ed via PREPUSH_PIN_GUARD_PATH): those 3 FAIL, "Ran 13 tests", failures=3.
+  Green now: Mini and HOME=/nonexistent TMPDIR=/tmp: test_pin_guard 53 OK | test_pre_push_pin_guard 13 OK |
+  test_forge_push 44 OK (CI-like skipped=3) | test_forge_push_audit 20 OK | test_forge_inventory 22 OK |
+  hack/git-hooks/test.sh "RESULT: pass=15 fail=0".
+
+Dry runs (scratch worktree, branch scratch/hook-dryrun-20261203 from origin/main, harmless comment added to
+wires/source/kustomization.yaml; NEVER pushed; hook fed the ref line directly, no git push):
+  Installed hook = origin/main (sha256 prefix pre-push bbc81c48ef85, helper d17e55d3773b, both equal to origin/main).
+  1 installed hook, default session PATH: "PIN-GUARD GREEN (repo)" hook_rc=0.
+  2 installed hook, PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin: "PIN-GUARD ERROR: PyYAML missing", rc=1
+    (cause 2). Fixed helper, same PATH: "PIN-GUARD GREEN (repo)" rc=0; default PATH: GREEN rc=0.
+  3 fixed helper, minimal PATH, commit line removed: "RED R1 ... R2 ... R4 ... R6 ..." + "push refused".
+  Until this fix is on origin/main, the installed hook uses the origin/main helper (cause 2 still present there):
+  green from a normal session PATH, refuses from a shell where /usr/bin/python3 comes first.

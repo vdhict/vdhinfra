@@ -53,7 +53,9 @@ def python_with_yaml() -> list[str]:
         cands.append(["uv", "run", "--no-project", "--quiet", "--with", "pyyaml==6.0.2", "python"])
     for c in cands:
         try:
-            if subprocess.run(c + ["-c", "import yaml"], capture_output=True, timeout=180).returncode == 0:
+            # probe with -I exactly as the guard runs: /usr/bin/python3 sees a user-site PyYAML without -I only
+            # (dry run 2026-12-03: picked, then "PIN-GUARD ERROR: PyYAML missing" on a harmless push)
+            if subprocess.run(c + ["-I", "-c", "import yaml"], capture_output=True, timeout=180).returncode == 0:
                 return c
         except (OSError, subprocess.TimeoutExpired):
             continue
@@ -132,7 +134,10 @@ def main() -> int:
             root.mkdir()
             extract(sha, root)
             for label, code in guards:
-                g = pathlib.Path(d) / ("guard-%s.py" % label.replace("/", "-"))
+                # Same depth as in the repo: the guard computes its --root default as parents[3] at parse time,
+                # which raised IndexError for a shallow /tmp/<dir>/guard.py on Linux (CI 2026-12-03 06:26Z).
+                g = pathlib.Path(d) / ("guard-" + label.replace("/", "-")) / GUARD
+                g.parent.mkdir(parents=True)
                 g.write_bytes(code)
                 p = subprocess.run(py + ["-I", str(g), "--root", str(root)], capture_output=True, text=True,
                                    env=env, timeout=300)
@@ -142,8 +147,9 @@ def main() -> int:
                 if p.returncode != 0:
                     red = True
                     if not p.stdout.strip():
-                        print("pre-push pin-guard [%s guard on %s]: exit %d, no verdict" % (label, sha[:12],
-                                                                                            p.returncode))
+                        tail = (p.stderr or "").strip().splitlines()[-1:] or ["-"]
+                        print("pre-push pin-guard [%s guard on %s]: exit %d, no verdict (%s)" % (
+                            label, sha[:12], p.returncode, tail[0][:160]))
     if red:
         sys.stderr.write("pre-push pin-guard: push refused (cluster-wires pin guard not GREEN). Fix the pin; a red "
                          "pin guard on main is an L7 revoke trigger (docs/runbooks/forge-deploy-key-revoke.md). "
