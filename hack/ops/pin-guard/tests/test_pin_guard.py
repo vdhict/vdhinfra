@@ -454,7 +454,7 @@ class Hardening(unittest.TestCase):
 
     def test_g6_ci_failure_opens_alert(self):
         wf = (REPO_ROOT / ".github/workflows/cluster-wires-pin-guard.yml").read_text()
-        self.assertIn("failure()", wf)
+        self.assertIn("needs.pin-guard.result != 'success'", wf)      # failure, timeout or cancel (M2)
         self.assertIn("forge-deploy-key-revoke.md", wf)
         self.assertIn("issues: write", wf)
 
@@ -481,11 +481,34 @@ class Hardening(unittest.TestCase):
         alert = [j for j in jobs.values() if j is not guard_job]
         self.assertEqual(len(alert), 1)
         alert = alert[0]
-        self.assertIn("failure()", str(alert.get("if")))
+        # Argus wq-140 G6 M2: timeout/cancel of the guard job alerts too, not only failure()
+        self.assertIn("always()", str(alert.get("if")))
+        self.assertIn("needs.pin-guard.result != 'success'", str(alert.get("if")))
+        # F1: the guard of the base (push before / PR base) also runs on this tree, after the HEAD guard
+        base = [s for s in steps[gi + 1:] if "base-guard.py" in str(s.get("run", ""))]
+        self.assertEqual(len(base), 1, "no base-guard step")
+        self.assertIn("github.event.before", str(base[0].get("env")))
+        self.assertIn("pull_request.base.sha", str(base[0].get("env")))
         self.assertTrue(alert.get("needs"))
         self.assertEqual(alert.get("permissions"), {"issues": "write"})
         self.assertFalse(any("actions/checkout" in str(s.get("uses", "")) for s in alert["steps"]))
         self.assertIn("forge-deploy-key-revoke.md", str(alert["steps"]))
+
+
+class RenovateF4(unittest.TestCase):
+    """F4 (Argus wq-140 G6): Renovate never updates/automerges the cluster-wires pin. Text-level check (no json5 in
+    stdlib): both rules exist, disable updates, and sit after the last automerge: true (later rules win)."""
+
+    def test_f4_cluster_wires_pin_never_renovated(self):
+        txt = (REPO_ROOT / ".renovaterc.json5").read_text()
+        code = "\n".join(l.split("//", 1)[0] if not l.strip().startswith("//") else "" for l in txt.splitlines())
+        last_auto = code.rfind("automerge: true")
+        for marker in ('matchFileNames: ["kubernetes/main/apps/mypka/wires/**"]', 'matchPackageNames: ["/cluster-wires/i"]'):
+            i = code.find(marker)
+            self.assertGreater(i, last_auto, marker)
+            block = code[code.rfind("{", 0, i):code.find("}", i)]
+            self.assertIn("enabled: false", block)
+            self.assertIn("automerge: false", block)
 
 
 class RealRepo(unittest.TestCase):

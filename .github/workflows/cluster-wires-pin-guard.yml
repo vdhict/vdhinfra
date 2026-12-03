@@ -46,6 +46,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       guard: ${{ steps.guard.outcome }}
+      baseguard: ${{ steps.baseguard.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +60,22 @@ jobs:
       - name: Pin guard (repo, with render)
         id: guard
         run: python hack/ops/pin-guard/cluster-wires-pin-guard.py
+      # F1 (Argus wq-140 G6): also the guard as it was BEFORE this push / at the PR base, on this tree, so a commit
+      # cannot weaken the guard and pass itself (same rule as the pre-push hook). Schedule/dispatch: HEAD is main.
+      - name: Pin guard (base guard on this tree)
+        id: baseguard
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "${BASE:-}" in ""|0000000000000000000000000000000000000000)
+            echo "no base for event ${{ github.event_name }}: HEAD guard only"; exit 0;; esac
+          git cat-file -e "${BASE}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE"
+          if ! git cat-file -e "${BASE}:hack/ops/pin-guard/cluster-wires-pin-guard.py" 2>/dev/null; then
+            echo "base ${BASE} has no pin guard: HEAD guard only"; exit 0
+          fi
+          git show "${BASE}:hack/ops/pin-guard/cluster-wires-pin-guard.py" > "${RUNNER_TEMP}/base-guard.py"
+          python "${RUNNER_TEMP}/base-guard.py" --root "$GITHUB_WORKSPACE"
       - name: Guard tests
         if: ${{ !cancelled() }}
         run: python hack/ops/pin-guard/tests/test_pin_guard.py
@@ -77,7 +94,7 @@ jobs:
 
   alert:
     needs: pin-guard
-    if: failure() && github.event_name != 'pull_request'
+    if: always() && needs.pin-guard.result != 'success' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -88,16 +105,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           GUARD: ${{ needs.pin-guard.outputs.guard }}
+          BASEGUARD: ${{ needs.pin-guard.outputs.baseguard }}
+          RESULT: ${{ needs.pin-guard.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.sha }}
         run: |
-          if [ "$GUARD" = "success" ]; then
-            title="PIN-GUARD CI BROKEN: guard green, a test suite is red (chg-2026-11-13-002)"
-            what="The guard itself is GREEN; a test step failed. Fix the tests today: a red suite hides the next real red."
+          if [ "$GUARD" = "success" ] && { [ "$BASEGUARD" = "success" ] || [ "$BASEGUARD" = "skipped" ]; }; then
+            title="PIN-GUARD CI BROKEN: guard green, a test suite is red or the job did not finish (chg-2026-11-13-002)"
+            what="The guard itself is GREEN; the job result is ${RESULT}. Fix it today: a red suite hides the next real red."
           else
             title="PIN-GUARD RED: L7 revoke trigger for the forge push deploy keys (chg-2026-11-13-002)"
-            what="The guard step is ${GUARD:-unknown}. A red pin guard is an L7 revoke trigger: follow
+            what="Guard step ${GUARD:-not reached}, base guard ${BASEGUARD:-not reached}, job ${RESULT}. A red pin guard is an L7 revoke trigger: follow
           docs/runbooks/forge-deploy-key-revoke.md for every active key in hack/ops/forge-push/deploy-keys.json,
           then fix the pin."
           fi

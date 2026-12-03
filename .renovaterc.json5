@@ -284,6 +284,21 @@
       addLabels: ["renovate/container"],
     },
     {
+      // chg-2026-11-13-002 (Argus wq-140 G6 F4): the cluster-wires commit pin only moves by a reviewed vdhinfra
+      // commit after an Argus range review (L6). Renovate never proposes or automerges it. Must stay BELOW every
+      // automerge rule (later rules win); test: hack/ops/pin-guard/tests/test_pin_guard.py (F4).
+      description: "cluster-wires pin: never updated or automerged by Renovate (reviewed pin bumps only)",
+      matchFileNames: ["kubernetes/main/apps/mypka/wires/**"],
+      enabled: false,
+      automerge: false,
+    },
+    {
+      description: "cluster-wires pin: no package that names the cluster-wires repo, wherever it is",
+      matchPackageNames: ["/cluster-wires/i"],
+      enabled: false,
+      automerge: false,
+    },
+    {
       matchDatasources: ["helm"],
       addLabels: ["renovate/helm"],
     },

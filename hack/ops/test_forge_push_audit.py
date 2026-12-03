@@ -180,6 +180,31 @@ class PinGuardRoute(unittest.TestCase):
         with mock.patch.object(scan, "clone", return_value=False), mock.patch.object(scan, "log"):
             self.assertEqual(scan.main(), 1)
 
+    # F2 (Argus wq-140 G6): a crashed pin_guard_* check is high; other crashes stay low.
+    def test_f2_crashed_pin_guard_check_is_high(self):
+        def boom():
+            raise RuntimeError("x")
+        checks = [("pin_guard_live", boom), ("pin_guard_ci", boom), ("certs", boom)]
+        with mock.patch.object(scan, "scan_checks", return_value=checks, create=True), \
+             mock.patch.object(scan, "load_accepted_risks", return_value=[]), mock.patch.object(scan, "log"):
+            f = scan.run_checks(Path("/nonexistent"))
+        self.assertEqual([x["severity"] for x in f], ["high", "high", "low"])
+
+    # F3: no green guard run on main for 26h = high; an open PIN-GUARD issue older than 24h = high.
+    def test_f3_stale_green_and_old_issue_are_high(self):
+        now = dt.datetime(2026, 12, 3, 6, tzinfo=dt.timezone.utc)
+        fresh = {"updated_at": "2026-12-02T07:00:00Z"}
+        stale = {"updated_at": "2026-12-02T03:59:00Z", "html_url": "u"}
+        f = getattr(scan, "ci_staleness_findings")
+        self.assertEqual(f(fresh, [], now), [])
+        self.assertEqual([x["severity"] for x in f(stale, [], now)], ["high"])
+        self.assertEqual([x["severity"] for x in f(None, [], now)], ["high"])
+        old = {"number": 95, "title": "PIN-GUARD RED: x", "created_at": "2026-11-30T12:10:31Z"}
+        new = {"number": 96, "title": "PIN-GUARD CI BROKEN: x", "created_at": "2026-12-03T01:00:00Z"}
+        other = {"number": 97, "title": "something else", "created_at": "2026-11-01T00:00:00Z"}
+        res = f(fresh, [old, new, other], now)
+        self.assertEqual([(x["severity"], "#95" in x["title"]) for x in res], [("high", True)])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

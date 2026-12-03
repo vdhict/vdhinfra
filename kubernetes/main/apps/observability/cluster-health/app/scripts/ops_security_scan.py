@@ -740,6 +740,48 @@ def ci_pin_guard_findings(latest: dict | None, latest_schedule: dict | None, now
     return out
 
 
+def ci_staleness_findings(last_green: dict | None, open_issues: list[dict], now: dt.datetime) -> list[dict]:
+    """Pure: F3 (Argus wq-140 G6). No green guard run on main for 26h, or an open PIN-GUARD issue older than 24h,
+    is high: 11-30..12-03 the guard was red/skipped for three days and issue #95 sat unread."""
+    out: list[dict] = []
+    ts = (last_green or {}).get("updated_at") or (last_green or {}).get("created_at")
+    if not ts:
+        out.append(_sev_finding("pin guard CI: no green run on main found", "high", PIN_GUARD_WORKFLOW,
+                                "GitHub lists no successful run on main",
+                                f"get the guard green on main; a guard that does not run guards nothing ({REVOKE_RUNBOOK})"))
+    else:
+        age = now - dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if age > dt.timedelta(hours=26):
+            out.append(_sev_finding("pin guard CI: no green run on main for 26h", "high", PIN_GUARD_WORKFLOW,
+                                    f"last green run {ts} ({last_green.get('html_url', '?')})",
+                                    f"get the guard green on main today; until then treat as red ({REVOKE_RUNBOOK})"))
+    for i in open_issues or []:
+        if not str(i.get("title", "")).startswith("PIN-GUARD") or i.get("pull_request"):
+            continue
+        opened = dt.datetime.fromisoformat(str(i.get("created_at")).replace("Z", "+00:00"))
+        if now - opened > dt.timedelta(hours=24):
+            out.append(_sev_finding(f"pin guard CI: issue #{i.get('number')} open for more than 24h", "high",
+                                    PIN_GUARD_WORKFLOW, f"{i.get('title', '')[:120]} (opened {i.get('created_at')})",
+                                    f"act on the issue: fix the cause or follow {REVOKE_RUNBOOK}, then close it"))
+    return out
+
+
+def _gh_get(url: str):
+    headers = {"Accept": "application/vnd.github+json"}
+    tok = mint_installation_token()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if tok and e.code in (403, 404):        # app token without that permission: public repo, read anonymously
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": headers["Accept"]}),
+                                        timeout=20) as r:
+                return json.load(r)
+        raise
+
+
 def _gh_runs(params: str) -> dict | None:
     url = f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/{PIN_GUARD_WORKFLOW}/runs?{params}"
     headers = {"Accept": "application/vnd.github+json"}
@@ -754,7 +796,10 @@ def _gh_runs(params: str) -> dict | None:
 def check_pin_guard_ci() -> list[dict]:
     latest = _gh_runs("branch=main&status=completed&per_page=1")
     sched = _gh_runs("event=schedule&per_page=1")
-    return ci_pin_guard_findings(latest, sched, dt.datetime.now(dt.timezone.utc))
+    green = _gh_runs("branch=main&status=success&per_page=1")
+    issues = _gh_get(f"https://api.github.com/repos/{GITHUB_REPO}/issues?state=open&per_page=100") or []
+    now = dt.datetime.now(dt.timezone.utc)
+    return ci_pin_guard_findings(latest, sched, now) + ci_staleness_findings(green, issues, now)
 
 
 def parse_forge_log(entries: list[tuple[float, str]]) -> list[dict]:
@@ -1043,7 +1088,8 @@ def run_checks(workdir: Path) -> list[dict]:
             log(f"argus: {name} crashed: {e}")
             all_findings.append({
                 "title": f"argus check {name} crashed",
-                "severity": "low",
+                # F2 (Argus wq-140 G6): a crashed pin-guard check is a guard that did not run = high
+                "severity": "high" if name.startswith("pin_guard") else "low",
                 "target": "argus",
                 "evidence": str(e)[:200],
                 "remediation": "inspect Argus logs",

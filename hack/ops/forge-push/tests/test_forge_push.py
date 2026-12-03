@@ -538,6 +538,11 @@ class RealClientFilter(PushBase):
         (v2 / "sentinel").write_text(sentinel + "\n")
         (v2 / "client-terms.sha256").write_text(cf.render(digests))
         self.v2 = v2
+        # the copied ops CLI lints with this same real loader: give it its OWN copy of the synthetic keyed list, so a
+        # test that moves the push script's list away still gets its refusal line written (Argus wq-140 G6 M1)
+        lint = self.t / "ops-lint-v2"
+        shutil.copytree(v2, lint)
+        os.environ["OPS_LINT_CLIENT_TERMS"] = str(lint / "client-terms.sha256")
 
     def test_real_present_no_hits_allows(self):
         self.assertEqual(self.push_default_terms(self.home), 0, self.out)
