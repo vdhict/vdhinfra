@@ -51,7 +51,7 @@ spec:
           securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 0, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
           containers:
             - name: e2e
-              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:7d7a9228a656a2aa69025d84bc870f6001af7e1f78a9fe973a79bad5a489f30b
+              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:b33911ed5e9740194c93f3c57cfd9c1c646880cba01dea6a07babdc7b0a581a5
               args: ["--set", "nightly"]
               env:
                 - {name: E2E_SECRETS_DIR, value: /secrets}
