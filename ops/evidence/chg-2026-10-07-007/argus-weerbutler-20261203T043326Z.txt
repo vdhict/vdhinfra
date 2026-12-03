@@ -1,0 +1,67 @@
+Argus range review, cluster-wires f715c31..36da6b68 (weerbutler), chg-2026-10-07-007, tsk-2026-11-09-955
+Stamp 20261203T043326Z (date -u). Read-only. Reviewer: security-engineer (Argus).
+
+VERDICT: GO with conditions (pin now, suspended); unsuspend gated on C3-C6 below.
+
+Identity
+- git rev-parse 36da6b68^{tree} = 2950e2f0fc56...; bf46e8f^{tree} = 2950e2f0fc56... (identical; Mack's rebase).
+- One commit, 12 files +150 -9 (git diff --stat).
+- Tests re-run by Argus on git archive 36da6b68 (scratch): "Ran 169 tests ... OK". (Local checkout HEAD is
+  4a41b684, not 36da6b6; Argus did not use it for the verdict.)
+- vdhinfra 521c8be2: only gitrepository.yaml changes; branch atlas/2026-12-03-weerbutler, commit 36da6b6872400a34....
+
+Findings
+F1 egress OK. networkpolicy.yaml is apiVersion cilium.io/v2 kind CiliumNetworkPolicy. It has no 0.0.0.0/0 and
+   no toCIDR. Egress is: DNS to kube-dns :53 (dns matchPattern "*" is visibility only); forgejo pod :2222;
+   toFQDNs matchName feeds.meteoalarm.org + api.open-meteo.com on TCP 443. It matches pka-weerbutler cd46a4d
+   core.py:15 ALLOWED_HOSTS. The code allows https only, an allowed host only and :443 only, and follows no
+   redirect that leaves the list (core.py:42,53). There is no push host (ntfy) while in shadow (C1 respected).
+   The tenant CCNP boundary still applies underneath.
+F2 low (cosmetic). CNP spec.description says "Transitous and OSRM on 443": stale, copied from trip-autopilot.
+   The text has no effect on enforcement but misleads the reader.
+F3 note (pre-existing, not introduced here). exchange-key is the shared exchange-rw deploy key
+   (make-secrets.sh:68). It is used by voetbal, tennis, ortho, school, travel-vdh, trip-autopilot and now
+   weerbutler. Any wire pod can write and rewrite the whole exchange repo, including other wires' reports.
+   weerbutler adds one more holder and grants no new privilege. The ES pulls exactly one key from item
+   cluster-wires via onepassword-mypka (the mypka-cluster vault). No third-party credential, and
+   SECRET_FILES_BY_REPO["pka-weerbutler"] = {}.
+F4 runner change OK. wire_run.py adds only one SYNCS entry and one SECRET_FILES_BY_REPO entry ({}). The
+   other wires' entries are untouched, and the new tests pin the shadow plan as dry (no --no-dry-run). The
+   regression risk to the other wires is nil, and the full suite is green. In the Containerfile, the loops
+   gain pka-weerbutler (pip --require-hashes --no-deps), plus its own tests, trace and the shadow guard_probe
+   at image test stage.
+F5 sources.lock OK. pka-weerbutler is pinned to full SHA cd46a4df3af0589a6aca7a087630943891902a49 (an object
+   present in the local repo). requirements.lock is "standard library only", so there is no third-party
+   supply chain. sync.py:25 subprocess.run(argv) is used only for the notify path, and that path runs only
+   when mode == 'live' (sync.py:43,73,80,91).
+F6 pod hardening OK, inherited from deploy/template: runAsNonRoot uid/gid 10001, seccomp RuntimeDefault,
+   allowPrivilegeEscalation false, readOnlyRootFilesystem, drop ALL, automountServiceAccountToken false,
+   backoffLimit 0, activeDeadlineSeconds 1800, concurrencyPolicy Forbid, secrets projected 0440 read-only.
+   Ingress stays default-deny (platform-default-deny).
+F7 what lands now: CronJob weerbutler suspend:true; ConfigMap weerbutler-config (shadow, WIRE_IMAGE=v14-pending,
+   informational only); CNP; PVC weerbutler-data 1Gi rook-ceph-block with prune disabled (it survives a
+   rollback and stays as an orphan); ES weerbutler-secrets, which materialises the exchange key as a
+   Secret in mypka now. The image pin in deploy/kustomization.yaml is unchanged (v13), and v13 has no
+   pka-weerbutler venv. An accidental unsuspend on v13 would fail with an unknown-unit error and could not
+   reach the network beyond its CNP. Nothing runs until unsuspend.
+
+Conditions
+(a) Pushing the pin now (suspended):
+ C1 Post-check after Flux reconciles from main: CronJob weerbutler .spec.suspend == true; CNP Valid; ES Ready;
+    PVC Bound; zero pods labelled app.kubernetes.io/name=weerbutler. If any check fails, roll back
+    automatically (revert 521c8be2).
+ C2 Change the gitrepository.yaml comment from "ARGUS RANGE REVIEW PENDING" to cite this file before the
+    push, or in the same push.
+(b) Unsuspending with v14:
+ C3 v14 is built from a sources.lock with pka-weerbutler at cd46a4d (or a re-reviewed SHA). The --target test
+    stage must be green: its own tests, trace, and the guard_probe in shadow. The image is pinned by digest
+    in deploy/kustomization.yaml, and WIRE_IMAGE is set to the matching tag.
+ C4 Unsuspend in shadow only (WIRE_MODE=shadow). The first run's Hubble/DNS log must show egress only to the
+    two FQDNs plus forge:2222 and nothing else, with zero sends.
+ C5 Fix the F2 description text in the same or an earlier commit.
+ C6 The live cutover (ntfy.sh egress plus alert.env) is a separate commit with its own Argus review, as
+    stated in the CNP and test_tenant_tree comments.
+Recommendation (not blocking): split exchange-key per wire, or protect per-wire paths on the exchange repo (F3).
+
+Client-term check: run on this file before logging (see change-log event).
+— Argus

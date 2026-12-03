@@ -1,0 +1,34 @@
+chg-2026-10-07-007 / tsk-2026-11-09-955 / wq-235 -- weerbutler 1b76512 onto f715c31 (k8s-engineer, measured 2026-12-03T04:31:03Z UTC)
+Scratch only. Nothing pushed, no cluster writes.
+
+Bundle: ~/mypka-handoff/2026-11-17/huishouden/weerbutler-v14-rebase/cluster-wires-weerbutler-rebase.bundle
+  sha256 6e076b73ac5456fc5fe7c324aa48a471a5de750201f36eb33e1f583b84684200 (= SHA256SUMS, = 17-11 entry)
+  git bundle verify: ok, prerequisite 73c860ad; head refs/heads/weerbutler/v14-rebase-73c860a = 1b7651285190
+
+Cherry-pick 1b76512 onto f715c310b7ba (live pin on vdhinfra main): conflict-free.
+  result atlas/2026-12-03-weerbutler = 36da6b6872400a34bd6311d2c20f81638147e919 (descends from f715c31)
+  git range-diff 73c860a..1b76512 f715c31..36da6b6: "1: 1b76512 = 1: 36da6b6" (patch identical)
+  tree 2950e2f0 == tree of mack/2026-12-02-weerbutler-f715c31 bf46e8f (Mack's own rebase of 02-12, identical content)
+  12 files, +150 -9: deploy/kustomization.yaml, deploy/wires/weerbutler/{kustomization,cron-weerbutler/kustomization,
+  externalsecret,networkpolicy,pvc}.yaml, docs/classification.md, image/Containerfile, image/sources.lock,
+  runner/wire_run.py, tests/test_tenant_tree.py, tests/test_wire_run.py
+
+Tests (macOS host, python3 3.15.2, node 22.23.5, kustomize 5.8.0, kubeconform 0.7.0 via mise):
+  python3 -m unittest discover -s tests -t .  on 36da6b6: Ran 169, OK   (baseline f715c31: Ran 167, OK)
+  node --test tests/*.test.mjs: 5 pass, 0 fail
+  bin/validate: exit 0
+  pka-weerbutler cd46a4d (sources.lock pin) own tests: Ran 23, OK; bin/trace ok; hosts in code: api.open-meteo.com, feeds.meteoalarm.org
+  Not run: podman --target test image build (no podman on this host); belongs to the v14 build.
+
+What lands: CronJob weerbutler (suspend true, 07:30/15:30/20:30), ConfigMap weerbutler-config (WIRE_MODE=shadow,
+  WIRE_IMAGE=v14-pending), CNP wire-weerbutler-egress (DNS, forge 2222, 2 FQDNs on 443), PVC weerbutler-data 1Gi
+  rook-ceph-block (prune disabled), ES weerbutler-secrets (exchange-key from item cluster-wires only).
+  Image pin unchanged (cluster-wires v13 index 3bf1cee4): v13 has no pka-weerbutler venv -> v14 image build needed
+  before unsuspend. Cosmetic: CNP description still says "Transitous and OSRM" (copy from trip-autopilot).
+
+vdhinfra pin-bump (local branch, not pushed): feat/weerbutler-pin-36da6b6 = 521c8be2811b on origin/main,
+  gitrepository.yaml ref atlas/2026-12-03-weerbutler @ 36da6b6; yamllint ok, kustomize build ok.
+Canary: Flux mypka-wires Ready on 36da6b6; CronJob suspended, CNP/PVC/ES Ready; no weerbutler pods.
+Rollback: pin back to f715c31 on atlas/2026-12-01-teamregie-flows-read (git revert + Flux).
+Review: Argus range review f715c31..36da6b6 required (new wire, new FQDN egress, new PVC/ES) per the pin rule
+  in gitrepository.yaml and AGR-109 one review per new service. None found in changes.jsonl.
