@@ -425,7 +425,7 @@ while true; do
 done
 VDH_PAYLOAD_EOF
 }
-# --- from src/vm-golden-build.sh (sha256 1a15a8bb8ec717bc)
+# --- from src/vm-golden-build.sh (sha256 fde97eb065b6db90)
 payload_vm_golden_build() {
 cat <<'VDH_PAYLOAD_EOF'
 #!/usr/bin/env bash
@@ -470,6 +470,15 @@ SEMGREP_RULES_COMMIT=a84ff9cc2453ca91d581380de4b8b3f272f6f4be
 SEMGREP_RULES_URL="https://github.com/semgrep/semgrep-rules/archive/${SEMGREP_RULES_COMMIT}.tar.gz"
 SEMGREP_RULES_SHA256=b227c2d234ffd9c84c4dbd6619a5897a7192637c141baeace3bfc37b0715a887
 SEMGREP_RULES_TREE_SHA256=19ebf9085065cbcbca7fb218de3715cf65de76c8425d0c920b74765237db898a
+# syft (wq-249/wq-260, chg-2026-10-05-031 run 511 sbom "fetch failed"): passkey-point
+# 22ce31f scripts/compliance/tool-preload.ts reads PP_COMPLIANCE_PRELOAD/
+# syft_<version>_linux_amd64.tar.gz, the unmodified release asset; the pin must
+# equal compliance/compliance.yaml tool.syft linux_amd64 (and the upstream
+# syft_1.54.0_checksums.txt). Archive, not unpacked here: mode 0644.
+SYFT_VERSION=1.54.0
+SYFT_FILE="syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+SYFT_URL="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/${SYFT_FILE}"
+SYFT_SHA256=54a87372498168b2d033e876fd41fa4e8035b872699e525a57046e1f2f09c860
 
 # Pass 1 is good only if the serial console shows exactly one of each marker,
 # in this order by line number: GRUB "Booting" < kernel banner < cloud-init
@@ -534,15 +543,16 @@ qemu_died() { # qemu_died <pid> <console log>
   tail -c 2000 "$con" 2>/dev/null | tr -cd '\11\12\15\40-\176'; echo
 }
 # wq-204: the pass 2 answer of
-#   stat -c '%U:%G %a' DIR OSV RULES && sha256sum OSV RULES
-# must be exactly five lines: the dir root:root 755, osv-scanner root:root 755,
-# the rules archive root:root 644, "<OSV_SHA256>  <OSV>" and
-# "<SEMGREP_RULES_SHA256>  <RULES>". Anything else (missing, other owner or
-# mode, other hash, extra lines) is RED.
+#   stat -c '%U:%G %a' DIR OSV RULES SYFT && sha256sum OSV RULES SYFT
+# must be exactly seven lines: the dir root:root 755, osv-scanner root:root 755,
+# the rules archive root:root 644, the syft archive root:root 644,
+# "<OSV_SHA256>  <OSV>", "<SEMGREP_RULES_SHA256>  <RULES>" and
+# "<SYFT_SHA256>  <SYFT>". Anything else (missing, other owner or mode, other
+# hash, extra lines) is RED.
 SEMGREP_RULES_FILE="semgrep-rules-${SEMGREP_RULES_COMMIT}.tar.gz"
 preload_ok() { # preload_ok <ssh output>
   local want
-  want="root:root 755"$'\n'"root:root 755"$'\n'"root:root 644"$'\n'"${OSV_SHA256}  ${PRELOAD_DIR}/osv-scanner_linux_amd64"$'\n'"${SEMGREP_RULES_SHA256}  ${PRELOAD_DIR}/${SEMGREP_RULES_FILE}"
+  want="root:root 755"$'\n'"root:root 755"$'\n'"root:root 644"$'\n'"root:root 644"$'\n'"${OSV_SHA256}  ${PRELOAD_DIR}/osv-scanner_linux_amd64"$'\n'"${SEMGREP_RULES_SHA256}  ${PRELOAD_DIR}/${SEMGREP_RULES_FILE}"$'\n'"${SYFT_SHA256}  ${PRELOAD_DIR}/${SYFT_FILE}"
   [[ "$1" == "$want" ]]
 }
 if [[ "${1:-}" == --check-console ]]; then
@@ -605,6 +615,8 @@ runcmd:
   - [sh, -c, "echo '${OSV_SHA256}  ${PRELOAD_DIR}/.osv.part' | sha256sum -c - && chmod 0755 ${PRELOAD_DIR}/.osv.part && mv -f ${PRELOAD_DIR}/.osv.part ${PRELOAD_DIR}/osv-scanner_linux_amd64"]
   - [curl, -fsSL, --proto, "=https", --retry, "3", -o, ${PRELOAD_DIR}/.semgrep-rules.part, "${SEMGREP_RULES_URL}"]
   - [sh, -c, "echo '${SEMGREP_RULES_SHA256}  ${PRELOAD_DIR}/.semgrep-rules.part' | sha256sum -c - && chmod 0644 ${PRELOAD_DIR}/.semgrep-rules.part && mv -f ${PRELOAD_DIR}/.semgrep-rules.part ${PRELOAD_DIR}/${SEMGREP_RULES_FILE}"]
+  - [curl, -fsSL, --proto, "=https", --retry, "3", -o, ${PRELOAD_DIR}/.syft.part, "${SYFT_URL}"]
+  - [sh, -c, "echo '${SYFT_SHA256}  ${PRELOAD_DIR}/.syft.part' | sha256sum -c - && chmod 0644 ${PRELOAD_DIR}/.syft.part && mv -f ${PRELOAD_DIR}/.syft.part ${PRELOAD_DIR}/${SYFT_FILE}"]
   - [touch, /etc/cloud/cloud-init.disabled]
   - [fstrim, -av]
 power_state:
@@ -680,10 +692,10 @@ sshv 'docker -H unix:///run/forgejo-runner/docker.sock info --format "{{.ServerV
 # wq-204: the pre-loaded osv-scanner (root, 0755) and semgrep-rules archive
 # (root, 0644) are present and their sha256 are the pins. Anything else is RED
 # (fail closed, no golden).
-pre="$(sshv "stat -c '%U:%G %a' ${PRELOAD_DIR} ${PRELOAD_DIR}/osv-scanner_linux_amd64 ${PRELOAD_DIR}/${SEMGREP_RULES_FILE} && sha256sum ${PRELOAD_DIR}/osv-scanner_linux_amd64 ${PRELOAD_DIR}/${SEMGREP_RULES_FILE}")" \
-  || { log "FAIL: pre-loaded osv-scanner or semgrep-rules missing in ${PRELOAD_DIR}"; exit 1; }
+pre="$(sshv "stat -c '%U:%G %a' ${PRELOAD_DIR} ${PRELOAD_DIR}/osv-scanner_linux_amd64 ${PRELOAD_DIR}/${SEMGREP_RULES_FILE} ${PRELOAD_DIR}/${SYFT_FILE} && sha256sum ${PRELOAD_DIR}/osv-scanner_linux_amd64 ${PRELOAD_DIR}/${SEMGREP_RULES_FILE} ${PRELOAD_DIR}/${SYFT_FILE}")" \
+  || { log "FAIL: pre-loaded osv-scanner or semgrep-rules or syft missing in ${PRELOAD_DIR}"; exit 1; }
 if ! preload_ok "$pre"; then log "FAIL: pre-load check: ${pre//$'\n'/; }"; exit 1; fi
-log "pre-load ok: osv-scanner ${OSV_VERSION} linux_amd64 sha256 ${OSV_SHA256:0:16}..., semgrep-rules ${SEMGREP_RULES_COMMIT:0:12} sha256 ${SEMGREP_RULES_SHA256:0:16}... (rule tree ${SEMGREP_RULES_TREE_SHA256:0:16}..., checked by passkey-point)"
+log "pre-load ok: osv-scanner ${OSV_VERSION} linux_amd64 sha256 ${OSV_SHA256:0:16}..., semgrep-rules ${SEMGREP_RULES_COMMIT:0:12} sha256 ${SEMGREP_RULES_SHA256:0:16}... (rule tree ${SEMGREP_RULES_TREE_SHA256:0:16}..., checked by passkey-point), syft ${SYFT_VERSION} sha256 ${SYFT_SHA256:0:16}..."
 # vsock = virtio device id 0x0013. The /dev/vsock node is NOT a probe: the
 # guest kernel creates it without any vsock device (wq-113).
 sshv 'ls /sys/bus/virtio/devices | wc -l; findmnt -t virtiofs,9p -n || echo no-host-share'
