@@ -1013,14 +1013,64 @@ def post_summary_to_ha(chg: str, findings_by_sev: dict, repo_url_base: str) -> N
         log(f"argus: HA notify failed: {e}")
 
 
+def scan_checks(workdir: Path) -> list:
+    """(name, fn) of every posture check, in run order."""
+    return [
+        ("gitleaks", lambda: check_gitleaks(workdir)),
+        ("admin_rbac", check_admin_rbac),
+        ("exposed_services", check_exposed_services),
+        ("certs", check_certs),
+        ("ha_tokens", lambda: check_ha_tokens(workdir)),
+        ("cursus_gast_access", lambda: check_cursus_gast_access(workdir)),
+        ("teamregie_authelia_rules", check_teamregie_authelia_rules),
+        ("teamregie_forged_header", check_teamregie_forged_header),
+        ("pin_guard_live", lambda: check_pin_guard_live(workdir)),
+        ("pin_guard_ci", check_pin_guard_ci),
+        ("forge_push_audit", lambda: check_forge_push_audit(workdir)),
+        ("forge_inventory", lambda: check_forge_inventory(workdir)),
+    ]
+
+
+def run_checks(workdir: Path) -> list[dict]:
+    all_findings: list[dict] = []
+    for name, fn in scan_checks(workdir):
+        log(f"argus: check {name}")
+        try:
+            results = fn()
+            log(f"argus: {name} -> {len(results)} finding(s)")
+            all_findings.extend(results)
+        except Exception as e:  # noqa: BLE001
+            log(f"argus: {name} crashed: {e}")
+            all_findings.append({
+                "title": f"argus check {name} crashed",
+                "severity": "low",
+                "target": "argus",
+                "evidence": str(e)[:200],
+                "remediation": "inspect Argus logs",
+                "owner_agent": "k8s-engineer",
+            })
+    return apply_accepted_risks(all_findings, load_accepted_risks(workdir))
+
+
 def main() -> int:
+    """Exit 1 (Job Failed -> KubeJobFailed) when the scan could not run or could not record its result.
+    Before 2026-12-03 both paths returned 0: from 2026-12-01 every run stopped at `change new` (ops/ops term lint,
+    wq-201, has no lists in the pod) and the live pin guard (G5) silently did not run for three days."""
     workdir = Path(tempfile.mkdtemp(prefix="argus-"))
     try:
         if not clone(workdir):
-            return 0
+            log("argus: SCAN NOT RUN: clone failed")
+            return 1
         chg = ops_change_new("sec.posture_scan", "low", workdir, "daily posture scan")
         if not chg:
-            return 0
+            # Run the checks anyway: the findings matter more than the record. Unrecorded = loud.
+            all_findings = run_checks(workdir)
+            highs = [f for f in all_findings if f["severity"] in ("critical", "high")]
+            for f in highs:
+                log(f"argus: UNRECORDED {f['severity']} finding: {f['title']}")
+            log(f"argus: SCAN RESULT NOT RECORDED (change new failed): {len(all_findings)} finding(s), "
+                f"{len(highs)} high/critical; exit 1")
+            return 1
         log(f"argus: opened {chg}")
         ops_event(chg, "planned", {
             "files": [],
@@ -1028,40 +1078,7 @@ def main() -> int:
             "validation_plan": "findings appended as events; high-sev opens incidents",
         }, repo=workdir)
 
-        all_findings: list[dict] = []
-        for name, fn in [
-            ("gitleaks", lambda: check_gitleaks(workdir)),
-            ("admin_rbac", check_admin_rbac),
-            ("exposed_services", check_exposed_services),
-            ("certs", check_certs),
-            ("ha_tokens", lambda: check_ha_tokens(workdir)),
-            ("cursus_gast_access", lambda: check_cursus_gast_access(workdir)),
-            ("teamregie_authelia_rules", check_teamregie_authelia_rules),
-            ("teamregie_forged_header", check_teamregie_forged_header),
-            ("pin_guard_live", lambda: check_pin_guard_live(workdir)),
-            ("pin_guard_ci", check_pin_guard_ci),
-            ("forge_push_audit", lambda: check_forge_push_audit(workdir)),
-            ("forge_inventory", lambda: check_forge_inventory(workdir)),
-        ]:
-            log(f"argus: check {name}")
-            try:
-                results = fn()
-                log(f"argus: {name} -> {len(results)} finding(s)")
-                all_findings.extend(results)
-            except Exception as e:  # noqa: BLE001
-                log(f"argus: {name} crashed: {e}")
-                all_findings.append({
-                    "title": f"argus check {name} crashed",
-                    "severity": "low",
-                    "target": "argus",
-                    "evidence": str(e)[:200],
-                    "remediation": "inspect Argus logs",
-                    "owner_agent": "k8s-engineer",
-                })
-
-        # Apply accepted-risk suppressions BEFORE counting and incident creation
-        risks = load_accepted_risks(workdir)
-        all_findings = apply_accepted_risks(all_findings, risks)
+        all_findings = run_checks(workdir)
 
         by_sev: dict = {}
         suppressed = 0

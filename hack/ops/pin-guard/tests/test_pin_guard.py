@@ -458,6 +458,35 @@ class Hardening(unittest.TestCase):
         self.assertIn("forge-deploy-key-revoke.md", wf)
         self.assertIn("issues: write", wf)
 
+    # wq-140 2026-12-03: 11-30..12-03 a forge-push test regression made every run red and SKIPPED the guard step,
+    # so two pin bumps were never guard-checked; and issues: write was job-wide next to a persisted checkout token
+    # (Argus wq-140 G6 note). Red at base: guard step last without !cancelled(), top-level issues: write.
+    def test_g6_workflow_guard_never_skipped_and_least_privilege(self):
+        import yaml
+        wf = yaml.safe_load((REPO_ROOT / ".github/workflows/cluster-wires-pin-guard.yml").read_text())
+        self.assertNotIn("issues", wf.get("permissions") or {}, "issues: write must not be workflow-wide")
+        jobs = wf["jobs"]
+        guard_job = next(j for j in jobs.values() if any("cluster-wires-pin-guard.py" in str(s.get("run", ""))
+                                                         for s in j["steps"]))
+        self.assertNotIn("issues", guard_job.get("permissions") or {})
+        steps = guard_job["steps"]
+        for s in steps:
+            if "actions/checkout" in str(s.get("uses", "")):
+                self.assertIs((s.get("with") or {}).get("persist-credentials"), False)
+        gi = next(i for i, s in enumerate(steps) if "cluster-wires-pin-guard.py" in str(s.get("run", "")))
+        for s in steps[gi + 1:]:
+            self.assertIn("!cancelled()", str(s.get("if", "")), f"step {s.get('name')} would skip after a red")
+        for s in steps[:gi]:
+            self.assertNotIn("tests/", str(s.get("run", "")), "a test step before the guard can skip the guard")
+        alert = [j for j in jobs.values() if j is not guard_job]
+        self.assertEqual(len(alert), 1)
+        alert = alert[0]
+        self.assertIn("failure()", str(alert.get("if")))
+        self.assertTrue(alert.get("needs"))
+        self.assertEqual(alert.get("permissions"), {"issues": "write"})
+        self.assertFalse(any("actions/checkout" in str(s.get("uses", "")) for s in alert["steps"]))
+        self.assertIn("forge-deploy-key-revoke.md", str(alert["steps"]))
+
 
 class RealRepo(unittest.TestCase):
     def test_this_checkout_is_green(self):

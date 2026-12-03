@@ -152,6 +152,34 @@ class PinGuardRoute(unittest.TestCase):
             with mock.patch.object(scan, "run", return_value=mock.Mock(returncode=0, stdout="GREEN", stderr="")):
                 self.assertEqual(scan.check_pin_guard_live(ROOT), [])
 
+    # G5 (wq-140, 2026-12-03): from 2026-12-01 every scheduled scan stopped at `change new` (ops/ops term lint
+    # without lists in the pod), skipped the live pin guard and still exited 0. Red at base: main() returned 0
+    # and never ran a check.
+    def _main_with(self, chg, live):
+        calls = []
+        def live_check():
+            calls.append("pin_guard_live")
+            return live
+        checks = [("pin_guard_live", live_check), ("other", lambda: [])]
+        with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "ops_change_new", return_value=chg), \
+             mock.patch.object(scan, "scan_checks", return_value=checks, create=True), \
+             mock.patch.object(scan, "load_accepted_risks", return_value=[]), \
+             mock.patch.object(scan, "log"):
+            return scan.main(), calls
+
+    def test_g5_unrecorded_scan_still_runs_live_guard_and_fails_loud(self):
+        red = scan.pin_guard_findings(1, "RED V2 live x", "live")
+        rc, calls = self._main_with(None, red)
+        self.assertEqual(calls, ["pin_guard_live"])
+        self.assertEqual(rc, 1)
+        rc, calls = self._main_with(None, [])
+        self.assertEqual((rc, calls), (1, ["pin_guard_live"]))     # unrecorded is never a quiet success
+
+    def test_g5_clone_failure_fails_loud(self):
+        with mock.patch.object(scan, "clone", return_value=False), mock.patch.object(scan, "log"):
+            self.assertEqual(scan.main(), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

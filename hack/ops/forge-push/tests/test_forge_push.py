@@ -116,6 +116,16 @@ class PushBase(unittest.TestCase):
         (t / "bin").mkdir()
         (t / "bin" / "client_filter.py").write_text(FAKE_FILTER)
         (t / "terms").write_text("fake term file\n")
+        # ops/ops lints every event for client/family terms since wq-201 and fails closed without its lists
+        # (CI red from 2026-11-30, the pin guard step was skipped behind it). Give the copied CLI synthetic lists.
+        (t / "hack" / "git-hooks").mkdir(parents=True)
+        (t / "hack" / "git-hooks" / "owner-allow.txt").write_text("zqxownertoken\n")
+        (t / "family.txt").write_text("zqxfamilysynthetic\n")
+        self.env = mock.patch.dict(os.environ, {"OPS_LINT_TEST": "1", "OPS_LINT_CLIENT_TERMS": str(t / "terms"),
+                                                "OPS_LINT_FAMILY_LIST": str(t / "family.txt"),
+                                                "OPS_LINT_FILTER_DIR": str(t / "bin")})
+        self.env.start()
+        self.addCleanup(self.env.stop)
         self.orig = (fp.key_fingerprint, fp.agent_fingerprints, fp.control_probe, fp.scan_gitleaks)
         self.sleep = mock.patch.object(fp.time, "sleep", lambda s: None)
         self.sleep.start()

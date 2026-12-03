@@ -4,6 +4,10 @@
 # wq-140 (Argus wq-103 C3): G1 render check needs kubectl/kustomize (preinstalled on ubuntu-latest);
 # G5 live mode runs daily in the argus-posture-scan; G6 a red run on main opens/updates an issue naming the revoke
 # runbook, and the posture scan turns a red CI run into a sev3 incident.
+# 2026-12-03 (wq-140): the guard step runs FIRST and every later step runs even after a red one, so a broken test
+# suite can never hide the guard verdict again (11-30..12-03 the guard step was skipped behind a forge-push test
+# regression while the pin moved twice). issues: write lives only in the alert job, which has no checkout
+# (Argus wq-140 G6 note); the checkout does not persist the token.
 name: cluster-wires pin guard
 on:
   push:
@@ -14,6 +18,8 @@ on:
       - "hack/ops/forge-push/**"
       - "hack/ops/test_forge_push_audit.py"
       - "hack/ops/test_forge_inventory.py"
+      - "hack/git-hooks/**"
+      - "ops/ops"
       - "docs/runbooks/forge-deploy-key-revoke.md"
       - ".github/workflows/cluster-wires-pin-guard.yml"
   pull_request:
@@ -23,6 +29,8 @@ on:
       - "hack/ops/forge-push/**"
       - "hack/ops/test_forge_push_audit.py"
       - "hack/ops/test_forge_inventory.py"
+      - "hack/git-hooks/**"
+      - "ops/ops"
       - "docs/runbooks/forge-deploy-key-revoke.md"
       - ".github/workflows/cluster-wires-pin-guard.yml"
   schedule:
@@ -31,43 +39,71 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   pin-guard:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      guard: ${{ steps.guard.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install PyYAML
         run: python -m pip install --disable-pip-version-check pyyaml==6.0.2
+      - name: Pin guard (repo, with render)
+        id: guard
+        run: python hack/ops/pin-guard/cluster-wires-pin-guard.py
       - name: Guard tests
+        if: ${{ !cancelled() }}
         run: python hack/ops/pin-guard/tests/test_pin_guard.py
+      - name: Pre-push pin guard tests (G6 preventive)
+        if: ${{ !cancelled() }}
+        run: python hack/git-hooks/tests/test_pre_push_pin_guard.py
       - name: Push script tests (L3/L4)
+        if: ${{ !cancelled() }}
         run: python hack/ops/forge-push/tests/test_forge_push.py
       - name: Posture-scan audit tests (L5, G5/G6)
+        if: ${{ !cancelled() }}
         run: python hack/ops/test_forge_push_audit.py
       - name: Forge inventory tests (K1 a-d, wq-169)
+        if: ${{ !cancelled() }}
         run: python hack/ops/test_forge_inventory.py
-      - name: Pin guard (repo, with render)
-        run: python hack/ops/pin-guard/cluster-wires-pin-guard.py
+
+  alert:
+    needs: pin-guard
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
       - name: Alert on red (G6)
-        if: failure() && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GUARD: ${{ needs.pin-guard.outputs.guard }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
         run: |
-          title="PIN-GUARD RED: L7 revoke trigger for the forge push deploy keys (chg-2026-11-13-002)"
-          body="Run: ${RUN_URL} (event ${{ github.event_name }}, sha ${{ github.sha }}).
-          A red pin guard is an L7 revoke trigger: follow docs/runbooks/forge-deploy-key-revoke.md for every active
-          key in hack/ops/forge-push/deploy-keys.json, then fix the pin. A test failure (not a RED line) still
-          blocks: treat it as red until it is explained."
-          num=$(gh issue list --state open --search "in:title PIN-GUARD RED" --json number -q '.[0].number')
+          if [ "$GUARD" = "success" ]; then
+            title="PIN-GUARD CI BROKEN: guard green, a test suite is red (chg-2026-11-13-002)"
+            what="The guard itself is GREEN; a test step failed. Fix the tests today: a red suite hides the next real red."
+          else
+            title="PIN-GUARD RED: L7 revoke trigger for the forge push deploy keys (chg-2026-11-13-002)"
+            what="The guard step is ${GUARD:-unknown}. A red pin guard is an L7 revoke trigger: follow
+          docs/runbooks/forge-deploy-key-revoke.md for every active key in hack/ops/forge-push/deploy-keys.json,
+          then fix the pin."
+          fi
+          body="Run: ${RUN_URL} (event ${EVENT}, sha ${SHA}). ${what}"
+          num=$(gh issue list --state open --search "in:title \"${title%%:*}\"" --json number,title \
+                -q "[.[] | select(.title | startswith(\"${title%%:*}\"))][0].number")
           if [ -n "$num" ]; then
             gh issue comment "$num" --body "$body"
           else

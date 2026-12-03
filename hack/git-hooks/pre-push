@@ -3,6 +3,7 @@
 # non-owner family name. Prints only REFUSED: <file>:<new-file line> (client|family), never a term or a line.
 # FAIL CLOSED: a missing list, a missing client_filter or a python error exits 1.
 # Bypass: `git push --no-verify` exists in git itself. Using it is FORBIDDEN by team rule.
+# Then the cluster-wires pin guard on the pushed tree (pre-push-pin-guard.py, G6 preventive): red = refused.
 # Installed by hack/git-hooks/install.sh (file copy into the common .git/hooks). Tests: hack/git-hooks/test.sh.
 # Test overrides (PREPUSH_CLIENT_TERMS, PREPUSH_FAMILY_LIST, PREPUSH_FILTER_DIR) only count when PREPUSH_TEST=1.
 
@@ -139,5 +140,20 @@ sys.exit(0)
 PYEOF
 )
 command -v python3 >/dev/null 2>&1 || { echo "pre-push: BLOCKED (fail closed): python3 missing" >&2; exit 1; }
-cat | python3 -I -c "$PY"
+refs=$(cat)
+printf '%s\n' "$refs" | python3 -I -c "$PY" || exit 1
+
+# G6 preventive (chg-2026-11-13-002, wq-140): the cluster-wires pin guard on the pushed tree. The reviewed copy on
+# origin/main runs; else the copy installed next to this hook; else the worktree copy (the push that introduces it).
+PG=$(git show origin/main:hack/git-hooks/pre-push-pin-guard.py 2>/dev/null)
+hookdir=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+if [ -z "$PG" ] && [ -n "$hookdir" ] && [ -f "$hookdir/pre-push-pin-guard.py" ]; then
+  PG=$(cat "$hookdir/pre-push-pin-guard.py")
+fi
+if [ -z "$PG" ]; then
+  top=$(git rev-parse --show-toplevel 2>/dev/null)
+  [ -n "$top" ] && [ -f "$top/hack/git-hooks/pre-push-pin-guard.py" ] && PG=$(cat "$top/hack/git-hooks/pre-push-pin-guard.py")
+fi
+[ -n "$PG" ] || { echo "pre-push: BLOCKED (fail closed): pre-push-pin-guard.py not found" >&2; exit 1; }
+printf '%s\n' "$refs" | python3 -I -c "$PG"
 exit $?

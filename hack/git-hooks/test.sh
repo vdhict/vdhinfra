@@ -97,5 +97,24 @@ R=$(mkrepo hist); B=$(git -C "$R" rev-parse HEAD)
 S=$(commit "$R" notes.md "ZqxSyntheticCo"); git -C "$R" revert --no-edit HEAD >/dev/null; S2=$(git -C "$R" rev-parse HEAD)
 run "$R" "$B" "$S2"; check "term added then removed in history refused" 1 $?
 
+# G6 preventive (wq-140): the hook runs the cluster-wires pin guard on the pushed tree (real interpreter selection:
+# no PIN_GUARD_PYTHON override, so python3 or uv with PyYAML is found as on a real push).
+pinrepo() { # $1 name -> repo whose origin/main holds a pinned wires source + the real guard
+  local r; r=$(mkrepo "$1"); local s="$r/kubernetes/main/apps/mypka/wires/source"
+  mkdir -p "$s" "$r/hack/ops/pin-guard"; cp "$here/../ops/pin-guard/cluster-wires-pin-guard.py" "$r/hack/ops/pin-guard/"
+  printf -- '---\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ./gitrepository.yaml\n' > "$s/kustomization.yaml"
+  printf -- '---\napiVersion: source.toolkit.fluxcd.io/v1\nkind: GitRepository\nmetadata:\n  name: cluster-wires\nspec:\n  interval: 30m\n  url: ssh://git@forgejo-ssh.devtools.svc.cluster.local:22/VDHICT/cluster-wires.git\n  ref:\n    branch: main\n    commit: 73c860ad758651c29efd63eb69a8dbbdb9654667\n' > "$s/gitrepository.yaml"
+  git -C "$r" add -A; git -C "$r" commit -qm wires; git -C "$r" update-ref refs/remotes/origin/main HEAD
+  echo "$r"
+}
+R=$(pinrepo pinok); B=$(git -C "$R" rev-parse HEAD)
+sed -i.bak 's/30m/10m/' "$R/kubernetes/main/apps/mypka/wires/source/gitrepository.yaml"; mv "$R/kubernetes/main/apps/mypka/wires/source/gitrepository.yaml.bak" "$T/"
+S=$(git -C "$R" add -A && git -C "$R" commit -qm interval && git -C "$R" rev-parse HEAD); run "$R" "$B" "$S"
+check "pinned wires change passes the pin guard" 0 $? "PIN-GUARD GREEN"
+R=$(pinrepo pinred); B=$(git -C "$R" rev-parse HEAD)
+sed -i.bak '/commit: /d' "$R/kubernetes/main/apps/mypka/wires/source/gitrepository.yaml"; mv "$R/kubernetes/main/apps/mypka/wires/source/gitrepository.yaml.bak" "$T/gr2.bak"
+S=$(git -C "$R" add -A && git -C "$R" commit -qm unpin && git -C "$R" rev-parse HEAD); run "$R" "$B" "$S"
+check "unpinned wires source refused by the pin guard" 1 $? "PIN-GUARD RED"
+
 echo "RESULT: pass=$pass fail=$fail"
 [ $fail = 0 ]
