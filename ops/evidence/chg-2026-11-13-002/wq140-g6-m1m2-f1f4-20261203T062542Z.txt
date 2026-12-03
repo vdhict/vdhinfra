@@ -1,0 +1,34 @@
+chg-2026-11-13-002, wq-140 - Argus argus-wq140-g6-20261203T062015Z conditions M1/M2 and F1-F4
+Written 20261203T062542Z by k8s-engineer (Heph) on vdhmini01. Commit 06bc3ff1 on top of 986a958c + c3805b99, rebased on
+origin/main 81dc9644 (unchanged since the first commit). Not pushed. No secret printed. No client named.
+
+M1 test_forge_push RealClientFilter with the REAL client_filter present: the copied ops CLI gets its own copy of the
+   synthetic keyed v2 list (OPS_LINT_CLIENT_TERMS), so test_real_missing_refuses still gets its refusal line.
+   Old test file on the Mini: "FAILED (errors=3)" (test_real_hit_refuses_boolean_only, test_real_missing_refuses,
+   test_real_present_no_hits_allows). New: Mini "Ran 44 tests ... OK"; HOME=/nonexistent "OK (skipped=3)".
+M2 alert job: if: always() && needs.pin-guard.result != 'success' && event != pull_request.
+F1 CI step "Pin guard (base guard on this tree)": guard from github.event.before / pull_request.base.sha, fetched
+   if absent, run with --root on the checkout; skipped only for no base (schedule/dispatch/new branch) or a base
+   without a guard. Local simulation with base 81dc9644 on this tree -> "PIN-GUARD GREEN (repo)" rc=0.
+F2 run_checks: a crashed pin_guard_* check -> severity high (others stay low).
+F3 ci_staleness_findings: no green run on main for 26h -> high; none at all -> high; an open issue titled PIN-GUARD*
+   older than 24h -> high. check_pin_guard_ci adds it (issues read with the app token, anonymous on 403/404).
+F4 .renovaterc.json5: two rules after every automerge rule: matchFileNames kubernetes/main/apps/mypka/wires/** and
+   matchPackageNames /cluster-wires/i, both enabled: false + automerge: false.
+   npx renovate-config-validator .renovaterc.json5 -> "Config validated successfully".
+F5 not built (queued by Atlas, separate ops/ops change with its own review).
+
+Red at base (new tests on a detached c3805b99, same venv):
+  test_pin_guard: FAIL test_g6_ci_failure_opens_alert, test_g6_workflow_guard_never_skipped_and_least_privilege (M2/F1),
+                  test_f4_cluster_wires_pin_never_renovated -> "FAILED (failures=3)"
+  test_forge_push_audit: FAIL test_f2_crashed_pin_guard_check_is_high, ERROR test_f3_stale_green_and_old_issue_are_high
+
+Green at 06bc3ff1 on vdhmini01 (venv py3.12 + PyYAML 6.0.2, kustomize 5.7.1), real HOME and HOME=/nonexistent:
+  test_pin_guard 53 OK | test_pre_push_pin_guard 10 OK | test_forge_push 44 OK (CI-like: skipped=3) |
+  test_forge_push_audit 20 OK | test_forge_inventory 22 OK | test_teamregie_posture 23 OK |
+  hack/git-hooks/test.sh "RESULT: pass=15 fail=0" | hack/ops/test-ops-lint.sh "pass=15 fail=0" |
+  guard repo HEAD GREEN | guard --live GREEN.
+
+Second pin bump on main: the sha change is 521c8be2 (2 "commit:" lines changed); 03879334 only edits comments in the
+same file (0 commit-line changes). Push tip 4ca6d650 (parent 03879334) carried both. All three on origin/main
+(merge-base --is-ancestor). 4ca6d650 itself touches only evidence files.
