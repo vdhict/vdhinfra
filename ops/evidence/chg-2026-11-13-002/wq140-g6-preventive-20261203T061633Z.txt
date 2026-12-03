@@ -1,0 +1,74 @@
+chg-2026-11-13-002, wq-140 (Argus wq-103 C3 G1-G6, wq-140 delta G6 note) - pin guard: preventive + unskippable + loud
+Written 20261203T061633Z by k8s-engineer (Heph). Branch wq-140-pin-guard-preventive, commit 986a958c, base origin/main 81dc9644.
+Not pushed (Atlas pushes). No secret read or printed. No cluster write. No client named.
+
+== 0. What was already on main before today (measured, not redone)
+G1-G4, G1b, G5 (cron 17 5 * * * + posture-scan live mode), G6 (alert issue + posture high finding naming the revoke
+runbook) landed in 1d793f7f + 84262fb2 (Argus wq-140 delta + wq-169: PASS). R1 read-only SQL fixed in 1defe517.
+Red-without-fix rerun today, current tests against the old guards (PIN_GUARD_PATH, venv PyYAML 6.0.2, py 3.12):
+  guard a26a7f0b (P3, pre-G): "Ran 52 tests" "FAILED (failures=27, errors=5)": every test_g1*/g1b*/g2*/g3*/g4*,
+    test_g5_live_mode_runs_without_pyyaml, test_g6_red_output_names_revoke_runbook red.
+  guard 1d793f7f (pre-G1b): "FAILED (failures=11)": all test_g1b_* red.
+  guard HEAD: "Ran 52 tests" "OK".
+
+== 1. Two defects found today (both hid the guard while the pin moved)
+D1 CI guard step SKIPPED since 2026-11-30T12:10Z (run 70ebd892 onward; last green 0dd73aac 2026-11-30T06:33Z).
+   gh run list --workflow cluster-wires-pin-guard.yml: every push+schedule run failure through 2026-12-03T05:00Z
+   (latest schedule run sha 4ca6d650: steps "Guard tests success / Push script tests (L3/L4) failure /
+   Pin guard (repo, with render) skipped"). Cause: ops/ops wq-201 term lint (fdbd5dac) fails closed without
+   owner-allow.txt + lists; test_forge_push copies ops/ops into a temp dir -> write_line SystemExit -> 25-28 errors.
+   The G6 alert fired: issue #95 "PIN-GUARD RED ..." OPEN since 2026-11-30T12:10:31Z with 24 comments - unread,
+   and its title said "PIN-GUARD RED" although the guard was never reached.
+   Both pin bumps in that window were never guard-checked by CI: 8504dc99 (2026-12-01) and 521c8be2 (2026-12-03;
+   4ca6d650 is its evidence commit and touches no manifest).
+D2 Posture scan live mode (G5) not run since 2026-12-01. Loki {app="argus-posture-scan"} 2026-12-01/02/03 03:00Z:
+   "argus: change new failed: ... REFUSED (fail closed): client_filter.py missing" then exit 0 (Job Complete, 9s).
+   Last run with pin_guard_live/pin_guard_ci lines: 2026-11-30T03:00:22Z (0 findings each).
+
+== 2. Retro-check of the two unguarded bumps (today, guard of HEAD)
+pre-push-pin-guard.py on <bump>^..<bump>, system python3 -I (PyYAML via uv), kustomize 5.7.1:
+  8504dc99 -> "PIN-GUARD GREEN (repo)" rc=0;  521c8be2 -> GREEN rc=0;  03879334 -> GREEN rc=0
+cluster-wires-pin-guard.py --live at 20261203T061506Z -> "PIN-GUARD GREEN (live)" rc=0; repo mode HEAD -> GREEN rc=0.
+So no violation slipped through; the protection was absent, not breached.
+
+== 3. Changes in 986a958c
+a) G6 preventive: hack/git-hooks/pre-push (after the term scan) runs hack/git-hooks/pre-push-pin-guard.py on every
+   pushed ref whose range touches kubernetes/ or hack/ops/pin-guard/. It checks the PUSHED tree (git archive), with
+   the guard from the pushed commit AND the guard from origin/main (a commit cannot weaken the guard and pass
+   itself). Fail closed: no python with PyYAML (tries python3, then uv --with pyyaml==6.0.2), no kustomize/kubectl
+   (tries mise which), no guard, unknown origin/main. Helper copy order: origin/main, installed next to the hook,
+   worktree. install.sh also copies the helper.
+b) CI: guard step first; every later step if: !cancelled(); top-level permissions contents: read only; issues: write
+   in a separate alert job (needs pin-guard, if failure(), no checkout); persist-credentials: false; alert title
+   "PIN-GUARD RED" only when the guard step itself is not success, else "PIN-GUARD CI BROKEN"; paths add
+   hack/git-hooks/** and ops/ops (the file that broke it).
+c) test_forge_push hermetic: synthetic owner-allow/family/term lists + OPS_LINT_TEST=1 for the copied ops CLI.
+d) Posture scan (cluster deploy via Flux on push): checks run even if `change new` fails; then log
+   "UNRECORDED <sev> finding" per high and exit 1 (KubeJobFailed); clone failure exit 1 (was 0 in both).
+   NOT fixed: the root cause, the ops/ops lint has no lists in the pod (decision for wq-201 owner, see note).
+
+== 4. Tests (worktree, venv py3.12 + PyYAML 6.0.2, HOME=/nonexistent to mimic CI)
+  test_pin_guard.py "Ran 52 tests" OK | test_pre_push_pin_guard.py "Ran 10 tests" OK |
+  test_forge_push.py "Ran 44 tests" "OK (skipped=3)" | test_forge_push_audit.py "Ran 18 tests" OK |
+  test_forge_inventory.py "Ran 22 tests" OK | test_teamregie_posture.py "Ran 23 tests" OK |
+  hack/git-hooks/test.sh (real lists) "RESULT: pass=15 fail=0" | hack/ops/test-ops-lint.sh "pass=15 fail=0"
+Red at base (new tests on a detached origin/main 81dc9644 worktree, same interpreter):
+  test_pin_guard: FAIL test_g6_workflow_guard_never_skipped_and_least_privilege (1 of 52)
+  test_pre_push_pin_guard: 10/10 FAIL (helper absent)
+  test_forge_push_audit: FAIL test_g5_clone_failure_fails_loud, test_g5_unrecorded_scan_still_runs_live_guard_and_fails_loud
+  test.sh: FAIL "unpinned wires source refused by the pin guard (rc=0, want 1)" and "pinned wires change passes"
+  test_forge_push (old test file) at base: "FAILED (errors=28)" locally; CI "FAILED (errors=25, skipped=6)".
+
+== 5. L3/L4/L5 status (from the Argus wq-140 delta + wq-169, re-read today)
+L3 push script: DONE (84262fb2; F1 v2 term file + F2 glob refusal fixed, tests green above).
+L4 one change line per push: DONE (write_line; tests green above, after the c) fix).
+L5 posture reconciliation: CODE DONE, NOT PROVEN LIVE: no key is active (deploy-keys.json: 7/7 "planned"), and since
+   2026-12-01 the scan does not run its checks at all (D2). Needs D2 root cause fixed, then K6.
+
+== 6. Open after push (Atlas)
+ - push 986a958c; M2: pin-guard workflow on the pushed sha green; then close issue #95 with the cause (D1).
+ - run hack/git-hooks/install.sh once from the main checkout (installs the hook + helper into .git/hooks).
+ - after Flux reconciles cluster-health: kubectl create job --from=cronjob/argus-posture-scan; expect exit 1 with
+   "SCAN RESULT NOT RECORDED" and pin_guard_live -> 0 finding(s) until the wq-201 lint root cause is fixed.
+ - G5 "event=schedule" proof: last GREEN schedule run 2026-11-29T14:15:28Z sha 1a85b8cf (run 46271826399);
+   schedule runs since 2026-11-30 are red (D1). The next green one is due on the first cron after the push.

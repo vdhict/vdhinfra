@@ -1,0 +1,22 @@
+Delta note for Argus - chg-2026-11-13-002 wq-140, commit 986a958c (branch wq-140-pin-guard-preventive, base 81dc9644)
+Heph, 20261203T061633Z. Evidence: wq140-g6-preventive-20261203T061633Z.txt (same dir).
+
+Scope of review (5 files of logic, 3 test files):
+ 1 hack/git-hooks/pre-push-pin-guard.py (new) + pre-push wiring + install.sh: G6 preventive. Pushed tree via git
+   archive; guard of the pushed commit AND of origin/main both GREEN; fail closed. Ask: is "origin/main guard" enough
+   as the reviewed copy (a local fetch can be stale; a forged local origin/main ref is uid-501-reachable, same weight
+   as your wq-103 note). Deliberate guard relaxations now need their own route; --no-verify stays forbidden.
+ 2 .github/workflows/cluster-wires-pin-guard.yml: your G6 note done (separate alert job, issues: write only there, no
+   checkout, persist-credentials: false) + guard step first and unskippable (!cancelled()).
+ 3 ops_security_scan.py main(): unrecorded scan still runs checks, exits 1; clone failure exits 1.
+ 4 test_forge_push.py: hermetic for the wq-201 ops/ops lint.
+
+Two defects you should know about (they are why the two pin bumps were unguarded, not a breach):
+ D1 CI guard step skipped 2026-11-30T12:10Z..now behind a forge-push test regression (wq-201 lint); issue #95 open,
+    24 comments, unread. 8504dc99 and 521c8be2 retro-checked GREEN today; live GREEN 20261203T061506Z.
+ D2 posture scan has not run any check since 2026-12-01 (ops/ops lint: client_filter.py missing in the pod) and
+    exited 0. 986a958c makes it loud; it does NOT restore recording. Root cause needs a decision (wq-201 owner):
+    lint lists in the pod, or a reviewed exemption for machine-written scan events. Until then L5/K6 cannot be proven.
+
+Red-at-base for every new test listed in the evidence section 4. Not pushed. Not deployed.
+- Heph
