@@ -57,13 +57,13 @@ def main():
     before = state(p)
     w("pod before " + json.dumps(before))
     runs = []
-    if mode in ("family", "family5"):
+    if mode in ("family", "family5", "family7"):
         for g in FAMILY:
             fxf = {}
-            if mode == "family5":
+            if mode in ("family5", "family7"):
                 fxf = {"ole.bin": base64.b64encode(open(sys.argv[3], "rb").read()).decode()}
-            runs.append({"script": script, "mode": "family", "group": g, "token": "", "fixtures": fxf, "ronde": 5 if mode == "family5" else 1})
-    elif mode in ("test", "test2", "test3", "test4", "test5", "test6"):
+            runs.append({"script": script, "mode": "family", "group": g, "token": "", "fixtures": fxf, "ronde": {"family5": 5, "family7": 7}.get(mode, 1)})
+    elif mode in ("test", "test2", "test3", "test4", "test5", "test6", "test7"):
         amp, ole = sys.argv[3], sys.argv[4]
         sess = json.load(open(os.path.expanduser("~/.config/family-ai-eval/schermtest-sessies.json")))
         tok = (sess.get("volwassen") or {}).get("token") or ""
@@ -73,7 +73,7 @@ def main():
               "ole.bin": base64.b64encode(open(ole, "rb").read()).decode()}
         w(f"fixtures amp_4mb_d8.xlsx sha256 {sh('shasum', '-a', '256', amp)[:16]}, ole.bin sha256 {sh('shasum', '-a', '256', ole)[:16]}")
         photos = {}
-        if mode in ("test3", "test4", "test5", "test6"):
+        if mode in ("test3", "test4", "test5", "test6", "test7"):
             fxd = sys.argv[5]
             meta = json.load(open(os.path.join(fxd, "fixtures.json")))
             for k, v in meta.items():
@@ -81,10 +81,10 @@ def main():
                              "png": base64.b64encode(open(os.path.join(fxd, k + ".png"), "rb").read()).decode()}
             w(f"photo fixtures {len(photos)} from {os.path.basename(fxd)}, fixtures.json sha256 {sh('shasum', '-a', '256', os.path.join(fxd, 'fixtures.json'))[:16]}")
         runs.append({"script": script, "mode": "test", "group": "owui-profiel-test", "token": tok, "fixtures": fx, "photos": photos,
-                     "ronde": {"test": 1, "test2": 2, "test3": 3, "test4": 4, "test5": 5, "test6": 6}[mode]})
+                     "ronde": {"test": 1, "test2": 2, "test3": 3, "test4": 4, "test5": 5, "test6": 6, "test7": 7}[mode]})
         tok = None
     else:
-        sys.exit("mode family | family5 <ole.bin> | test | test2 | test3 | test4 | test5 | test6")
+        sys.exit("mode family | family5|family7 <ole.bin> | test | test2 | test3 | test4 | test5 | test6 | test7")
     red = 0
     for r in runs:
         res = subprocess.run(["kubectl", "-n", NS, "exec", "-i", p, "-c", "app", "--", "python3", "-I", "-B", "-c", BOOT],

@@ -110,10 +110,14 @@ def upload_detail(tok, name, data, mime):
         + data + f"\r\n--{bnd}--\r\n".encode()
     try:
         r = req("POST", "/api/v1/files/", tok=tok, raw=body, ctype="multipart/form-data; boundary=" + bnd, timeout=600)
-        return 200, {"trace": False}, (r or {}).get("id")
+        return 200, {"trace": False, "detail": ""}, (r or {}).get("id")
     except urllib.error.HTTPError as e:
         b = e.read() or b""
-        return e.code, {"trace": b"Traceback" in b or b'File "' in b or b"Error(" in b}, None
+        try:
+            detail = json.loads(b).get("detail") or ""
+        except Exception:
+            detail = ""
+        return e.code, {"trace": b"Traceback" in b or b'File "' in b or b"Error(" in b, "detail": detail}, None
 
 
 def content(tok, fid):
@@ -222,6 +226,16 @@ def page_png(text):
 OLE_NAMES = ["a.doc", "a.xls", "a.dat", "", "a.jpg", "a.msg", "A.DOC", "a.png.doc"]
 
 
+def oud_office_zin():
+    """The exact refusal sentence for old Office (t6), read from the overlay running in this pod; never printed."""
+    try:
+        sys.path.insert(0, "/app/backend")
+        from service.owui_bijlagen import MELDINGEN
+        return MELDINGEN.get("oud_office") or None
+    except Exception:
+        return None
+
+
 def refused(tok, name, data, mime):
     code, fid = upload(tok, name, data, mime)
     if fid:
@@ -269,7 +283,10 @@ if MODE == "family":
             code, det, fid = upload_detail(tok, "oud.doc", base64.b64decode(D["fixtures"]["ole.bin"]), "application/msword")
             if fid:
                 files.append(fid)
-            ok(code == 400 and fid is None and not det["trace"], f"F6 {GROUP} OLE as oud.doc refused at upload: http={code} stored={fid is not None}")
+            zin = oud_office_zin() if D.get("ronde", 1) >= 7 else None
+            same = (det.get("detail") == zin) if zin else None
+            ok(code == 400 and fid is None and not det["trace"] and same is not False,
+               f"F6 {GROUP} OLE as oud.doc refused at upload: http={code} stored={fid is not None}" + (f" oud_office_sentence={same}" if zin else ""))
     except Exception as e:
         ok(False, "run aborted: " + type(e).__name__ + (f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""))
     finally:
@@ -350,6 +367,10 @@ elif MODE == "test":
                     if not good:
                         ok(False, f"O {payload_tag} name#{OLE_NAMES.index(name)}: http={code} stored={fid is not None} trace={det['trace']}")
             ok(n_ok == n_all, f"O1 OLE refused at upload under 8 names x 2 payloads: {n_ok}/{n_all}")
+            if D.get("ronde", 1) >= 7:   # t6: the refusal carries the oud_office sentence
+                zin = oud_office_zin()
+                code, det, fid = upload_detail(tok, "a.doc", ole_full, "application/msword"); files += [fid] if fid else []
+                ok(zin is not None and code == 400 and det.get("detail") == zin, f"O4 OLE as a.doc -> 400 with the oud_office sentence: http={code} sentence={det.get('detail') == zin}")
             code, fid = upload(tok, "notitie.docx", docx("kanarienotitie-2219"), DOCX); files += [fid] if fid else []
             st, s = ready(tok, fid) if fid else ("none", 0)
             ok(code == 200 and st == "completed", f"O2 small benign .docx still uploads and is read: http={code} status={st}")
