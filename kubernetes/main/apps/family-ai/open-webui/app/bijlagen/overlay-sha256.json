@@ -1,5 +1,5 @@
 {
- "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/server.py from family-ai-cluster 569af71, __init__.py and studiemateriaal/core.py from 09db55d (d528aa4 + F3 OLE header refused at upload for ALL family users, F1 residuals; Argus 20261201T205931Z); base 569af71 (a4fcc07 + 43093b9 P4a-c/P3/P5/T4 + Codex NO-GO repairs 0f3f62c/e9df6f4/793073c/569af71: OCR gate for photos, OCR words scrubbed from descriptions, OLE refused on the new path; per-user switch, test groups only; chg-2026-11-28-114, Argus T1-T5 20261201T144652Z)",
+ "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/server.py from family-ai-cluster 569af71, __init__.py from 09db55d (F3 OLE header refused at upload for ALL family users; Argus 20261201T205931Z), studiemateriaal/core.py from 35831e7 (vocr line boxes as 7th field, layout gate TEST-only with provisional LAYOUT_* thresholds, F1 wide redaction; Argus 20261203T084605Z); base 569af71 (a4fcc07 + 43093b9 P4a-c/P3/P5/T4 + Codex NO-GO repairs 0f3f62c/e9df6f4/793073c/569af71: OCR gate for photos, OCR words scrubbed from descriptions, OLE refused on the new path; per-user switch, test groups only; chg-2026-11-28-114, Argus T1-T5 20261201T144652Z)",
  "doel": "land 3 overlay, sha256 per ConfigMap key ('/' encoded as '--'); init container refuses on mismatch",
  "sha256": {
   "open_webui--config.py": "0ab5a98b6b1500177d25c37f5604795267c6df6ca9e9e02f6ecc25a81d957dec",
@@ -20,6 +20,6 @@
   "service--owui_bijlagen--__init__.py": "bac481ca9dee5921bb8f4daf5c9bc18130ab4dd04000220e35cddff5504d0ac5",
   "service--owui_bijlagen--server.py": "9596ef981db0f064caf45e63b4cff043ec77187f5b86317376b78d702525238b",
   "service--studiemateriaal--__init__.py": "a51eb6cbf23cb8cd48c0b745407c42d17953c1debedaf42da9bb430251af3971",
-  "service--studiemateriaal--core.py": "eef117f42766e442839bcfc4bd4b7eaf2cde8df82d797d0f31427fb91620928a"
+  "service--studiemateriaal--core.py": "fd36040b7db744ab7c352d8faf54ee834cf0528a171311cb5b9575dbfe64dd19"
  }
 }

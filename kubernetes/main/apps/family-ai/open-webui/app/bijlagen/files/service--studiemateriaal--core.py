@@ -99,7 +99,17 @@ def _is_kenteken(vorm):
 GESPELD = re.compile(r'(?<![\w' + D + r',])[^\W\d_](?:(?:\s*[.' + D + r']\s*|\s+|[,_])[^\W\d_]){2,}(?![\w' + D + r',])')
 
 
+MATEN = {'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'}   # clothing sizes: S/M/L is a list of sizes, not a spelled-out name
+
+
 def _gespeld_weg(m):
+    t = m.group(0)
+    bereik = re.compile(r'(?i)((?<!\w)t\s*/\s*m(?!\w))')
+    if bereik.search(t):   # "a t/m z" is a range (Dutch "tot en met"), not a name spelled out; what stands around the range is judged on its own
+        return ''.join(part if i % 2 else GESPELD.sub(_gespeld_weg, part) for i, part in enumerate(bereik.split(t)))
+    delen = re.findall(r'[^\W\d_]+', t.lower())
+    if '/' in t and all(d in MATEN for d in delen):
+        return t
     return 'tekst'
 
 
@@ -174,9 +184,52 @@ def zonder_ocr_woorden(text, ocr):
     return patroon.sub('tekst', text)
 
 
+# Layout test of DESIGN-ocr-photo.md round 4 (board versus worksheet). The four rules and their numbers come from the
+# design note; the numbers are PROVISIONAL until Atlas has measured the P4b worksheets and board1 on real Vision output.
+LAYOUT_COLUMN_SHARE = 0.70   # PROVISIONAL (design note): at least this share of the lines have their left edge ...
+LAYOUT_COLUMN_TOL = 0.03     # PROVISIONAL (design note): ... within this of the median left edge (one column)
+LAYOUT_HEIGHT_CV = 0.25      # PROVISIONAL (design note): line heights vary less than this (coefficient of variation)
+LAYOUT_PAGE_AREA = 0.35      # PROVISIONAL (design note): the text bounding box covers at least this share of the image
+LAYOUT_WIDE_GAP = 0.15       # PROVISIONAL (not in the design note, a guess to be measured): a jump in sorted left edges this big is a gap
+LAYOUT_MAX_GAPS = 1          # PROVISIONAL (design note): at most one wide gap in the left edges
+
+
+def layout_boxes(result):
+    """The line boxes [minX, minY, width, height] (normalised, one per line) of a Vision result, or None when the helper is old."""
+    boxes = result[6] if result and len(result) > 6 else None
+    return boxes if isinstance(boxes, list) and boxes else None
+
+
+def layout_pagina(boxes):
+    """True when the line boxes look like one page of text (one column, even lines, a page-sized text block), not a board or sign."""
+    try:
+        boxes = [tuple(float(v) for v in b[:4]) for b in boxes if len(b) >= 4 and b[2] > 0 and b[3] > 0]
+    except (TypeError, ValueError):
+        return False
+    if len(boxes) < 2:
+        return False
+    lefts = sorted(b[0] for b in boxes)
+    median = lefts[len(lefts) // 2] if len(lefts) % 2 else (lefts[len(lefts) // 2 - 1] + lefts[len(lefts) // 2]) / 2
+    if sum(1 for x in lefts if abs(x - median) <= LAYOUT_COLUMN_TOL) < LAYOUT_COLUMN_SHARE * len(lefts):
+        return False
+    heights = [b[3] for b in boxes]
+    mean = sum(heights) / len(heights)
+    if (sum((h - mean) ** 2 for h in heights) / len(heights)) ** 0.5 / mean >= LAYOUT_HEIGHT_CV:
+        return False
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+    if (x1 - x0) * (y1 - y0) < LAYOUT_PAGE_AREA:
+        return False
+    return sum(1 for a, b in zip(lefts, lefts[1:]) if b - a > LAYOUT_WIDE_GAP) <= LAYOUT_MAX_GAPS
+
+
 def document_achtig(result):
-    """OCR gate: True when the Vision result (text, conf, low, lines, words, bad) looks like a page of text rather than a photo with a sign in it."""
-    return bool(result) and result[3] >= DOC_MIN_LINES and result[4] >= DOC_MIN_WORDS
+    """OCR gate: True when the Vision result (text, conf, low, lines, words, bad[, boxes]) looks like a page of text rather than a photo with a sign in it.
+    Counts first; then, when the helper gave line boxes (7th field), the layout test too. A helper without boxes keeps the old counts-only behaviour."""
+    if not (bool(result) and result[3] >= DOC_MIN_LINES and result[4] >= DOC_MIN_WORDS):
+        return False
+    boxes = layout_boxes(result)
+    return True if boxes is None else layout_pagina(boxes)
 
 
 def neutraliseer(text):
@@ -399,7 +452,7 @@ class StudioReader:
         self.gate_result = None   # one use: the gate's own Vision result serves the first page, no second call
         result = gate if gate is not None else (self.vision(png, deadline) if self.vocr and self.vision_failures < 2 else None)
         if result is not None and result[3] > 0 and len(result[0].strip()) >= 3:
-            text, conf, low, lines, words, bad = result
+            text, conf, low, lines, words, bad = result[:6]
             garbled = words >= MIN_WORDS and bad / words > MAX_BAD_SHARE
             if conf >= MIN_CONF and low / lines <= MAX_LOW_SHARE and not garbled and \
                     sum(1 for line in text.splitlines() if MATH.search(line)) < MATH_LINES:
@@ -425,6 +478,9 @@ class StudioReader:
             value = json.loads(done.stdout.decode().strip().splitlines()[-1])
             result = (value['text'], float(value['conf']), int(value.get('low', 0)), int(value['n']),
                       int(value.get('words', 0)), int(value.get('bad', 0)))
+            boxes = value.get('boxes')   # 7th field, only from a helper that prints line boxes; 6 fields stay valid
+            if isinstance(boxes, list) and boxes:
+                result += (boxes,)
             self.vision_failures = 0
             return result
         except Exception:
