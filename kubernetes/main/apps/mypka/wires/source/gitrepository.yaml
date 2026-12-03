@@ -44,9 +44,14 @@ spec:
   # argus-flows-image-fix-20261201T083933Z on 2746e8c, 2026-12-01): range 73c860a..f715c31 = Mini-only pka:summary lines
   # (f3b2394, af53cb3), Stromen reader 5bb948f + 42b846e, image fix 2746e8c, digest pin f715c31 (teamregie v1-2746e8c,
   # index 3529d53b). Forge main stays 73c860a. Rollback: branch runner/2026-11-05-fence-v4 commit 73c860a.
+  # Weerbutler (chg-2026-10-07-007, tsk-2026-11-09-955, wq-235): range f715c31..36da6b6 = one commit, Mack's 1b76512
+  # cherry-picked unchanged (range-diff "="): new wire weerbutler lands suspend: true, WIRE_MODE=shadow,
+  # WIRE_IMAGE=v14-pending; CNP egress DNS, forge :2222, feeds.meteoalarm.org + api.open-meteo.com :443 only;
+  # PVC weerbutler-data 1Gi; ES exchange-key only. Image stays v13 until the v14 build. ARGUS RANGE REVIEW PENDING.
+  # Rollback: branch atlas/2026-12-01-teamregie-flows-read commit f715c31.
   ref:
-    branch: atlas/2026-12-01-teamregie-flows-read
-    commit: f715c310b7ba45596088007c5c5d03e18785e047
+    branch: atlas/2026-12-03-weerbutler
+    commit: 36da6b6872400a34bd6311d2c20f81638147e919
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
