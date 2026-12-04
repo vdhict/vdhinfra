@@ -1,0 +1,99 @@
+Argus delta review chg-2026-11-22-010 v5 (2f85e8c7e360c92871f71f4eeb2d7ac5714224a92f6ebadbd162c3ba6e9c6419) -> v6 (7270f934794b4235755c5cc42436a6553d0799583a9658d79b98ba37608181c5), wq-086
+Branch fix/wq086-ha-updates-argus-f3-f10, commit b1be618d132044ce91dccde3c3d5c59d489a6efd. Read-only. Regime: AGR-109, tests are the gate.
+Evidence:
+- shasum -a 256 worktree script = 7270f934...81c5 (matches brief). v5 = 1a85b8cf:<script> = main-checkout working copy = 2f85e8c7...6419.
+  Note: v5 is NOT on branch main ("exists on disk, but not in 'main'"); the brief's "v5 on main" means the main checkout.
+- git diff 1a85b8cf b1be618d -- script: 496 lines. bash -n OK.
+- Re-ran the harness myself (/bin/bash, TMPDIR in scratchpad): RESULT test: 14 ok, 0 fail.
+  T3 = GUARDSELFTEST 81/81 + FWSELFTEST 14/14. T4 = all 11 mutations go red. Reproduces 101/102.
+- 100-b4-dry and 100-b5-dry (sha 7270f934) log "HA_BASE=https://hass.bluejungle.net (TLS verified, --proto =https)".
+  b5 refuses both UPS installs, herstarten and beta. RESULT b4 and b5 dry-run=PASS.
+- From this Mac, hass.bluejungle.net resolves to 172.16.2.241, the envoy-internal LB.
+  curl --proto =https to it gives code=200, ssl_verify=0.
+- Leak grep (eyJ|bearer <tok>|password|api_key) on 99-102: no hits.
+
+F3 TLS: PASS.
+- HA_BASE defaults to https; the start check refuses any non-https base with exit 2.
+- api() and gate_running carry --proto =https --proto-redir =https, so http:// and downgrade redirects are refused before the header is sent.
+- No -k/--insecure. The selftest greps that every Bearer line carries TLS_ONLY.
+- WS traffic stays in the pod (ws://localhost:8123 via kubectl exec), so the token never crosses the LAN in clear.
+- Lines 675/676/867 curl static /local files without the token and without --proto. They are now https and send no secret: acceptable.
+- The route is internal-only: helmrelease route main has parentRef envoy-internal and controller:none (Cloudflare off). The token does not leave the house.
+
+F4 UPS: PASS.
+- lc() gives a case-insensitive compare.
+- ieee_hit matches both UPS IEEEs in any notation.
+- ups_registry_hit binds by same device_id or by the IEEE in unique_id.
+- The selftest covers an upper-case id, a renamed plug on the same device, and a colon-notation unique_id. All are REFUSED.
+- The B5 entity and the shelly b4 entity are allowed. The b4 dry run shows the registry binding does not misfire.
+
+F5 one guard: PASS for service calls, restart and every WS write.
+- svc -> guard_call. restart_ha -> guard_call before the POST (b1/remove only, no target).
+- ws() and ws_write() -> ws_guard, which runs in dry runs too:
+  - read types are allow-listed;
+  - call_service needs exactly one target and no service_data;
+  - config save only in b3, and only on dashboard-keuken or dashboard-tsv;
+  - resources writes only to /local/community/;
+  - delete only in remove;
+  - anything else is REFUSED.
+- Every live caller fits the allow-list:
+  - fw_one switch turn_on/off in b4/b5;
+  - the tablet button in b3;
+  - restart in b1/remove;
+  - fe_rollback saves in b3;
+  - resource update in b2/b3;
+  - create/delete in remove.
+- die = `exit 1`. Every guarded WRITE call site runs in the main shell, not in $(...) or a pipe, so a refusal ends the run.
+
+F6 save race: PASS.
+- LV_SAVED is set before the save.
+- The pass condition is lv_wait: up to 60 s, until HA serves exactly the saved config (key-sorted compare).
+- fe_rollback restores only when the served config is not the pre-change config, then reads back to "before".
+- The selftest proves poll-until-after, fail-closed on a foreign config, and unreadable on a failed read.
+
+F10: ADDING the check is correct.
+- My F10 (argus-20261122T142603Z) said the check was MISSING. It never asked to drop --rollback, and dropping it would remove the only undo path for a `remove` run. The work item's "remove" was a misreading.
+- The check, three layers:
+  - at arg parse, before any side effect: the strict regex ^/config/.trash-chg-2026-11-22-010/<ts>Z-<pid>$, and --rollback is refused outside batch remove;
+  - in the pod: realpath(dir) == dir;
+  - manifest names must be plain names.
+- The selftest covers 2 accepted and 9 refused paths, including .., a trailing /, a newline and a different chg.
+
+SHA LINE (v1-v5), impact on past evidence:
+- `sha "$0"` ran after `cd "$REPO"`. A relative invocation from another checkout therefore hashed the main-checkout copy. The line was never proof of the running file; it was proof only when the run started from the main checkout.
+- Every Argus C1 required "install vN at hack/ops/... in the main checkout". The behaviour fingerprints of every past live log agree with the sha it printed:
+  - v4 45-b4-live has no "skipped";
+  - v5 52/62/68/74/80/87/97-b4-live have "skipped" and no v6 "HA_BASE=" line.
+  So no past live verdict is invalidated.
+- WRONG and not usable as proof of their file: 99-b4-dry-20261204T082541Z, 100-b5-dry-20261204T082544Z and 100-skip-dry-20261204T082545Z. They print 2f85e8c7 but carry the v6-only "HA_BASE=" line.
+  Write an erratum note next to them (write-once, new file).
+- v6 fixes it: SELF is the absolute path resolved before any cd, and the selftest checks it.
+
+ENVOY TIMEOUT (open question): NOT a blocker for merge or for b4/b5/skip. It IS a condition for b1/remove.
+- Measured in the repo (origin/main): the hass route rule has no `timeouts`, and there is no BackendTrafficPolicy or ClientTrafficPolicy anywhere in kubernetes/.
+- The studio-ai/httproute.yaml note documents that routes without a Gateway API timeout get Envoy's per-route default. That default is 15 s, request to complete response.
+- Effect:
+  - update.install (SVC_TIMEOUT 300 / B5_WAIT 2400) gets a 504 after 15 s. The call site already says `|| log "... polling state anyway"`, and fw_one's strict poll is the real gate: fail-closed, no unsafe outcome.
+  - check_config (--max-time 120) gets a 504 if HA needs >15 s. That reads as "error", then fail_and_rollback plus an extra HA restart: a spurious rollback, which is safe but disruptive.
+  - restart POST and pcremove DELETE are short.
+
+CONDITIONS
+C1 Merge exactly b1be618d (script 7270f934...81c5, test 10e4808f...433c). The first live run's log must show "script sha256=7270f934..." and "HA_BASE=https://hass.bluejungle.net"; otherwise abort.
+C2 Before the next b1 or remove LIVE run, do one of these:
+  (a) give the hass route rule `timeouts.request` of at least 180s (own change line, canary + Flux readback); or
+  (b) measure check_config through envoy in that run's dry run, and only go live if it is under 10 s.
+  b4/b5/skip need nothing extra.
+C3 Every batch other than b4/b5 (b1/b2/b3/remove/pcremove) needs a fresh dry run on 7270f934 before its live run. HTTP now goes via envoy (byte gate at l.675-676 included), and those batches have not been dry-run on v6.
+C4 Erratum for the three wrong sha lines (see SHA LINE).
+
+LOW (follow-up, not blocking)
+L1 ups_registry_hit fails OPEN. If the registry read fails or is empty, jq -e is false, the result is "not UPS" and install is allowed. The string and IEEE checks still apply. Make it fail-closed for update.install (require success:true and a non-empty result).
+L2 GUARD_NO_REG=1 is an env switch that disables a safety guard in live runs, and nothing in the script or harness uses it. Remove it, or honour it only in BATCH=selftest.
+L3 ws1 = `ws | head -1` runs in a subshell, so a guard refusal there would be swallowed. Today it carries reads only; never route a write through ws1.
+L4 pcremove's REST DELETE /api/config/config_entries/entry is not under guard_call. It has its own pinned-list gates, and pcremove is already done.
+L5 curl is called without -q, so a ~/.curlrc (none present, measured) could inject --insecure. Put -q first in api() and gate_running.
+L6 The selftest's child runs could recurse without bound if the https start check were deleted. Add an env marker that stops a child from spawning children.
+Carried: F7 (window checked only at start) is informational. F8/F9 are accepted.
+
+VERDICT for merge to main (on-demand, night-window-only script): GO WITH CONDITIONS (C1-C4).
+— Argus

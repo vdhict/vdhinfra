@@ -1,0 +1,7 @@
+addendum to 101-v6-wq086-tests (that file filtered out the summary line and printed an empty rc: zsh has no PIPESTATUS). Measured 20261204T082851Z.
+7270f934794b4235755c5cc42436a6553d0799583a9658d79b98ba37608181c5  hack/ops/chg-2026-11-22-010-ha-updates.sh
+10e4808f585e2d2e11a5072f295d4c588cb73eddf441a0755e197684ea53433c  hack/ops/chg-2026-11-22-010-ha-updates.test.sh
+ok lines: 14
+FAIL lines: 0
+RESULT test: 14 ok, 0 fail
+harness rc=0

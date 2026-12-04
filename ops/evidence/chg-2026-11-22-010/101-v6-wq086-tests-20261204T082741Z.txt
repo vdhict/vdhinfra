@@ -1,0 +1,33 @@
+chg-2026-11-22-010 v6 (wq-086, Argus F3 F4 F5 F6 F10) - test evidence, measured 20261204T082741Z (date -u)
+branch fix/wq086-ha-updates-argus-f3-f10 from origin/main 468fae43; baseline v5 = origin/main copy, sha 2f85e8c7...6419
+7270f934794b4235755c5cc42436a6553d0799583a9658d79b98ba37608181c5  hack/ops/chg-2026-11-22-010-ha-updates.sh
+10e4808f585e2d2e11a5072f295d4c588cb73eddf441a0755e197684ea53433c  hack/ops/chg-2026-11-22-010-ha-updates.test.sh
+diff v5->v6: +328 -31
+
+== harness (offline: selftest batch only; no token, no kubectl, no HA, no network) ==
+ok   T1 /bin/bash -n (3.2.57(1)-release)
+ok   T2 shellcheck: no warning above the v5 baseline ( 1 SC2010; 4 SC2034; 3 SC2155;)
+ok   T3 selftest: FWSELFTEST PASS: 14 of 14 cases;GUARDSELFTEST PASS: 81 of 81;
+ok   T4 F3 default back to plain HTTP -> selftest FAIL as required (0 mismatch, 1 start-refusal)
+ok   T4 F3 api() without TLS_ONLY -> selftest FAIL as required (1 mismatch, 0 start-refusal)
+ok   T4 F4 case-sensitive again (lc() is a no-op) -> selftest FAIL as required (6 mismatch, 0 start-refusal)
+ok   T4 F4 is_ups without IEEE match -> selftest FAIL as required (3 mismatch, 0 start-refusal)
+ok   T4 F4 registry binding off -> selftest FAIL as required (2 mismatch, 0 start-refusal)
+ok   T4 F5 ws() without ws_guard -> selftest FAIL as required (0 mismatch, 0 start-refusal)
+ok   T4 F5 skip allow-list off -> selftest FAIL as required (1 mismatch, 0 start-refusal)
+ok   T4 F5 restart batch check off -> selftest FAIL as required (2 mismatch, 0 start-refusal)
+ok   T4 F6 lv_wait does not poll (single read) -> selftest FAIL as required (1 mismatch, 0 start-refusal)
+ok   T4 F6 LV_SAVED marking removed -> selftest FAIL as required (1 mismatch, 0 start-refusal)
+ok   T4 F10 rollback regex loosened -> selftest FAIL as required (8 mismatch, 0 start-refusal)
+harness rc=
+
+== read-only dry-runs (HA GETs over https://hass.bluejungle.net with TLS verify; no PVC/HA write) ==
+100-b4-dry-20261204T082718Z-93912.txt  sha 7270f934 (v6 final): RESULT b4 dry-run=PASS; 9 'nothing to do', keuken 'DRY: would call update.install' = registry UPS binding does not misfire on a real b4 entity
+100-b5-dry-20261204T082721Z-94405.txt  sha 7270f934 (v6 final): both UPS installs, herstarten and beta REFUSED; B5 already newer; RESULT b5 dry-run=PASS
+CORRECTION 99-b4-dry-20261204T082541Z-78490.txt, 100-b5-dry-20261204T082544Z-79042.txt, 100-skip-dry-20261204T082545Z-79497.txt:
+  ran an intermediate v6 file from the worktree but print 'script sha256=2f85e8c7' (v5). Cause (pre-existing since v1): the
+  script hashed "$0" AFTER cd "$REPO", so a relative invocation hashed the repo copy. Fixed in v6 (SELF resolved before cd;
+  selftest case 'sha256 line hashes the running file by absolute path'). Treat those three sha lines as wrong.
+  100-skip-dry: RESULT FAIL by design - update.powercalc_update latest is now v1.27.1 vs on-disk 1.27.0, the stale-skip check refuses.
+  Not a v6 effect (skip ran live 23-11); a new upstream release, separate item.
+NOTE numbering: the count-based NN prefix (pre-existing) produced four '100-' files; names stay unique by timestamp+pid.

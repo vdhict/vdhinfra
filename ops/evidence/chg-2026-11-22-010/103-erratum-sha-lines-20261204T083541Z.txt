@@ -1,0 +1,19 @@
+chg-2026-11-22-010 ERRATUM (Argus v6 C4, argus-v6-20261204T083431Z.txt), written 20261204T083541Z (date -u). Write-once; the three files below are not edited.
+
+Files with a WRONG "script sha256=" line:
+  99-b4-dry-20261204T082541Z-78490.txt
+  100-b5-dry-20261204T082544Z-79042.txt
+  100-skip-dry-20261204T082545Z-79497.txt
+Wrong value printed: 2f85e8c7e360c92871f71f4eeb2d7ac5714224a92f6ebadbd162c3ba6e9c6419 (v5, the main-checkout copy).
+Correct value: NOT RECOVERABLE. They ran an intermediate v6 draft in the wq-086 worktree (before the SELF fix). Its sha was
+  never measured, and the draft was edited further before commit. It is neither 2f85e8c7 (v5) nor 7270f934 (v6 final).
+  Behaviour fingerprint: they carry the v6-only "HA_BASE=https://hass.bluejungle.net" line, so they did not run v5.
+  Do not use these three files as proof of any sha.
+Superseded by: 100-b4-dry-20261204T082718Z-93912.txt and 100-b5-dry-20261204T082721Z-94405.txt, both sha
+  7270f934794b4235755c5cc42436a6553d0799583a9658d79b98ba37608181c5 (v6 final, commit b1be618d). The skip dry-run was
+  not repeated on 7270f934 (its FAIL is the powercalc v1.27.1 drift, not the script).
+Cause: v1-v5 ran sha "$0" after cd "$REPO". A relative invocation from another checkout therefore hashed the
+  main-checkout copy, not the running file. v6 resolves SELF to an absolute path before any cd, and the selftest checks it.
+Impact on past live verdicts: none, per Argus v6 (SHA LINE). Every live run started from the main checkout, and the
+  behaviour fingerprints match: v4 45-b4-live has no "skipped"; v5 52/62/68/74/80/87/97-b4-live have "skipped" and
+  no "HA_BASE=" line. The v4/v5 GO verdicts stand.
