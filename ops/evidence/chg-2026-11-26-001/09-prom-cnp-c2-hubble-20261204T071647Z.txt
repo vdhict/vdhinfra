@@ -1,0 +1,21 @@
+chg-2026-11-26-001 wq-142 C2 (Argus) written 20261204T071647Z (date -u)
+recordings: :9090 follow node01+node03 06:15:41Z..07:15:39Z; DROPPED-only all ports to app.kubernetes.io/name=prometheus node01+node03 06:31:29Z..07:16:00Z; CNP live 06:28:29Z
+DROPPED (count, time-prefix, ns, identity, dport, reason):
+     1 2026-12-04T06:3	-	reserved:world	null	UNSUPPORTED_L3_PROTOCOL
+    48 2026-12-04T06:3	default	k8s:app.kubernetes.io/name=wq142-unlisted	9090	POLICY_DENIED
+    48 2026-12-04T06:3	observability	k8s:app.kubernetes.io/name=wq142-unlisted	9090	POLICY_DENIED
+     1 2026-12-04T06:4	-	reserved:world	null	UNSUPPORTED_L3_PROTOCOL
+  the 2 UNSUPPORTED_L3_PROTOCOL = IPv6 link-local router solicitations to ff02::2, not TCP, not policy
+  no drop on 8080; no drop from any real reader
+new TCP connections to :9090 after 06:28:29Z, FORWARDED (sources):
+  4672 -	reserved:host
+     2 -	reserved:kube-apiserver,reserved:remote-node
+    96 -	reserved:remote-node
+     6 default	k8s:app.kubernetes.io/name=wq142-unlisted
+    10 observability	k8s:app.kubernetes.io/name=aiops-morning-summary
+    10 observability	k8s:app.kubernetes.io/name=grafana
+    32 observability	k8s:app.kubernetes.io/name=teamregie-flows-writer
+    11 observability	k8s:app.kubernetes.io/name=wq142-ch
+     6 observability	k8s:app.kubernetes.io/name=wq142-unlisted
+  wq142-unlisted FORWARDED rows = source-node egress trace; the same SYNs are POLICY_DENIED at the prometheus endpoint (probe result 000)
+RESULT C2 PASS

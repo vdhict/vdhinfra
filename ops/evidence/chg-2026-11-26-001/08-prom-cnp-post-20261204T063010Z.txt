@@ -1,0 +1,20 @@
+06:30:10Z chg-2026-11-26-001 wq-142 prom-cnp post 20261204T063010Z host=vdhmini01 change_ts=2026-12-04T06:27:30Z
+06:30:11Z cnp on origin/main=yes live Valid=True
+06:30:11Z prometheus pods (name,ip,node,ready,restarts):
+    prometheus-kube-prometheus-stack-0,10.42.4.124,vdhclu01node01,true true,0 0
+    prometheus-kube-prometheus-stack-1,10.42.2.253,vdhclu01node03,true true,0 0
+06:30:11Z R1 grafana pod -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:30:14Z R2 observability SA cluster-health -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:30:16Z R3 observability aiops-morning-summary -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:30:16Z R4 kube-apiserver service proxy -> status=success (want success)
+06:30:16Z R5 teamregie-flows-writer newest job after change: teamregie-flows-writer-29939430 succeeded=1 failed=0 (want succeeded=1)
+06:30:16Z S1 self-scrape up: prometheus-kube-prometheus-stack-0/config-reloader=1 prometheus-kube-prometheus-stack-0/prometheus=1 prometheus-kube-prometheus-stack-1/config-reloader=1 prometheus-kube-prometheus-stack-1/prometheus=1
+06:30:37Z N1 observability unlisted pod (default SA) -> prometheus [000 000 000 ] control-am [200] (want prometheus 000, control 200)
+06:30:57Z N2 default namespace pod -> prometheus [000 000 000 ] control-am [200] (want prometheus 000, control 200)
+06:30:57Z H1 vdhclu01node01 drops to prometheus (5m):
+      24 default/k8s:app.kubernetes.io/name=wq142-unlisted -> 9090
+      10 observability/k8s:app.kubernetes.io/name=wq142-unlisted -> 9090
+06:30:58Z H1 vdhclu01node03 drops to prometheus (5m):
+      24 default/k8s:app.kubernetes.io/name=wq142-unlisted -> 9090
+      10 observability/k8s:app.kubernetes.io/name=wq142-unlisted -> 9090
+06:30:58Z RESULT PASS
