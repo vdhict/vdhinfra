@@ -11,6 +11,10 @@
 #   KENNIS_BASE   file with the pre-push kennisdienst collection counts (JSON {"collecties": {...}}), REQUIRED:
 #                 the family collections must be byte-identical in count before/after (B10 canary).
 #   PROMPT_TERMEN term list for B1 (default ~/.config/family-ai-eval/prompt-termen-live-114-final-20261129.txt).
+#   KENNIS_REFRESH_EXCLUDE  file (outside the repo) with collections refreshed daily by their own job (one name per line,
+#                 or its sha256 hex); left out of the unchanged-count compare and only counted (wq-217: a daily
+#                 homework refresh once tripped a false 12->11). Default ~/.config/family-ai-eval/kennis-refresh-exclude.txt;
+#                 missing file = nothing excluded.
 #   SETUP=1       also assert B2 (test PVCs hold no memory/sessions yet) - first run only.
 # --contain: on ANY FAIL, C12 first: both test accounts deactivated (sessions revoke) and removed (lldap + Open WebUI
 # rollback modes), then exit 1 so the caller opens the incident.
@@ -137,10 +141,14 @@ if [ -n "${KENNIS_BASE:-}" ] && [ -s "$KENNIS_BASE" ]; then
 import json,sys
 d=json.load(sys.stdin); c,x=d["c"],d["x"] or {}
 base=json.load(open(sys.argv[1]))["collecties"]
-fam={k:v for k,v in base.items() if k not in ("vakkennis-test","lesstof-profiel-test-kind")}
-print(("PASS" if all(c.get(k)==v for k,v in fam.items()) else "FAIL"), "kennis family collections unchanged vs pre-push baseline:", len(fam), "collections")
+import hashlib,os
+exf=sys.argv[2]; exl=set(l.strip() for l in open(exf)) if os.path.isfile(exf) else set()
+isex=lambda k: k in exl or hashlib.sha256(k.encode()).hexdigest() in exl
+fam={k:v for k,v in base.items() if k not in ("vakkennis-test","lesstof-profiel-test-kind") and not isex(k)}
+nex=sum(1 for k in base if isex(k))
+print(("PASS" if all(c.get(k)==v for k,v in fam.items()) else "FAIL"), "kennis family collections unchanged vs pre-push baseline:", len(fam), "collections;", nex, "daily-refresh excluded")
 for t in ("vakkennis-test","lesstof-profiel-test-kind"):
-    print(("PASS" if (c.get(t) or 0) > 0 and not x.get(t) else "FAIL"), "kennis", t, "units", c.get(t), "extra(/prive)", x.get(t,0))' "$KENNIS_BASE" \
+    print(("PASS" if (c.get(t) or 0) > 0 and not x.get(t) else "FAIL"), "kennis", t, "units", c.get(t), "extra(/prive)", x.get(t,0))' "$KENNIS_BASE" "${KENNIS_REFRESH_EXCLUDE:-$HOME/.config/family-ai-eval/kennis-refresh-exclude.txt}" \
     | tee /dev/stderr | grep -q '^FAIL' && FAIL=1
 else
   bad "KENNIS_BASE baseline missing (pre-push snapshot of /gezond collecties)"
