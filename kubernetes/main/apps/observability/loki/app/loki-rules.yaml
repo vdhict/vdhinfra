@@ -150,12 +150,12 @@ data:
           # Routing: severity=warning goes to pka-team; Alertmanager already holds
           # warnings silent 23:00-07:00 (daytime-amsterdam / night-amsterdam
           # intervals, AGR-074), so no extra night logic lives here.
-          # PREREQUISITE: the line must reach container stdout (Promtail->Loki).
-          # Today it only goes to /opt/data/logs/agent.log, so this rule stays
-          # silent until Mack's team emits it on stdout.
+          # Signal: plugin ca09784d (b8ce7b8) prints exactly `route=cloud_failed profile=pN`
+          # on stdout; live on p2/p3 since 2026-12-04, proven in kubectl logs + Loki
+          # (chg-2026-10-20-010 evidence 03/05). Matched on the full marker (Argus).
           - alert: FamilyCloudRouteFailing
             expr: |
-              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "family-cloud" |= "cloud_failed" [24h])) > 3
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "route=cloud_failed profile=p3" [24h])) > 3
             for: 10m
             labels:
               severity: warning
@@ -165,5 +165,5 @@ data:
               summary: "p3 cloud route fell back {{ $value }} times in 24h (norm: max 2/day)"
               description: |
                 Count only, no content. Query:
-                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "cloud_failed" [24h]))
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "route=cloud_failed profile=p3" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
