@@ -1,0 +1,42 @@
+chg-2026-11-26-001 wq-142 Prometheus :9090 reader inventory, written 20261204T062406Z (date -u)
+
+A. Hubble, cilium agents on vdhclu01node01 + vdhclu01node03 (both prometheus pods), --to-label app.kubernetes.io/name=prometheus --to-port 9090, new TCP SYNs only
+   ring buffer = 4095 flows (~20 s), so 'last hours' is not retrievable; --follow window 2026-12-04T06:15:41Z .. 2026-12-04T06:24:06Z (streams continue to ~07:15Z)
+   count verdict ns identity (wq142-* = this change's own probe pods from 07-prom-cnp-pre)
+    423 FORWARDED	-	reserved:host
+      8 FORWARDED	observability	k8s:app.kubernetes.io/name=wq142-ch,k8s:io.cilium.k8s.policy.serviceaccount=cluster-health
+      8 FORWARDED	observability	k8s:app.kubernetes.io/name=grafana,k8s:io.cilium.k8s.policy.serviceaccount=grafana
+      8 FORWARDED	observability	k8s:app.kubernetes.io/name=aiops-morning-summary,k8s:io.cilium.k8s.policy.serviceaccount=aiops
+      8 FORWARDED	default	k8s:app.kubernetes.io/name=wq142-unlisted,k8s:io.cilium.k8s.policy.serviceaccount=default
+      7 FORWARDED	observability	k8s:app.kubernetes.io/name=wq142-unlisted,k8s:io.cilium.k8s.policy.serviceaccount=default
+      7 FORWARDED	-	reserved:remote-node
+      3 FORWARDED	observability	k8s:app.kubernetes.io/name=teamregie-flows-writer,k8s:io.cilium.k8s.policy.serviceaccount=teamregie-flows-writer
+      1 FORWARDED	-	reserved:kube-apiserver,reserved:remote-node
+   reserved:host = kubelet probes (http-web) + the active ceph mgr when co-located; reserved:remote-node 172.16.2.83 = active rook-ceph mgr 'b' (hostNetwork, node03) -> prometheus-0
+
+B. Repo references on origin/main 419fdbcc
+   hack/ops/chg-2026-10-30-003-teamregie-tests.sh:212
+   hack/ops/chg-2026-10-30-003-teamregie-tests.sh:225
+   hack/ops/chg-2026-10-30-003-teamregie-tests.sh:229
+   hack/ops/chg-2026-10-30-003-teamregie-tests.sh:325
+   hack/ops/chg-2026-11-20-080-envoy-gate.sh:229
+   kubernetes/main/apps/observability/aiops/app/morning-summary.yaml:51
+   kubernetes/main/apps/observability/aiops/app/scripts/morning_summary.py:31
+   kubernetes/main/apps/observability/cluster-health/app/cronjobs.yaml:185
+   kubernetes/main/apps/observability/cluster-health/app/cronjobs.yaml:46
+   kubernetes/main/apps/observability/cluster-health/app/scripts/lib.py:90
+   kubernetes/main/apps/observability/cluster-health/app/scripts/lib.py:99
+   kubernetes/main/apps/observability/grafana/app/helmrelease.yaml:158
+   kubernetes/main/apps/observability/teamregie-flows/app/cronjob.yaml:53
+   kubernetes/main/apps/observability/teamregie-flows/app/networkpolicy.yaml:40
+   kubernetes/main/apps/rook-ceph/rook-ceph-cluster/app/helmrelease.yaml:60
+   no HTTPRoute targets Prometheus (kubectl get httproute -A backendRefs); minio MINIO_PROMETHEUS_URL points at a hostname with no route (dead, not a reader)
+   kubectl exec ... localhost:9090 and port-forward use the pod netns, not subject to the CNP
+
+C. Reader list -> CNP rule
+   observability app.kubernetes.io/name=grafana (SA grafana)          9090
+   observability SA cluster-health (health-*, argus-posture-scan, ops-*) 9090
+   observability app.kubernetes.io/name=aiops-morning-summary (SA aiops) 9090
+   observability app.kubernetes.io/name=teamregie-flows-writer          9090
+   observability app.kubernetes.io/name=prometheus (self-scrape)       9090, 8080
+   entities host, remote-node (kubelet probes, ceph mgr hostNetwork), kube-apiserver (service proxy) 9090

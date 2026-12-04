@@ -1,0 +1,13 @@
+06:19:32Z chg-2026-11-26-001 wq-142 prom-cnp pre 20261204T061932Z host=vdhmini01 change_ts=n/a
+06:19:33Z cnp on origin/main=no live Valid=absent
+06:19:33Z prometheus pods (name,ip,node,ready,restarts):
+    prometheus-kube-prometheus-stack-0,10.42.4.124,vdhclu01node01,true true,0 0
+    prometheus-kube-prometheus-stack-1,10.42.2.253,vdhclu01node03,true true,0 0
+06:19:33Z R1 grafana pod -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:19:36Z R2 observability SA cluster-health -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:19:38Z R3 observability aiops-morning-summary -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:19:38Z R4 kube-apiserver service proxy -> status=success (want success)
+06:19:38Z S1 self-scrape up: prometheus-kube-prometheus-stack-0/config-reloader=1 prometheus-kube-prometheus-stack-0/prometheus=1 prometheus-kube-prometheus-stack-1/config-reloader=1 prometheus-kube-prometheus-stack-1/prometheus=1
+06:19:41Z N1 observability unlisted pod (default SA) -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:19:44Z N2 default namespace pod -> prometheus [200 200 200 ] control-am [200] (want prometheus 200, control 200)
+06:19:44Z RESULT PASS
