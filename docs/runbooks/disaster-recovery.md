@@ -296,6 +296,8 @@ just main sync-hr rook-ceph rook-ceph-cluster
 
 If the new node has a different MAC, update `kubernetes/main/talos/talconfig.yaml` first.
 
+**NFS:** add a new worker's IP to the minio and cluster NFS rules first (DSM API, see CMDB `storage.nas.nfs`). Since 2026-12-04 those exports admit only 172.16.2.81, .82 and .83; a worker with any other IP cannot mount MinIO's backup store or scrypted's data, and a hard NFS mount hangs instead of failing.
+
 ---
 
 ## §C — Gap analysis (what's NOT yet covered)
@@ -362,6 +364,7 @@ This runbook is unverified by drill. Recommended cadence:
 4. **Don't restore from a backup taken WHILE you were already in a degraded state.** If postgres started crashing 6 hours ago and the backup ran 4 hours ago, that backup is corrupt-state. Use `--pitr` to recover to a moment BEFORE the corruption began.
 
 5. **The cluster-secrets Secret is bootstrapped via helmfile, not Flux.** A re-bootstrap re-creates it from `bootstrap/cluster-secrets.sops.yaml` (decrypted with the age key). It is intentionally NOT in the Flux kustomization — see commit `173c8ba` for the reasoning.
+6. **New or renumbered worker IPs: add a new worker's IP to the minio and cluster NFS rules first.** Those NAS exports admit only 172.16.2.81-.83 (CMDB `storage.nas.nfs`). A rebuild on new IPs otherwise loses access to the MinIO backup store, so every restore from MinIO stalls.
 
 ---
 

@@ -512,6 +512,13 @@ components:
     description: Synology NAS at 172.16.2.246, NFS exports for media
     depends_on: [net.udm]
     sensitive: false
+  storage.nas.nfs:
+    type: nfs-exports
+    owner_agent: udm-engineer
+    description: Synology VDHNAS01 (172.16.2.246) NFS exports. Cluster mounts minio (PV minio-nfs, the backup store), cluster/scrypted and MULTIMEDIA (media apps) from workers 172.16.2.81-.83 only. Rules via DSM API SYNO.Core.FileServ.NFS.SharePrivilege (hack/ops/chg-2026-10-21-001-dsm.sh). minio and cluster are narrowed to one rule per worker IP (.81, .82, .83) since 2026-12-04 (wq-147, chg-2026-11-26-004); control-plane nodes are refused. MULTIMEDIA, RESOURCES, DATA, BACKUP, clusterbackup unchanged (owner to confirm non-cluster users). A new or renumbered worker needs its IP added to the minio and cluster rules BEFORE it gets workloads. Rollback snapshots in ops/evidence/chg-2026-11-26-004/.
+    depends_on: [storage.synology_nas, net.udm]
+    sensitive: true
+    runbook: docs/runbooks/disaster-recovery.md
   db.cnpg.postgres:
     type: k8s-app
     owner_agent: k8s-engineer
