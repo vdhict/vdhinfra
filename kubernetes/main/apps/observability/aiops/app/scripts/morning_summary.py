@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Europe/Amsterdam")
 PROM = os.environ.get("PROM_URL", "http://kube-prometheus-stack-prometheus.observability.svc:9090").rstrip("/")
+LOKI = os.environ.get("LOKI_URL", "http://loki.observability.svc:3100").rstrip("/")
 NTFY_URL = os.environ["NTFY_URL"]
 TOKEN_FILE = os.environ.get("NTFY_TOKEN_FILE", "/secrets/ntfy/token")
 DRY = os.environ.get("DRY_RUN") == "1"
@@ -42,6 +43,19 @@ def prom(query: str) -> list:
     if data.get("status") != "success":
         raise RuntimeError(f"prometheus query failed: {data.get('error')}")
     return data["data"]["result"]
+
+
+def witgoed_warnings() -> int | None:
+    """Count of HA logger witgoed.planner WARNING lines in the last 24 h (None if Loki is unreachable)."""
+    q = ('sum(count_over_time({namespace="home-automation",container="app"} '
+         '|~ "WARNING .*\\[witgoed\\.planner\\]" [24h]))')
+    try:
+        url = f"{LOKI}/loki/api/v1/query?{urllib.parse.urlencode({'query': q})}"
+        with urllib.request.urlopen(url, timeout=20) as r:
+            res = json.loads(r.read())["data"]["result"]
+        return int(float(res[0]["value"][1])) if res else 0
+    except Exception:
+        return None
 
 
 def main() -> int:
@@ -62,7 +76,10 @@ def main() -> int:
         title, prio = f"Night summary {span}: {len(night)} alert(s) started", 3
         body = "\n".join(f"{'still firing' if k in still else 'resolved'}  {k[0]} ({k[1]})"
                          for k in sorted(night, key=lambda k: (k not in still, k[1] != "critical", k[0])))
-    print(json.dumps({"night_alerts": len(night), "still_firing": len(night & still),
+    wg = witgoed_warnings()
+    if wg:
+        body += f"\nwitgoed planner: {wg} WARNING line(s) in the last 24 h (failed start?), see Loki"
+    print(json.dumps({"witgoed_warnings": wg, "night_alerts": len(night), "still_firing": len(night & still),
                       "priority": prio, "window_s": w, "dry_run": DRY}))
     if DRY:
         print(title)
