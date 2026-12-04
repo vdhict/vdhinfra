@@ -115,3 +115,24 @@ risks:
       external hostname refused, in-cluster Service 200, status codes only), weekly token last_used_at
       check, default-deny on everything else in the namespace. Lapses at review_by, when a host policy
       lands, or if anything else on the nodes starts listening on 8123.
+  - id: ar-023
+    adr: "docs/adr/0004-forge-no-offsite-backup-interim.md (context) + KNOWN GAP comment in kubernetes/main/apps/devtools/forge-pg/app/cluster.yaml; G1 row a (wq-135, tsk-2026-09-15-013); own ADR to follow with the MinIO successor design (chg-2026-11-28-106)"
+    finding_title: "^.*(not encrypted|no encryption|unencrypted|encryption at rest|server-side encryption|SSE|KMS).*$"
+    target: "^(devtools/forge-pg|k8s\\.devtools\\.forge-pg|s3://forge-backups(/forge-pg.*)?)$"
+    accepted_by: atlas
+    accepted_at: 2026-12-04
+    review_by: 2027-03-04
+    rationale: >-
+      forge-pg base backups and WAL (barman, CNPG in-tree barmanObjectStore) go to MinIO bucket
+      forge-backups gzip-only, with no client-side or server-side encryption. CNPG only offers S3 SSE
+      (AES256 or aws:kms), and our MinIO has no KMS/KES, so SSE is not available. Compensating controls
+      (measured 2026-12-04): the bucket is written by the scoped MinIO user forge-pg (forge-backups only, not
+      root); MinIO has no HTTPRoute or ingress, only a ClusterIP and one LoadBalancer on the home network, and needs credentials;
+      the NFS export /volume1/minio is limited to 172.16.2.0/23 (G1 row h); forge-backups is not in the
+      Azure off-site mirror (only cnpg-backups and volsync), so the data does not leave the house (ar-002);
+      freshness and failure alerts ForgePgBackupStale/Failed and ForgePgWalArchivingFailing/Stale are live.
+      Residual risk: anyone with root on the Synology or a stolen NAS disk reads the forge database
+      (users, token hashes, issue data) in clear text. The repositories themselves are in the restic-encrypted
+      VolSync repo, not here. Not covered: postgres16 (same gap, own entry needed) or any off-site copy of
+      forge-backups (encryption is then mandatory, before the copy). Lapses at review_by, when MinIO
+      gets KMS/KES or is replaced, or if forge-backups is ever mirrored off-site.
