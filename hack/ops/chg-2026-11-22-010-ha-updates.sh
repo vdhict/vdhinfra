@@ -18,6 +18,8 @@
 #           pinned export ~/homelab-exports/2026-11-22/powercalc-orphans-raw.json). RED-aborts on any drift;
 #           live: VolumeSnapshot + .storage copy in pod + private local copy, REST delete one per 2 s, readback.
 #
+#   selftest  OFFLINE self-test of every guard (v6): no token read, no kubectl, no network, no evidence file.
+#             All HA/pod/network helpers are replaced by stubs that abort if called.
 #   --dry-run  every check, download, hash, stage-in-pod-/tmp, baseline, gate self-test and a browser canary that
 #              serves the NEW frontend files to a headless browser only. No PVC write, no HA write, no restart.
 #   FORCE_WINDOW=1  allow a live run outside 02:30-05:45 Europe/Amsterdam (b5: until 05:15).
@@ -30,12 +32,16 @@ set -Eeuo pipefail
 set -o noclobber
 
 CHG="chg-2026-11-22-010"
+# v6: absolute path of THIS file, resolved before any cd. v5 hashed "$SELF" after `cd "$REPO"`, so a relative
+# invocation from another checkout printed the sha of the repo copy, not of the code that ran.
+SELF="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 NS=home-automation
 DEPLOY=deploy/home-assistant
 CTR=app
 CC=/config/custom_components
 WWW=/config/www/community
-HA_BASE="${HA_BASE:-http://172.16.2.237:8123}"
+# v6 (Argus F3): the owner token only travels over verified TLS (envoy-internal), never plain HTTP to the LB IP.
+HA_BASE="${HA_BASE:-https://hass.bluejungle.net}"
 TOKEN_FILE="${HA_TOKEN_FILE:-$HOME/Code/homelab-migration/config/hasskey}"
 REPO="$HOME/Code/homelab-migration/vdhinfra"
 KV_DIR="$REPO/hack/kiosk-verify"
@@ -122,7 +128,15 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case "$BATCH" in b1|b2|b3|b4|b5|skip|remove|pcremove) ;; *) sed -n '2,27p' "$0" >&2; exit 2 ;; esac
+case "$BATCH" in b1|b2|b3|b4|b5|skip|remove|pcremove|selftest) ;; *) sed -n '2,29p' "$SELF" >&2; exit 2 ;; esac
+# v6 (Argus F10): `remove --rollback <dir>` accepts ONLY a run dir directly under $TRASH_ROOT (string check here,
+# symlink-resolved check in the pod in remove_rollback_dir). Defined before any side effect.
+RB_DIR_RE='^/config/\.trash-chg-2026-11-22-010/[0-9]{8}T[0-9]{6}Z-[0-9]+$'
+rollback_dir_ok() { [[ "$1" =~ $RB_DIR_RE ]]; }
+if [ -n "$RM_ROLLBACK_DIR" ]; then
+  [ "$BATCH" = remove ] || { echo "FATAL: --rollback is only valid with batch remove" >&2; exit 2; }
+  rollback_dir_ok "$RM_ROLLBACK_DIR" || { echo "FATAL: --rollback dir must be /config/.trash-chg-2026-11-22-010/<run-ts>, got '$RM_ROLLBACK_DIR'" >&2; exit 2; }
+fi
 
 # ---- basics ---------------------------------------------------------------------------------------------------
 ts()   { date -u +%Y%m%dT%H%M%SZ; }
@@ -133,13 +147,24 @@ KXI()  { (cd "$REPO" && mise exec -- kubectl exec -i -n "$NS" "$DEPLOY" -c "$CTR
 KC()   { (cd "$REPO" && mise exec -- kubectl "$@"); }
 tok()  { cat "$TOKEN_FILE"; }
 # token via process substitution (printf is a builtin: no argv exposure, no file on disk)
-api()  { curl -fsS -H @<(printf 'Authorization: Bearer %s\n' "$(tok)") -H "Content-Type: application/json" "$@"; }
+# v6 (F3): --proto =https refuses any non-TLS URL or redirect BEFORE the header is sent; curl verifies the cert
+# (no -k/--insecure anywhere in this script; the selftest greps for it).
+TLS_ONLY=(--proto "=https" --proto-redir "=https")
+api()  { curl -fsS "${TLS_ONLY[@]}" -H @<(printf 'Authorization: Bearer %s\n' "$(tok)") -H "Content-Type: application/json" "$@"; }
+case "$HA_BASE" in https://*) ;; *) echo "FATAL: HA_BASE must be https:// (owner token never over plain HTTP)" >&2; exit 2 ;; esac
 sha()  { shasum -a 256 "$1" | cut -d' ' -f1; }
 
-cd "$REPO"
 MAIN_PID=$$
 RUN_TS="$(ts)-$$"
 RUN_ID="$(echo "$RUN_TS" | tr 'A-Z' 'a-z')"
+if [ "$BATCH" = selftest ]; then   # v6: offline, writes nothing outside a fresh mktemp dir, no evidence file
+  DRY=1; MODE=selftest
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/${CHG}-selftest.XXXXXX")"; PRIV="$WORK/priv"; PODRUN="/nonexistent"; EVF="(none)"
+  ( umask 077; mkdir -p "$PRIV" )
+  log "chg=$CHG batch=selftest (offline) bash=$BASH_VERSION scratch=$WORK"
+  log "script sha256=$(sha "$SELF")"
+else
+cd "$REPO"
 MODE=$([ "$DRY" = 1 ] && echo dry || echo live)
 mkdir -p "$EVD"
 n=$(ls "$EVD" | grep -c -E '^[0-9]{2}-' || true)
@@ -153,7 +178,9 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/${CHG}.XXXXXX")"
 PODRUN="$([ "$DRY" = 1 ] && echo "/tmp/$CHG-dry-$RUN_TS" || echo "$PVC_ROOT/$RUN_TS")"
 log "chg=$CHG batch=$BATCH mode=$MODE run=$RUN_TS main_pid=$MAIN_PID bash=$BASH_VERSION"
 log "evidence=$EVF private(out-of-repo)=$PRIV pod-work=$PODRUN scratch=$WORK"
-log "script sha256=$(sha "$0")"
+log "script sha256=$(sha "$SELF")"
+log "HA_BASE=$HA_BASE (TLS verified, --proto =https)"
+fi
 
 # ---- guards ---------------------------------------------------------------------------------------------------
 window_guard() { # live only: 02:30-05:45 Europe/Amsterdam (b5 until 05:15); DSM window 01:15-02:25 stays clear
@@ -164,15 +191,96 @@ window_guard() { # live only: 02:30-05:45 Europe/Amsterdam (b5 until 05:15); DSM
   [ "${FORCE_WINDOW:-0}" = 1 ] && { log "window override FORCE_WINDOW=1 at local $(TZ=Europe/Amsterdam date +%H:%M)"; return 0; }
   die "outside the night window (local $(TZ=Europe/Amsterdam date +%H:%M); allowed 02:30-$(printf '%02d:%02d' $((end/100)) $((end%100)))); FORCE_WINDOW=1 to override"
 }
-is_ups() { local e; for e in "${UPS_FEED[@]}"; do [ "$1" = "$e" ] && return 0; done; return 1; }
-svc() { # svc <domain> <service> <entity_id> [extra-json-fields]  -- every HA service call of this script goes here
+# v6 (Argus F4): the UPS refusal is case-insensitive and bound to the IEEE address, not only to the entity-id string.
+UPS_IEEE=(a4c138909e11e8e9 a4c138bdc1d57e65)   # z2m IEEE of the two UPS-feed plugs (= the hex in UPS_FEED)
+B5_IEEE=a4c138935509f13a
+lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+hexonly() { lc "$1" | sed -E 's/0x//g; s/[^0-9a-f]//g'; }   # 0xA4:C1-38_... / A4C1... -> a4c1...
+ieee_hit() { # ieee_hit <any string> <ieee hex>: the IEEE in any common notation (0x, upper case, ':', '-', '_', ' ')
+  local h; h="$(hexonly "$1")"; case "$h" in *"$2"*) return 0 ;; esac; return 1
+}
+is_ups() { # is_ups <entity or id string>: lower-case compare against UPS_FEED, or any UPS IEEE inside the string
+  local e x; e="$(lc "$1")"
+  for x in "${UPS_FEED[@]}"; do [ "$e" = "$(lc "$x")" ] && return 0; done
+  for x in "${UPS_IEEE[@]}"; do ieee_hit "$e" "$x" && return 0; done
+  return 1
+}
+ups_registry_hit() { # ups_registry_hit <entity>: registry binding - same device or IEEE in unique_id as a UPS feed
+  local e; e="$(lc "$1")"
+  reg_all | jq -e --arg e "$e" --argjson ups "$(printf '%s\n' "${UPS_FEED[@]}" | jq -R . | jq -s .)" '
+    .result as $r
+    | ([$r[] | select(.entity_id as $x | $ups | index($x)) | .device_id | select(. != null)]) as $udev
+    | [$r[] | select((.entity_id|ascii_downcase) == $e)] as $me
+    | ($me | length) > 0 and ($me[0].device_id as $d | ($d != null and ($udev | index($d)) != null))' >/dev/null && return 0
+  reg_all | jq -r --arg e "$e" '.result[] | select((.entity_id|ascii_downcase) == $e) | "\(.unique_id // "")"' >| "$WORK/ups-uid.txt"
+  local u x; u="$(cat "$WORK/ups-uid.txt")"
+  for x in "${UPS_IEEE[@]}"; do ieee_hit "$u" "$x" && return 0; done
+  return 1
+}
+# v6 (Argus F5): ONE guard for every write path - REST services (svc), the homeassistant.restart (restart_ha) and
+# every WebSocket message (ws(): update.skip via call_service, lovelace config/resource writes).
+guard_call() { # guard_call <domain> <service> <entity_id or ""> -> dies with REFUSED, returns 0 when allowed
+  local d s e; d="$(lc "$1")"; s="$(lc "$2")"; e="$(lc "$3")"
+  case "$e" in *herstart*) die "REFUSED: $3 is a restart button (never pressed)";; esac
+  if [ "$d" = button ] && [ "$e" != "$TABLET_BUTTON" ]; then die "REFUSED: button $3 not allow-listed"; fi
+  [ "$d" = button ] && [ "$BATCH" != b3 ] && die "REFUSED: button press outside b3"
+  case "$d.$s" in
+    update.install)
+      is_ups "$e" && die "REFUSED: $3 feeds the cluster/server UPS - never install"
+      case "$e" in *_beta_*) die "REFUSED: $3 is a beta channel";; esac
+      case "$BATCH" in b4|b5) ;; *) die "REFUSED: update.install outside b4/b5";; esac
+      [ "${GUARD_NO_REG:-0}" = 1 ] || ! ups_registry_hit "$e" || die "REFUSED: $3 is a UPS feed per registry (same device, or UPS IEEE in unique_id)" ;;
+    update.skip)
+      [ "$BATCH" = skip ] || die "REFUSED: update.skip outside the skip batch"
+      local x ok=0; for x in "${SKIP_ENTITIES[@]}"; do [ "$e" = "$x" ] && ok=1; done
+      [ "$ok" = 1 ] || die "REFUSED: update.skip on $3 is not in SKIP_ENTITIES" ;;
+    homeassistant.restart)
+      [ -z "$e" ] || die "REFUSED: homeassistant.restart with a target"
+      case "$BATCH" in b1|remove) ;; *) die "REFUSED: homeassistant.restart outside b1/remove";; esac ;;
+    switch.turn_on|switch.turn_off)
+      case "$BATCH" in b4|b5) ;; *) die "REFUSED: switch write outside b4/b5";; esac
+      case "$e" in switch.*) ;; *) die "REFUSED: $3 is not a switch";; esac
+      is_ups "$e" && die "REFUSED: $3 is a UPS-feed switch" ;;
+    button.press) ;;
+    *) die "REFUSED: service $1.$2 is not on the allow-list" ;;
+  esac
+  return 0
+}
+LV_SAVE_OK=(dashboard-keuken dashboard-tsv)
+WS_READ_TYPES=" lovelace/config lovelace/dashboards/list lovelace/resources config/entity_registry/list config_entries/get recorder/statistics_during_period "
+ws_guard() { # ws_guard '<json array of messages>': every message must be a known read or an allowed write
+  local i n m t
+  jq -e 'type == "array"' <<<"$1" >/dev/null 2>&1 || die "REFUSED: WS payload is not a JSON array"
+  n="$(jq 'length' <<<"$1")"
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    m="$(jq -c ".[$i]" <<<"$1")"; t="$(jq -r '.type // ""' <<<"$m")"
+    case "$WS_READ_TYPES" in *" $t "*) i=$((i + 1)); continue ;; esac
+    case "$t" in
+      call_service)   # (dashboard configs may legitimately mention *_herstarten entities; only calls are checked)
+        case "$(lc "$m")" in *herstart*) die "REFUSED: WS call names a restart button";; esac
+        [ "$(jq -r '[.target.entity_id] | flatten | length' <<<"$m")" = 1 ] || die "REFUSED: WS call_service needs exactly one target entity"
+        [ "$(jq -r '(.service_data // {}) | length' <<<"$m")" = 0 ] || die "REFUSED: WS call_service with service_data"
+        guard_call "$(jq -r .domain <<<"$m")" "$(jq -r .service <<<"$m")" "$(jq -r '[.target.entity_id] | flatten | .[0]' <<<"$m")" ;;
+      lovelace/config/save)
+        [ "$BATCH" = b3 ] || die "REFUSED: lovelace config save outside b3"
+        local u x ok=0; u="$(jq -r '.url_path // ""' <<<"$m")"
+        for x in "${LV_SAVE_OK[@]}"; do [ "$u" = "$x" ] && ok=1; done
+        [ "$ok" = 1 ] || die "REFUSED: lovelace config save on '$u' (allowed: ${LV_SAVE_OK[*]})" ;;
+      lovelace/resources/update|lovelace/resources/create)
+        case "$BATCH" in b2|b3|remove) ;; *) die "REFUSED: $t outside b2/b3/remove";; esac
+        case "$(jq -r '.url // ""' <<<"$m")" in /local/community/*) ;; *) die "REFUSED: $t url outside /local/community/";; esac ;;
+      lovelace/resources/delete)
+        [ "$BATCH" = remove ] || die "REFUSED: $t outside remove" ;;
+      *) die "REFUSED: WS message type '$t' is not on the allow-list" ;;
+    esac
+    i=$((i + 1))
+  done
+  return 0
+}
+svc() { # svc <domain> <service> <entity_id> [extra-json-fields]  -- every REST service call goes here (guard_call)
   local d="$1" s="$2" e="$3" extra="${4:-}"
-  case "$e" in *_herstarten*|*herstart*) die "REFUSED: $e is a restart button (never pressed)";; esac
-  if [ "$d" = button ] && [ "$e" != "$TABLET_BUTTON" ]; then die "REFUSED: button $e not allow-listed"; fi
-  if [ "$d" = update ] && [ "$s" = install ]; then
-    is_ups "$e" && die "REFUSED: $e feeds the cluster/server UPS - never install"
-    case "$e" in *_beta_*) die "REFUSED: $e is a beta channel";; esac
-  fi
+  guard_call "$d" "$s" "$e"
   [ "$DRY" = 1 ] && { log "DRY: would call $d.$s on $e ${extra}"; return 0; }
   api -X POST --max-time "${SVC_TIMEOUT:-60}" -d "{\"entity_id\":\"$e\"${extra:+,$extra}}" "$HA_BASE/api/services/$d/$s" >/dev/null
 }
@@ -197,11 +305,13 @@ for i, m in enumerate(msgs, 1):
             print(json.dumps(r)); ok = ok and bool(r.get("success")); break
 sys.exit(0 if ok else 4)
 '
-ws() { # ws '<json array of messages without id>'  -> one result JSON per line
+ws() { # ws '<json array of messages without id>'  -> one result JSON per line. v6: ws_guard runs first.
+  ws_guard "$1"
   { printf '%s\n' "$(tok)"; printf '%s' "$1"; } | KXI python3 -I -c "$WS_PY"
 }
 ws1() { ws "[$1]" | head -1; }
-ws_write() { # only for writes: refuses in dry-run
+ws_write() { # only for writes: refuses in dry-run (guard runs in dry-run too)
+  ws_guard "$1"
   [ "$DRY" = 1 ] && { log "DRY: would send WS $(jq -c '[.[]|{type,domain,service,target}]' <<<"$1")" >&2; return 0; }
   ws "$1"
 }
@@ -293,7 +403,7 @@ restart_guard() { # no restart while a backup runs or within 15 min of the next 
 gate_running() { # /api/config 200 + state RUNNING, 10-min give-up
   local t0=$SECONDS code state
   while [ $((SECONDS - t0)) -lt $GATE_SECONDS ]; do
-    code="$(curl -s -o "$WORK/cfg.json" -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$(tok)") "$HA_BASE/api/config" || true)"
+    code="$(curl -s "${TLS_ONLY[@]}" -o "$WORK/cfg.json" -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$(tok)") "$HA_BASE/api/config" || true)"
     if [ "$code" = 200 ]; then
       state="$(jq -r .state "$WORK/cfg.json" 2>/dev/null || true)"
       [ "$state" = RUNNING ] && { log "gate RUNNING after $((SECONDS - t0))s"; return 0; }
@@ -305,6 +415,7 @@ gate_running() { # /api/config 200 + state RUNNING, 10-min give-up
 RESTART_ISSUED=0
 restart_ha() { # returns non-zero if HA did not actually restart (sensor.uptime start stamp unchanged)
   local before after t0=$SECONDS
+  guard_call homeassistant restart ""   # v6 (F5): before any HA call
   before="$(ha_started 2>/dev/null || echo unknown)"
   RESTART_ISSUED=1
   api -X POST --max-time 30 -d '{}' "$HA_BASE/api/services/homeassistant/restart" >/dev/null || log "restart POST returned an error (checking start stamp anyway)"
@@ -694,13 +805,39 @@ run_b1() {
 # B2 / B3 frontend
 # ================================================================================================================
 FE_SWAPPED=""; FE_RES_OLD="$WORK/res-old.jsonl"; LV_SAVED=""
+lv_cmp() { # lv_cmp <served json file> <dashboard> -> before | after | other   (key-sorted compare)
+  jq -S . "$1" >| "$WORK/lvc-x.json" 2>/dev/null || { echo other; return 0; }
+  jq -S . "$PRIV/lovelace-$2.before.json" >| "$WORK/lvc-b.json"
+  if cmp -s "$WORK/lvc-x.json" "$WORK/lvc-b.json"; then echo before; return 0; fi
+  if [ -s "$PRIV/lovelace-$2.after.json" ]; then
+    jq -S . "$PRIV/lovelace-$2.after.json" >| "$WORK/lvc-a.json"
+    cmp -s "$WORK/lvc-x.json" "$WORK/lvc-a.json" && { echo after; return 0; }
+  fi
+  echo other
+}
+lv_state() { # lv_state <dashboard> -> before | after | other | unreadable  (what HA serves NOW)
+  local r; r="$(ws1 "{\"type\":\"lovelace/config\",\"url_path\":\"$1\"}" 2>/dev/null || true)"
+  [ "$(jq -r '.success // false' <<<"$r" 2>/dev/null)" = true ] || { echo unreadable; return 0; }
+  jq -c .result <<<"$r" >| "$WORK/lvs-$1.json"; lv_cmp "$WORK/lvs-$1.json" "$1"
+}
+lv_wait() { # lv_wait <dashboard> <before|after> <max s>: poll the served config until it equals the wanted one
+  local d="$1" want="$2" max="$3" t0=$SECONDS got=unreadable
+  while :; do
+    got="$(lv_state "$d")"; [ "$got" = "$want" ] && { echo "$got"; return 0; }
+    [ $((SECONDS - t0)) -ge "$max" ] && break
+    sleep 3
+  done
+  echo "$got"; return 1
+}
 fe_rollback() {
   log "ROLLBACK frontend: restore dirs, resource URLs$([ -n "$LV_SAVED" ] && echo ", lovelace configs")"
   local d r old
   if [ -n "$LV_SAVED" ]; then
-    for d in $LV_SAVED; do
-      ws "[$(jq -c --arg u "$d" '{type:"lovelace/config/save",url_path:$u,config:.}' "$PRIV/lovelace-$d.before.json")]" >/dev/null \
-        && log "ROLLBACK: $d config restored" || log "ROLLBACK: $d config restore FAILED (file $PRIV/lovelace-$d.before.json + $PODRUN/lovelace-$d.before.json)"
+    for d in $LV_SAVED; do   # v6 (F6): LV_SAVED is set BEFORE the save; the actual served config decides what to do
+      if [ "$(lv_state "$d")" = before ]; then log "ROLLBACK: $d config is already the pre-change config - nothing to restore"; continue; fi
+      ws "[$(jq -c --arg u "$d" '{type:"lovelace/config/save",url_path:$u,config:.}' "$PRIV/lovelace-$d.before.json")]" >/dev/null || log "ROLLBACK: $d save call returned an error - checking the served config"
+      if lv_wait "$d" before 60 >/dev/null; then log "ROLLBACK: $d config restored (read back = pre-change)"
+      else log "ROLLBACK: $d config restore FAILED (file $PRIV/lovelace-$d.before.json + $PODRUN/lovelace-$d.before.json)"; fi
     done
   fi
   for d in $FE_SWAPPED; do
@@ -869,12 +1006,16 @@ run_b3() {
   fi
   for d in dashboard-keuken dashboard-tsv; do KXI python3 -I -c 'import sys;open(sys.argv[1],"x").write(sys.stdin.read())' "$PODRUN/lovelace-$d.before.json" < "$PRIV/lovelace-$d.before.json"; done
   log "rollback material also on PVC: $PODRUN/lovelace-*.before.json"
+  local lvs
   for d in dashboard-keuken dashboard-tsv; do
-    ws "[$(jq -c --arg u "$d" '{type:"lovelace/config/save",url_path:$u,config:.}' "$PRIV/lovelace-$d.after.json")]" >/dev/null || fail_and_rollback "$d save"
+    # v6 (Argus F6): mark the dashboard for rollback BEFORE the save. A dropped WS after HA persisted the config can
+    # no longer hide it; fe_rollback reads what HA serves and restores only when it is not the pre-change config.
     LV_SAVED="$LV_SAVED $d"
-    ws1 "{\"type\":\"lovelace/config\",\"url_path\":\"$d\"}" | jq -c .result >| "$PRIV/lovelace-$d.readback.json"
-    jq -S . "$PRIV/lovelace-$d.after.json" >| "$WORK/a.json"; jq -S . "$PRIV/lovelace-$d.readback.json" >| "$WORK/b.json"
-    cmp -s "$WORK/a.json" "$WORK/b.json" || fail_and_rollback "$d readback differs from what was saved"
+    ws "[$(jq -c --arg u "$d" '{type:"lovelace/config/save",url_path:$u,config:.}' "$PRIV/lovelace-$d.after.json")]" >/dev/null \
+      || log "$d save call returned an error/no ack - reading the served config"
+    # wait for the ACTUAL served state (no fixed sleep): pass only when HA serves exactly the saved config
+    lvs="$(lv_wait "$d" after 60)" || fail_and_rollback "$d served config is '$lvs' after 60 s, not the saved config"
+    cp "$WORK/lvs-$d.json" "$PRIV/lovelace-$d.readback.json"
     log "$d saved + read back identical"
   done
   fe_bytes_gate "$B3_PIN" || fail_and_rollback "resource bytes"
@@ -999,13 +1140,13 @@ run_b5() {
   local bridge; bridge="$(st binary_sensor.zigbee2mqtt_bridge_connection_state)"; log "Z2M bridge connection: $bridge"; [ "$bridge" = on ] || die "Z2M bridge not connected"
   log "UPS-feed guard: $(for e in "${UPS_FEED[@]}"; do printf '%s ' "$e"; done)are refused by svc(); self-test:"
   local gout  # self-test in a subshell aimed at an unreachable API, so even a broken guard cannot act
-  gout="$( (DRY=0; HA_BASE=http://127.0.0.1:9; svc update install "${UPS_FEED[0]}") 2>&1 || true)"
+  gout="$( (DRY=0; HA_BASE=https://127.0.0.1:9; svc update install "${UPS_FEED[0]}") 2>&1 || true)"
   case "$gout" in *REFUSED*) log "  install on ${UPS_FEED[0]} REFUSED as required" ;; *) die "UPS guard self-test failed" ;; esac
-  gout="$( (DRY=0; HA_BASE=http://127.0.0.1:9; svc update install "${UPS_FEED[1]}") 2>&1 || true)"
+  gout="$( (DRY=0; HA_BASE=https://127.0.0.1:9; svc update install "${UPS_FEED[1]}") 2>&1 || true)"
   case "$gout" in *REFUSED*) log "  install on ${UPS_FEED[1]} REFUSED as required" ;; *) die "UPS guard self-test failed" ;; esac
-  gout="$( (DRY=0; HA_BASE=http://127.0.0.1:9; svc button press button.sonos_keuken_herstarten) 2>&1 || true)"
+  gout="$( (DRY=0; HA_BASE=https://127.0.0.1:9; svc button press button.sonos_keuken_herstarten) 2>&1 || true)"
   case "$gout" in *REFUSED*) log "  herstarten button REFUSED as required" ;; *) die "button guard self-test failed" ;; esac
-  gout="$( (DRY=0; HA_BASE=http://127.0.0.1:9; svc update install update.sonos_keuken_beta_firmware) 2>&1 || true)"
+  gout="$( (DRY=0; HA_BASE=https://127.0.0.1:9; svc update install update.sonos_keuken_beta_firmware) 2>&1 || true)"
   case "$gout" in *REFUSED*) log "  beta firmware entity REFUSED as required" ;; *) die "beta guard self-test failed" ;; esac
   [ "$DRY" = 1 ] && fw_selftest
   fw_one "$B5_ENTITY" "$B5_TARGET" "$B5_WAIT" 1 || { log "RESULT b5 $MODE=FAIL"; exit 1; }
@@ -1037,8 +1178,9 @@ run_skip() {
     [ "$sk" = "$lat" ] && { log "[$e] already skipped"; continue; }
     ws_write "[{\"type\":\"call_service\",\"domain\":\"update\",\"service\":\"skip\",\"target\":{\"entity_id\":\"$e\"}}]" >/dev/null
     if [ "$DRY" = 0 ]; then
-      sleep 2; sk="$(attr "$e" skipped_version)"
-      [ "$sk" = "$lat" ] || die "[$e] readback skipped_version=$sk != $lat"
+      local t0=$SECONDS   # v6: wait for the actual state (max 60 s), not a fixed 2 s sleep
+      while :; do sk="$(attr "$e" skipped_version)"; [ "$sk" = "$lat" ] && break; [ $((SECONDS - t0)) -ge 60 ] && break; sleep 2; done
+      [ "$sk" = "$lat" ] || die "[$e] readback skipped_version=$sk != $lat after 60 s"
       log "[$e] readback: skipped_version=$sk state=$(st "$e")"
     fi
   done
@@ -1051,10 +1193,16 @@ run_skip() {
 # ================================================================================================================
 RM_DIR=""; RM_MOVED_INT=0
 remove_rollback_dir() { # remove_rollback_dir <trash run dir>: mv everything back + recreate resources
-  local dir="$1" line kind name r
+  local dir="$1" line kind name r real
+  # v6 (Argus F10): only a run dir directly under $TRASH_ROOT, also after resolving symlinks in the pod
+  rollback_dir_ok "$dir" || die "REFUSED: rollback dir $dir is not /config/.trash-$CHG/<run-ts>"
+  real="$(KX python3 -I -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$dir")"
+  [ "$real" = "$dir" ] && rollback_dir_ok "$real" || die "REFUSED: rollback dir $dir resolves to $real"
+  KX test -d "$dir" || die "rollback dir $dir does not exist"
   KX test -f "$dir/manifest.txt" || die "no manifest in $dir"
   KX cat "$dir/manifest.txt" >| "$WORK/rm-manifest.txt"
   while read -r kind name; do
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && [ "$name" != . ] && [ "$name" != .. ] || die "REFUSED: manifest entry '$name' is not a plain dir name"
     case "$kind" in
       www) KX test -e "$WWW/$name" && { log "ROLLBACK remove: $WWW/$name exists, not overwriting"; continue; }; KX mv "$dir/www/$name" "$WWW/$name"; log "ROLLBACK remove: $name back" ;;
       cc)  KX test -e "$CC/$name" && { log "ROLLBACK remove: $CC/$name exists, not overwriting"; continue; }; KX mv "$dir/cc/$name" "$CC/$name"; RM_MOVED_INT=1; log "ROLLBACK remove: $name back" ;;
@@ -1420,9 +1568,158 @@ print("reference scan done")
   log "RESULT pcremove live=PASS (backup $PC_BK + $PRIV, snapshot $SNAP)"
 }
 
+# ================================================================================================================
+# SELFTEST (v6): offline proof of the F3/F4/F5/F6/F10 guards. Every HA / pod / network helper is a stub that aborts.
+# ================================================================================================================
+ST_N=0; ST_BAD=0
+st_ok()  { ST_N=$((ST_N + 1)); log "GUARDSELFTEST ok: $*"; }
+st_bad() { ST_N=$((ST_N + 1)); ST_BAD=$((ST_BAD + 1)); log "GUARDSELFTEST MISMATCH: $*"; }
+expect_refused() { # expect_refused <desc> <batch> <cmd...>: the command must die with REFUSED
+  local desc="$1" b="$2" out; shift 2
+  out="$( (BATCH="$b"; "$@") 2>&1 )" && { st_bad "$desc -> allowed (want REFUSED)"; return 0; }
+  case "$out" in *REFUSED*) st_ok "$desc -> REFUSED" ;; *) st_bad "$desc -> failed without REFUSED: $(echo "$out" | tail -1)" ;; esac
+}
+expect_allowed() {
+  local desc="$1" b="$2" out; shift 2
+  if out="$( (BATCH="$b"; "$@") 2>&1 )"; then st_ok "$desc -> allowed"; else st_bad "$desc -> $(echo "$out" | tail -1) (want allowed)"; fi
+}
+expect_rc() { # expect_rc <desc> <want rc> <cmd...>
+  local desc="$1" want="$2" rc=0; shift 2
+  "$@" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = "$want" ] && st_ok "$desc -> rc=$rc" || st_bad "$desc -> rc=$rc (want $want)"
+}
+truthy() { "$@" && echo yes || echo no; }
+run_selftest() {
+  local CURL_BIN; CURL_BIN="$(type -P curl)"   # the real binary, resolved before the stub below
+  # stubs: anything that could reach HA, the pod, the cluster or the network aborts the self-test
+  touched() { echo "SELFTEST TOUCHED $1 - aborting" >&2; kill -TERM "$MAIN_PID"; exit 99; }
+  tok() { touched tok; }; KX() { touched kubectl; }; KXI() { touched kubectl; }; KC() { touched kubectl; }
+  curl() { touched curl; }; gh() { touched gh; }; kv() { touched kiosk-verify; }
+  # synthetic entity registry: a UPS plug renamed by a user, an id with the IEEE in another notation, the B5 device
+  cat >| "$WORK/reg-all.json" <<'JSON'
+{"success":true,"result":[
+ {"entity_id":"update.0xa4c138909e11e8e9","device_id":"dev-ups-1","platform":"mqtt","unique_id":"0xa4c138909e11e8e9_update_zigbee2mqtt"},
+ {"entity_id":"update.0xa4c138bdc1d57e65","device_id":"dev-ups-2","platform":"mqtt","unique_id":"0xa4c138bdc1d57e65_update_zigbee2mqtt"},
+ {"entity_id":"update.ups_plug_renamed","device_id":"dev-ups-1","platform":"mqtt","unique_id":"renamed-same-device"},
+ {"entity_id":"update.stekker_kast","device_id":"dev-other","platform":"mqtt","unique_id":"0xA4C1:38BD:C1D5:7E65_update"},
+ {"entity_id":"update.0xa4c138935509f13a","device_id":"dev-b5","platform":"mqtt","unique_id":"0xa4c138935509f13a_update_zigbee2mqtt"},
+ {"entity_id":"update.sonos_keuken_firmware","device_id":"dev-k","platform":"shelly","unique_id":"shelly-keuken-fw"}]}
+JSON
+  log "--- F4 UPS refusal: case-insensitive + IEEE notations + registry binding"
+  local x
+  for x in update.0xa4c138909e11e8e9 UPDATE.0XA4C138909E11E8E9 Update.0xA4c138BDC1d57E65 "sensor.a4:c1:38:90:9e:11:e8:e9" "A4-C1-38-BD-C1-D5-7E-65"; do
+    [ "$(truthy is_ups "$x")" = yes ] && st_ok "is_ups '$x' = yes" || st_bad "is_ups '$x' = no (want yes)"
+  done
+  for x in "$B5_ENTITY" update.sonos_keuken_firmware update.a4c13893; do
+    [ "$(truthy is_ups "$x")" = no ] && st_ok "is_ups '$x' = no" || st_bad "is_ups '$x' = yes (want no)"
+  done
+  [ "$(truthy ieee_hit "$B5_ENTITY" "$B5_IEEE")" = yes ] && st_ok "B5 entity carries B5 IEEE" || st_bad "B5 IEEE binding"
+  expect_refused "b5 install UPS upper-case id"           b5 svc update install UPDATE.0XA4C138909E11E8E9
+  expect_refused "b5 install UPS plug renamed (same device)" b5 svc update install update.ups_plug_renamed
+  expect_refused "b5 install IEEE in unique_id (other notation)" b5 svc update install update.stekker_kast
+  expect_refused "b5 install beta channel"                b5 svc update install update.sonos_keuken_beta_firmware
+  expect_allowed "b5 install B5 entity (dry)"             b5 svc update install "$B5_ENTITY"
+  expect_allowed "b4 install shelly (dry)"                b4 svc update install update.sonos_keuken_firmware
+  expect_refused "install outside b4/b5"                  skip svc update install update.sonos_keuken_firmware
+  log "--- F5 one guard for svc / restart / WS skip / lovelace writes"
+  expect_refused "herstarten button"                      b3 svc button press button.sonos_keuken_herstarten
+  expect_refused "HERSTARTEN button upper-case"           b3 svc button press BUTTON.SONOS_KEUKEN_HERSTARTEN
+  expect_refused "other button"                           b3 svc button press button.some_other
+  expect_refused "tablet button outside b3"               b4 svc button press "$TABLET_BUTTON"
+  expect_allowed "tablet button in b3 (dry)"              b3 svc button press "$TABLET_BUTTON"
+  expect_refused "switch write outside b4/b5"             b3 svc switch turn_on switch.sonos_keuken
+  expect_refused "switch write on UPS IEEE"               b4 svc switch turn_off switch.0xa4c138909e11e8e9
+  expect_refused "unlisted service"                       b4 svc homeassistant reload_all ""
+  expect_allowed "restart in b1"                          b1 guard_call homeassistant restart ""
+  expect_allowed "restart in remove"                      remove guard_call homeassistant restart ""
+  expect_refused "restart in b3"                          b3 guard_call homeassistant restart ""
+  expect_refused "restart in b4"                          b4 guard_call homeassistant restart ""
+  expect_refused "restart with a target"                  b1 guard_call homeassistant restart update.x
+  expect_refused "restart_ha() in b4 (guard before POST)" b4 restart_ha
+  expect_allowed "WS skip UPS plug in skip"               skip ws_guard '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.0xa4c138909e11e8e9"}}]'
+  expect_allowed "WS skip powercalc in skip"              skip ws_guard '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.powercalc_update"}}]'
+  expect_refused "WS skip not in SKIP_ENTITIES"           skip ws_guard '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.sonos_keuken_firmware"}}]'
+  expect_refused "WS skip outside skip batch"             b4   ws_guard '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.0xa4c138909e11e8e9"}}]'
+  expect_refused "WS install UPS via call_service"        b5   ws_guard '[{"type":"call_service","domain":"update","service":"install","target":{"entity_id":"update.0xA4C138909E11E8E9"}}]'
+  expect_refused "WS call with two targets"               skip ws_guard '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":["update.powercalc_update","update.flightradar24_update"]}}]'
+  expect_refused "WS call with service_data"              skip ws_guard '[{"type":"call_service","domain":"update","service":"skip","service_data":{"x":1},"target":{"entity_id":"update.powercalc_update"}}]'
+  expect_refused "WS herstarten press"                    b3   ws_guard '[{"type":"call_service","domain":"button","service":"press","target":{"entity_id":"button.sonos_keuken_herstarten"}}]'
+  expect_refused "WS unknown type (entry delete)"         pcremove ws_guard '[{"type":"config_entries/delete","entry_id":"x"}]'
+  expect_refused "WS not an array"                        b3   ws_guard '{"type":"lovelace/config"}'
+  expect_allowed "WS read types in b4"                    b4   ws_guard '[{"type":"lovelace/config","url_path":"dashboard-keuken"},{"type":"config/entity_registry/list"},{"type":"config_entries/get","domain":"x"},{"type":"lovelace/resources"},{"type":"lovelace/dashboards/list"},{"type":"recorder/statistics_during_period"}]'
+  expect_allowed "WS save keuken in b3 (config names a herstarten entity)" b3 ws_guard '[{"type":"lovelace/config/save","url_path":"dashboard-keuken","config":{"views":[{"cards":[{"entity":"button.sonos_keuken_herstarten"}]}]}}]'
+  expect_allowed "WS save tsv in b3"                      b3   ws_guard '[{"type":"lovelace/config/save","url_path":"dashboard-tsv","config":{}}]'
+  expect_refused "WS save other dashboard"                b3   ws_guard '[{"type":"lovelace/config/save","url_path":"dashboard-energie","config":{}}]'
+  expect_refused "WS save default dashboard"              b3   ws_guard '[{"type":"lovelace/config/save","config":{}}]'
+  expect_refused "WS save outside b3"                     b2   ws_guard '[{"type":"lovelace/config/save","url_path":"dashboard-keuken","config":{}}]'
+  expect_allowed "WS resource update /local/community in b2" b2 ws_guard '[{"type":"lovelace/resources/update","resource_id":"1","res_type":"module","url":"/local/community/x/x.js?v=1"}]'
+  expect_refused "WS resource update other url"           b2   ws_guard '[{"type":"lovelace/resources/update","resource_id":"1","res_type":"module","url":"https://cdn.example/x.js"}]'
+  expect_refused "WS resource update in b4"               b4   ws_guard '[{"type":"lovelace/resources/update","resource_id":"1","res_type":"module","url":"/local/community/x/x.js"}]'
+  expect_allowed "WS resource delete in remove"           remove ws_guard '[{"type":"lovelace/resources/delete","resource_id":"1"}]'
+  expect_refused "WS resource delete in b3"               b3   ws_guard '[{"type":"lovelace/resources/delete","resource_id":"1"}]'
+  expect_refused "ws() itself guards before the token"    b4   ws '[{"type":"lovelace/config/save","url_path":"dashboard-keuken","config":{}}]'
+  expect_refused "ws_write() guards in dry-run too"       b4   ws_write '[{"type":"call_service","domain":"update","service":"skip","target":{"entity_id":"update.powercalc_update"}}]'
+  log "--- F3 owner token only over verified TLS"
+  local n a b
+  n="$(grep -c -E '^[^#]*curl[^#]*[[:space:]](-k|--insecure)([[:space:]]|$)' "$SELF" || true)"; [ "$n" = 0 ] && st_ok "no curl -k/--insecure in script" || st_bad "$n curl -k/--insecure lines"
+  n="$(grep -c -E '^[^#]*http://172\.16\.' "$SELF" || true)"; [ "$n" = 0 ] && st_ok "no http://172.16.x URL in code" || st_bad "$n http://172.16 lines"
+  case "$HA_BASE" in https://*) st_ok "HA_BASE is $HA_BASE" ;; *) st_bad "HA_BASE $HA_BASE" ;; esac
+  n="$(grep -E '^[^#]*Authorization: Bearer' "$SELF" | grep -c -v -F 'TLS_ONLY' || true)"
+  [ "$n" = 0 ] && st_ok "every Authorization-header line also carries TLS_ONLY" || st_bad "$n token line(s) without TLS_ONLY"
+  expect_rc "api() refuses an http:// URL before connecting (curl --proto =https)" 1 "$CURL_BIN" -sS "${TLS_ONLY[@]}" --max-time 2 http://127.0.0.1:9/
+  # children only ever get the offline `selftest` batch: if a check were missing they still touch nothing
+  expect_rc "script refuses HA_BASE=http:// at start (child, offline batch)" 2 env HA_BASE=http://127.0.0.1:9 /bin/bash "$SELF" selftest
+  log "--- F10 remove --rollback dir"
+  for x in /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608 /config/.trash-chg-2026-11-22-010/20261204T020000Z-1; do
+    [ "$(truthy rollback_dir_ok "$x")" = yes ] && st_ok "rollback dir '$x' accepted" || st_bad "rollback dir '$x' refused (want accepted)"
+  done
+  for x in /config/custom_components /config/.trash-chg-2026-11-22-010 /config/.trash-chg-2026-11-22-010/ \
+           /config/.trash-chg-2026-11-22-010/../custom_components "/config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/../../x" \
+           /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608/ config/.trash-chg-2026-11-22-010/20261123T014455Z-51608 \
+           "/config/.trash-chg-2026-11-22-010/20261123T014455Z-51608
+/etc" /config/.trash-chg-2026-11-21-001/20261123T014455Z-51608; do
+    [ "$(truthy rollback_dir_ok "$x")" = no ] && st_ok "rollback dir '$(printf '%s' "$x" | tr '\n' '|')' refused" || st_bad "rollback dir '$x' accepted (want refused)"
+  done
+  expect_rc "--rollback with a non-remove batch refused (child, offline batch)" 2 /bin/bash "$SELF" selftest --rollback /config/.trash-chg-2026-11-22-010/20261123T014455Z-51608
+  a="$(grep -n -F 'rollback_dir_ok "$RM_ROLLBACK_DIR" ||' "$SELF" | head -1 | cut -d: -f1 || true)"; b="$(grep -n -E '^MAIN_PID=' "$SELF" | head -1 | cut -d: -f1 || true)"
+  [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && st_ok "--rollback dir is checked at arg parse, before any side effect (line $a < $b)" || st_bad "--rollback arg-parse check missing/late ($a vs $b)"
+  log "--- F6 b3 save-ack race: the served config decides (no fixed sleep)"
+  printf '%s' '{"views":[{"cards":[{"type":"a","x":1}]}],"title":"k"}' >| "$PRIV/lovelace-dashboard-keuken.before.json"
+  printf '%s' '{"views":[{"cards":[{"type":"b","x":2}]}],"title":"k"}' >| "$PRIV/lovelace-dashboard-keuken.after.json"
+  printf '%s' '{"title":"k","views":[{"cards":[{"x":2,"type":"b"}]}]}' >| "$WORK/served-after.json"
+  printf '%s' '{"title":"k","views":[{"cards":[{"x":1,"type":"a"}]}]}' >| "$WORK/served-before.json"
+  printf '%s' '{"title":"k","views":[]}' >| "$WORK/served-other.json"
+  for x in after before other; do
+    [ "$(lv_cmp "$WORK/served-$x.json" dashboard-keuken)" = "$x" ] && st_ok "lv_cmp served=$x (key order differs)" || st_bad "lv_cmp served=$x"
+  done
+  # ws1 stub: HA serves the old config twice (save not yet visible / ack lost), then the new one
+  printf '0' >| "$WORK/ws1-calls"
+  ws1() { local c; c=$(( $(cat "$WORK/ws1-calls") + 1 )); printf '%s' "$c" >| "$WORK/ws1-calls"
+          if [ "$c" -le 2 ]; then f="$WORK/served-before.json"; else f="$WORK/served-after.json"; fi
+          jq -c '{type:"result",success:true,result:.}' "$f"; }
+  local got; got="$(lv_wait dashboard-keuken after 30)" && [ "$got" = after ] && [ "$(cat "$WORK/ws1-calls")" = 3 ] \
+    && st_ok "lv_wait waits for the served config (after on poll 3)" || st_bad "lv_wait got '$got' after $(cat "$WORK/ws1-calls") polls"
+  ws1() { jq -c '{type:"result",success:true,result:.}' "$WORK/served-other.json"; }
+  got="$(lv_wait dashboard-keuken after 0)" && st_bad "lv_wait on a foreign config passed" || st_ok "lv_wait fails closed on a foreign config ($got)"
+  ws1() { echo '{"type":"result","success":false}'; }
+  [ "$(lv_state dashboard-keuken)" = unreadable ] && st_ok "lv_state on a failed read = unreadable" || st_bad "lv_state failed read"
+  n="$(awk '/^run_b3\(\)/,/^}/' "$SELF" | grep -c -E 'LV_SAVED="\$LV_SAVED \$d"' || true)"
+  a="$(awk '/^run_b3\(\)/,/^}/' "$SELF" | grep -n -E 'LV_SAVED="\$LV_SAVED \$d"' | head -1 | cut -d: -f1 || true)"
+  b="$(awk '/^run_b3\(\)/,/^}/' "$SELF" | grep -n -E 'type:"lovelace/config/save"' | head -1 | cut -d: -f1 || true)"
+  [ "$n" = 1 ] && [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && st_ok "b3 marks LV_SAVED before the save (line $a < $b)" || st_bad "b3 LV_SAVED order ($a vs $b)"
+  [ "$(sha "$SELF")" = "$(shasum -a 256 < "$SELF" | cut -d' ' -f1)" ] && case "$SELF" in /*) true ;; *) false ;; esac \
+    && st_ok "sha256 line hashes the running file by absolute path ($SELF)" || st_bad "SELF '$SELF' not absolute"
+  log "--- carried self-tests (v4/v5)"
+  fw_selftest
+  if b4_member "${B4_ENTITIES[0]}" && ! b4_member update.bogus_firmware; then st_ok "SKIPSELFTEST member accepted, bogus refused"; else st_bad "SKIPSELFTEST"; fi
+  selftest_traps
+  [ "$ST_BAD" = 0 ] || { log "GUARDSELFTEST FAIL: $ST_BAD of $ST_N"; log "RESULT selftest=FAIL"; exit 1; }
+  log "GUARDSELFTEST PASS: $ST_N of $ST_N"; log "RESULT selftest=PASS (offline: no token, no kubectl, no network)"
+}
+
 case "$BATCH" in
   b1) run_b1 ;; b2) run_b2 ;; b3) run_b3 ;; b4) run_b4 ;; b5) run_b5 ;; skip) run_skip ;; remove) run_remove ;;
-  pcremove) run_pcremove ;;
+  pcremove) run_pcremove ;; selftest) run_selftest ;;
 esac
 trap - ERR EXIT
 log "done ($(ts))"
