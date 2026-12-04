@@ -1,0 +1,82 @@
+# Prometheus pod ingress (wq-142, Argus SF finding on chg-2026-11-26-001):
+# the query API :9090 was reachable from every pod in the cluster.
+#
+# INGRESS ONLY. No egress section and no egress default-deny, so scraping,
+# Alertmanager pushes and remote reads are untouched.
+#
+# A Cilium ingress rule puts the WHOLE endpoint into ingress default-deny, so
+# every port the pod serves is listed here:
+#   9090 http-web      the query API + /-/ready, /-/healthy
+#   8080 reloader-web  config-reloader metrics (self-scrape only; the reloader
+#                      calls /-/reload on localhost, which no policy touches)
+# No thanos sidecar (10901) exists since the 2026-06-21 decommission.
+#
+# Known readers, measured with Hubble on 2026-12-04 and from the repo:
+#   * observability/grafana                 Prometheus datasource
+#   * observability SA cluster-health       health-collect/-report/-triage,
+#                                           argus-posture-scan, ops-* (PROM_URL)
+#   * observability/aiops-morning-summary   07:00 summary (PROM_URL)
+#   * observability/teamregie-flows-writer  one query per run (CNP on egress side)
+#   * observability/prometheus              self-scrape of 9090 and 8080
+#   * host                                  kubelet readiness/liveness probes;
+#                                           the active rook-ceph mgr when it is on
+#                                           the same node (hostNetwork)
+#   * remote-node                           rook-ceph mgr dashboard
+#                                           (prometheusEndpoint, hostNetwork) on
+#                                           another node
+#   * kube-apiserver                        `kubectl get --raw .../services/
+#                                           prometheus-operated:9090/proxy/...`
+#                                           in hack/ops post-checks
+# `kubectl exec ... localhost:9090` and `kubectl port-forward` enter the pod's
+# own network namespace and are not affected.
+#
+# Residual: host/remote-node admit every hostNetwork pod on a node (ceph mgr
+# cannot be selected by label). Those pods are privileged already.
+# Rollback: git revert of this file's commit; Flux prunes the CNP.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: prometheus-ingress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+      operator.prometheus.io/name: kube-prometheus-stack
+  enableDefaultDeny:
+    ingress: true
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: grafana
+            k8s:io.cilium.k8s.policy.serviceaccount: grafana
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            k8s:io.cilium.k8s.policy.serviceaccount: cluster-health
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: aiops-morning-summary
+            k8s:io.cilium.k8s.policy.serviceaccount: aiops
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: teamregie-flows-writer
+            k8s:io.cilium.k8s.policy.serviceaccount: teamregie-flows-writer
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: kube-prometheus-stack
+      toPorts:
+        - ports:
+            - {port: "9090", protocol: TCP}
+            - {port: "8080", protocol: TCP}
+    - fromEntities:
+        - host
+        - remote-node
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
