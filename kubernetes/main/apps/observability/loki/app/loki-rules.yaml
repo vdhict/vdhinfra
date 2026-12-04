@@ -135,3 +135,35 @@ data:
               description: |
                 headscale logged a completed CLI registration in the last 10 minutes. Expected only during a
                 logged enrolment (chg-2026-11-02-012). Check: kubectl -n network exec deploy/headscale -- headscale nodes list
+  family-cloud.yaml: |
+    groups:
+      - name: family-cloud-route
+        rules:
+          # wq-144 / tsk-2026-11-26-902 (Sibyl). Counts ONLY lines carrying the
+          # route marker `cloud_failed`; no message content is read or shown.
+          # Scope: hermes-profiel-3 only (the profile with a cloud route). p2 runs
+          # plugin baba6f5b with no cloud egress by design (every cloud try is a
+          # cloud_failed), p1/p4 have no cloud route: all excluded on purpose.
+          # Measured norm (agent.log, 38 d): p3 = 5 cloud_failed in total, max 2 per
+          # day, 0 on 6 of the last 7 days. p95 of daily counts = 2, x2 = 4, so the
+          # threshold is "more than 3 in 24 h" (min 3 rule respected).
+          # Routing: severity=warning goes to pka-team; Alertmanager already holds
+          # warnings silent 23:00-07:00 (daytime-amsterdam / night-amsterdam
+          # intervals, AGR-074), so no extra night logic lives here.
+          # PREREQUISITE: the line must reach container stdout (Promtail->Loki).
+          # Today it only goes to /opt/data/logs/agent.log, so this rule stays
+          # silent until Mack's team emits it on stdout.
+          - alert: FamilyCloudRouteFailing
+            expr: |
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "family-cloud" |= "cloud_failed" [24h])) > 3
+            for: 10m
+            labels:
+              severity: warning
+              component: family-cloud
+              profile: p3
+            annotations:
+              summary: "p3 cloud route fell back {{ $value }} times in 24h (norm: max 2/day)"
+              description: |
+                Count only, no content. Query:
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "cloud_failed" [24h]))
+                Refunds / cloud route follow-up: Mack's team.
