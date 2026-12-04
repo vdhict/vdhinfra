@@ -116,8 +116,8 @@ risks:
       check, default-deny on everything else in the namespace. Lapses at review_by, when a host policy
       lands, or if anything else on the nodes starts listening on 8123.
   - id: ar-023
-    adr: "docs/adr/0004-forge-no-offsite-backup-interim.md (context) + KNOWN GAP comment in kubernetes/main/apps/devtools/forge-pg/app/cluster.yaml; G1 row a (wq-135, tsk-2026-09-15-013); own ADR to follow with the MinIO successor design (chg-2026-11-28-106)"
-    finding_title: "^.*(not encrypted|no encryption|unencrypted|encryption at rest|server-side encryption|SSE|KMS).*$"
+    adr: "docs/adr/0004-forge-no-offsite-backup-interim.md (context) + KNOWN GAP comment in kubernetes/main/apps/devtools/forge-pg/app/cluster.yaml; G1 row a (wq-135, tsk-2026-09-15-013); own ADR to follow with the MinIO successor design (chg-2026-11-28-106); Argus ops/evidence/chg-2026-11-28-104/argus-ar023-20261204T052044Z.txt"
+    finding_title: "^.*(at[ -]rest|server-side encryption|\\bSSE\\b|\\bKMS\\b|backups? (are )?(not encrypted|unencrypted)).*$"
     target: "^(devtools/forge-pg|k8s\\.devtools\\.forge-pg|s3://forge-backups(/forge-pg.*)?)$"
     accepted_by: atlas
     accepted_at: 2026-12-04
@@ -127,12 +127,23 @@ risks:
       forge-backups gzip-only, with no client-side or server-side encryption. CNPG only offers S3 SSE
       (AES256 or aws:kms), and our MinIO has no KMS/KES, so SSE is not available. Compensating controls
       (measured 2026-12-04): the bucket is written by the scoped MinIO user forge-pg (forge-backups only, not
-      root); MinIO has no HTTPRoute or ingress, only a ClusterIP and one LoadBalancer on the home network, and needs credentials;
-      the NFS export /volume1/minio is limited to 172.16.2.0/23 (G1 row h); forge-backups is not in the
-      Azure off-site mirror (only cnpg-backups and volsync), so the data does not leave the house (ar-002);
-      freshness and failure alerts ForgePgBackupStale/Failed and ForgePgWalArchivingFailing/Stale are live.
-      Residual risk: anyone with root on the Synology or a stolen NAS disk reads the forge database
-      (users, token hashes, issue data) in clear text. The repositories themselves are in the restic-encrypted
-      VolSync repo, not here. Not covered: postgres16 (same gap, own entry needed) or any off-site copy of
-      forge-backups (encryption is then mandatory, before the copy). Lapses at review_by, when MinIO
-      gets KMS/KES or is replaced, or if forge-backups is ever mirrored off-site.
+      root); MinIO root (1Password item minio, also in Secret storage/minio-offsite-mirror-secret),
+      cluster-admin and any 1Password identity with access to that vault can also read the bucket;
+      MinIO has no HTTPRoute or ingress; it has a ClusterIP and LoadBalancer 172.16.2.245:9000, plain HTTP,
+      reachable from the home LAN (nc 2026-12-04), so credentials and object bodies cross the LAN
+      unencrypted; access needs credentials; the NFS export /volume1/minio is open to the whole home LAN
+      172.16.2.0/23 (G1 row h; squash/sec options unmeasured); Synology volume encryption unmeasured,
+      assumed off; forge-backups is not in the Azure off-site mirror (only cnpg-backups and volsync), so the
+      data does not leave the house (ar-002); freshness and failure alerts ForgePgBackupStale/Failed and
+      ForgePgWalArchivingFailing/Stale are live.
+      Residual risk: anyone who can mount the NFS export from the LAN, holds MinIO root or the forge-pg key,
+      has root on the Synology, or has a NAS disk reads the forge database in clear text (users, emails,
+      password hashes, token hashes, issue/PR content of private repos).
+      The repositories themselves are in the restic-encrypted VolSync repo, not here. Not covered: postgres16
+      (same gap, own entry needed) or any off-site copy of forge-backups (encryption is then mandatory,
+      before the copy).
+      Remediation: SSE-S3 auto-encryption on the MinIO successor (chg-2026-11-28-106), with the key held
+      outside the NAS (MINIO_KMS_SECRET_KEY via ExternalSecret, or KES); then take a fresh base backup and
+      expire the unencrypted ones. Owner: platform (k8s-engineer), due before review_by.
+      Lapses at review_by, when MinIO gets KMS/KES or is replaced, or if forge-backups is ever mirrored
+      off-site.
