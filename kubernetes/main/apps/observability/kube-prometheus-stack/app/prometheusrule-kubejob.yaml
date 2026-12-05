@@ -1,0 +1,42 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# KubeJobFailed, deduplicated per CronJob (wq-243 retro #3).
+# Story: a CronJob that fails every night is ONE problem, not one card per run.
+# The upstream rule keeps the label job_name (e.g. ortho-29935105), so every run
+# gets a new alertname+labels fingerprint and a new card. This rule strips the
+# numeric run suffix into a `cronjob` label and aggregates on it, so repeated
+# failures of one CronJob land on one alert. The upstream rule is disabled in
+# helmrelease.yaml (defaultRules.disabled.KubeJobFailed). Severity and labels
+# stay warning -> route "cards" (unchanged; Alertmanager config untouched, so
+# day/night routing and AGR-074 are as before). One-off Jobs have no suffix and
+# keep their own name as the `cronjob` label.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kube-job-failed-dedup
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: kube-job-failed-dedup
+      rules:
+        - alert: KubeJobFailed
+          expr: |
+            max by (namespace, cronjob) (
+              label_replace(
+                kube_job_failed{job="kube-state-metrics", condition="true"} > 0,
+                "cronjob", "$1", "job_name", "(.+?)(?:-[0-9]{8,})?"
+              )
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Job failed to complete.
+            description: >-
+              A run of {{ $labels.namespace }}/{{ $labels.cronjob }} has failed
+              (any run, suffix stripped; check `kubectl -n {{ $labels.namespace }}
+              get jobs | grep {{ $labels.cronjob }}`).
+            runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed

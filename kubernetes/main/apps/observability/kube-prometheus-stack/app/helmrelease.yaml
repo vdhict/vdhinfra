@@ -29,6 +29,11 @@ spec:
     - name: prometheus-operator-crds
       namespace: observability
   values:
+    defaultRules:
+      # KubeJobFailed is replaced by prometheusrule-kubejob.yaml, which strips the
+      # CronJob run suffix so repeated failures stay one alert (wq-243 retro #3).
+      disabled:
+        KubeJobFailed: true
     crds:
       enabled: false
     cleanPrometheusOperatorObjectNames: true
