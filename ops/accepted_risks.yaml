@@ -46,16 +46,18 @@ risks:
     finding_title: "^.*(cloudflared-tunnel|rogue connector|cursus-gast tunnel token|uid 501).*$"
     target: "^(app\\.cursus-gast|cursus-gast/cloudflared-tunnel|host\\.mini/uid-501)$"
     accepted_by: atlas
-    accepted_at: 2026-10-29
-    review_by: 2026-11-06
+    accepted_at: 2026-12-05
+    review_by: 2027-01-05
     rationale: >-
-      myPKA runs as the same macOS user (uid 501) as Atlas on the Mini and can read the Mini kubeconfig,
-      so it could read Secret cursus-gast/cloudflared-tunnel and run a rogue connector for tunnel
-      cursus-gast. Bounded: every request still passes the Access app (email-only policy + MFA) at the
-      edge, so a rogue connector can serve other content to invited users but cannot widen who gets in;
-      the daily T9 posture check alerts when the connector count or origin differs from the cluster's.
-      Closes with tsk-2026-10-26-002 (narrow the mypka-agents SA, 30-10) plus an own uid for myPKA on the
-      Mini, at the latest on review_by.
+      myPKA runs as the same macOS user (uid 501) as Atlas on the Mini, and the Mini kubeconfig is user admin in
+      system:masters (measured 2026-12-05), so myPKA can read Secret cursus-gast/cloudflared-tunnel and run a rogue
+      connector for tunnel cursus-gast. Bounded: every request still passes the Access app (email-only policy + MFA)
+      at the edge, so a rogue connector can serve other content to invited users but cannot widen who gets in. The
+      daily posture scan checks the Access block on every ingress rule (check_cursus_gast_access). A connector-count
+      check is NOT live yet. Renewed by Argus 2026-12-05 (ops/evidence/accepted-risks-review-20261205T062541Z.md).
+      C1: add to the daily posture scan a check that the Cloudflare tunnel connection count equals the cloudflared
+      pod count with cluster origin, by 2026-12-19; otherwise this entry lapses on that date. Closes when myPKA has
+      its own uid on the Mini (ar-003) or the tunnel is decommissioned; at the latest on review_by.
   - id: ar-019
     adr: "ops change chg-2026-10-12-004 (Themis qa_passed on desk v9 c3614a7, condition 70197); owner decision relayed by Larry 2026-10-29 (handoff e8fbefa4); ADR to follow with the Passkey release ADR"
     finding_title: "^(CVE-2026-70197|DOTNET-RUNTIME-BEHIND)$"
@@ -63,6 +65,8 @@ risks:
     accepted_by: user
     accepted_at: 2026-10-29
     review_by: 2026-11-28
+    closed_at: 2026-12-05
+    closed_reason: "Re-pin landed: passkey-point-dotnet c3b9b596 on hi/aspnet-runtime@sha256:407bc1e0 (.NET 10.0.15, contains the 10.0.14 fix); Argus qa_passed chg-2026-11-24-003 (changes.jsonl L6427); in-cluster pin desk-c3b9b59. Earlier client-dev releases on f99c1b07 stay dev-only; the app-repo production block stays until a 407bc1e0 release replaces them (Argus 2026-12-05, accepted-risks-review-20261205T062541Z)."
     rationale: >-
       CVE-2026-70197 (RCE in Kestrel sockets, fixed by Microsoft in .NET 10.0.14 on 2026-10-25) ships
       unfixed in the Passkey Point runtime base f99c1b07 (.NET 10.0.13), because Red Hat has not yet
@@ -147,3 +151,53 @@ risks:
       expire the unencrypted ones. Owner: platform (k8s-engineer), due before review_by.
       Lapses at review_by, when MinIO gets KMS/KES or is replaced, or if forge-backups is ever mirrored
       off-site.
+  - id: ar-012
+    adr: "forge VDHICT/passkey-point docs/adr/ADR-027-atlas-devtenant-app-credential.md (feat/v0.1-self-auth @ 321d340, image path)"
+    finding_title: "^.*(forge-pull|read:package|palamedes).*$"
+    target: "^app\\.passkey-point$"
+    accepted_by: team
+    accepted_at: 2026-12-05
+    review_by: 2026-12-18
+    rationale: "chg-2026-10-10-001: two read:package tokens on the palamedes forge user (item forge-pull in vaults passkey-point-devtenant-build and -ops) let the devtenant namespaces pull the devtenant image from forge.bluejungle.net/palamedes/. Still synced while Passkey Point sleeps (ExternalSecrets Ready, refreshed 2026-12-04T20:54Z; Argus 2026-12-05). Renewed with ar-011's cadence. C1 at the 2026-12-18 review: measure the token scopes and which packages the palamedes user can read (read:package is user-wide). C2: revoke both tokens and delete both items with readback together with ar-011's zero (no wake planned by 2027-01-03) or at LAB teardown, whichever is first."
+  - id: ar-014
+    adr: "ops change chg-2026-10-06-008 (Argus qa_passed 2026-10-19T20:43:47Z, decision a, condition C3) and chg-2026-10-12-004 (qa_passed 2026-10-19T22:59:51Z, script a761b6d2); ADR to follow with the Passkey release ADR"
+    finding_title: "^.*(passkey-point-cosign|product (signing )?key|cosign key).*$"
+    target: "^app\\.passkey-point$"
+    accepted_by: team
+    accepted_at: 2026-12-05
+    review_by: 2026-12-18
+    rationale: "The Passkey Point product cosign key (out-of-band pub DER 6ad2a90a...66e9) lives in 1Password vault home-infra, readable by the home-infra Connect token, so by uid 501 on vdhmini01 (Atlas, agents, myPKA; ar-009) and by cluster-admin. Signing on vdhmini01 adds no new holder. Limits: key fetched only per signing session via a 127.0.0.1 port-forward killed after the read, 0600 file in a 0700 temp dir removed in the trap, fingerprint checked before signing, no tlog, logged key-header scan real=0 before and after (C2), builder host named in provenance (C1). Way back: rotate the product key and move the item to a vault the home-infra Connect token cannot read; then re-sign the current release. Must exist before anything leaves dev tenant 7m5b27gbc. Renewed by Argus 2026-12-05 (accepted-risks-review-20261205T062541Z): key still at op://home-infra/passkey-point-cosign, last used 2026-12-02 (e2e 97eeb38, fingerprint == OOB 6ad2a90a, tlog 0, C2 real=0). Readers include any 1Password SA with home-infra (inc-2026-10-25-002; current mypka-team scope unmeasured). C1 by 2026-12-18: measure every SA/Connect token with home-infra access (owner session). C2 before the D5 pre-client review: rotate the product key into a vault no home-infra token can read and re-sign, or this blocks the release."
+  - id: ar-015
+    adr: "ops change chg-2026-10-20-001 (Argus qa_passed 2026-10-21T06:54:05Z, conditions C1-C6); AGR-120 team choice"
+    finding_title: "^CVE-2026-6653$"
+    target: "^forge\\.bluejungle\\.net/palamedes/passkey-point-e2e@sha256:(b33911ed5e9740194c93f3c57cfd9c1c646880cba01dea6a07babdc7b0a581a5|7d7a9228a656a2aa69025d84bc870f6001af7e1f78a9fe973a79bad5a489f30b) libxml2@2\\.12\\.7\\+dfsg\\+really2\\.9\\.14-2\\.1\\+deb13u3$"
+    accepted_by: team
+    accepted_at: 2026-12-05
+    review_by: 2026-12-18
+    rationale: "Critical CVE-2026-6653 (libxml2 use-after-free in xmlParseInternalSubset, Debian trixie wont-fix) in the dev-tenant E2E harness image built from VDHICT/passkey-point e2e/secreq-1.0-idtype @ 3ccfbaba25d0 on vendor base node:24-trixie-slim index 7f486cab (no overlay, vendor-images-only). Pulled in via libgbm1 -> mesa -> libLLVM; Chromium (Playwright headless shell) parses web content with its bundled libxml, so not reachable from browsed pages. Ns passkey-point-e2e: no Service/route, Cilium default-deny, egress allowlist only, non-root read-only. Only this CVE+package+version+wont-fix, both arches; any new Critical or fixable High on a rebuild is NOT covered; other commit/base digest needs a new ruling; dev tenant 7m5b27gbc only, re-ruled at the pre-client review. C4: before the first deploy, ldd on the built image must show the browser does not link libxml2.so.2 directly, or this lapses. Expiry: Debian ships a fix (rebuild within 7 days, then close) or 2026-11-20, whichever is first. Re-ruled by Argus 2026-12-05 (accepted-risks-review-20261205T062541Z): Debian trixie no-dsa, no fix (unstable 2.14.5+dfsg-0.1). Covers only the two listed digests (main pin b33911ed, 97eeb38 index 7d7a9228); each new build needs its own line here plus the four-field gate AND a C4 ldd line in its BUILD record (missing for 97eeb38: add before its first deploy). The gate exception must be disabled once review_by passes without renewal."
+  - id: ar-016
+    adr: "ops change chg-2026-10-20-010 (Argus qa_passed 2026-10-27T16:10:45Z on candidate 8f70755a, family-ai 03614a1/9af07aa, point 4)"
+    finding_title: "^.*(header-less|API_SERVER_KEY_3|api-server admission|machine caller).*$"
+    target: "^app\\.family-ai\\.hermes-profiel-3$"
+    accepted_by: team
+    accepted_at: 2026-12-05
+    review_by: 2027-01-05
+    rationale: "Attempt-7 cloud admission for hermes profile 3 admits a header-less API-server chat turn (full entry proof: exact admission key sets, no session header/resume/relay/prelude, session id api-<16 hex>, not muted, no OWUI task template). A machine caller holding API_SERVER_KEY_3 that posts a header-less chat is indistinguishable from an OWUI family turn. Bound: only OWUI pods reach p3 :8642 (CNP hermes.yaml); the key exists only in the OWUI ExternalSecret, the hermes-profiel-3 ExternalSecret (server side) and 1Password; OWUI ENABLE_API_KEYS=false so family users cannot mint keys. Remaining paths: operator port-forward/exec and admin-installed OWUI functions. Long chats whose session id changes after context compression fall back to the Studio (fail safe). Any Hermes image bump requires re-measuring the admission shape and a new review. Lapses if the CNP, the key placement or ENABLE_API_KEYS changes. Re-measured by Argus 2026-12-05: CNP, key placement, ENABLE_API_KEYS=false and Hermes v0.22.5 digest 9c556157 unchanged."
+  - id: ar-024
+    # (was working-copy ar-018; renumbered, main ar-018 is cursus-gast)
+    adr: "ops change chg-2026-11-02-012 (Argus verdict A 2026-11-09 on the S4 C11 failure; C11 rewritten)"
+    finding_title: "^.*(tailscale|LocalAPI|tailscaled).*(uid 501|admin|advertise).*$"
+    target: "^host\\.(vdhmini01|vdhllmsrv01)$"
+    accepted_by: team
+    accepted_at: 2026-12-05
+    review_by: 2027-01-05
+    rationale: "Open-source tailscaled on macOS grants LocalAPI write to members of group admin (ipn/ipnauth isLocalAdmin); uid 501 on the Mini and the Studio is admin and is the agent user (Atlas and myPKA), so it can change local prefs (advertise routes, --ssh, accept-routes/DNS, logout). Measured 2026-11-09 07:00Z, reverted. Bound: enforcement is headscale, measured 2026-12-05: autoApprovers absent, ssh [], tagOwners all empty (agenthost, rekenkracht, canary, gezinrouter), exactly three grants (vdhnblin01 and tag:canary tcp:22 as before; group:gezin -> gezin-chat 172.16.2.253 tcp:443, chg-2026-11-20-060), approved routes only gezin-router 172.16.2.253/32. C1 by 2026-12-19: daily posture-scan check of exactly these invariants (policy hash + route/tag list), else this lapses. The uid-501 cluster-admin plan is carried by ar-003 (escalated). uid 501 already holds headscale admin via kubectl, so the marginal risk is low. Controls (due 2026-11-16): in-cluster policy-drift check and route/node/tag monitor (platform), advisory prefs-drift check on both Macs (Atlas). Lapses if any of the headscale invariants changes. Separate finding: uid 501 cluster-wide kubectl incl. headscale admin (plan by 2026-11-30)."
+  - id: ar-025
+    # (was working-copy ar-019; renumbered, main ar-019 is CVE-2026-70197)
+    adr: "ops change chg-2026-11-17-011 (Argus G1 decision 2026-11-18T16:28:23Z, evidence argus-g1-usd200-20261118T162823Z.txt)"
+    finding_title: "^.*(family-cloud|Anthropic).*(org limit|spend limit|G1).*$"
+    target: "^app\\.family-ai\\.cloud-gate$"
+    accepted_by: team
+    accepted_at: 2026-11-18
+    review_by: 2026-12-18
+    rationale: "family-cloud: Anthropic org limit USD 200 (evidenced 27-10, re-reported 18-11) exceeds ledger cap 99; payment method on file. Exposure of owner money: about 0 while the monthly grant is 200; up to USD 100/month after a downgrade to a 100 grant, or up to 200/month if the limit does not count grant spend. Only after an owner purchase or auto-reload AND a failure or bypass of the ledger cap. Controls: C2 rendered budget_usd <= 99 read back on every cloud pod and the probe job; C3 card rule (plan downgrade, credit purchase, auto-reload, invoicing or limit change reported to the team; on a downgrade cloud stays off until the limit is at or below the new grant or the owner accepts the gap); C4 S-F1 same-month reopen alert live before go-live; C5 G8 monthly digest line. Lapses (becomes an owner money item) when the grant drops below USD 200 while the limit stays at 200."
