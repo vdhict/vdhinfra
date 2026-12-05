@@ -38,12 +38,6 @@ spec:
               OP_BUS_PEERS: localhost:11221
               OP_BUS_PORT: "11220"
               OP_HTTP_PORT: &port 80
-              # wq-284: HTTPS next to HTTP (phase 1). Cert/key from Secret
-              # onepassword-connect-tls (cert-manager, pki/). Go 1.25 TLS
-              # offers X25519MLKEM768 by default (design note, PQ section).
-              OP_HTTPS_PORT: &tlsport 8443
-              OP_TLS_CERT_FILE: /tls/tls.crt
-              OP_TLS_KEY_FILE: /tls/tls.key
               OP_SESSION:
                 valueFrom:
                   secretKeyRef:
@@ -51,20 +45,6 @@ spec:
                     key: 1password-credentials.json
               XDG_DATA_HOME: /config
             probes:
-              # wq-284 canary: the new pod can only start (startup, HTTPS) AND
-              # become Ready (readiness, plain HTTP for today's clients) when
-              # BOTH listeners work. If either fails, the RollingUpdate keeps
-              # the old pod and the Helm upgrade fails -> remediation rollback.
-              startup:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet:
-                    path: /heartbeat
-                    port: *tlsport
-                    scheme: HTTPS
-                  periodSeconds: 5
-                  failureThreshold: 24
               liveness:
                 enabled: true
                 custom: true
@@ -149,21 +129,7 @@ spec:
         ports:
           http:
             port: *port
-          # wq-284: clients move to https://onepassword-connect.security.svc.cluster.local
-          https:
-            port: 443
-            targetPort: *tlsport
     persistence:
-      # wq-284: leaf cert + key, api container only, read-only.
-      tls:
-        type: secret
-        name: onepassword-connect-tls
-        defaultMode: 0440
-        advancedMounts:
-          onepassword-connect:
-            api:
-              - path: /tls
-                readOnly: true
       config:
         type: emptyDir
         globalMounts:
