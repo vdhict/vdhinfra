@@ -38,6 +38,9 @@ spec:
               ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_LEVEL: info
               ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
               ZIGBEE2MQTT_CONFIG_ADVANCED_TRANSMIT_POWER: 20
+              # inc-2026-12-05-001: availability was never enabled, so a dead radio
+              # left every device "available" with frozen values for 10 days.
+              ZIGBEE2MQTT_CONFIG_AVAILABILITY_ENABLED: true
               ZIGBEE2MQTT_CONFIG_AVAILABILITY_ACTIVE_TIMEOUT: 60
               ZIGBEE2MQTT_CONFIG_AVAILABILITY_PASSIVE_TIMEOUT: 2000
               ZIGBEE2MQTT_CONFIG_DEVICE_OPTIONS_RETAIN: true

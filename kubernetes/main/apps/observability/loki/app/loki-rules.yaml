@@ -167,3 +167,38 @@ data:
                 Count only, no content. Query:
                 sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "route=cloud_failed profile=p3" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
+  zigbee2mqtt.yaml: |
+    groups:
+      - name: zigbee2mqtt
+        rules:
+          # inc-2026-12-05-001 (Heph). The coordinator radio stopped forwarding
+          # traffic behind a live TCP socket on 2026-11-24 22:34Z. Z2M stayed
+          # "online" for 10 days because no socket error happened and
+          # availability was off. This rule watches what the users actually
+          # lose: Z2M logs one `MQTT publish: topic 'zigbee2mqtt/0x...'` line
+          # per device message (log_level info).
+          # Measured norm (Loki, 19-11 to 24-11): min 138, p1 272, median 430
+          # device lines per 20 min. Threshold 20 sits far below that and just
+          # above the 16-line burst of cached states that Z2M republishes when
+          # HA restarts. `or vector(0)` makes "no lines at all" (pod down too)
+          # count as 0. Backtest (this expr): not yet at 22:50Z, 0 at 23:00Z on 24-11;
+          # with for 5m it fires at most ~31 min after the last message (22:34Z).
+          # Routing: component=zigbee2mqtt -> ntfy pka-team, p3 by day and p1
+          # (silent) by night (AGR-074). It shares the forge-monitoring route in
+          # alertmanager-secret.yaml.
+          - alert: Zigbee2MQTTNoDeviceMessages
+            expr: |
+              (sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+.` [20m])) or vector(0)) < 20
+            for: 5m
+            labels:
+              severity: warning
+              component: zigbee2mqtt
+            annotations:
+              summary: "Zigbee2MQTT: {{ $value }} device messages in 20 min (norm 138+)"
+              description: |
+                Zigbee devices stopped reporting while Z2M may still say
+                "connected". First fix (inc-2026-12-05-001): VolSync backup of
+                the Z2M config, then `kubectl -n home-automation rollout restart
+                deploy/zigbee2mqtt`. If it is still silent, restart only the
+                Zigbee chip from the SLZB web page. Query:
+                sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+.` [20m]))
