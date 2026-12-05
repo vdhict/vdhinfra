@@ -509,7 +509,7 @@ components:
   storage.synology_nas:
     type: external-device
     owner_agent: k8s-engineer
-    description: Synology NAS at 172.16.2.246, NFS exports for media
+    description: Synology NAS at 172.16.2.246, NFS exports for media. DSM update policy notify-only since 2026-12-05 (chg-2026-12-01-001, wq-223; SYNO.Core.Upgrade.Setting v4 autoupdate_type=notify, was hotfix which auto-installed U5 with a reboot 2026-10-25; auto_download stays true; install by hand in the 01:00-06:00 window; rollback v4 set autoupdate_type=hotfix). Btrfs share snapshots on minio/cluster only PROPOSED, not applied.
     depends_on: [net.udm]
     sensitive: false
   storage.nas.nfs:
