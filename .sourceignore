@@ -1,0 +1,4 @@
+# Flux source: only what Flux renders. Logs, evidence and docs are never applied (OOM inc 2026-12-06).
+/ops/
+/docs/
+/.claude/
