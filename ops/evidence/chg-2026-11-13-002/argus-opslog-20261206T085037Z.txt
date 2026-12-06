@@ -1,0 +1,43 @@
+Argus review: ops change-log write route (wq-346), commit df637532 on 334bd61b, branch ops/changelog-reconcile-20261206
+UTC: 20261206T085037Z   read-only; nothing pushed or written outside this file
+VERDICT: GO with conditions (C1 and C2 before opslog.sh is the default write route)
+
+Tests: bash hack/ops/test-opslog.sh -> PASS 7/7 (pass=7 fail=0). The temp repo has no pre-push hook, so the hook path is untested.
+
+(a) Hooks/fence: OK. opslog.sh has no --no-verify and no --force (grep: no hits). core.hooksPath = <main repo>/.git/hooks (absolute,
+    shared by worktrees); installed pre-push is byte-identical to hack/git-hooks/pre-push (cmp SAME) -> client/family + pin guard run.
+    ops/ops lint_event (client/family term fence) runs before append_event (ops/ops:553,571,619,635), so it runs before the commit.
+    GAP: pre-push has NO gitleaks (grep -c gitleaks hack/git-hooks/pre-push = 0), and no pre-commit hook is installed.
+    opslog auto-pushes agent free text (--payload-json) to the PUBLIC main with no human look at the + lines.
+(b) merge=union: a record is one line ending in "\n" (append_event), so line-wise union does not interleave records.
+    RESURRECTION REPRODUCED (scratch repo): base L1,L2,SECRET; main redacts SECRET->REDACTED; a stale writer appends L4 and rebases:
+    rc=0, no conflict, result L1,L2,REDACTED,SECRET,L4. A redaction or reconcile on main is silently undone by any stale writer
+    (opslog's rebase, or a plain git pull/merge in any checkout, since .gitattributes is repo-wide). pre-push catches the line again
+    only for client/family terms, not for secrets (see a).
+(c) Retry: bounded (5), no force, rebase moves only its own unpushed commits; dup-id check -> STOP exit 3. OK.
+    Flaw: a pre-push hook REFUSAL is treated as non-ff: 5 useless retries, then the refused commit stays local and every later
+    opslog call retries it (sticky, fails closed, but the cause is mis-reported).
+(d) Offline: ops/ops change new -> REFUSED (fetch failed); opslog sync() refuses ALL writes, including change/incident events that
+    need no new id. The line is lost unless the caller retries. Fail-closed is right for id allocation, too strict for events.
+(e) Identity: opslog commits with the Mini's git config (owner's name, sheijden@vdhmini01.vdh.lan; already 318 of the last 400
+    main commits, so no new leak). Agent log writes cannot be told apart from the owner's own commits.
+(f) Scan race: the scan clones, change new (now with a fetch), ..., pushes once without retrying.
+    opslog pushes between the scan's clone and its push -> the scan's push is rejected and its record is lost; the Job fails, so
+    KubeJobFailed fires (this existed before, and is now likelier).
+    Both allocate the same id: if the scan pushes first, opslog's retry sees the id on main and stops with exit 3. If opslog pushes
+    first, the scan's push is rejected. No duplicate id reaches main.
+    New: the scan runs change new with timeout=15 while _sync_guard's fetch allows 60 s. A slow fetch raises an uncaught
+    TimeoutExpired, which makes the Job fail.
+
+CONDITIONS
+C1 high  opslog: after sync/rebase, assert HEAD log == origin/main log + exactly this run's own new lines (prefix check, as in
+         _sync_guard), else STOP. Better: rebuild by appending own lines onto origin/main instead of relying on union. Add a test
+         for the redaction case.
+C2 high  opslog: run a secret scan on the staged log diff (gitleaks protect --staged, mise-pinned), fail closed, before commit.
+C3 med   opslog: tell a hook refusal apart from non-ff (check stderr / rerun ls-remote); on a refusal, STOP at once with a clear message.
+C4 med   opslog: commit under a fixed bot identity (GIT_AUTHOR/COMMITTER), so agent log writes are attributable.
+C5 low   offline: let event-only writes (no id) commit locally and flush on the next run (the local commit already acts as a queue);
+         keep id allocation fail-closed.
+C6 low   scan: raise the change-new timeout above the guard's fetch timeout, or catch it; add one fetch+rebase retry on a push
+         rejection, with the C1 check.
+— Argus

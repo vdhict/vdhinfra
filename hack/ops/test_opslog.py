@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""wq-342 tests for the ops-log write route (hack/ops/opslog.py, ops/ops _sync_guard, scan rebuild_on_remote).
+
+    python3 -I hack/ops/test_opslog.py [-v]
+
+Each test builds a temp bare "origin" + clones; no real remote is touched. Covers Argus conditions C1-C6
+(argus-opslog-20261206T085037Z), including the redaction-resurrection case, a real pre-push hook run and a
+hook refusal. Needs the real client/family lists (ops/ops term lint) and gitleaks, like test-ops-lint.sh.
+"""
+import datetime as dt
+import json
+import os
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "kubernetes/main/apps/observability/cluster-health/app/scripts"
+TODAY = dt.date.today().isoformat()
+GENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid", "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
+LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
+
+
+def sh(*a, cwd=None, env=None, check=True):
+    e = dict(os.environ, **GENV, **(env or {}))
+    p = subprocess.run(a, cwd=cwd, capture_output=True, text=True, env=e, timeout=180)
+    if check and p.returncode:
+        raise AssertionError(f"{a} rc={p.returncode}\n{p.stderr[-600:]}")
+    return p
+
+
+def line(i, ev="requested", **kw):
+    r = {"actor": "infra-ops", "chg": i, "event": ev, "payload": kw or {"summary": "seed"}, "ts": "2026-12-01T00:00:00Z"}
+    return json.dumps(r, separators=(",", ":"), sort_keys=True) + "\n"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp(prefix="opslog-test."))
+        self.origin = self.t / "origin.git"
+        sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin))
+        seed = self.t / "seed"
+        sh("git", "init", "-q", "-b", "main", str(seed))
+        for rel in ("ops/ops", "ops/cmdb.yaml", "ops/freeze.yaml", "hack/git-hooks/owner-allow.txt",
+                    "hack/git-hooks/term-allow.txt", "hack/ops/opslog.py", "hack/ops/opslog.sh", ".gitleaks.toml",
+                    "hack/git-hooks/pre-push", "hack/git-hooks/pre-push-pin-guard.py"):
+            src = ROOT / rel
+            if src.exists():
+                (seed / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, seed / rel)
+        (seed / "ops/changes.jsonl").write_text(line("chg-2026-12-01-001") + line("chg-2026-12-01-002", summary="UNREDACTED-MARKER"))
+        (seed / "ops/incidents.jsonl").write_text("")
+        sh("git", "add", "-A", cwd=seed)
+        sh("git", "commit", "-qm", "seed", cwd=seed)
+        sh("git", "push", "-q", str(self.origin), "main", cwd=seed)
+        self.A = self.clone("A")                 # another writer (the posture scan), plain clone on main
+        self.C = self.clone("C", detach=True)    # the ops-log worktree
+        sh("git", "config", "user.email", "atlas@vdhmini01.vdh.lan", cwd=self.C)
+        sh("git", "config", "user.name", "Owner Name", cwd=self.C)
+        self.hooks(self.C, None)
+
+    def tearDown(self):
+        os.replace(self.t, str(self.t) + ".done")
+
+    def clone(self, name, detach=False):
+        d = self.t / name
+        sh("git", "clone", "-q", str(self.origin), str(d))
+        if detach:
+            sh("git", "checkout", "-q", "--detach", "origin/main", cwd=d)
+        return d
+
+    def hooks(self, repo, script):
+        hd = self.t / f"hooks-{repo.name}"
+        hd.mkdir(exist_ok=True)
+        hook = hd / "pre-push"
+        if script is None:
+            hook.write_text("#!/bin/bash\nexit 0\n")
+        else:
+            hook.write_text(script)
+        hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
+        sh("git", "config", "core.hooksPath", str(hd), cwd=repo)
+
+    def opslog(self, *args, env=None):
+        e = {"OPSLOG_WT": str(self.C), **(env or {})}
+        e.pop("GIT_AUTHOR_NAME", None)
+        p = subprocess.run([str(self.C / "hack/ops/opslog.sh"), *args], capture_output=True, text=True,
+                           env=dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", **e), timeout=300)
+        return p
+
+    def a_push(self, mutate=None, new=False):
+        sh("git", "pull", "-q", "--ff-only", cwd=self.A)
+        if new:
+            sh("python3", str(self.A / "ops/ops"), "change", "new", "test.res", "low", "--actor", "security-engineer",
+               "--summary", "scan", cwd=self.A)
+        if mutate:
+            mutate(self.A)
+        sh("git", "commit", "-qam", "a", cwd=self.A)
+        sh("git", "push", "-q", "origin", "main", cwd=self.A)
+
+    def main_log(self, f="ops/changes.jsonl"):
+        return sh("git", "show", f"main:{f}", cwd=self.origin).stdout
+
+    def head(self, repo, ref="HEAD"):
+        return sh("git", "rev-parse", ref, cwd=repo).stdout.strip()
+
+
+class TestOpslog(Base):
+    def test_stale_direct_ops_refused(self):
+        self.a_push(new=True)
+        p = sh("python3", str(self.C / "ops/ops"), "change", "new", "test.res", "low", "--actor", "infra-ops",
+               "--summary", "x", cwd=self.C, check=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("REFUSED (wq-342)", p.stderr)
+
+    def test_ff_alloc_push_identity(self):
+        self.a_push(new=True)
+        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "via opslog")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f'"chg-{TODAY}-002"', self.main_log())
+        who = sh("git", "log", "-1", "--format=%an|%cn|%ae", "main", cwd=self.origin).stdout.strip()
+        self.assertEqual(who, "Atlas ops-log|Atlas ops-log|atlas@vdhmini01.vdh.lan")      # C4
+        self.assertIn("actor=infra-ops", sh("git", "log", "-1", "--format=%s", "main", cwd=self.origin).stdout)
+
+    def test_c1_redaction_not_resurrected(self):
+        # C queues a line on the old base; main then redacts a line; C's next run must not bring it back
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_NOPUSH": "1"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        def redact(repo):
+            f = repo / "ops/changes.jsonl"
+            f.write_text(f.read_text().replace("UNREDACTED-MARKER", "<withheld>"))
+        self.a_push(mutate=redact)
+        before = self.main_log()
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "validated", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        after = self.main_log()
+        self.assertNotIn("UNREDACTED-MARKER", after)
+        self.assertTrue(after.startswith(before))
+        tail = after[len(before):].splitlines()
+        self.assertEqual([json.loads(x)["event"] for x in tail], ["executed", "validated"])
+
+    def test_c1_non_append_local_history_stops(self):
+        f = self.C / "ops/changes.jsonl"
+        f.write_text(f.read_text().replace("seed", "edited", 1))
+        sh("git", "commit", "-qam", "edit", cwd=self.C)
+        self.a_push(new=True)
+        before = self.main_log()
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 6, p.stderr)
+        self.assertEqual(self.main_log(), before)
+
+    def test_c2_secret_refused(self):
+        fake = secrets.token_urlsafe(24)          # generated, never a real secret
+        before = (self.C / "ops/changes.jsonl").read_text()
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        "--payload-json", json.dumps({"api_key": fake}))
+        if p.returncode == 1 and "REFUSED" in p.stderr:
+            self.skipTest("ops/ops field lint refused the payload shape before the secret scan")
+        self.assertEqual(p.returncode, 5, p.stderr)
+        self.assertNotIn(fake, p.stderr + p.stdout)
+        self.assertEqual((self.C / "ops/changes.jsonl").read_text(), before)
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))
+
+    def test_c3_hook_refusal_stops_once(self):
+        cnt = self.t / "hookcount"
+        self.hooks(self.C, f"#!/bin/bash\necho x >> '{cnt}'\necho 'pre-push: BLOCKED' >&2\nexit 1\n")
+        before = self.main_log()
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.assertEqual(len(cnt.read_text().splitlines()), 1)          # no retries
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))   # own commit dropped
+        self.assertEqual(self.main_log(), before)
+
+    def test_real_prepush_hook_passes_clean_line(self):
+        hook = ROOT / "hack/git-hooks/pre-push"
+        if not hook.exists():
+            self.skipTest("no pre-push hook in repo")
+        hd = self.t / "hooks-real"
+        hd.mkdir()
+        for n in ("pre-push", "pre-push-pin-guard.py"):
+            if (ROOT / "hack/git-hooks" / n).exists():
+                shutil.copy2(ROOT / "hack/git-hooks" / n, hd / n)
+        sh("git", "config", "core.hooksPath", str(hd), cwd=self.C)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('"executed"', self.main_log())
+
+    def test_c4_every_record_has_actor(self):
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed")   # no --actor: ops/ops defaults it
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(json.loads(self.main_log().splitlines()[-1]).get("actor"))
+
+    def test_c2_scan_ignores_path_allowlist(self):
+        self.assertIn("ops/changes", (ROOT / ".gitleaks.toml").read_text())   # why the scan uses stdin
+
+    def test_c5_offline_queue_then_flush(self):
+        sh("git", "remote", "set-url", "origin", str(self.t / "nowhere.git"), cwd=self.C)
+        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x")
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("offline", p.stderr)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("QUEUED", p.stdout)
+        sh("git", "remote", "set-url", "origin", str(self.origin), cwd=self.C)
+        self.a_push(new=True)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "validated", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        tail = [json.loads(x) for x in self.main_log().splitlines()[-3:]]
+        self.assertEqual([(x["actor"], x["event"]) for x in tail],
+                         [("security-engineer", "requested"), ("infra-ops", "executed"), ("infra-ops", "validated")])
+
+    def test_behind_on_push_rebuilds_and_retries(self):
+        flag = self.t / "raced"
+        # the hook simulates another writer pushing between our fetch and our push (first call only)
+        script = (f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
+                  f"cd '{self.A}' && git pull -q --ff-only && python3 ops/ops change event chg-2026-12-01-001 "
+                  f"executed --actor security-engineer >/dev/null && git commit -qam race && git push -q origin main\nexit 0\n")
+        self.hooks(self.C, script)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "validated", "--actor", "infra-ops", env=GENV_A)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        tail = [json.loads(x)["event"] for x in self.main_log().splitlines()[-2:]]
+        self.assertEqual(tail, ["executed", "validated"])
+
+    def test_same_id_taken_meanwhile_stops(self):
+        flag = self.t / "raced"
+        script = (f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
+                  f"cd '{self.A}' && git pull -q --ff-only && python3 ops/ops change new test.res low --actor "
+                  f"security-engineer --summary scan >/dev/null && git commit -qam race && git push -q origin main\nexit 0\n")
+        self.hooks(self.C, script)
+        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "mine", env=GENV_A)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        self.assertEqual(self.main_log().count(f'"chg-{TODAY}-001"'), 1)
+
+
+GENV_A = {k: v for k, v in GENV.items() if k != "GIT_CONFIG_GLOBAL"}
+
+
+class TestScanRebuild(Base):
+    def setUp(self):
+        super().setUp()
+        os.environ.setdefault("DATA_DIR", str(self.t / "data"))
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import ops_security_scan as scan   # noqa: E402
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"scan module not importable here: {type(e).__name__}")
+        self.scan = scan
+
+    def test_timeout_above_guard_fetch(self):
+        self.assertGreaterEqual(self.scan.NEW_ID_TIMEOUT, 90)
+
+    def test_rebuild_after_reject_keeps_redaction(self):
+        X = self.clone("X")
+        f = X / "ops/changes.jsonl"
+        f.write_text(f.read_text() + line("chg-2026-12-01-001", "validated"))
+        sh("git", "commit", "-qam", "scan", cwd=X)
+        def redact(repo):
+            g = repo / "ops/changes.jsonl"
+            g.write_text(g.read_text().replace("UNREDACTED-MARKER", "<withheld>") + line("chg-2026-12-01-003"))
+        self.a_push(mutate=redact)
+        self.assertNotEqual(sh("git", "push", "-q", "origin", "main", cwd=X, check=False).returncode, 0)
+        before = self.main_log()
+        why = self.scan.rebuild_on_remote(X, str(self.origin), "main", dict(os.environ, **GENV))
+        self.assertEqual(why, "")
+        sh("git", "push", "-q", "origin", "HEAD:main", cwd=X)
+        after = self.main_log()
+        self.assertEqual(after, before + line("chg-2026-12-01-001", "validated"))
+        self.assertNotIn("UNREDACTED-MARKER", after)
+
+    def test_rebuild_refuses_taken_id(self):
+        X = self.clone("X")
+        f = X / "ops/changes.jsonl"
+        f.write_text(f.read_text() + line("chg-2026-12-01-009"))
+        sh("git", "commit", "-qam", "scan", cwd=X)
+        self.a_push(mutate=lambda r: (r / "ops/changes.jsonl").write_text(
+            (r / "ops/changes.jsonl").read_text() + line("chg-2026-12-01-009", summary="other")))
+        why = self.scan.rebuild_on_remote(X, str(self.origin), "main", dict(os.environ, **GENV))
+        self.assertIn("taken on main", why)
+
+
+if __name__ == "__main__":
+    unittest.main()

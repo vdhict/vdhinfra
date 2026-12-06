@@ -195,13 +195,17 @@ def incident_summary(chg: str, f: dict) -> str:
     return f"posture scan {chg}: {f['check']} {f['severity']} finding {finding_id(f)}"
 
 
+# wq-342 C6: `change new` / `incident new` now fetch origin/main first (ops/ops _sync_guard, up to 60 s).
+NEW_ID_TIMEOUT = 90
+
+
 def ops_change_new(resource: str, risk: str, repo: Path, summary: str) -> str | None:
     cli = repo / "ops" / "ops"
     res = run(["python3", str(cli), "change", "new", resource, risk,
                "--actor", "security-engineer",
                "--summary", summary,
                "--reason", "daily scheduled posture scan"],
-              cwd=str(repo), timeout=15)
+              cwd=str(repo), timeout=NEW_ID_TIMEOUT)
     if res.returncode != 0:
         log(f"argus: change new failed: {res.stderr[:200]}")
         return None
@@ -1159,6 +1163,47 @@ def run_checks(workdir: Path) -> list[dict]:
     return all_findings
 
 
+OPS_LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
+
+
+def rebuild_on_remote(workdir: Path, url: str, branch: str, env: dict) -> str:
+    """wq-342 C6 (+ Argus C1): replace our single local commit by origin/<branch> + exactly our own appended lines.
+    Never a merge, so a line removed or redacted on main cannot come back. Returns "" on success, else the reason."""
+    def g(*a):
+        return run(["git", "-C", str(workdir), *a], env=env, timeout=60)
+    def show(rev, f):
+        r = g("show", f"{rev}:{f}")
+        return r.stdout if r.returncode == 0 else ""
+    def ids(text):
+        return {(json.loads(l).get("chg") or json.loads(l).get("inc")) for l in text.splitlines() if l.strip()}
+    own = {}
+    for f in OPS_LOGS:
+        b, h = show("HEAD~1", f), show("HEAD", f)
+        if not h.startswith(b):
+            return f"{f}: local commit is not append-only"
+        own[f] = h[len(b):]
+    if g("fetch", "-q", url, branch).returncode != 0:
+        return "fetch failed"
+    main = {f: show("FETCH_HEAD", f) for f in OPS_LOGS}
+    base_ids = set().union(*(ids(show("HEAD~1", f)) for f in OPS_LOGS))
+    new_ids = set().union(*(ids(own[f]) for f in OPS_LOGS)) - base_ids
+    taken = sorted(new_ids & set().union(*(ids(main[f]) for f in OPS_LOGS)))
+    if taken:
+        return f"id(s) {' '.join(taken)} taken on main meanwhile"
+    msg = g("log", "-1", "--format=%B").stdout.strip() or "chore(security): Argus posture scan"
+    if g("reset", "-q", "--hard", "FETCH_HEAD").returncode != 0:
+        return "reset to fetched main failed"
+    for f in OPS_LOGS:
+        (workdir / f).write_text(main[f] + own[f], encoding="utf-8")
+    g("add", *OPS_LOGS)
+    if g("commit", "-q", "-m", msg).returncode != 0:
+        return "commit after rebuild failed"
+    for f in OPS_LOGS:
+        if show("HEAD", f) != main[f] + own[f]:
+            return f"{f}: rebuilt log is not main + own lines"
+    return ""
+
+
 def commit_and_push(workdir: Path, chg: str) -> int:
     """Commit + push the new events back to the repo. Returns the number of failed steps (0 = recorded).
     C2 (Argus F5 review): a failed commit counts too; requested + closed lines always exist, so there is no
@@ -1182,12 +1227,22 @@ def commit_and_push(workdir: Path, chg: str) -> int:
     if commit.returncode != 0:
         log(f"argus: commit failed: {commit.stderr[:200]}")
         return 1
-    push = run(["git", "-C", str(workdir), "push",
-                f"https://x-access-token:{tok}@{remote_path}", GIT_BRANCH],
-               env=env, timeout=60)
+    url = f"https://x-access-token:{tok}@{remote_path}"
+    push = run(["git", "-C", str(workdir), "push", url, GIT_BRANCH], env=env, timeout=60)
     if push.returncode != 0:
-        log(f"argus: push failed: {push.stderr[:300]}")
-        return 1
+        # wq-342 C6: one retry when main moved (another writer pushed): re-append our own lines onto the new main
+        log(f"argus: push rejected, one rebuild + retry: {push.stderr[:200].replace(tok, '***')}")
+        try:
+            why = rebuild_on_remote(workdir, url, GIT_BRANCH, env)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:   # never crash the Job on the retry path
+            why = f"rebuild error {type(e).__name__}"
+        if why:
+            log(f"argus: push failed, not retried: {why}")
+            return 1
+        push = run(["git", "-C", str(workdir), "push", url, GIT_BRANCH], env=env, timeout=60)
+        if push.returncode != 0:
+            log(f"argus: push failed after retry: {push.stderr[:300].replace(tok, '***')}")
+            return 1
     log("argus: pushed posture-scan events back to repo")
     return 0
 
@@ -1238,7 +1293,7 @@ def main() -> int:
                                "sev3" if f["severity"] == "high" else "sev2",
                                "--actor", "security-engineer",
                                "--summary", incident_summary(chg, f)],
-                              cwd=str(workdir), timeout=10)
+                              cwd=str(workdir), timeout=NEW_ID_TIMEOUT)
                 if inc_res.returncode == 0:
                     log(f"argus: opened incident {inc_res.stdout.strip()} for finding {finding_id(f)}: {f['title']}")
                 else:
