@@ -1,0 +1,38 @@
+2026-12-06T09:18:37Z
+/dev/disk3s5   460Gi   267Gi   169Gi    62%    848k  1.8G    0%   /System/Volumes/Data
+free 168.6 GB (36.6%)
+/Users/sheijden/.cache/huggingface/hub:
+CACHEDIR.TAG
+models--black-forest-labs--FLUX.2-klein-4B
+
+/Users/sheijden/.team-trash:
+2026-12-04
+tmp.SRZ3Ect3qX
+
+/Users/sheijden/household-ai/runtime/mtplx-models/hub:
+blobs
+CACHEDIR.TAG
+models--Youssofal--Qwen3.6-35B-A3B-MTPLX-Optimized-Speed
+models--Youssofal--Qwen3.8-27B-MTPLX-Optimized-Speed-FP16
+
+/Users/sheijden/household-ai/runtime/ollama:
+ollama-darwin-v0.34.0.tgz
+ollama-darwin-v0.40.14.tgz
+ollama-darwin-v0.40.21.tgz
+v0.34.0
+v0.40.14
+v0.40.19
+v0.40.21
+
+/Users/sheijden/local-bench/runtime:
+dl-v0.40.19
+dl-v0.40.21
+v0.40.19
+v0.40.21
+ollama 11434 200
+ollama 11435 200
+mtplx 8765 401 (auth required, process up)
+ 22G	/Users/sheijden/mini-offload
+ 11G	/Users/sheijden/backups/mypka-offsite
+zsh:1: no matches found: /Users/sheijden/backups/*sparsebundle
+prune tests: 10 OK (Mac + Studio); prune dry run on real base: keep 2026-12-04, skip tmp.SRZ3Ect3qX

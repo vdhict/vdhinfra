@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- chg-2026-12-06-004 / tsk-2026-12-06-101. NOT LOADED until Argus's quick look (it deletes on a schedule).
+     Deploy: copy team-trash-prune.py to ~/.local/libexec/pka-team-trash-prune/, this file to ~/Library/LaunchAgents/,
+     then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sander.pka-team-trash-prune.plist`.
+     Daily 04:15 local; deletes only ~/.team-trash/YYYY-MM-DD dirs older than 7 days. Log: ~/Library/Logs/pka-team-trash-prune.log -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-team-trash-prune</string>
+  <key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>-I</string><string>/Users/sheijden/.local/libexec/pka-team-trash-prune/team-trash-prune.py</string><string>--apply</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>15</integer></dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-team-trash-prune.err</string>
+</dict>
+</plist>
