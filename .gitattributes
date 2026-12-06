@@ -1,0 +1,3 @@
+# wq-342: the ops logs are append-only; concurrent appends from different writers merge as a union
+ops/changes.jsonl merge=union
+ops/incidents.jsonl merge=union

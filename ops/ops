@@ -80,23 +80,52 @@ def today_str() -> str:
     return dt.date.today().isoformat()
 
 
+def _sync_guard(log: Path) -> str:
+    """wq-342: ids are allocated against origin/main, never a stale checkout.
+
+    Fetches origin/main and requires the local log to be origin/main's log plus local appends only.
+    A diverged or behind log (stale branch, other writer pushed since) is refused: run ops/ops from the
+    ops-log worktree (hack/ops/opslog.sh), which fast-forwards first. Returns origin/main's log text.
+    OPS_ID_SYNC=0 skips the guard (prints a warning); a directory that is not a git checkout is skipped."""
+    if os.environ.get("OPS_ID_SYNC") == "0":
+        print("warning: OPS_ID_SYNC=0, id allocated from the local log only (collision possible)", file=sys.stderr)
+        return ""
+    repo = OPS_DIR.parent
+    if not (repo / ".git").exists():
+        return ""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=60)
+    r = git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    if r.returncode != 0:
+        sys.exit("REFUSED (wq-342): cannot fetch origin/main to allocate an id; "
+                 "retry, or set OPS_ID_SYNC=0 deliberately")
+    rel = log.resolve().relative_to(repo.resolve()).as_posix()
+    r = git("show", f"refs/remotes/origin/main:{rel}")
+    main_text = r.stdout if r.returncode == 0 else ""
+    local_text = log.read_text() if log.exists() else ""
+    if not local_text.startswith(main_text):
+        sys.exit(f"REFUSED (wq-342): {rel} is not origin/main plus local appends (stale or diverged "
+                 "checkout). Run ops/ops via hack/ops/opslog.sh (ops-log worktree on origin/main).")
+    return main_text
+
+
 def next_id(prefix: str, log: Path) -> str:
-    """Find next sequential id for today, e.g. chg-2026-05-13-003."""
+    """Find next sequential id for today, e.g. chg-2026-05-13-003 (against origin/main, wq-342)."""
     today = today_str()
     pat = re.compile(rf"^{re.escape(prefix)}-{re.escape(today)}-(\d+)$")
     n = 0
-    if log.exists():
-        with log.open() as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                try:
-                    evt = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                m = pat.match(evt.get("chg") or evt.get("inc") or "")
-                if m:
-                    n = max(n, int(m.group(1)))
+    main_text = _sync_guard(log)
+    local_text = log.read_text() if log.exists() else ""
+    for line in (main_text + "\n" + local_text).splitlines():
+        if not line.strip():
+            continue
+        try:
+            evt = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        m = pat.match(evt.get("chg") or evt.get("inc") or "")
+        if m:
+            n = max(n, int(m.group(1)))
     return f"{prefix}-{today}-{n + 1:03d}"
 
 
