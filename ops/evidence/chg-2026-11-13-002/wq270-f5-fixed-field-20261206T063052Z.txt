@@ -1,0 +1,54 @@
+wq-270 / Argus wq-140 G6 F5 - posture scan: fixed-field records + reviewed ops/ops exemption (k8s-engineer, Heph)
+Measured 2026-12-06 (UTC timestamps from date -u). Branch fix/argus-scan-fixed-field-records from origin/main 9324cb32.
+
+1. Failure point (read-only repro Job argus-scan-repro-20261206, image cluster-health:sha-de00b79, public clone of main, no token, nothing pushed):
+   main=9324cb3; ops/ops change new sec.posture_scan ... -> 'REFUSED (fail closed): client_filter.py missing', rc=1
+   = scan main() step ops_change_new; the pod has no client_filter/term lists (by design, AGR-073). CronJob jobs 29939220/29940660/29942100 Failed;
+   lastSuccessfulTime 2026-12-03T03:00:09Z. Failed pods already pruned, so no pod log; the repro reproduces the same step.
+
+2. Fix (per Argus Q6 DECISION): no term list in the pod.
+   ops/ops: posture_fixed_fields(evt) - exact-shape schema; lint_event skips the term fence ONLY when it returns True.
+     actor security-engineer + ts regex + one of: change requested (resource sec.posture_scan, risk low, payload == fixed constants);
+     change validated (status pass, counts, by-severity/by-check enums, <=50 findings of {check enum, severity enum, fid [0-9a-f]{12},
+     optional accepted_risk ar-NNN, original_severity enum}); change closed {outcome: success}; incident opened sev2/sev3 with
+     summary 'posture scan <chg>: <check enum> high|critical finding <fid>'. Exact key sets, type() is checks (bool != int), any exception = not exempt.
+     Everything else, also from that actor, goes through the normal fence (fail closed without lists).
+   ops_security_scan.py: record = fixed-field projection; titles/targets/evidence/exception text go to the pod log only (Loki);
+     no planned event (AGR-099); reason 'daily scheduled posture scan'; incident summary from fixed template;
+     exit 1 when any record write, incident, token or push fails (was silent).
+   No image rebuild: scan runs from ConfigMap cluster-health-scripts (Flux) and calls ops/ops from its clone of main.
+
+3. Tests
+   hack/ops/test_ops_posture_exemption.py (hermetic, temp copy of ops/ops, HOME + filter dir empty = pod shape), branch, Mini:
+     Ran 14 tests in 1.843s
+     
+     OK
+   red-at-base (OPS_UNDER_TEST = origin/main ops/ops):
+     ERROR: test_contract_every_check_and_severity (__main__.Validator.test_contract_every_check_and_severity)
+     ERROR: test_never_raises (__main__.Validator.test_never_raises)
+     FAIL: test_change_new (__main__.ExactShapesAccepted.test_change_new)
+     FAIL: test_closed (__main__.ExactShapesAccepted.test_closed)
+     FAIL: test_incident_from_scan (__main__.ExactShapesAccepted.test_incident_from_scan)
+     FAIL: test_validated_empty (__main__.ExactShapesAccepted.test_validated_empty)
+     FAIL: test_validated_from_scan (__main__.ExactShapesAccepted.test_validated_from_scan)
+     FAILED (failures=5, errors=2)
+     (refusal cases pass at base too: base refuses everything; the accept cases + validator are the red ones)
+   hack/ops/test-ops-lint.sh (real lists on the Mini, synthetic terms):
+     pass=15 fail=0
+   hack/ops/test_teamregie_posture.py: OK
+   hack/ops/pin-guard/tests/test_pin_guard.py: OK
+   hack/ops/test_forge_push_audit.py: OK
+   hack/ops/test_forge_inventory.py: OK
+   In-pod run (Job argus-f5-pod-test-20261206, image sha-de00b79, Python 3.12.13, branch files overlaid on a public clone, no lists):
+     sha256 ops=cf250667a0a8
+     ls: /home/health/Code/pka-wires/chase/bin/client_filter.py: No such file or directory
+     Ran 14 tests in 12.548s
+     OK (skipped=1)
+     chg-2026-12-06-001
+     EXIT change-new rc=0 (local clone only, never pushed)
+   ops/ops sha256 on branch: cf250667a0a8dd7067b4e253336be99130b751e9cbe21d302a124a37a1fd4f92
+
+4. Residual (for Argus): --actor is self-declared, so the exemption is a content waiver, not authorisation; an exempt record can
+   carry at most chosen 12-hex fids (hex only, no free text). Old record fields (title/evidence) are gone from changes.jsonl;
+   correlation is fid -> pod log line 'argus: finding <fid> ...' in Loki. Not done: live scan run (needs merge to main + Flux).
+   After merge: one manual job from the CronJob, expect exit 0, a chg with validated/closed on main, pin_guard_live in findings_by_check.

@@ -148,8 +148,110 @@ def _lint_load():
     return cterms, hits, fam_re, fps, strip_accents, hashlib
 
 
+# ── F5 (Argus wq-140 G6, chg-2026-11-13-002): fixed-field exemption for the in-cluster posture scan ──
+# The scan pod has no client/family term lists and must not get them (AGR-073). Instead its records carry NO free
+# text: only exact constants, enums, ints, ids and 12-hex finding ids. An event that matches one of the schemas below
+# EXACTLY (no extra keys, no other types) skips the term fence, because it cannot hold a term by construction.
+# Anything else, also from actor security-engineer, still goes through the fence (and fails closed without lists).
+# Not an authorisation: --actor is self-declared; the exemption only waives a content check on content that has none.
+POSTURE_CHECKS = frozenset({
+    "gitleaks", "admin_rbac", "exposed_services", "certs", "ha_tokens", "cursus_gast_access",
+    "teamregie_authelia_rules", "teamregie_forged_header", "pin_guard_live", "pin_guard_ci",
+    "forge_push_audit", "forge_inventory",
+})
+POSTURE_SEVERITIES = frozenset({"critical", "high", "medium", "low", "info"})
+POSTURE_ACTOR = "security-engineer"
+POSTURE_MAX_FINDINGS = 50
+_PS_TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+_PS_CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z")
+_PS_INC = re.compile(r"inc-\d{4}-\d{2}-\d{2}-\d{3}\Z")
+_PS_FID = re.compile(r"[0-9a-f]{12}\Z")
+_PS_AR = re.compile(r"ar-\d{3}\Z")
+_PS_INC_SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding [0-9a-f]{12}\Z")
+POSTURE_REQUESTED_PAYLOAD = {
+    "summary": "daily posture scan",
+    "reason": "daily scheduled posture scan",
+    "requested_by": POSTURE_ACTOR,
+}
+
+
+def _ps_int(v) -> bool:
+    return type(v) is int and 0 <= v <= 100000
+
+
+def _ps_str(v, rx) -> bool:
+    return type(v) is str and rx.match(v) is not None
+
+
+def _ps_counts(d, keys) -> bool:
+    return type(d) is dict and all(type(k) is str and k in keys and _ps_int(n) for k, n in d.items())
+
+
+def _ps_finding(f) -> bool:
+    if type(f) is not dict or not {"check", "severity", "fid"} <= set(f):
+        return False
+    for k, v in f.items():
+        if k == "check":
+            ok = type(v) is str and v in POSTURE_CHECKS
+        elif k in ("severity", "original_severity"):
+            ok = type(v) is str and v in POSTURE_SEVERITIES
+        elif k == "fid":
+            ok = _ps_str(v, _PS_FID)
+        elif k == "accepted_risk":
+            ok = _ps_str(v, _PS_AR)
+        else:
+            ok = False
+        if not ok:
+            return False
+    return True
+
+
+def posture_fixed_fields(evt: dict) -> bool:
+    """True only when evt is a posture-scan record whose every value is a constant, enum, int or fixed-shape id."""
+    try:
+        if type(evt) is not dict or evt.get("actor") != POSTURE_ACTOR or not _ps_str(evt.get("ts"), _PS_TS):
+            return False
+        p = evt.get("payload")
+        kind = evt.get("event")
+        if "chg" in evt:
+            if not _ps_str(evt["chg"], _PS_CHG):
+                return False
+            if kind == "requested":
+                return (set(evt) == {"chg", "ts", "event", "actor", "resource", "risk", "payload"}
+                        and evt["resource"] == "sec.posture_scan" and evt["risk"] == "low"
+                        and p == POSTURE_REQUESTED_PAYLOAD and all(type(x) is str for x in p.values()))
+            if set(evt) != {"chg", "ts", "event", "actor", "payload"} or type(p) is not dict:
+                return False
+            if kind == "closed":
+                return p == {"outcome": "success"} and type(p["outcome"]) is str
+            if kind == "validated":
+                fs = p.get("findings")
+                return (set(p) == {"status", "findings_total", "findings_by_severity", "findings_by_check", "findings"}
+                        and p["status"] == "pass" and type(p["status"]) is str
+                        and _ps_int(p["findings_total"])
+                        and _ps_counts(p["findings_by_severity"], POSTURE_SEVERITIES)
+                        and _ps_counts(p["findings_by_check"], POSTURE_CHECKS)
+                        and type(fs) is list and len(fs) <= POSTURE_MAX_FINDINGS
+                        and all(_ps_finding(f) for f in fs))
+            return False
+        if "inc" in evt:
+            if kind != "opened" or set(evt) != {"inc", "ts", "event", "actor", "severity", "payload"}:
+                return False
+            if not _ps_str(evt["inc"], _PS_INC) or evt["severity"] not in ("sev2", "sev3"):
+                return False
+            if type(p) is not dict or set(p) != {"summary"} or type(p["summary"]) is not str:
+                return False
+            m = _PS_INC_SUMMARY.match(p["summary"])
+            return m is not None and m.group(2) in POSTURE_CHECKS
+        return False
+    except Exception:  # noqa: BLE001 - any surprise = not exempt = normal (fail-closed) fence
+        return False
+
+
 def lint_event(evt: dict) -> None:
     """Refuse an event holding a client or non-owner family term in any string. Names the field path only."""
+    if posture_fixed_fields(evt):
+        return
     cterms, hits, fam_re, fps, strip_accents, hashlib = _lint_load()
     found = []
 

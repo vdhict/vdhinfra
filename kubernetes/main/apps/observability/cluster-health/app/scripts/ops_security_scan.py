@@ -5,6 +5,10 @@ Read-only checks across the cluster + repo. Findings are recorded as
 events on a single posture-scan change record. High-severity findings
 also open an incident so they can't be ignored.
 
+F5 (Argus wq-140 G6, chg-2026-11-13-002): the record is FIXED-FIELD ONLY (check name, severity, counts, a 12-hex
+finding id). Titles, targets, evidence and exception text stay in the pod log (Loki, local). ops/ops exempts exactly
+that shape from its client/family term fence, so no term list ever has to live in the cluster (AGR-073).
+
 Runs from /scripts inside cluster-health pod context. Clones the repo
 to read ops/, gitleaks-scans the working tree, and queries kubectl for
 RBAC + Services + Certificates.
@@ -23,6 +27,7 @@ import sys
 import tempfile
 import time
 import datetime as dt
+import hashlib
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -131,20 +136,61 @@ def clone(workdir: Path) -> bool:
     return True
 
 
-def ops_event(chg: str, event: str, payload: dict, repo: Path | None = None) -> None:
-    """Append an event to ops/changes.jsonl in the cloned repo and via local CLI."""
+def ops_event(chg: str, event: str, payload: dict, repo: Path | None = None) -> bool:
+    """Append an event to ops/changes.jsonl in the cloned repo and via local CLI. True when written."""
     if not repo:
-        return
+        return False
     cli = repo / "ops" / "ops"
     if not cli.exists():
         log(f"argus: ops CLI missing at {cli}")
-        return
+        return False
     res = run(["python3", str(cli), "change", "event", chg, event,
                "--actor", "security-engineer",
                "--payload-json", json.dumps(payload)],
               cwd=str(repo), timeout=15)
     if res.returncode != 0:
-        log(f"argus: ops event failed: {res.stderr[:200]}")
+        log(f"argus: ops event {event} failed: {res.stderr[:200]}")
+        return False
+    return True
+
+
+def finding_id(f: dict) -> str:
+    """Stable 12-hex id of a finding; the free text it is derived from stays in the pod log only."""
+    raw = "|".join(str(f.get(k, "")) for k in ("check", "title", "target"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+_AR_RE = re.compile(r"ar-\d{3}\Z")
+
+
+def record_finding(f: dict) -> dict:
+    """Fixed-field projection of a finding for the ops record (must match ops/ops posture_fixed_fields)."""
+    r = {"check": f["check"], "severity": f["severity"], "fid": finding_id(f)}
+    if isinstance(f.get("accepted_risk"), str) and _AR_RE.match(f["accepted_risk"]):
+        r["accepted_risk"] = f["accepted_risk"]
+        if f.get("original_severity") in SEVERITIES:
+            r["original_severity"] = f["original_severity"]
+    return r
+
+
+def validated_payload(findings: list[dict]) -> dict:
+    by_sev: dict = {}
+    by_check: dict = {}
+    for f in findings:
+        by_sev[f["severity"]] = by_sev.get(f["severity"], 0) + 1
+        by_check[f["check"]] = by_check.get(f["check"], 0) + 1
+    return {
+        "status": "pass",
+        "findings_total": len(findings),
+        "findings_by_severity": by_sev,
+        "findings_by_check": by_check,
+        "findings": [record_finding(f) for f in findings[:50]],  # cap to keep events readable
+    }
+
+
+def incident_summary(chg: str, f: dict) -> str:
+    """Fixed template (ops/ops _PS_INC_SUMMARY); the title is in the pod log under the same fid."""
+    return f"posture scan {chg}: {f['check']} {f['severity']} finding {finding_id(f)}"
 
 
 def ops_change_new(resource: str, risk: str, repo: Path, summary: str) -> str | None:
@@ -152,7 +198,7 @@ def ops_change_new(resource: str, risk: str, repo: Path, summary: str) -> str | 
     res = run(["python3", str(cli), "change", "new", resource, risk,
                "--actor", "security-engineer",
                "--summary", summary,
-               "--reason", "weekly scheduled posture scan"],
+               "--reason", "daily scheduled posture scan"],
               cwd=str(repo), timeout=15)
     if res.returncode != 0:
         log(f"argus: change new failed: {res.stderr[:200]}")
@@ -1076,6 +1122,9 @@ def scan_checks(workdir: Path) -> list:
     ]
 
 
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+
+
 def run_checks(workdir: Path) -> list[dict]:
     all_findings: list[dict] = []
     for name, fn in scan_checks(workdir):
@@ -1083,6 +1132,10 @@ def run_checks(workdir: Path) -> list[dict]:
         try:
             results = fn()
             log(f"argus: {name} -> {len(results)} finding(s)")
+            for f in results:
+                f["check"] = name
+                if f.get("severity") not in SEVERITIES:  # an unknown severity must not hide a finding
+                    f["severity"] = "high"
             all_findings.extend(results)
         except Exception as e:  # noqa: BLE001
             log(f"argus: {name} crashed: {e}")
@@ -1094,8 +1147,14 @@ def run_checks(workdir: Path) -> list[dict]:
                 "evidence": str(e)[:200],
                 "remediation": "inspect Argus logs",
                 "owner_agent": "k8s-engineer",
+                "check": name,
             })
-    return apply_accepted_risks(all_findings, load_accepted_risks(workdir))
+    all_findings = apply_accepted_risks(all_findings, load_accepted_risks(workdir))
+    for f in all_findings:  # full text to the pod log (Loki, local) only; the record gets record_finding()
+        log(f"argus: finding {finding_id(f)} check={f['check']} severity={f['severity']} "
+            f"title={str(f.get('title', ''))[:160]!r} target={str(f.get('target', ''))[:120]!r} "
+            f"evidence={str(f.get('evidence', ''))[:400]!r} accepted_risk={f.get('accepted_risk')}")
+    return all_findings
 
 
 def main() -> int:
@@ -1118,12 +1177,7 @@ def main() -> int:
                 f"{len(highs)} high/critical; exit 1")
             return 1
         log(f"argus: opened {chg}")
-        ops_event(chg, "planned", {
-            "files": [],
-            "rollback": "n/a (read-only)",
-            "validation_plan": "findings appended as events; high-sev opens incidents",
-        }, repo=workdir)
-
+        # no `planned` event (AGR-099); every record below is fixed-field (F5)
         all_findings = run_checks(workdir)
 
         by_sev: dict = {}
@@ -1135,13 +1189,11 @@ def main() -> int:
         if suppressed:
             log(f"argus: {suppressed} finding(s) suppressed via accepted_risks.yaml")
 
-        ops_event(chg, "validated", {
-            "status": "pass",
-            "findings_total": len(all_findings),
-            "findings_by_severity": by_sev,
-            "findings": all_findings[:50],  # cap to keep events readable
-        }, repo=workdir)
-        ops_event(chg, "closed", {"outcome": "success"}, repo=workdir)
+        unrecorded = 0
+        if not ops_event(chg, "validated", validated_payload(all_findings), repo=workdir):
+            unrecorded += 1
+        if not ops_event(chg, "closed", {"outcome": "success"}, repo=workdir):
+            unrecorded += 1
         log(f"argus: closed {chg} with {len(all_findings)} finding(s)")
 
         # high/critical findings open incidents
@@ -1150,10 +1202,13 @@ def main() -> int:
                 inc_res = run(["python3", str(workdir / "ops" / "ops"), "incident", "new",
                                "sev3" if f["severity"] == "high" else "sev2",
                                "--actor", "security-engineer",
-                               "--summary", f["title"][:80]],
+                               "--summary", incident_summary(chg, f)],
                               cwd=str(workdir), timeout=10)
                 if inc_res.returncode == 0:
-                    log(f"argus: opened incident {inc_res.stdout.strip()} for: {f['title']}")
+                    log(f"argus: opened incident {inc_res.stdout.strip()} for finding {finding_id(f)}: {f['title']}")
+                else:
+                    unrecorded += 1
+                    log(f"argus: UNRECORDED incident for finding {finding_id(f)}: {inc_res.stderr[:200]}")
 
         # commit + push the new events back to the repo
         env = os.environ.copy()
@@ -1165,6 +1220,9 @@ def main() -> int:
         run(["git", "-C", str(workdir), "config", "user.name", env["GIT_AUTHOR_NAME"]])
         run(["git", "-C", str(workdir), "config", "user.email", env["GIT_AUTHOR_EMAIL"]])
         tok = mint_installation_token()
+        if not tok:
+            unrecorded += 1
+            log("argus: no token; posture-scan events not pushed")
         if tok:
             remote_path = GIT_REMOTE.removeprefix("https://")
             run(["git", "-C", str(workdir), "add", "ops/changes.jsonl", "ops/incidents.jsonl"], env=env)
@@ -1177,11 +1235,15 @@ def main() -> int:
                             f"https://x-access-token:{tok}@{remote_path}", GIT_BRANCH],
                            env=env, timeout=60)
                 if push.returncode != 0:
+                    unrecorded += 1
                     log(f"argus: push failed: {push.stderr[:300]}")
                 else:
                     log("argus: pushed posture-scan events back to repo")
 
         post_summary_to_ha(chg, by_sev, os.environ.get("REPORT_BASE_URL", ""))
+        if unrecorded:
+            log(f"argus: SCAN RESULT PARTLY NOT RECORDED: {unrecorded} write(s) refused; exit 1")
+            return 1
         return 0
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
