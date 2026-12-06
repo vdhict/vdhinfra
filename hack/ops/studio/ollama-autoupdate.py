@@ -71,7 +71,9 @@ INSTANCES = {
     "bench": {
         "port": 11435, "label": "com.sander.pka-local-bench-ollama",
         "runtime": os.path.join(HOME, "local-bench", "runtime"),
-        "models": ["qwen4:35b-a3b", "qwen3.6:35b-a3b-mtp-64k", "qwen3:30b-a3b"],
+        # qwen3-vl:8b-instruct too (attachments DESCRIBE_MODEL): same model store as household (measured 2026-12-06),
+        # so a fault on it is caught at bench, not only at the household flip.
+        "models": ["qwen4:35b-a3b", "qwen3.6:35b-a3b-mtp-64k", "qwen3:30b-a3b", "qwen3-vl:8b-instruct"],
     },
     "household": {
         "port": 11434, "label": "com.sander.pka-household-ollama",

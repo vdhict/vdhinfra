@@ -512,6 +512,25 @@ class Wq339(Base):
         self.assertIn("qwen3-vl:8b-instruct", seen)
 
 
+class Wq339Bench(Base):
+    def test_attachments_describe_model_in_bench_smoke(self):
+        self.assertIn("qwen3-vl:8b-instruct", au.INSTANCES["bench"]["models"])
+        h = self.host()
+        seen = []
+        h.api = lambda port, path, body=None, timeout=300: (seen.append((port, body["model"])) or {"done": True, "eval_count": 1})
+        self.assertTrue(au.Host.smoke(h, au.INSTANCES["bench"]))
+        self.assertIn((11435, "qwen3-vl:8b-instruct"), seen)
+
+    def test_attachments_model_red_at_bench_flips_back(self):
+        h = self.host()
+        h.api = lambda port, path, body=None, timeout=300: (
+            {"error": "model failed to load"} if body["model"] == "qwen3-vl:8b-instruct" else {"done": True, "eval_count": 1})
+        h.smoke = lambda inst: au.Host.smoke(h, inst)
+        self.assertEqual(au.run_once(h, False), 1)
+        self.assertEqual(self.flips(h), [("flip", "bench", "v0.40.22"), ("flip", "bench", "v0.40.21")])
+        self.assertIn("v0.40.22", self.state()["bad"])
+
+
 class Guard(unittest.TestCase):
     def test_flip_script_pin(self):
         repo_flip = os.path.join(HERE, "..", "chg-2026-12-01-003-ollama-flip.sh")
