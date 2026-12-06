@@ -1,0 +1,3 @@
+2026-12-06T09:20:30Z
+qwen3:30b-a3b KEPT: default model of pka-wires doc-extract-local (cli.py --model default, pipeline.py run()) and of its sibling client extraction wire; not removed from ollama-autoupdate.py smoke lists.
+:11435 KEEP_ALIVE/MAX_LOADED change DEFERRED: run in progress (exp.py on 11435 since 10:20 local, qwen4:35b-a3b loaded, established connection).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # chg-2026-12-06-004 (tsk-2026-12-06-101): Studio (vdhllmsrv01) disk cleanup, goal >= 150 GB free.
 # Runs ON the Studio. Literal paths only (AGR-121). Dry run by default; --apply deletes.
-#   usage: chg-2026-12-06-004-studio-disk-cleanup-20261206.sh <trash|mtplx|zimage|venvs> [--apply]
+#   usage: chg-2026-12-06-004-studio-disk-cleanup-20261206.sh <trash|mtplx|zimage|venvs|offload> [--apply]
 #
 # Items (measured 2026-12-06 before the run):
 #   trash   ~/.team-trash/2026-12-06 (37G): old Ollama runtimes 0.34.0/0.40.13/0.40.14, an unreferenced
@@ -14,14 +14,19 @@
 #   zimage  HF cache Tongyi-MAI/Z-Image-Turbo (31G). pka-imagegen defaults to flux2-klein-4b and its
 #           SPEC (2026-09-11 section 11 Q2) marks the Z-Image 31 GB as reclaimable. FLUX.2-klein kept.
 #   venvs   ~/backups/retired-venvs-20261105 (2.5G).
-# Not touched: ~/mini-offload (README does not mark the 10-31/11-02/11-06 parts as scratch; 10-31
-# holds encrypted offsite archives), Ollama models (qwen3:30b-a3b stays until >= 16-12), qwen4.
+#   offload ~/mini-offload/2026-11-02 (effort-sweep runs the README calls discarded team data + 3 golive
+#           canary test repos) and ~/mini-offload/2026-11-06 (mack-ci-green: Go build cache + grype DB).
+#           Added after the owner's go via Larry 2026-12-06 10:18; no user found (no lsof, plist, cron, script).
+# Not touched: ~/mini-offload/2026-10-31 (offsite/ = 11 encrypted mypka backups 10-16..10-28 that exist
+# nowhere else on the Studio, mypka-offsite keeps 14 days; kev-pilot/ = a clone with local-only commits and
+# ignored eval data), Ollama models (qwen3:30b-a3b is the default model of doc-extract-local), qwen4.
 set -euo pipefail
 
 TRASH="/Users/sheijden/.team-trash/2026-12-06"
 HUB="/Users/sheijden/household-ai/runtime/mtplx-models/hub"
 HF="/Users/sheijden/.cache/huggingface/hub"
 VENVS="/Users/sheijden/backups/retired-venvs-20261105"
+OFFLOAD="/Users/sheijden/mini-offload"
 OLLAMA_MANIFESTS="/Users/sheijden/.ollama/models/manifests"
 ACTIVE_PIN="/Users/sheijden/household-ai/state/mtplx-active-pin.json"
 PREV_PIN="/Users/sheijden/household-ai/state/mtplx-previous-pin.json"
@@ -46,13 +51,14 @@ MTPLX_DIRS=(
   models--Youssofal--Ternary-Bonsai-2-27B-MTPLX-Optimized-Speed
 )
 
-item="${1:?usage: $0 <trash|mtplx|zimage|venvs> [--apply]}"
+item="${1:?usage: $0 <trash|mtplx|zimage|venvs|offload> [--apply]}"
 mode="${2:-dry}"
 TARGETS=()
 case "$item" in
   trash)  TARGETS=("${TRASH:?}") ;;
   zimage) TARGETS=("${HF:?}/models--Tongyi-MAI--Z-Image-Turbo") ;;
   venvs)  TARGETS=("${VENVS:?}") ;;
+  offload) TARGETS=("${OFFLOAD:?}/2026-11-02" "${OFFLOAD:?}/2026-11-06") ;;
   mtplx)
     for d in "${MTPLX_DIRS[@]}"; do TARGETS+=("${HUB:?}/$d"); done
     for b in "${MTPLX_BLOBS[@]}"; do
@@ -65,6 +71,7 @@ esac
 allowed() {
   case "$1" in
     "$TRASH"|"$VENVS"|"$HF"/models--Tongyi-MAI--Z-Image-Turbo) return 0 ;;
+    "$OFFLOAD"/2026-11-02|"$OFFLOAD"/2026-11-06) return 0 ;;
     "$HUB"/models--Youssofal--Qwen3.8-27B-MTPLX-Bare-Speed-FP16) return 0 ;;
     "$HUB"/models--Youssofal--Qwen3.8-27B-MTPLX-Optimized-Quality-FP16) return 0 ;;
     "$HUB"/models--Youssofal--Ternary-Bonsai-2-27B-MTPLX-Optimized-Speed) return 0 ;;

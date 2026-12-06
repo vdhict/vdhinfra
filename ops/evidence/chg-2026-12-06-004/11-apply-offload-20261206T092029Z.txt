@@ -1,0 +1,8 @@
+removed: /Users/sheijden/mini-offload/2026-11-02 (4086404 kB)
+removed: /Users/sheijden/mini-offload/2026-11-06 (3804732 kB)
+item=offload mode=--apply targets_kb=7891136 free_before_kb=176814912 free_after_kb=184726380 freed_gb=7.5
+studio free 176.2 GB (38.3%)
+2026-10-31
+effort-sweep-2026-10-13
+README.txt
+/dev/disk3s5   460Gi   260Gi   176Gi    60%    831k  1.8G    0%   /System/Volumes/Data
