@@ -153,6 +153,7 @@ def _lint_load():
 # text: only exact constants, enums, ints, ids and 12-hex finding ids. An event that matches one of the schemas below
 # EXACTLY (no extra keys, no other types) skips the term fence, because it cannot hold a term by construction.
 # Anything else, also from actor security-engineer, still goes through the fence (and fails closed without lists).
+# All _PS_* regexes are re.ASCII (C1): \d must not admit Unicode digits.
 # Not an authorisation: --actor is self-declared; the exemption only waives a content check on content that has none.
 POSTURE_CHECKS = frozenset({
     "gitleaks", "admin_rbac", "exposed_services", "certs", "ha_tokens", "cursus_gast_access",
@@ -162,12 +163,12 @@ POSTURE_CHECKS = frozenset({
 POSTURE_SEVERITIES = frozenset({"critical", "high", "medium", "low", "info"})
 POSTURE_ACTOR = "security-engineer"
 POSTURE_MAX_FINDINGS = 50
-_PS_TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
-_PS_CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z")
-_PS_INC = re.compile(r"inc-\d{4}-\d{2}-\d{2}-\d{3}\Z")
-_PS_FID = re.compile(r"[0-9a-f]{12}\Z")
-_PS_AR = re.compile(r"ar-\d{3}\Z")
-_PS_INC_SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding [0-9a-f]{12}\Z")
+_PS_TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z", re.ASCII)
+_PS_CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
+_PS_INC = re.compile(r"inc-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
+_PS_FID = re.compile(r"[0-9a-f]{12}\Z", re.ASCII)
+_PS_AR = re.compile(r"ar-\d{3}\Z", re.ASCII)
+_PS_INC_SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding [0-9a-f]{12}\Z", re.ASCII)
 POSTURE_REQUESTED_PAYLOAD = {
     "summary": "daily posture scan",
     "reason": "daily scheduled posture scan",

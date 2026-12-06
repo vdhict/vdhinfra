@@ -160,7 +160,7 @@ def finding_id(f: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
-_AR_RE = re.compile(r"ar-\d{3}\Z")
+_AR_RE = re.compile(r"ar-\d{3}\Z", re.ASCII)
 
 
 def record_finding(f: dict) -> dict:
@@ -1157,6 +1157,39 @@ def run_checks(workdir: Path) -> list[dict]:
     return all_findings
 
 
+def commit_and_push(workdir: Path, chg: str) -> int:
+    """Commit + push the new events back to the repo. Returns the number of failed steps (0 = recorded).
+    C2 (Argus F5 review): a failed commit counts too; requested + closed lines always exist, so there is no
+    legitimate "nothing to commit"."""
+    env = os.environ.copy()
+    env["GIT_AUTHOR_NAME"] = env.get("GIT_AUTHOR_NAME", "argus-bot")
+    env["GIT_AUTHOR_EMAIL"] = env.get("GIT_AUTHOR_EMAIL", "argus@bluejungle.net")
+    env["GIT_COMMITTER_NAME"] = env["GIT_AUTHOR_NAME"]
+    env["GIT_COMMITTER_EMAIL"] = env["GIT_AUTHOR_EMAIL"]
+    # git needs user.name / user.email via config too on alpine
+    run(["git", "-C", str(workdir), "config", "user.name", env["GIT_AUTHOR_NAME"]])
+    run(["git", "-C", str(workdir), "config", "user.email", env["GIT_AUTHOR_EMAIL"]])
+    tok = mint_installation_token()
+    if not tok:
+        log("argus: no token; posture-scan events not pushed")
+        return 1
+    remote_path = GIT_REMOTE.removeprefix("https://")
+    run(["git", "-C", str(workdir), "add", "ops/changes.jsonl", "ops/incidents.jsonl"], env=env)
+    commit = run(["git", "-C", str(workdir), "commit", "-m",
+                  f"chore(security): Argus posture scan {chg}"], env=env)
+    if commit.returncode != 0:
+        log(f"argus: commit failed: {commit.stderr[:200]}")
+        return 1
+    push = run(["git", "-C", str(workdir), "push",
+                f"https://x-access-token:{tok}@{remote_path}", GIT_BRANCH],
+               env=env, timeout=60)
+    if push.returncode != 0:
+        log(f"argus: push failed: {push.stderr[:300]}")
+        return 1
+    log("argus: pushed posture-scan events back to repo")
+    return 0
+
+
 def main() -> int:
     """Exit 1 (Job Failed -> KubeJobFailed) when the scan could not run or could not record its result.
     Before 2026-12-03 both paths returned 0: from 2026-12-01 every run stopped at `change new` (ops/ops term lint,
@@ -1210,35 +1243,7 @@ def main() -> int:
                     unrecorded += 1
                     log(f"argus: UNRECORDED incident for finding {finding_id(f)}: {inc_res.stderr[:200]}")
 
-        # commit + push the new events back to the repo
-        env = os.environ.copy()
-        env["GIT_AUTHOR_NAME"] = env.get("GIT_AUTHOR_NAME", "argus-bot")
-        env["GIT_AUTHOR_EMAIL"] = env.get("GIT_AUTHOR_EMAIL", "argus@bluejungle.net")
-        env["GIT_COMMITTER_NAME"] = env["GIT_AUTHOR_NAME"]
-        env["GIT_COMMITTER_EMAIL"] = env["GIT_AUTHOR_EMAIL"]
-        # git needs user.name / user.email via config too on alpine
-        run(["git", "-C", str(workdir), "config", "user.name", env["GIT_AUTHOR_NAME"]])
-        run(["git", "-C", str(workdir), "config", "user.email", env["GIT_AUTHOR_EMAIL"]])
-        tok = mint_installation_token()
-        if not tok:
-            unrecorded += 1
-            log("argus: no token; posture-scan events not pushed")
-        if tok:
-            remote_path = GIT_REMOTE.removeprefix("https://")
-            run(["git", "-C", str(workdir), "add", "ops/changes.jsonl", "ops/incidents.jsonl"], env=env)
-            commit = run(["git", "-C", str(workdir), "commit", "-m",
-                          f"chore(security): Argus posture scan {chg}"], env=env)
-            if commit.returncode != 0:
-                log(f"argus: nothing to commit or commit failed: {commit.stderr[:200]}")
-            else:
-                push = run(["git", "-C", str(workdir), "push",
-                            f"https://x-access-token:{tok}@{remote_path}", GIT_BRANCH],
-                           env=env, timeout=60)
-                if push.returncode != 0:
-                    unrecorded += 1
-                    log(f"argus: push failed: {push.stderr[:300]}")
-                else:
-                    log("argus: pushed posture-scan events back to repo")
+        unrecorded += commit_and_push(workdir, chg)
 
         post_summary_to_ha(chg, by_sev, os.environ.get("REPORT_BASE_URL", ""))
         if unrecorded:

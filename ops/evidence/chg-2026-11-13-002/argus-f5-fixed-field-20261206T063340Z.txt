@@ -1,0 +1,36 @@
+Argus review F5 fixed-field exemption (wq-270/wq-318, chg-2026-11-13-002) -- 2026-12-06T06:33:40Z
+Branch fix/argus-scan-fixed-field-records @ 4f3a0429639bc69bb8a4d5c8eebfc51bf9d81932 (parent 9324cb32 = origin/main tip)
+VERDICT: GO with conditions (C1, C2 low, non-blocking, fix in a follow-up commit)
+
+History: `git log origin/main..HEAD` = 1 commit (4f3a0429). The unhooked 23a940c5 exists only in the worktree reflog
+(HEAD@{2}, reset away); `git branch -a --contains 23a940c5` = empty; not on origin (ls-remote 0 hits). OK.
+
+Tests (Mini, this review):
+  test_ops_posture_exemption.py: Ran 14, OK | test-ops-lint.sh: pass=15 fail=0
+  test_forge_push_audit.py OK | test_forge_inventory.py OK | test_teamregie_posture.py OK, test_pin_guard.py OK (pyyaml via uv)
+Adversarial probes on posture_fixed_fields (probe_f5.py, scratchpad): base=True; refused (False): extra finding key,
+  check with newline, fid +newline, fid uppercase, free key in findings_by_check, bool/float/negative counts, ts +newline,
+  ar-id +newline, actor!=security-engineer, event planned, 51 findings, status!=pass, incident with unknown check, incident +newline.
+  Accepted (True): ts and chg with non-ASCII Unicode digits (\d without re.ASCII) -> C1.
+
+Judgement:
+- Free text: none can pass. Keys are exact sets; values are frozenset enums defined in code (POSTURE_CHECKS == the 12
+  names in scan_checks, verified), type()-is checks (no bool/float), fixed-shape regexes anchored with \Z, cap 50.
+  Check names come from scan code, severities normalised to the enum (unknown -> high). Only residual: \d admits
+  Unicode digits (digits only, no letters -> no name channel). C1: compile _PS_* with re.ASCII (or [0-9]) + a test.
+- Actor: exemption requires actor=security-engineer, but --actor is self-declared, so binding to a dedicated actor adds
+  no security; the waiver is safe for any caller because it only applies to content that cannot hold a term. Not required.
+  Record integrity (a forged "pass") is the pre-existing self-declared-actor residual, not changed by this diff.
+- Loki: titles/targets/evidence (RBAC/Service names, HA token client_name, forge repo labels from Prometheus) now go
+  to the pod log. The same strings already exist in cluster state, Prometheus labels and forge logs in Loki; before
+  this fix they went into the PUBLIC repo. Net exposure strictly reduced; Loki local (AGR-073 OK). Accepted.
+- Fail closed: unknown shape -> normal fence -> no lists -> refused -> counted -> exit 1; check crash -> high finding;
+  no token / push fail / incident fail -> exit 1. Gap C2: a failed `git commit` only logs and is not counted
+  (requested+closed lines always exist, so "nothing to commit" is not a legitimate case) -> count it as unrecorded.
+- Pushes: GitHub App installation token (x-access-token) straight to main of the GitHub repo from a fresh clone, no
+  client-side hooks; only ops/changes.jsonl + ops/incidents.jsonl staged; content is fixed-field by construction, so
+  the purpose of the pre-push term fence is met. Unchanged identity/route vs main.
+- Client-term check of the + lines of all 4 changed files: rc=0 (list loaded, 373 entries).
+- ops/ops line 1635 on main (graph anchor f-string): a false positive from joined single letters. Do NOT loosen
+  the term list; add an exact-content allowlist entry (file + line sha) in the existing allow mechanism.
+— Argus

@@ -7,3 +7,5 @@
 c89a645117d7561907c2d664ce39eed52602bb8e549ef581efa9216f85c518f1
 # collection name (push-canary.sh)
 9ceac5b695602763383bc8c19640a05fc1d80d845fee97cb29fd4795fbeeb5e0
+# ops/ops graph anchor f-string (single letters joined; false positive, exact line only; Argus F5 review 2026-12-06)
+185f7e2e172c342647e9111422496017ecfb68589148fd41c194d6e4d7844334

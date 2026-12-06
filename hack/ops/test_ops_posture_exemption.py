@@ -20,6 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 OPS = Path(os.environ.get("OPS_UNDER_TEST") or ROOT / "ops" / "ops")
@@ -222,6 +223,82 @@ class Validator(unittest.TestCase):
                                  "findings_by_check": {}, "findings": [{"check": ["unhashable"], "severity": "low",
                                                                         "fid": "0" * 12}]}}):
             self.assertFalse(ops.posture_fixed_fields(evt))
+
+
+class NonAsciiDigits(Base):
+    """C1 (Argus F5 review): \\d must not admit Unicode digits; every id/ts field is refused with one."""
+    U3 = "\u0663"   # ARABIC-INDIC DIGIT THREE (str.isdigit() is True)
+
+    def test_validator_refuses(self):
+        ops = load_ops()
+        good = {"chg": CHG, "ts": "2026-12-06T03:00:09Z", "event": "closed", "actor": "security-engineer",
+                "payload": {"outcome": "success"}}
+        self.assertTrue(ops.posture_fixed_fields(good))
+        for k, v in (("ts", "2026-12-06T03:00:0" + self.U3 + "Z"), ("chg", "chg-2026-12-06-00" + self.U3)):
+            with self.subTest(k=k):
+                self.assertFalse(ops.posture_fixed_fields(dict(good, **{k: v})))
+        inc = {"inc": "inc-2026-12-06-00" + self.U3, "ts": "2026-12-06T03:00:09Z", "event": "opened",
+               "actor": "security-engineer", "severity": "sev3",
+               "payload": {"summary": f"posture scan {CHG}: certs high finding 0123456789ab"}}
+        self.assertFalse(ops.posture_fixed_fields(inc))
+        inc = dict(inc, inc="inc-2026-12-06-003")
+        self.assertTrue(ops.posture_fixed_fields(inc))
+        inc["payload"] = {"summary": f"posture scan chg-2026-12-06-00{self.U3}: certs high finding 0123456789ab"}
+        self.assertFalse(ops.posture_fixed_fields(inc))
+
+    def test_cli_refuses(self):
+        p = scan.validated_payload(findings())
+        p["findings"][0]["accepted_risk"] = "ar-01" + self.U3
+        self.refused(*self.event("validated", p))
+        self.refused(*self.event("closed", {"outcome": "success"}, chg="chg-2026-12-06-00" + self.U3))
+        self.refused(*self.inc(f"posture scan chg-2026-12-06-00{self.U3}: certs high finding 0123456789ab"))
+        self.assertIsNone(scan._AR_RE.match("ar-01" + self.U3))
+
+
+class CommitAndPush(unittest.TestCase):
+    """C2 (Argus F5 review): a failed git commit is an unrecorded result -> counted -> scan exit != 0."""
+
+    def fake_run(self, fail):
+        def run(cmd, **kw):
+            rc = 1 if (len(cmd) > 3 and cmd[3] == fail) else 0
+            return subprocess.CompletedProcess(cmd, rc, "", "simulated failure" if rc else "")
+        return run
+
+    def go(self, fail, tok="t"):
+        with mock.patch.object(scan, "run", side_effect=self.fake_run(fail)), \
+             mock.patch.object(scan, "mint_installation_token", return_value=tok), \
+             mock.patch.object(scan, "log"):
+            return scan.commit_and_push(Path("/nonexistent"), CHG)
+
+    def test_ok(self):
+        self.assertEqual(self.go(None), 0)
+
+    def test_commit_fails(self):
+        self.assertEqual(self.go("commit"), 1)
+
+    def test_push_fails(self):
+        self.assertEqual(self.go("push"), 1)
+
+    def test_no_token(self):
+        self.assertEqual(self.go(None, tok=None), 1)
+
+    def test_main_exits_nonzero_on_commit_failure(self):
+        with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "ops_change_new", return_value=CHG), \
+             mock.patch.object(scan, "run_checks", return_value=[]), \
+             mock.patch.object(scan, "ops_event", return_value=True), \
+             mock.patch.object(scan, "post_summary_to_ha"), mock.patch.object(scan, "log"), \
+             mock.patch.object(scan, "mint_installation_token", return_value="t"), \
+             mock.patch.object(scan, "run", side_effect=self.fake_run("commit")):
+            self.assertEqual(scan.main(), 1)
+        with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "ops_change_new", return_value=CHG), \
+             mock.patch.object(scan, "run_checks", return_value=[]), \
+             mock.patch.object(scan, "ops_event", return_value=True), \
+             mock.patch.object(scan, "post_summary_to_ha"), mock.patch.object(scan, "log"), \
+             mock.patch.object(scan, "mint_installation_token", return_value="t"), \
+             mock.patch.object(scan, "run", side_effect=self.fake_run(None)):
+            self.assertEqual(scan.main(), 0)
 
 
 @unittest.skipUnless((FILTER_DIR / "client_filter.py").is_file(), "client_filter.py not on this host")

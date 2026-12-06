@@ -1,0 +1,32 @@
+wq-270 F5 follow-up: Argus conditions C1, C2 + ops/ops line false-positive allowlist (k8s-engineer, Heph). 2026-12-06T06:36:01Z
+Base 4f3a0429 (Argus verdict argus-f5-fixed-field-20261206T063340Z.txt, committed alongside).
+
+C1: all six _PS_* regexes in ops/ops and _AR_RE in the scan compiled with re.ASCII. Test class NonAsciiDigits (U+0663 in ts/chg/inc/ar/summary).
+  red vs 4f3a0429 ops/ops:
+    FAIL: test_cli_refuses (__main__.NonAsciiDigits.test_cli_refuses)
+    FAIL: test_validator_refuses (__main__.NonAsciiDigits.test_validator_refuses) (k='ts')
+    FAIL: test_validator_refuses (__main__.NonAsciiDigits.test_validator_refuses) (k='chg')
+    FAIL: test_validator_refuses (__main__.NonAsciiDigits.test_validator_refuses)
+    FAILED (failures=4)
+C2: commit/push moved into commit_and_push(); a failed commit returns 1 -> unrecorded -> main() exit 1. Test class CommitAndPush
+  (commit fail / push fail / no token = 1; main() = 1 on commit failure, 0 when all succeed).
+Suite on branch:
+    Ran 21 tests in 1.967s
+    
+    OK
+test-ops-lint.sh: pass=15 fail=0
+git-hooks test.sh: RESULT: pass=15 fail=0
+hack/ops/test_teamregie_posture.py: OK
+hack/ops/pin-guard/tests/test_pin_guard.py: OK
+hack/ops/test_forge_push_audit.py: OK
+hack/ops/test_forge_inventory.py: OK
+
+Allowlist: hack/git-hooks/term-allow.txt + fingerprint 185f7e2e...4334 = sha256 of the exact ops/ops line (main line 1635, branch 1738),
+  the mechanism pre-push and the ops/ops lint already read. Term list unchanged. Per-line check honouring term-allow.txt (pre-push logic):
+  ops/ops branch: allowed-by-fingerprint lines [1738] unallowed hit lines []
+rc=0
+  test copy, that line + one trailing space (real term still in it): allowed-by-fingerprint lines [] unallowed hit lines [1738]
+rc=1
+  test copy, same line appended stripped of indent: allowed-by-fingerprint lines [1738] unallowed hit lines [2059]
+rc=1
+  Note: the brief's whole-file one-liner has no allowlist input and still returns 1 on ops/ops by design; the allowlist acts in pre-push + ops lint.
