@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/snapshot.storage.k8s.io/volumesnapshotclass_v1.json
+# Retain snapshot class for RBD: the VolumeSnapshotContent and the Ceph snapshot survive deletion of the
+# VolumeSnapshot or of its whole namespace. Used for the lab safety snapshots (tsk-2026-12-06-301, plan E2, §9.3).
+# Not the default class; VolSync keeps using csi-ceph-blockpool (Delete).
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: csi-ceph-blockpool-retain
+driver: rook-ceph.rbd.csi.ceph.com
+deletionPolicy: Retain
+parameters:
+  clusterID: rook-ceph
+  csi.storage.k8s.io/snapshotter-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/snapshotter-secret-namespace: rook-ceph
