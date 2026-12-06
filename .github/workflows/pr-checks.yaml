@@ -1,0 +1,132 @@
+---
+# B1 (plan home-os repo modernisation v2, tsk-2026-12-06-301): the PR gate for vdhinfra.
+# - Trigger is pull_request ONLY (never pull_request_target): fork code runs without secrets and with a read token.
+# - permissions: contents: read; no secrets, no tokens passed to any step, checkout does not persist credentials.
+# - Every action is pinned to a commit sha, every container to a digest, every binary to a checksum.
+# Jobs: yamllint (changed kubernetes YAML, repo .yamllint.yaml), kubeconform (hack/ci/kubeconform.sh, CRD catalog),
+# flux-local test (Helm rendered) + diff (job summary, informational), gitleaks (the PR's commits, repo config).
+# Local equivalent of every job: the commands are plain shell, see each `run:` block.
+name: pr-checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FLUX_LOCAL_IMAGE: ghcr.io/allenporter/flux-local:v8.2.0@sha256:9c77739d8d7c71b808311693ea52d603d1ddb5190d3d4f23e47f6f33d5254602
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  KUBECONFORM_VERSION: v0.7.0
+  KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3
+  YAMLLINT_VERSION: "1.38.0"
+
+jobs:
+  yamllint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install yamllint
+        run: pipx install "yamllint==${YAMLLINT_VERSION}"
+      - name: yamllint changed kubernetes YAML
+        # Ratchet: main carries 3 pre-existing whitespace errors (follow-up), so lint what the PR touches.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=ACMR -z "${BASE_SHA}" HEAD -- 'kubernetes/*.yaml' 'kubernetes/*.yml' \
+            | grep -zvE '\.sops\.ya?ml$' > changed.lst || true
+          if [ ! -s changed.lst ]; then echo "no kubernetes YAML changed"; exit 0; fi
+          tr '\0' '\n' < changed.lst
+          xargs -0 yamllint -c .yamllint.yaml -f github < changed.lst
+
+  kubeconform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install kubeconform (checksum-verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "${RUNNER_TEMP}/kc.tgz" \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  ${RUNNER_TEMP}/kc.tgz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/kc.tgz" -C "${RUNNER_TEMP}" kubeconform
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      - name: kubeconform (CRD catalog, Flux placeholders substituted)
+        run: WORK_DIR="${RUNNER_TEMP}/kubeconform" hack/ci/kubeconform.sh .
+
+  flux-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pull
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: flux-local test (Helm rendered)
+        run: |
+          set -euo pipefail
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "${GITHUB_WORKSPACE}/pull:/work" -w /work "${FLUX_LOCAL_IMAGE}" \
+            test --enable-helm --all-namespaces --sources flux-system --path /work/.github/flux-local
+      - name: flux-local diff (Kustomizations and HelmReleases, to the job summary)
+        run: |
+          set -euo pipefail
+          # The synthetic root is CI scaffolding; give the base the PR's copy so both sides render the same way.
+          mkdir -p base/.github/flux-local
+          cp pull/.github/flux-local/flux-system.yaml base/.github/flux-local/flux-system.yaml
+          for kind in ks hr; do
+            extra=""
+            if [ "${kind}" = hr ]; then extra="--strip-attrs helm.sh/chart,checksum/config,app.kubernetes.io/version,chart"; fi
+            # shellcheck disable=SC2086
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -v "${GITHUB_WORKSPACE}:/work" -w /work/pull "${FLUX_LOCAL_IMAGE}" \
+              diff "${kind}" --unified 6 --all-namespaces --sources flux-system --skip-secrets ${extra} \
+              --limit-bytes 20000 \
+              --path /work/pull/.github/flux-local --path-orig /work/base/.github/flux-local \
+              --output-file "/work/diff-${kind}.patch"
+            {
+              echo "### flux-local diff ${kind}"
+              if [ -s "diff-${kind}.patch" ]; then
+                echo '```diff'; head -c 60000 "diff-${kind}.patch"; echo '```'
+              else
+                echo "no changes"
+              fi
+            } >> "${GITHUB_STEP_SUMMARY}"
+          done
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (the PR's commits, repo .gitleaks.toml + .gitleaksignore; redacted output)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "${GITHUB_WORKSPACE}:/repo" -w /repo "${GITLEAKS_IMAGE}" \
+            git --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore \
+            --redact --no-banner --exit-code 1 \
+            --log-opts "--no-merges ${BASE_SHA}..${HEAD_SHA}" /repo

@@ -1,0 +1,16 @@
+---
+# B1 (plan tsk-2026-12-06-301), CI only, never applied: flux-local needs an explicit root Kustomization.
+# In the cluster this root is created by the FluxInstance (flux-instance helmrelease, sync.path
+# kubernetes/main/cluster); this file mirrors it so flux-local sees cluster-settings and the HelmRepositories.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/main/cluster
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

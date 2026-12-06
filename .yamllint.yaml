@@ -2,6 +2,10 @@
 extends: default
 
 rules:
+  # House style is `{ drop: ["ALL"] }` (one space inside braces); `just lint` already allows it.
+  # Aligned for the PR checks (plan B1, tsk-2026-12-06-301).
+  braces:
+    max-spaces-inside: 1
   comments:
     min-spaces-from-content: 1
   document-start: disable
