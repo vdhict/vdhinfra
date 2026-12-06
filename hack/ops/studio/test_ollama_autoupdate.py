@@ -64,6 +64,7 @@ class FakeHost(au.Host):
         self.sums_text = None
         self.download_bytes = None
         self.hh_check_ok = True
+        self.free = 40.0
         self.raise_in = {}  # name -> exception to raise in that step (C1)
 
     def rec(self, m):
@@ -144,6 +145,9 @@ class FakeHost(au.Host):
 
     def paused(self):
         return False
+
+    def free_pct(self):
+        return self.free
 
     def alert(self, title, body):
         self.alerts.append((title, body))
@@ -452,6 +456,60 @@ class Conditions(Base):
         finally:
             au.HH_CHECK, au.HH_LIB = saved
             os.environ.pop("WANT", None)
+
+
+class Wq339(Base):
+    def test_low_disk_skips_bench_download_and_flip(self):
+        h = self.host(); h.free = 14.9
+        self.assertEqual(au.run_once(h, False), 1)
+        self.assertEqual([c for c in h.calls if c[0] in ("flip", "download")], [])
+        self.assertFalse(os.path.exists(os.path.join(self.d, "bench", "v0.40.22")))
+        hl = self.health()
+        self.assertEqual((hl["skipped"], hl["disk_free_pct"], hl["consecutive_failures"]), ("disk", 14.9, 1))
+        self.assertIn("skipped: disk", hl["result"])
+        self.assertEqual(len(h.alerts), 1)
+        self.assertIn("schijf", h.alerts[0][0])
+        self.assertNotIn("bad", self.state())  # not marked bad: it runs once there is room
+        h2 = self.host()                        # room again -> the same release goes ahead
+        self.assertEqual(au.run_once(h2, False), 0)
+        self.assertEqual(self.flips(h2), [("flip", "bench", "v0.40.22")])
+        self.assertNotIn("skipped", self.health())
+
+    def test_low_disk_skips_household_flip(self):
+        global NOW
+        au.run_once(self.host(), False)
+        start = NOW
+        self.addCleanup(lambda: globals().__setitem__("NOW", start))
+        NOW = start + datetime.timedelta(hours=49)
+        h = self.host(hour=3); h.ver[11435] = "v0.40.22"; h.free = 10.0
+        self.assertEqual(au.run_once(h, False), 1)
+        self.assertEqual(self.flips(h), [])
+        self.assertEqual(self.state()["candidate"], "v0.40.22")
+        self.assertEqual(self.health()["skipped"], "disk")
+
+    def test_low_disk_noop_night_stays_green(self):
+        h = self.host(rel=release(tag="v0.40.21", sha=self.sha)); h.free = 5.0
+        self.assertEqual(au.run_once(h, False), 0)
+        self.assertEqual(h.alerts, [])
+        self.assertEqual(self.health()["disk_free_pct"], 5.0)
+
+    def test_low_disk_dry_run_reports_and_writes_nothing(self):
+        h = self.host(); h.free = 12.0
+        self.assertEqual(au.run_once(h, True), 0)
+        self.assertFalse(os.path.exists(au.STATE))
+        self.assertEqual(h.alerts, [])
+
+    def test_free_pct_real_statvfs(self):
+        pct = au.Host(lambda m: None).free_pct()
+        self.assertTrue(0.0 <= pct <= 100.0)
+
+    def test_attachments_describe_model_in_household_smoke(self):
+        self.assertIn("qwen3-vl:8b-instruct", au.INSTANCES["household"]["models"])
+        h = self.host()
+        seen = []
+        h.api = lambda port, path, body=None, timeout=300: (seen.append(body["model"]) or {"done": True, "eval_count": 1})
+        self.assertTrue(au.Host.smoke(h, au.INSTANCES["household"]))
+        self.assertIn("qwen3-vl:8b-instruct", seen)
 
 
 class Guard(unittest.TestCase):

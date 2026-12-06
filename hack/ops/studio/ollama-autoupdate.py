@@ -51,6 +51,7 @@ IDENT = "ai.ollama.ollama"
 # Measured 2026-12-06: all 32 Mach-O in v0.40.21 satisfy it; a wrong OU fails (rc 3).
 REQUIREMENT = ('anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and '
                'certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "%s"' % TEAM)
+MIN_FREE_PCT = 15.0  # wq-339: below this on the data volume, no download and no flip ("skipped: disk")
 SMOKE_BUDGET_S = 1200  # Argus R3: wall-clock cap on one smoke run (all models together)
 HH_CHECK = os.path.join(HOME, "household-ai", "bin", "check-household-ollama")
 HH_LIB = os.path.join(HOME, "household-ai", "lib")
@@ -76,7 +77,8 @@ INSTANCES = {
         "port": 11434, "label": "com.sander.pka-household-ollama",
         "runtime": os.path.join(HOME, "household-ai", "runtime", "ollama"),
         # household-ai PINS.md rows + the pinned glm-ocr and the mtp-64k variant measured 2026-12-06
-        "models": ["qwen3-vl:8b", "qwen3.5:9b", "qwen3.8:27b", "qwen3:30b-a3b", "qwen3.6:35b-a3b-mtp-q4_K_M",
+        # qwen3-vl:8b-instruct = DESCRIBE_MODEL of the attachments route (bijlagen server.py:33), wq-339
+        "models": ["qwen3-vl:8b", "qwen3-vl:8b-instruct", "qwen3.5:9b", "qwen3.8:27b", "qwen3:30b-a3b", "qwen3.6:35b-a3b-mtp-q4_K_M",
                    "qwen3.6:35b-a3b-mtp-64k", "glm-ocr:pin-89d735dd"],
     },
 }
@@ -326,6 +328,15 @@ class Host:
         finally:
             self.discard(d)
 
+    def free_pct(self):
+        """Lowest free share (%) over the volumes holding both runtimes (and so the downloads). Same volume as the
+        models on the Studio (measured 2026-12-06: /System/Volumes/Data for HOME, runtimes and OLLAMA_MODELS)."""
+        pcts = []
+        for i in INSTANCES.values():
+            st = os.statvfs(i["runtime"])
+            pcts.append(100.0 * st.f_bavail / st.f_blocks)
+        return min(pcts)
+
     def paused(self):
         try:
             return json.load(open(HH_PAUSED)).get("state") == "paused"
@@ -483,8 +494,16 @@ def run_once(host, dry):
                        host.idle(bench["port"]), host.idle(hh["port"]), host.paused())
     host.log("bench %s household %s latest %s %s -> %s %s" % (bench_v, hh_v, latest, rel_note, action, arg))
     result, ok, alert = "%s: %s" % (action, arg), True, None
+    free = round(host.free_pct(), 1)
+    if action in ("bench", "household") and free < MIN_FREE_PCT:
+        # wq-339: stop before any download or flip; a skipped update is a not-done run (failcount + team ntfy)
+        host.log("skipped: disk %.1f%% free < %.0f%% (would have done %s %s)" % (free, MIN_FREE_PCT, action, arg))
+        result = "skipped: disk %.1f%% free < %.0f%% (%s %s waits)" % (free, MIN_FREE_PCT, action, arg)
+        action, ok = "skipped", False
+        alert = ("Studio Ollama update overgeslagen: schijf", result)
     if dry:
-        print("DRY-RUN plan: %s %s (bench %s, household %s, latest %s %s)" % (action, arg, bench_v, hh_v, latest, rel_note))
+        print("DRY-RUN plan: %s %s (bench %s, household %s, latest %s %s, disk %.1f%% free)" % (
+            action, result if action == "skipped" else arg, bench_v, hh_v, latest, rel_note, free))
         return 0
     if action == "bench":
         dl = os.path.join(bench["runtime"], "dl-" + arg)
@@ -531,7 +550,8 @@ def run_once(host, dry):
     save(state_f, state)
     save(health_f, new_health(load(health_f, {}), ok, host.now(), result=result,
                               bench_version=host.version(bench["port"]), household_version=host.version(hh["port"]),
-                              latest_seen=latest, candidate=state.get("candidate")))
+                              latest_seen=latest, candidate=state.get("candidate"), disk_free_pct=free,
+                              skipped="disk" if action == "skipped" else None))
     host.log("result %s" % result)
     if alert:  # Argus C1: state (incl. "bad") is on disk before the alert can hang
         safe_alert(host, *alert)
