@@ -24,6 +24,7 @@ resources:
   - ./aiops/install.yaml
   - ./cilium-l2-rules/install.yaml
   - ./cronjob-staleness/install.yaml
+  - ./flux-alerts/install.yaml
   - ./mypka-wires-alerts/install.yaml
   - ./teamregie-flows/install.yaml
   - ./externalsecret-alerts/install.yaml

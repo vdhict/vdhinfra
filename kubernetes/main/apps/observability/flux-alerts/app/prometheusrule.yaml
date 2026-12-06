@@ -1,0 +1,93 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Flux GitOps health (wq-351, chg-2026-12-06-010).
+#
+# Story: tell the team when GitOps has stopped applying Git, or is about to.
+# On 2026-12-06 kustomize-controller was OOMKilled at its 1Gi limit from
+# 09:17Z to 12:36Z (40 restarts, 103 Kustomizations False and 45 Unknown) and
+# nobody was told. KubePodCrashLooping (09:39Z) and
+# KubeDeploymentReplicasMismatch (10:10Z) did fire, but they are severity
+# warning, so they went to the silent card receiver. There was no Flux rule.
+#
+# Data sources do NOT depend on kustomize-controller itself (its own metrics
+# are not scraped, and a crashlooping controller would take them with it):
+#   - kube-state-metrics: deployment availability, container memory limit
+#   - flux-operator: flux_resource_info{kind="Kustomization", ready=...}
+#   - kubelet/cAdvisor: container_memory_working_set_bytes
+#
+# Backtested against Prometheus, 2026-11-29 .. 2026-12-06 (evidence in
+# ops/evidence/tsk-2026-12-06-301/):
+#   FluxKustomizeControllerDown   first true 09:30Z on 12-06, 0 hits in the 7 days before
+#   FluxKustomizationsNotReady    first true 09:36Z on 12-06, 0 hits in the 7 days before
+#   FluxKustomizeControllerMemoryHigh  true on 6 of the 7 days before (daily
+#                                 peaks 927-990 MiB of 1Gi): the real near-misses
+#
+# Routing: label component=flux-gitops sends these to the team topic
+# (ntfy-team-day p3 07-23, ntfy-team-night p1 = silent 23-07, AGR-074); see
+# the route in kube-prometheus-stack/app/alertmanager-secret.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: flux-alerts
+  labels:
+    app.kubernetes.io/name: flux-alerts
+spec:
+  groups:
+    - name: flux-gitops
+      rules:
+        # A crashlooping pod is briefly Ready between OOMs (about one sample
+        # in six on 12-06), so "available < 1 for 10m" never holds. Instead:
+        # unavailable for at least half of the last 10 minutes, held 5m.
+        # absent(): the deployment (or its kube-state-metrics series) is gone.
+        - alert: FluxKustomizeControllerDown
+          expr: |
+            avg_over_time(
+              (kube_deployment_status_replicas_available{namespace="flux-system",deployment="kustomize-controller"} < bool 1)[10m:1m]
+            ) >= 0.5
+            or
+            absent(kube_deployment_status_replicas_available{namespace="flux-system",deployment="kustomize-controller"})
+          for: 5m
+          labels:
+            severity: warning
+            component: flux-gitops
+          annotations:
+            summary: "flux-system/kustomize-controller has been unavailable for most of the last 15 minutes"
+            description: "kustomize-controller is not running (crash loop, OOM, or missing). Nothing in Git is being applied to the cluster. Check: kubectl -n flux-system get pods -l app=kustomize-controller; last terminated reason."
+        # ready!="True" counts False and Unknown (12-06: 103 False + 45
+        # Unknown). Normal reconcile waves show 8-53 not-ready for a single
+        # minute; 15m filters them (0 hits in the 7 days before).
+        # absent(): flux-operator stopped reporting, so this rule would go blind.
+        - alert: FluxKustomizationsNotReady
+          expr: |
+            count(flux_resource_info{kind="Kustomization",ready!="True",suspended="False"}) > 5
+            or
+            absent(flux_resource_info{kind="Kustomization"})
+          for: 15m
+          labels:
+            severity: warning
+            component: flux-gitops
+          annotations:
+            summary: "{{ $value }} Flux Kustomizations are not Ready (or flux-operator stopped reporting)"
+            description: "More than 5 non-suspended Kustomizations have been False/Unknown for 15 minutes. Check: flux get kustomizations -A --status-selector ready=false. Value 1 with no count means flux_resource_info is absent (flux-operator down)."
+        # Working-set peaks during a full reconcile wave last about one
+        # minute, so a sustained "> 85% for 15m" would never fire. The 30m
+        # max window turns one peak above 85% of the limit into a 30m-true
+        # condition; with for 15m it fires 15m after such a peak.
+        - alert: FluxKustomizeControllerMemoryHigh
+          expr: |
+            max by (namespace, pod, container) (
+              max_over_time(container_memory_working_set_bytes{namespace="flux-system",container="manager",pod=~"kustomize-controller-.*"}[30m])
+            )
+            / on (namespace, pod, container)
+            max by (namespace, pod, container) (
+              kube_pod_container_resource_limits{namespace="flux-system",container="manager",pod=~"kustomize-controller-.*",resource="memory"}
+            )
+            > 0.85
+          for: 15m
+          labels:
+            severity: warning
+            component: flux-gitops
+          annotations:
+            summary: "kustomize-controller peaked at {{ $value | humanizePercentage }} of its memory limit"
+            description: "Pod {{ $labels.pod }} working set came above 85% of its memory limit in the last 30 minutes. The next reconcile wave may OOMKill it (as on 2026-12-06). Raise the limit or lower --concurrent in the flux-instance patch."
