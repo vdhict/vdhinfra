@@ -74,10 +74,10 @@ spec:
           configMap:
             name: owui-bijlagen-svc
             items:
-                - {key: service--owui_bijlagen--__init__.py, path: owui_bijlagen/__init__.py}
-                - {key: service--owui_bijlagen--server.py, path: owui_bijlagen/server.py}
-                - {key: service--studiemateriaal--__init__.py, path: studiemateriaal/__init__.py}
-                - {key: service--studiemateriaal--core.py, path: studiemateriaal/core.py}
+              - {key: service--owui_bijlagen--__init__.py, path: owui_bijlagen/__init__.py}
+              - {key: service--owui_bijlagen--server.py, path: owui_bijlagen/server.py}
+              - {key: service--studiemateriaal--__init__.py, path: studiemateriaal/__init__.py}
+              - {key: service--studiemateriaal--core.py, path: studiemateriaal/core.py}
         - name: owui-bijlagen-svc-flat
           configMap: {name: owui-bijlagen-svc}
         - name: owui-bijlagen-check
