@@ -1,0 +1,49 @@
+# chg-2026-11-18-001 option B, key route (a). ONE-TIME: applied by Atlas right before `pilot-app.mjs create`, removed
+# right after it (whatever its exit). Lets the create Job write the pilot key pair as ONE Secret in devtenant-build.
+# create only: no get/list/watch/update/delete, so the pod cannot read any other Secret (incl. the build key).
+# (resourceNames cannot restrict create; the Job writes only atlas-devtenant-pilot-key, and a 409 refuses.)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: atlas-devtenant-pilot-keywriter
+  namespace: devtenant-build
+  labels: { vdhinfra.io/chg: chg-2026-11-18-001 }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: atlas-devtenant-pilot-keywriter
+  namespace: devtenant-build
+  labels: { vdhinfra.io/chg: chg-2026-11-18-001 }
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: atlas-devtenant-pilot-keywriter
+  namespace: devtenant-build
+  labels: { vdhinfra.io/chg: chg-2026-11-18-001 }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: atlas-devtenant-pilot-keywriter }
+subjects:
+  - { kind: ServiceAccount, name: atlas-devtenant-pilot-keywriter, namespace: devtenant-build }
+---
+# default-deny blocks the API server; only the create pod (this label) may reach it, for the one Secret write.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: atlas-devtenant-pilot-keywriter
+  namespace: devtenant-build
+  labels: { vdhinfra.io/chg: chg-2026-11-18-001 }
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: devtenant
+      devtenant.passkey-point/pilot-keywriter: "true"
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: "6443", protocol: TCP }, { port: "443", protocol: TCP }]

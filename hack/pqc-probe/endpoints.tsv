@@ -1,0 +1,25 @@
+# PQC probe endpoint list (chg-2026-12-03-004, item 6). One TLS endpoint per line.
+# name	host	port	sni	expect	note
+# expect: pq = must negotiate X25519MLKEM768 (alert on anything else)
+#         classic-accepted = known non-PQ, alert only if it changes (e.g. becomes PQ, or drops TLS)
+#         plain = no TLS expected; alert if TLS appears or port closes
+envoy-internal	172.16.2.241	443	hass.bluejungle.net	pq	LAN gateway, 37+ routes
+envoy-external	172.16.2.243	443	hass.bluejungle.net	pq	cloudflared origin hop
+envoy-forge	172.16.2.251	443	forge.bluejungle.net	pq	forge web
+envoy-gezin	172.16.2.253	443	chat.bluejungle.net	pq	family gateway
+k8s-api-vip	172.16.2.240	6443	-	pq	kube-apiserver go1.25
+talos-api-cp1	172.16.2.84	50000	-	pq	apid go1.25
+talos-api-cp2	172.16.2.85	50000	-	pq	apid
+talos-api-cp3	172.16.2.86	50000	-	pq	apid
+etcd-client-cp1	172.16.2.84	2379	-	pq	etcd client port
+etcd-peer-cp1	172.16.2.84	2380	-	pq	etcd peer port
+kubelet-node01	172.16.2.81	10250	-	pq	kubelet
+studio-caddy	172.16.2.200	443	api.bluejungle.net	pq	Studio Caddy direct
+headscale	172.16.2.249	443	-	pq	headscale LB
+tesla-http-proxy	172.16.2.247	443	-	classic-accepted	tesla proxy LB, X25519 only (measured 2026-12-03)
+synology-dsm	172.16.2.246	5001	-	classic-accepted	DSM X25519 only (measured 2026-12-03)
+pikvm	172.16.3.115	443	pikvm.bluejungle.net	pq	PiKVM nginx
+udm	172.16.2.1	443	-	pq	UDM UniFi OS
+minio-s3	172.16.2.245	9000	-	plain	MinIO LB, plain HTTP (measured)
+home-assistant-lb	172.16.2.237	8123	-	plain	HA direct LB, plain HTTP (measured)
+forge-ssh	172.16.2.248	22	-	ssh-pq	Forgejo built-in SSH (Go), kex mlkem768x25519-sha256
