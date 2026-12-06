@@ -60,3 +60,6 @@ Thumbs.db
 # Python bytecode (from local script testing)
 __pycache__/
 *.pyc
+
+# Local-only Claude Code instructions (loaded next to CLAUDE.md, never committed)
+CLAUDE.local.md
