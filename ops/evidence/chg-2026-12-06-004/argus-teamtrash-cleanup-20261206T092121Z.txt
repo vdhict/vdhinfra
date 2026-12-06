@@ -1,0 +1,28 @@
+argus-teamtrash-cleanup 20261206T092121Z  chg-2026-12-06-004 / tsk-2026-12-06-101
+reviewed: ce5b890b (hack/ops/studio/team-trash-prune.py blob b7f380ce, test, plist), ecc9f287 (one-off cleanup .sh)
+VERDICT: GO with conditions (push + load)
+
+evidence:
+- tests: /usr/bin/python3 -I hack/ops/studio/test_team_trash_prune.py -> "Ran 10 tests ... OK" (Mac, python 3.9.6)
+- base literal: BASE="/Users/sheijden/.team-trash" (line 15); test_literal_base asserts it.
+- base symlink/missing/not-dir: line 34 islink(base) or not isdir(base) -> "STOP", returns [] (tests base_symlink_stops, missing_base_stops).
+- entries: line 40 islink(path) or not isdir(path) -> skip (lstat semantics); os.listdir, no glob/shell expansion.
+- name: \A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z then date.fromisoformat; measured: '2026-13-45' regex True / fromisoformat False -> refused;
+  '2026-12-01\n', Arabic digits, '2026-W01-1', '20261201' all refused. Future dates and age<=7 kept.
+- delete: shutil.rmtree(path); measured shutil._use_fd_functions=True, rmtree.avoids_symlink_attacks=True -> fd-based,
+  does not follow symlinks inside the tree (test_symlink_inside_old_dir_not_followed). Post-check lexists -> FAIL line.
+- TOCTOU islink->rmtree: acceptable on single-user Studio; rmtree itself refuses a top-level symlink and is fd-safe below it.
+- timezone: date.today() local; age by calendar date, 7-day margin makes DST/TZ irrelevant.
+- user: LaunchAgent (gui/<uid>, ~/Library/LaunchAgents) -> runs as sheijden, not root. plutil -lint OK.
+- logging: names, age, kB only; no file contents.
+- AGR-121: deletion in reviewed repo script, not inline. rmtree exception (e.g. EPERM) aborts the run uncaught -> fail-safe, traceback to .err.
+- one-off ecc9f287 .sh: literal paths, exact allow-list case, "${VAR:?}", rm -rf -- on validated targets, lsof + pin pre-checks.
+  Note: blob allow-list pattern is hex-glob wide, but TARGETS come only from the literal array -> no finding.
+
+conditions:
+C1 deploy copy must match the reviewed blob: git hash-object ~/.local/libexec/pka-team-trash-prune/team-trash-prune.py == b7f380ce (on the Studio).
+C2 before bootstrap: one dry run of the DEPLOYED copy (no --apply) on the Studio, output to evidence (write-once name).
+C3 after the first 04:15 run: read back the log tail + `launchctl print gui/$(id -u)/com.sander.pka-team-trash-prune` last exit code = 0.
+C4 LaunchAgent only fires with sheijden's gui session present; if the Studio has no login session, the job silently never runs -> check C3 catches it.
+low (no block): log has no rotation (~1 line/entry/day, negligible); tests leave mkdtemp dirs in $TMPDIR.
+— Argus

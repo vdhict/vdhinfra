@@ -1,0 +1,18 @@
+2026-12-06T09:22:28Z
+source origin/main ded89432
+C1 deployed script hash-object: b7f380ce68d510022237d76b496322d50ce04d19
+plist hash-object: a90c03cc8dfa0ac6b26632c4ed664d07d04dc8ea
+C2 dry run of deployed copy (before load):
+2026-12-06T10:22:17+01:00 dry keep 2026-12-04: 2 days old
+2026-12-06T10:22:17+01:00 dry skip tmp.SRZ3Ect3qX: name is not YYYY-MM-DD
+launchctl print:
+	path = /Users/sheijden/Library/LaunchAgents/com.sander.pka-team-trash-prune.plist
+	state = not running
+		/Users/sheijden/.local/libexec/pka-team-trash-prune/team-trash-prune.py
+		--apply
+	stdout path = /dev/null
+	stderr path = /Users/sheijden/Library/Logs/pka-team-trash-prune.err
+	runs = 0
+	last exit code = (never exited)
+				"Minute" => 15
+				"Hour" => 4
