@@ -1,0 +1,9 @@
+---
+# B1 red test (tsk-2026-12-06-301): DELIBERATELY BROKEN, never merge. Test branch only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: b1-broken-test
+data:
+    replicas: 2   
+  enabled: true
