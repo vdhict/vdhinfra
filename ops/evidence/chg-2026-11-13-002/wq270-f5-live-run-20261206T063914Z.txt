@@ -1,0 +1,11 @@
+wq-270 F5 live run after d7f275e3 on main (k8s-engineer, Heph). Written 2026-12-06T06:39:14Z.
+flux reconcile ks cluster-health --with-source: applied refs/heads/main@sha1:d7f275e3; ConfigMap cluster-health-scripts has commit_and_push.
+Job argus-posture-scan-manual-f5-0637 (kubectl create job --from=cronjob/argus-posture-scan): Complete, succeeded=1 (exit 0).
+  log: opened chg-2026-12-06-001; pin_guard_live -> 0 finding(s); closed with 55 finding(s); 36 incidents opened (fixed-template summaries); pushed.
+Readback origin/main 47cf3010 'chore(security): Argus posture scan chg-2026-12-06-001' (the scan's own push):
+  requested/validated/closed by security-engineer, fixed-field only; findings_total 55, by_severity high 36 / info 8 / low 11; 50 findings recorded.
+  incidents inc-2026-12-06-001..036 (35 gitleaks high, 1 pin_guard_ci 'issue open >24h'); same daily volume as 11-30 (35), pre-existing.
+GAP: findings_by_check only lists checks WITH findings, so pin_guard_live (0 findings = GREEN) is absent from the record;
+  the record cannot prove it ran. Fix on branch fix/argus-scan-checks-ran: every check that ran gets a key (0 allowed by the schema);
+  test test_validated_green_checks_listed; no ops/ops change (schema unchanged).
+Suite: OK

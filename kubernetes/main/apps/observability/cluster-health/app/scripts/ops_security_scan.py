@@ -173,9 +173,11 @@ def record_finding(f: dict) -> dict:
     return r
 
 
-def validated_payload(findings: list[dict]) -> dict:
+def validated_payload(findings: list[dict], checks_run: list[str] | tuple = ()) -> dict:
+    """checks_run: every check that ran gets a key in findings_by_check, also with 0 findings, so the record shows
+    a GREEN check ran (Argus F5: prove pin_guard_live live) instead of leaving it indistinguishable from not run."""
     by_sev: dict = {}
-    by_check: dict = {}
+    by_check: dict = {name: 0 for name in checks_run}
     for f in findings:
         by_sev[f["severity"]] = by_sev.get(f["severity"], 0) + 1
         by_check[f["check"]] = by_check.get(f["check"], 0) + 1
@@ -1223,7 +1225,7 @@ def main() -> int:
             log(f"argus: {suppressed} finding(s) suppressed via accepted_risks.yaml")
 
         unrecorded = 0
-        if not ops_event(chg, "validated", validated_payload(all_findings), repo=workdir):
+        if not ops_event(chg, "validated", validated_payload(all_findings, [n for n, _ in scan_checks(workdir)]), repo=workdir):
             unrecorded += 1
         if not ops_event(chg, "closed", {"outcome": "success"}, repo=workdir):
             unrecorded += 1

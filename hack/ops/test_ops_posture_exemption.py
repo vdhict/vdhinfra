@@ -123,6 +123,16 @@ class ExactShapesAccepted(Base):
     def test_validated_empty(self):
         self.accepted(*self.event("validated", scan.validated_payload([])))
 
+    def test_validated_green_checks_listed(self):
+        names = [n for n, _ in scan.scan_checks(Path("/nonexistent"))]
+        p = scan.validated_payload([], names)
+        self.assertEqual(p["findings_by_check"]["pin_guard_live"], 0)
+        self.assertEqual(set(p["findings_by_check"]), set(names))
+        self.accepted(*self.event("validated", p))
+        p = scan.validated_payload(findings(), names)
+        self.assertEqual(p["findings_by_check"]["certs"], 3)
+        self.accepted(*self.event("validated", p))
+
     def test_closed(self):
         self.accepted(*self.event("closed", {"outcome": "success"}))
 
