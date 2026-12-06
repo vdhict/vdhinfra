@@ -1,0 +1,6 @@
+2026-12-06T02:53:34Z
+2026-12-06T02:53:35Z bench v0.40.21 household v0.40.21 latest v0.40.21  -> none bench v0.40.21 is current (latest v0.40.21)
+DRY-RUN plan: none bench v0.40.21 is current (latest v0.40.21) (bench v0.40.21, household v0.40.21, latest v0.40.21 )
+rc=0
+ls: /Users/sheijden/.local/state/pka-ollama-autoupdate: No such file or directory
+0

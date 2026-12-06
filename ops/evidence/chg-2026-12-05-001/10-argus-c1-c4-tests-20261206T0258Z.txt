@@ -1,0 +1,34 @@
+test_c1_exception_in_flip_flips_back (__main__.Conditions) ... ok
+test_c1_household_timeout_in_mtplx_and_hh_check_flip_back (__main__.Conditions) ... ok
+test_c1_hung_alert_keeps_bad_on_disk (__main__.Conditions) ... ok
+test_c1_run_converts_timeout (__main__.Conditions) ... ok
+test_c1_timeout_in_bench_smoke_flips_back_and_marks_bad (__main__.Conditions) ... ok
+test_c2_empty_model_list_is_red (__main__.Conditions) ... ok
+test_c2_models_json_empty_list_refused (__main__.Conditions) ... ok
+test_c3_exposed_bind_check_red_flips_back (__main__.Conditions) ... ok
+test_c3_household_green_needs_hh_check (__main__.Conditions) ... ok
+test_c3_shadow_check_uses_running_version_and_real_rc (__main__.Conditions) ... ok
+test_flip_script_pin (__main__.Guard) ... ok
+test_no_rm_in_script (__main__.Guard) ... ok
+test_plist_not_loaded_and_well_formed (__main__.Guard) ... ok
+test_members (__main__.Pure) ... ok
+test_release_refusals (__main__.Pure) ... ok
+test_sums (__main__.Pure) ... ok
+test_tag (__main__.Pure) ... ok
+test_window_and_health (__main__.Pure) ... ok
+test_bench_happy_path (__main__.Runs) ... ok
+test_bench_red_flips_back_and_marks_bad (__main__.Runs) ... ok
+test_cooldown_window_and_household (__main__.Runs) ... ok
+test_dry_run_changes_nothing (__main__.Runs) ... ok
+test_evil_tar_refused (__main__.Runs) ... ok
+test_github_down_still_allows_household (__main__.Runs) ... ok
+test_household_red_flips_back (__main__.Runs) ... ok
+test_noop_when_current (__main__.Runs) ... ok
+test_sha_mismatch_refuses_before_flip (__main__.Runs) ... ok
+test_wrong_team_refuses_and_discards_partial (__main__.Runs) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 0.718s
+
+OK
+DRY-RUN plan: bench v0.40.22 (bench v0.40.21, household v0.40.21, latest v0.40.22 )

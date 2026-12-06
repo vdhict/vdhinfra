@@ -1,0 +1,5 @@
+2026-12-06T02:58:24Z
+2026-12-06T02:58:24Z check-household-ollama (expect v0.40.21) rc=0 lsof: ollama 21393 127.0.0.1:11434; | old agent loaded: no | HEALTHY label=com.sander.pka-household-ollama state=running pid=21393 listener_pids=21393 bind=LOOPBACK_ONLY version=0.40.21 | env: launchd matches the installed plist
+check_rc=0
+1
+0

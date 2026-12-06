@@ -1,0 +1,6 @@
+2026-12-06T02:46:02Z
+tag v0.40.21 prerelease False draft False published 2026-12-04T03:20:31Z
+asset ollama-darwin.tgz sha256:f6eb3742fafa6ed9bfe337ddcb8047a4fc369bb75f4eb4097761624e19c012ac 191122583
+asset sha256sum.txt sha256:cf145626ee790b61dd1bfc468a3e3573399a33d6fb82ba1284fd160aed331724 1368
+f6eb3742fafa6ed9bfe337ddcb8047a4fc369bb75f4eb4097761624e19c012ac  ./ollama-darwin.tgz
+local f6eb3742fafa6ed9bfe337ddcb8047a4fc369bb75f4eb4097761624e19c012ac /Users/sheijden/local-bench/runtime/dl-v0.40.21/ollama-darwin.tgz size 191122583

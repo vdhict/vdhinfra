@@ -1,0 +1,17 @@
+post_version {"version":"0.40.21"}
+/Users/sheijden/household-ai/runtime/ollama/v0.40.21/ollama
+lsof ollama 21393 127.0.0.1:11434
+	state = running
+	pid = 676
+2026-12-06T02:47:38Z ok HEALTHY label=com.sander.pka-household-mtplx pid=676 bind=LOOPBACK_ONLY revision=95460516fbfe34c48f577f67c9ed191f5d61fbaf generation=length pressure=1
+mtplx_rc=0
+utc 2026-12-06T02:47:38Z port 11434 version {"version":"0.40.21"}
+model qwen3-vl:8b http 200 latency_ms 4284 OK done_reason=length eval_count=1 load_ms=4114 resp_len=0 mem_free 63%
+model qwen3.5:9b http 200 latency_ms 3309 OK done_reason=length eval_count=1 load_ms=3083 resp_len=2 mem_free 63%
+model qwen3.8:27b http 200 latency_ms 9338 OK done_reason=length eval_count=1 load_ms=8908 resp_len=2 mem_free 58%
+model qwen3:30b-a3b http 200 latency_ms 9613 OK done_reason=length eval_count=1 load_ms=9384 resp_len=3 mem_free 63%
+model qwen3.6:35b-a3b-mtp-q4_K_M http 200 latency_ms 13683 OK done_reason=length eval_count=1 load_ms=13429 resp_len=2 mem_free 58%
+model qwen3.6:35b-a3b-mtp-64k http 200 latency_ms 2801 OK done_reason=length eval_count=1 load_ms=2567 resp_len=2 mem_free 58%
+model glm-ocr:pin-89d735dd http 200 latency_ms 1890 OK done_reason=stop eval_count=1 load_ms=1788 resp_len=0 mem_free 63%
+ps_after {"models":[]}
+SMOKE rc=0

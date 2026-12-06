@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- tsk-2026-12-06-978 / chg-2026-12-05-001. NOT LOADED: enable only after Argus's supply-chain review.
+     Deploy: copy ollama-autoupdate.py to ~/.local/libexec/pka-ollama-autoupdate/, this file to ~/Library/LaunchAgents/,
+     then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sander.pka-ollama-autoupdate.plist`.
+     Daily 03:30 local; no RunAtLoad, so loading it never flips anything by itself. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-ollama-autoupdate</string>
+  <key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>-I</string><string>/Users/sheijden/.local/libexec/pka-ollama-autoupdate/ollama-autoupdate.py</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-ollama-autoupdate.err</string>
+</dict>
+</plist>

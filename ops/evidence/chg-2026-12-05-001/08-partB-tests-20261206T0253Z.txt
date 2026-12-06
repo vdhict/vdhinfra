@@ -1,0 +1,63 @@
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:333: ResourceWarning: unclosed file <_io.TextIOWrapper name='/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/ollama-autoupdate.py' mode='r' encoding='UTF-8'>
+  src = open(os.path.join(HERE, "ollama-autoupdate.py")).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:339: ResourceWarning: unclosed file <_io.BufferedReader name='/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/com.sander.pka-ollama-autoupdate.plist'>
+  p = plistlib.load(open(os.path.join(HERE, "com.sander.pka-ollama-autoupdate.plist"), "rb"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....../Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmp3k7narn_/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:151: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmp3k7narn_/state/state.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "state.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpubdwb1ty/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:151: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpubdwb1ty/state/state.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "state.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:154: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpubdwb1ty/state/health.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "health.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmp2nvwei6o/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:151: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmp2nvwei6o/state/state.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "state.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpfbegxquo/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpne9ekak4/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmp101tnimy/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpyd69a0lt/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:151: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpyd69a0lt/state/state.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "state.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpuody5_hq/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:154: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpuody5_hq/state/health.json' mode='r' encoding='UTF-8'>
+  return json.load(open(os.path.join(au.STATE, "health.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpsrzo1c88/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:87: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpsrzo1c88/bench/dl-v0.40.22.partial-o6oocd2g/ollama-darwin.tgz'>
+  open(dest, "wb").write(self.download_bytes)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/studio/test_ollama_autoupdate.py:36: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T/au-test-50y4bx0l/tmpyg8gihrp/src.tgz'>
+  return hashlib.sha256(open(path, "rb").read()).hexdigest()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+----------------------------------------------------------------------
+Ran 18 tests in 0.066s
+
+OK
+DRY-RUN plan: bench v0.40.22 (bench v0.40.21, household v0.40.21, latest v0.40.22 )

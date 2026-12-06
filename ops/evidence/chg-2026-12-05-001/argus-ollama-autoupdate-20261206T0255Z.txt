@@ -1,0 +1,54 @@
+Argus supply-chain review, ollama-autoupdate (tsk-2026-12-06-978, chg-2026-12-05-001). Measured 2026-12-06T02:55Z. Read-only.
+VERDICT: GO WITH CONDITIONS. Commit now: GO (plist states NOT LOADED). Load the plist: only after C1-C4 are met and re-tested.
+
+Evidence gathered
+- /usr/bin/python3 -I hack/ops/studio/test_ollama_autoupdate.py (Python 3.9.6, FakeHost, offline): "Ran 18 tests ... OK"
+- flip pin: shasum repo hack/ops/chg-2026-12-01-003-ollama-flip.sh = Studio ~/local-bench/ollama-flip.sh = f0b9d3ca...0821 = FLIP_SHA256
+- Studio (pka-run --op vdhllmsrv01, read-only): job, household ollama process, ~/household-ai, ~/local-bench/runtime and
+  ~/Library/LaunchAgents are all uid sheijden; pka-run agents also run as sheijden. runtime dirs 0755.
+- Studio ~/household-ai/lib/common.sh:6 HH_VERSION=0.34.0 (household serves 0.40.21) -> check-household-ollama always FAILs.
+- client-term check (~/.config/pka-chase/v2 list present): 0 hits on the 3 job files and all 9 evidence files.
+
+Trust anchors
+- API asset digest + sha256sum.txt (same release, same origin, TLS) = integrity/transport only, not authenticity.
+- codesign team 3MU9H2V9Y9 on every Mach-O = the independent anchor (key outside GitHub). With the 24 h age gate and
+  no-downgrade (latest <= bench -> none) it is SUFFICIENT for this risk. Gaps: non-Mach-O files in the tarball rest on
+  same-origin only; REQUIREMENT 'anchor apple generic and leaf OU' also accepts Apple Development/App Store certs of
+  the team (not strictly Developer ID); no notarization/revocation check.
+TOCTOU
+- tgz hashed, re-read by Python tarfile, extracted by bsdtar (3 reads); verify_tree -> rename -> flip. Only a same-uid
+  process can race it, and that uid can already rewrite the LaunchAgents directly -> no privilege gained. Post-extract
+  codesign is the effective final gate for Mach-O. Accepted (low).
+Privileges
+- Runs as sheijden (gui domain), the same uid that owns household-ai, its plists and the agents. No separation is
+  possible without a second user; the job adds no new privilege. Pins (flip sha, candidate_sha256 in state.json) are
+  accident guards, not adversary guards. Accepted.
+Rollback
+- prev tag = basename(dirname(ProgramArguments:0)); flip script only sets ProgramArguments:0 and backs up the plist,
+  so flip-back restores the exact previous folder + otherwise identical plist. CORRECT on the normal red path.
+
+CONDITIONS (before loading the plist)
+C1 Rollback on exceptions: Host.run timeouts raise subprocess.TimeoutExpired (flip 180 s, check-household-mtplx 180 s,
+   pka-alert 60 s even with check=False). An exception after the flip starts skips flip-back and "bad" marking
+   (household left on the new version until a human acts). Wrap flip+smoke+mtplx in try/except -> flip back + mark bad;
+   catch TimeoutExpired in run(check=False); save state.json BEFORE alert() so a hung alert cannot lose "bad"
+   (otherwise a red release is retried every night).
+C2 Empty model list = green smoke: smoke() with models==[] returns True. Refuse len(models) < 1 (also for models.json
+   override) as a failed run.
+C3 Household canary = BOTH: the job's smoke (function) AND check-household-ollama (loopback-only bind, listener pid,
+   env drift) as part of the household green condition. A new Ollama could change bind defaults; only that check
+   sees exposure. Precondition: fix HH_VERSION=0.34.0 to derive the expected version from the plist's runtime path.
+   Also: evidence 06 prints "FAILED after 60 s" next to "check_hh_ollama_rc=0" -> the capture recorded a pipeline rc,
+   not the check's; fix the capture.
+C4 A test per condition (timeout in smoke/flip -> flip back + bad; empty list refused; exposed-bind check red -> flip back).
+
+Recommendations (not blocking)
+R1 Requirement with the Developer ID OIDs (certificate 1[field.1.2.840.113635.100.6.2.6] exists and
+   certificate leaf[field.1.2.840.113635.100.6.1.13] exists) + spctl --assess --type execute (notarization/revocation).
+R2 bsdtar --no-same-owner --no-xattrs --no-acls --no-fflags; extract from a copy in a 0700 mkdtemp.
+R3 Total wall-clock cap on household smoke (7 models x 300 s socket timeout = up to 35 min on a flipped household).
+R4 Evidence file names 07/08 carry 0305Z while measured content is 02:53Z (measured timestamps only).
+Failure modes OK: GitHub down -> no bench step; curl -f / size+sha mismatch -> Refused before extract; stale lock ->
+heartbeat on last_ok (34 h); unparseable version -> exception, no flip. Notifications: versions + error tails only,
+fixed synthetic prompt, responses not logged -> no family data.
+-- Argus

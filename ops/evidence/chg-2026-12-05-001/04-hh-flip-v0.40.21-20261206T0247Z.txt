@@ -1,0 +1,6 @@
+2026-12-06T02:47:27Z
+backup /Users/sheijden/.plist-backups/com.sander.pka-household-ollama.plist.20261206T024727Z
+/Users/sheijden/Library/LaunchAgents/com.sander.pka-household-ollama.plist: OK
+2026-12-06T02:47:32Z com.sander.pka-household-ollama port 11434 version {"version":"0.40.21"} pid 21393
+FLIP OK
+flip_rc=0

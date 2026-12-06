@@ -1,0 +1,11 @@
+2026-12-06T02:46:12Z
+sha256 ok
+codesign strict ok
+requirement ok
+Identifier=ai.ollama.ollama
+TeamIdentifier=3MU9H2V9Y9
+Warning: client version is 0.40.21
+/Users/sheijden/household-ai/runtime/ollama/v0.40.21.partial/ollama: rejected (the code is valid but does not seem to be an app)
+origin=Developer ID Application: Infra Technologies, Inc (3MU9H2V9Y9)
+installed /Users/sheijden/household-ai/runtime/ollama/v0.40.21
+identical-to-bench-tree
