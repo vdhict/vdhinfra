@@ -125,3 +125,5 @@ audience: ["LLMs", "Humans"]
 categories: ["PrimaryType[100%]", "SecondaryType[85%]"]
 ---
 ```
+
+<!-- B1 green test (tsk-2026-12-06-301), test branch only, never merge -->
