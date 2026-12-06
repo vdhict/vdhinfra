@@ -310,6 +310,38 @@
       matchDatasources: ["github-releases"],
       addLabels: ["renovate/github-release"],
     },
+    // automerge off until plan F4 (tsk-2026-12-06-301)
+    // Core platform (Talos, Kubernetes, Rook-Ceph, Cilium, Flux incl. flux-operator/flux-instance) only moves by a
+    // deliberate, reviewed upgrade (plan tracks F2-F5, etcd snapshot first). These two rules are LAST so they win
+    // over every automerge rule above. Two rules because match* inside one rule is AND: one by path, one by package.
+    {
+      // automerge off until plan F4 (tsk-2026-12-06-301)
+      description: "Core platform paths: no automerge until plan F4 (tsk-2026-12-06-301)",
+      matchFileNames: [
+        "kubernetes/main/talos/**",
+        "kubernetes/main/apps/rook-ceph/**",
+        "kubernetes/main/apps/kube-system/cilium/**",
+        "kubernetes/main/apps/flux-system/**",
+        "kubernetes/main/bootstrap/**",
+      ],
+      automerge: false,
+    },
+    {
+      // automerge off until plan F4 (tsk-2026-12-06-301)
+      description: "Core platform packages wherever they appear: no automerge until plan F4 (tsk-2026-12-06-301)",
+      matchPackageNames: [
+        "/siderolabs/",
+        "/(^|/)kube-(apiserver|controller-manager|scheduler|proxy)$/",
+        "/(^|/)kubelet$/",
+        "/rook/",
+        "/(^|/)ceph(-csi)?$/",
+        "/cilium/",
+        "/fluxcd/",
+        "/flux-operator/",
+        "/flux-instance/",
+      ],
+      automerge: false,
+    },
   ],
   customManagers: [
     {
