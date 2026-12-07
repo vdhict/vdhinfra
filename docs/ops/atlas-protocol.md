@@ -105,6 +105,12 @@ If you could not observe the outcome, say so and hand the user specific check st
   `... clear [host]` when done. brew-upkeep skips its run while the lock is younger than 36 h.
 - Every night brief names both lines.
 
+### Deliberate stops mute their wire (tsk-2026-12-03-107)
+
+- A deliberate stop of a Mini wire (a hold, a suspended job) gets an expiring mute:
+  `~/pka-alert/bin/pka-alert --mute <wire> <Nd|Nh> "<chg-id: reason>"` (max 14 days; check `--mutes`,
+  end early `--unmute <wire>`). Never mute `alert-routing`: that also silences the --for-sander guard.
+
 ### Unattended shell: no rm (AGR-079, AGR-121)
 
 - No `rm`, `unlink` or `find -delete` in any Bash call. The project hook `.claude/hooks/no-rm.py` (PreToolUse on Bash,
