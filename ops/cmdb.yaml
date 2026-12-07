@@ -234,6 +234,18 @@ components:
     sla_tier: family-critical
     health_source: unifi://wlanconf/minrate_ng
 
+  net.printer-u1:
+    type: network-client
+    owner_agent: udm-engineer
+    description: "Snapmaker U1 3D printer (Klipper/Moonraker), wireless 2.4GHz client. Identify by MAC 40:d9:5a:7d:2e:06 (OUI AMPAK), never by IP; UniFi alias snapmaker-u1, hostname U1. Home = SSID VDHPRINT (2g only, iot_channel_lock, served only by AP group AP03-printer = AP03 - Slaapkamer) on PRINTER-VLAN (VLAN 70, 172.16.7.0/28, zone Printer), DHCP reservation 172.16.7.10. Serves 80 (web), 7125 (Moonraker), 8883 (MQTT TLS), 1884 (pairing). Zone policy: Internal->U1 only 80,7125,8883 (family) / 80,7125 (HA+cluster nodes .81-.83, Mini); owner VPN peer 80,7125; 1884 policy kept DISABLED; Printer->Internal blocked; Printer->Gateway DNS/DHCP/NTP/ICMP only; Printer->External allowed (cloud/firmware). QUIRK: VDHFEMFLEX is also saved on the printer; when VDHPRINT re-provisions it falls back to VDHFEMFLEX (CLIENT-VLAN, dynamic 172.16.3.x, Internal zone = segmentation bypassed) and STAYS there. Recovery: one cmd/stamgr kick-sta by MAC, back on VDHPRINT in ~70 s. Measured 2026-12-07 (tsk-2026-10-30-010): on fallback since 2026-12-06 13:37Z."
+    depends_on: [net.udm]
+    sensitive: false
+    tier: 3
+    group: clients
+    sla_tier: nice-to-have
+    health_source: unifi://client/40:d9:5a:7d:2e:06
+    external_id: "d16444f9-d17e-4416-8634-c9afd756a659"
+
   # ── Kubernetes cluster (tier 4) ─────────────────────────────────────
   k8s.cluster:
     type: k8s-cluster
