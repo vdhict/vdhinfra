@@ -11,7 +11,9 @@ Kindness to the UDM:
   - exponential backoff up to 10m on consecutive failures
   - AP failures are non-fatal: WAN metrics still serve if /stat/device errors
   - 5s jitter so restarts don't synchronize
-  - NO per-client polling, NO /stat/event, NO /stat/anomalies
+  - NO full client-list polling, NO /stat/event, NO /stat/anomalies
+  - watched clients (WATCH_CLIENTS, wq-196): one stat/sta/<mac> GET per
+    watched MAC per poll (~3 KB each, vs ~277 KB for the full list)
 """
 import http.server
 import json
@@ -30,6 +32,8 @@ API_KEY = os.environ["UNIFI_API_KEY"]
 INTERVAL = int(os.environ.get("POLL_INTERVAL", "60"))
 LISTEN_PORT = int(os.environ.get("LISTEN_PORT", "9100"))
 TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "10"))
+# wq-196: "mac,expected_essid,alias;mac,expected_essid,alias" (aliases only, never hostnames).
+WATCH_CLIENTS = os.environ.get("WATCH_CLIENTS", "")
 
 # Map UniFi radio band codes to human-readable labels.
 RADIO_MAP = {"ng": "2g", "na": "5g", "6e": "6g"}
@@ -37,6 +41,7 @@ RADIO_MAP = {"ng": "2g", "na": "5g", "6e": "6g"}
 _state = {
     "wan_text": "# exporter starting\nunifi_exporter_up 0\n",
     "ap_text": "",
+    "watch_text": "",
 }
 _lock = threading.Lock()
 
@@ -145,6 +150,83 @@ def render_ap_metrics(devices: list) -> str:
     return "\n".join(lines)
 
 
+def parse_watch(spec: str) -> list:
+    """Parse WATCH_CLIENTS into [(mac, expected_essid, alias)]; malformed entries are skipped."""
+    out = []
+    for entry in spec.split(";"):
+        parts = [p.strip() for p in entry.split(",")]
+        if len(parts) == 3 and all(parts):
+            out.append((parts[0].lower(), parts[1], parts[2]))
+    return out
+
+
+def render_watch(results: list) -> str:
+    """results: [(mac, expected, alias, sta_or_None)]. sta None = not associated.
+
+    Emits connected (associated to any SSID) and on_expected_ssid; the alert is
+    connected==1 and on_expected_ssid==0, so a powered-off client never fires.
+    """
+    if not results:
+        return ""
+    lines = [
+        "# HELP unifi_watched_client_connected Watched client is associated to any SSID (1) or not (0).",
+        "# TYPE unifi_watched_client_connected gauge",
+    ]
+    on_lines = [
+        "# HELP unifi_watched_client_on_expected_ssid Watched client is associated to its expected SSID (1) or not (0).",
+        "# TYPE unifi_watched_client_on_expected_ssid gauge",
+    ]
+    info_lines = [
+        "# HELP unifi_watched_client_info Current SSID and network of a connected watched client (always 1).",
+        "# TYPE unifi_watched_client_info gauge",
+    ]
+    for mac, expected, alias, sta in results:
+        essid = (sta or {}).get("essid") or ""
+        connected = 1 if essid else 0
+        on_expected = 1 if essid == expected else 0
+        base = f'mac="{_esc(mac)}",alias="{_esc(alias)}",expected_essid="{_esc(expected)}"'
+        lines.append(f"unifi_watched_client_connected{{{base}}} {connected}")
+        on_lines.append(f"unifi_watched_client_on_expected_ssid{{{base}}} {on_expected}")
+        if connected:
+            network = (sta or {}).get("network") or ""
+            info_lines.append(
+                f'unifi_watched_client_info{{{base},essid="{_esc(essid)}",network="{_esc(network)}"}} 1'
+            )
+    return "\n".join(lines + on_lines + info_lines + [""])
+
+
+def is_unknown_station(body: bytes) -> bool:
+    try:
+        return (json.loads(body).get("meta") or {}).get("msg") == "api.err.UnknownStation"
+    except (ValueError, AttributeError):
+        return False
+
+
+def fetch_sta(mac: str):
+    """GET stat/sta/<mac>: the live station record, or None when not associated.
+
+    Measured on Network 11.1.61: a MAC that is not associated answers HTTP 400
+    {"meta":{"rc":"error","msg":"api.err.UnknownStation"}}. That is "not
+    connected", not a poll failure; every other error still raises.
+    """
+    req = urllib.request.Request(
+        f"{BASE_URL}/api/s/{SITE}/stat/sta/{mac}",
+        headers={"X-API-KEY": API_KEY, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, context=_ssl_ctx(), timeout=TIMEOUT) as resp:
+            body = resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 400 and is_unknown_station(exc.read()):
+            return None
+        raise
+    payload = json.loads(body)
+    if (payload.get("meta") or {}).get("rc") != "ok" or "data" not in payload:
+        raise ValueError("stat/sta/<mac> answered without rc=ok/data")
+    data = payload.get("data") or []
+    return data[0] if data else None
+
+
 def _esc(value: str) -> str:
     """Escape label values for Prometheus text format."""
     return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -216,9 +298,21 @@ def poll_loop():
             with _lock:
                 ap_text = _state.get("ap_text", "")
 
+        # ── watched clients (non-fatal; on error the series are dropped, not stale) ──
+        watch_text = ""
+        watched = parse_watch(WATCH_CLIENTS)
+        if watched:
+            try:
+                results = [(m, e, a, fetch_sta(m)) for m, e, a in watched]
+                watch_text = render_watch(results)
+            except (urllib.error.URLError, urllib.error.HTTPError,
+                    json.JSONDecodeError, KeyError, ValueError, OSError) as exc:
+                print(f"watch poll failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
         with _lock:
             _state["wan_text"] = render_wan(rx, tx, uptime, ok=wan_ok)
             _state["ap_text"] = ap_text
+            _state["watch_text"] = watch_text
 
         time.sleep(backoff + random.uniform(0, 5))
 
@@ -229,7 +323,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         with _lock:
-            body = (_state["wan_text"] + _state["ap_text"]).encode()
+            body = (_state["wan_text"] + _state["ap_text"] + _state["watch_text"]).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

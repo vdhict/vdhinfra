@@ -24,6 +24,9 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: unifi-exporter
+      annotations:
+        # The scripts ConfigMap has no name hash: bump this on every exporter.py change so the pod restarts.
+        vdhinfra/exporter-rev: "wq-196-1"
     spec:
       serviceAccountName: unifi-exporter
       automountServiceAccountToken: false
@@ -48,6 +51,9 @@ spec:
               value: "60"
             - name: LISTEN_PORT
               value: "9100"
+            # wq-196: watch clients by MAC -> UnifiClientOffExpectedSsid (mac,expected_essid,alias;...)
+            - name: WATCH_CLIENTS
+              value: "40:d9:5a:7d:2e:06,VDHPRINT,snapmaker-u1"
             - name: UNIFI_API_KEY
               valueFrom:
                 secretKeyRef:

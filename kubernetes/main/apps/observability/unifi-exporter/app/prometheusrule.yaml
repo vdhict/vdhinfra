@@ -156,3 +156,31 @@ spec:
               gradual-falloff pattern. Check the "UniFi AP Health" dashboard
               for concurrent syslog error spikes. If AP01, consider firmware
               rollback.
+
+    # ── Watched clients by MAC (wq-196, tsk-2026-10-30-010) ──────────────────
+    # The Snapmaker U1 has VDHFEMFLEX saved and falls back to it (CLIENT-VLAN,
+    # Internal zone = Printer segmentation bypassed) when VDHPRINT re-provisions.
+    # Fires only while the client IS connected, but on the wrong SSID; a
+    # powered-off printer (connected==0) never fires. component=unifi-client-watch
+    # routes to the team ntfy: p3 by day, p1 silent at night (alertmanager-secret).
+    - name: unifi-client-watch
+      interval: 1m
+      rules:
+        - alert: UnifiClientOffExpectedSsid
+          expr: |
+            unifi_watched_client_connected == 1
+            and
+            unifi_watched_client_on_expected_ssid == 0
+          for: 30m
+          labels:
+            severity: warning
+            component: unifi-client-watch
+          annotations:
+            summary: "{{ $labels.alias }} is not on SSID {{ $labels.expected_essid }} for 30+ min"
+            description: |
+              Watched client {{ $labels.alias }} ({{ $labels.mac }}) is connected
+              but not to {{ $labels.expected_essid }}. Current SSID/network:
+              unifi_watched_client_info{mac="{{ $labels.mac }}"}.
+              For the U1: one cmd/stamgr kick-sta by MAC may bring it back
+              (memory u1-ssid-fallback); it did NOT on 2026-12-07 (chg-2026-12-07-003).
+              The lasting fix is removing VDHFEMFLEX from the printer.
