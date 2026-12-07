@@ -27,6 +27,7 @@ VLOG=$VAR/verify.log
 LABEL=system/net.vdhict.atlas-approval-verify
 OWNER=sheijden
 V2_SHA=96d8f46aec3fe76087cb4da5a1118038386d6d397d8ee2a5281fa99e16a6b4d7
+V3_SHA=8edcff50f3c7ee7c9a3f3c48d91f30db98ffae94384ecaf60badfef958849ece   # the reviewed v3 (Argus C1 FIFO fix + C2 token via stdin)
 PROPOSALS=/Users/$OWNER/Code/homelab-migration/vdhinfra-opslog/ops/changes.jsonl
 SPOOL=/Users/$OWNER/.local/state/opslog-spool/ops/changes.jsonl
 TS=$(date -u +%Y%m%dT%H%M%SZ)
@@ -43,6 +44,7 @@ postcheck() { # <expected sha> <since-line-count> <start pattern>
 case "${1:-}" in
   install)
     want=${2:?usage: install <verifier sha256 from the message>}
+    [ "$want" = "$V3_SHA" ] || { echo "STOP: the hash you typed is not the reviewed v3 ($V3_SHA)"; exit 1; }
     [ "$(sha "$HERE/atlas-approval-verify.py")" = "$want" ] || { echo "STOP: staged verifier is not $want"; exit 1; }
     [ "$(sha "$BIN")" = "$V2_SHA" ] || { echo "STOP: installed verifier is not the known v2 ($V2_SHA)"; exit 1; }
     owned_regular "$PROPOSALS" || { echo "STOP: $PROPOSALS is not a regular file owned by $OWNER"; exit 1; }

@@ -42,12 +42,14 @@ any more, so the verifier no longer touches it.
          root-owned grants and outbox records for the change, not only log lines.
 """
 
+import errno
 import hashlib
 import json
 import os
 import pwd
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -89,16 +91,28 @@ def log(msg):
     print(f"{datetime.now(timezone.utc).isoformat()} {msg}", flush=True)
 
 
+def _cq(s):
+    """A curl config quoted string: backslash and double quote escaped; json.dumps output has no raw control chars."""
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def curl_config(token, title, message):
+    """v3 (Argus C2): the bearer token goes to curl on STDIN as a config file, never in argv (visible to ps)."""
+    if any(ord(c) < 33 or ord(c) > 126 for c in token):
+        raise ValueError("token has unexpected characters")
+    body = json.dumps({"title": title, "message": message})        # ensure_ascii: ASCII, control chars escaped
+    return "\n".join([
+        f"url = {_cq(HA_URL)}", 'request = "POST"', "silent", "show-error", 'max-time = "10"',
+        f"header = {_cq('Authorization: Bearer ' + token)}", 'header = "Content-Type: application/json"',
+        f"data-binary = {_cq(body)}"]) + "\n"
+
+
 def notify(title, message):
     """Out-of-band to Sander's handset. Best effort; never blocks a decision."""
     try:
         token = read_owned(HA_TOKEN_FILE, 4096).decode("ascii", "strict").strip()   # v3: no symlink as root
-        body = json.dumps({"title": title, "message": message}).encode()
-        subprocess.run(
-            ["curl", "-sS", "-m", "10", "-X", "POST", HA_URL,
-             "-H", f"Authorization: Bearer {token}",
-             "-H", "Content-Type: application/json", "-d", "@-"],
-            input=body, capture_output=True, timeout=20)
+        subprocess.run(["curl", "--config", "-"], input=curl_config(token, title, message).encode("ascii"),
+                       capture_output=True, timeout=20)
     except Exception as e:
         log(f"notify failed (non-fatal): {e}")
 
@@ -468,7 +482,10 @@ def handle(name, require_uv):
                                        f"RECORD, not the authority"},
               "resource": "", "risk": "",
               "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        outbox_put(chg, nonce, json.dumps(ev, sort_keys=True) + "\n")   # v3: durable, root-only; spool below
+        try:   # v3: durable, root-only; spool below. A failure here must not turn the written grant into a REFUSED.
+            outbox_put(chg, nonce, json.dumps(ev, sort_keys=True) + "\n")
+        except Exception as e:
+            log(f"RECORD {chg}.{nonce} NOT QUEUED (grant stands): {type(e).__name__}: {str(e)[:120]}")
 
         os.makedirs(PROCESSED, mode=0o700, exist_ok=True)
         shutil.copy2(doc_c, os.path.join(PROCESSED, name))              # the bytes that were verified
@@ -492,7 +509,8 @@ def handle(name, require_uv):
 def read_once(path, limit):
     """Open once without following a symlink; check type and owner on the OPEN file; return its bytes."""
     import stat as _s
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    # v3 (Argus C1): O_NONBLOCK so a FIFO in the inbox cannot stall the root daemon in open(); refused on fstat below
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         st = os.fstat(fd)
         if not _s.S_ISREG(st.st_mode) or st.st_uid not in (0, pwd.getpwnam(OWNER).pw_uid):
@@ -537,7 +555,19 @@ def _open_nofollow(path, flags, mode=0):
                 raise ValueError(f"directory {comp}: unexpected owner")
             if st.st_mode & _s.S_IWOTH and not st.st_mode & _s.S_ISVTX:
                 raise ValueError(f"directory {comp}: world-writable")
-        return os.open(parts[-1], flags | os.O_NOFOLLOW, mode, dir_fd=dfd)
+        # v3 (Argus C1): O_NONBLOCK, so a FIFO cannot block open() (read: returns at once; write without reader:
+        # ENXIO); callers then require S_ISREG on the fd. O_NONBLOCK has no effect on regular-file I/O.
+        try:
+            fd = os.open(parts[-1], flags | os.O_NOFOLLOW | os.O_NONBLOCK, mode, dir_fd=dfd)
+        except OSError as e:
+            if e.errno == errno.ENXIO:
+                raise ValueError(f"REFUSED: {parts[-1]} is a FIFO/socket, not a regular file")
+            raise
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            raise ValueError(f"REFUSED: {parts[-1]} is not a regular file")
+        return fd
     finally:
         os.close(dfd)
 

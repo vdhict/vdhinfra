@@ -40,6 +40,7 @@ v.INBOX = os.path.join(T, "inbox")
 v.PROPOSALS = os.path.join(T, "wt", "ops", "changes.jsonl")
 v.SPOOL = os.path.join(T, "spool", "ops", "changes.jsonl")
 v.OWNER = pwd.getpwuid(os.getuid()).pw_name
+REAL_NOTIFY = v.notify
 v.notify = lambda *a, **k: None
 LOG = []
 v.log = LOG.append
@@ -230,6 +231,125 @@ check("S11 _lines() splits exactly like file iteration", list(v._lines(open(crlo
 # S12 every spool line carries actor+chg+event+ts and is one JSON object (what drain-spool requires)
 okl = all(isinstance(e, dict) and e.get("actor") and e.get("chg") and e.get("event") and e.get("ts") for e in spool_lines())
 check("S12 spool lines are drain-spool shaped", okl and len(spool_lines()) >= 6)
+
+# S13 (Argus C1): a FIFO at the spool, the proposal log or an inbox document must not hang the root daemon.
+import signal
+import time as _time
+
+
+class Hung(Exception):
+    pass
+
+
+def _alarm(*_):
+    raise Hung()
+
+
+signal.signal(signal.SIGALRM, _alarm)
+
+
+def bounded(fn, limit=2):
+    t0 = _time.monotonic()
+    signal.alarm(limit)
+    try:
+        fn()
+        return True, _time.monotonic() - t0
+    except Hung:
+        return False, limit
+    finally:
+        signal.alarm(0)
+
+
+# S13a FIFO spool: the approval is granted, the record stays in the outbox with a REFUSED reason, no hang
+os.rename(v.SPOOL, v.SPOOL + ".real")
+os.mkfifo(v.SPOOL, 0o600)
+c, n = "chg-2099-02-01-013", "d" * 32
+p13 = plan(c)
+ok, dt = bounded(lambda: submit(c, n, p13))
+check("S13a FIFO spool: no hang, granted, record kept in outbox", ok and granted(c, n) and outbox(c, n)
+      and any("kept in outbox" in l and "REFUSED" in l for l in LOG[-3:]), f"{dt:.2f}s")
+ok, dt = bounded(v.flush_outbox)
+check("S13a next flush also returns", ok and outbox(c, n), f"{dt:.2f}s")
+
+# S13b FIFO proposal log: REJECT, nothing granted, no hang
+keep = v.PROPOSALS
+v.PROPOSALS = os.path.join(T, "wt", "ops", "fifo.jsonl")
+os.mkfifo(v.PROPOSALS, 0o600)
+c, n = "chg-2099-02-01-014", "e" * 32
+ok, dt = bounded(lambda: submit(c, n, p13))
+check("S13b FIFO proposal log: no hang, REJECT", ok and not granted(c, n) and "REJECT" in LOG[-1] and "REFUSED" in LOG[-1],
+      f"{dt:.2f}s {LOG[-1][:90]}")
+v.PROPOSALS = keep
+
+# S13c FIFO as the inbox document: REJECT, no hang
+c, n = "chg-2099-02-01-015", "f" * 32
+p15 = plan(c)
+name = f"{c}.{n}.approval"
+os.mkfifo(os.path.join(v.INBOX, name), 0o600)
+d15 = doc_for(c, n, p15)
+with open(os.path.join(v.INBOX, name + ".sig"), "w") as fh:
+    fh.write(yk.signature(d15, 5))
+ok, dt = bounded(lambda: v.handle(name, False))
+check("S13c FIFO inbox document: no hang, REJECT", ok and not granted(c, n) and "REJECT" in LOG[-1], f"{dt:.2f}s {LOG[-1][:90]}")
+
+# S13d a whole main-loop pass (--once) with the FIFO spool and a FIFO in the inbox returns
+os.mkfifo(os.path.join(v.INBOX, "chg-2099-02-01-016." + "0" * 32 + ".approval"), 0o600)
+with open(os.path.join(v.INBOX, "chg-2099-02-01-016." + "0" * 32 + ".approval.sig"), "w") as fh:
+    fh.write("x")
+import sys as _sys
+argv = _sys.argv
+_sys.argv = ["verifier", "--once"]
+ok, dt = bounded(v.main, 5)
+_sys.argv = argv
+check("S13d main loop pass with FIFOs returns", ok, f"{dt:.2f}s")
+os.rename(v.SPOOL, os.path.join(T, "elsewhere", "old-fifo"))
+os.rename(v.SPOOL + ".real", v.SPOOL)
+v.flush_outbox()
+check("S13 after repair the kept record lands", [e["chg"] for e in spool_lines()].count("chg-2099-02-01-013") == 1)
+
+# S14 (Argus C2): the bearer token is never in curl's argv; it goes on stdin as a curl config
+import secrets
+fake = secrets.token_hex(24)                      # generated, never a real token; never printed
+v.HA_TOKEN_FILE = os.path.join(T, "elsewhere", "hasskey")
+with open(v.HA_TOKEN_FILE, "w") as fh:
+    fh.write(fake + "\n")
+os.chmod(v.HA_TOKEN_FILE, 0o600)
+seen = []
+real_run = v.subprocess.run
+v.subprocess.run = lambda args, **kw: seen.append((list(args), kw.get("input", b""))) or types.SimpleNamespace(returncode=0)
+REAL_NOTIFY("t", "m")
+v.subprocess.run = real_run
+check("S14 token not in argv, argv is exactly curl --config -", len(seen) == 1 and seen[0][0] == ["curl", "--config", "-"]
+      and not any(fake in a for a in seen[0][0]))
+check("S14 token only on stdin", len(seen) == 1 and fake.encode() in seen[0][1])
+
+# S15 real curl reads that config: a local server receives the header and the exact JSON body
+import http.server
+import threading
+got = {}
+
+
+class Hd(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        got["auth"] = self.headers.get("Authorization")
+        got["ctype"] = self.headers.get("Content-Type")
+        got["body"] = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Hd)
+threading.Thread(target=srv.handle_request, daemon=True).start()
+v.HA_URL = f"http://127.0.0.1:{srv.server_port}/api/services/notify/test"
+title, msg = 'He said "hi" \\ back', "line1\nline2 — \t tab"
+REAL_NOTIFY(title, msg)
+srv.server_close()
+check("S15 real curl: Authorization header delivered from stdin config", got.get("auth") == "Bearer " + fake)
+check("S15 real curl: body is the exact JSON (quotes, backslash, newline, unicode)",
+      got.get("ctype") == "application/json" and json.loads(got.get("body", b"{}")) == {"title": title, "message": msg})
 
 print(f"{sum(results)}/{len(results)} passed")
 raise SystemExit(0 if all(results) else 1)

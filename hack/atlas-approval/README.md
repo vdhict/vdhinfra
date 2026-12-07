@@ -70,6 +70,9 @@ Nobody pushes from the main checkout any more, so v3 stops using it:
   The verifier never creates the spool file. The open fd must be a user-owned regular file, and a record leaves the
   outbox only after a complete write. A re-send is an exact duplicate, which drain-spool dedupes.
 - **Already decided** also counts the verifier's own grants and outbox records, because the log lags main.
+- **No hang on a FIFO** (Argus C1): every open of a user path is O_NONBLOCK and must be a regular file.
+  A FIFO is refused, the approval is REJECTed, or the record stays in the outbox.
+- **HA token** (Argus C2) goes to curl as a config on stdin, never in argv.
 - **Signer side:** `changes_path` in `~/.config/pka-approve/config.toml` on every signing machine must point at
   the same worktree file. A mismatch fails closed with a hash mismatch.
 
