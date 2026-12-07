@@ -98,6 +98,13 @@ Editing a file or POSTing to an API is not verification. Read back what the syst
 
 If you could not observe the outcome, say so and hand the user specific check steps.
 
+### Night work sets the night lock (wq-213)
+
+- Night work on the Mini or the Studio (a lab wake/sleep, S0, Talos or other planned night changes) first runs
+  `hack/ops/atlas-night-lock.sh set "<chg-id>" [vdhmini01|vdhllmsrv01]` on each affected host, and
+  `... clear [host]` when done. brew-upkeep skips its run while the lock is younger than 36 h.
+- Every night brief names both lines.
+
 ### Unattended shell: no rm (AGR-079, AGR-121)
 
 - No `rm`, `unlink` or `find -delete` in any Bash call. The project hook `.claude/hooks/no-rm.py` (PreToolUse on Bash,
