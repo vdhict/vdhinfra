@@ -56,9 +56,13 @@ spec:
   # build), Heph 1fecd0b (C1 base pin f0960f8d) and cf4806b (deploy pin mypka-runner v6-1fecd0b index 63a167d1, amd64
   # 9a48df02). Rendered /deploy/ diff = the runner CronJob image only; CronJob stays suspend: true.
   # Rollback: branch atlas/2026-12-03-weerbutler commit 36da6b6 (runner 7bff7529, Argus C2).
+  # v14 (chg-2026-10-21-011, tsk-2026-10-21-009, wq-371, Argus GO argus-ortho-db8ae27-20261207T174311Z): cf4806b +
+  # b943629 (sources.lock ortho db8ae27, stdout/logs metadata only) + 682f286 (deploy pin cluster-wires v14-b943629 index
+  # 7319f00c, amd64 a4a577e4; weerbutler tree now in the image). Rendered /deploy/ diff = the cluster-wires image digest only.
+  # Rollback: branch atlas/2026-12-07-runner-node-22.23.5 commit cf4806b (cluster-wires 3bf1cee4).
   ref:
-    branch: atlas/2026-12-07-runner-node-22.23.5
-    commit: cf4806b770b79ddd07c522c6640b9046adcf567a
+    branch: atlas/2026-12-07-ortho-v2-db8ae27
+    commit: 682f2866dcf7515a76fce30df17f038e5049b0f2
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
