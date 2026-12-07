@@ -184,3 +184,48 @@ spec:
               For the U1: one cmd/stamgr kick-sta by MAC may bring it back
               (memory u1-ssid-fallback); it did NOT on 2026-12-07 (chg-2026-12-07-003).
               The lasting fix is removing VDHFEMFLEX from the printer.
+
+    # ── AP defects (tsk-2026-12-07-103, chg-2026-12-07-005) ──────────────────
+    # AP03 Slaapkamer: wifi0 (2.4 GHz) hung in state INIT / channel null from
+    # 2026-12-03 ~11:52Z, and from 12:05Z the AP missed informs and dropped off
+    # the controller for ~4 min at a time (uptime reads 0 while disconnected).
+    # component=unifi-ap-defect routes to the team ntfy: p3 by day, p1 silent at
+    # night (alertmanager-secret). Backtest: chg-2026-12-07-005 evidence.
+    - name: unifi-ap-defect
+      interval: 1m
+      rules:
+        # >= 3 disconnect rounds in 1 h: each round is 2 changes (up->0->up), so >= 5
+        # tolerates a round cut by the window edge. Real history 12-01..12-07: AP03 only.
+        - alert: UnifiDeviceProvisionLoop
+          expr: |
+            max by (hostname) (
+              changes((unifi_ap_uptime_seconds == bool 0)[1h:1m])
+            ) >= 5
+          labels:
+            severity: warning
+            component: unifi-ap-defect
+          annotations:
+            summary: "{{ $labels.hostname }} keeps dropping off the controller (>= 3 rounds in 1 h)"
+            description: |
+              {{ $labels.hostname }} went disconnected and back about {{ $value | printf "%.0f" }}/2
+              times in the last hour (stat/device uptime 0 while disconnected; on
+              AP03 12-03 the cause was MISSED_INFORM with a hung 2.4 GHz radio and
+              load ~4.4). Check unifi_ap_radio_running and unifi_ap_load1 for this AP.
+        # A radio that carries SSIDs but is not in state RUN with a channel, while the
+        # AP itself is up (so a plain offline AP does not double-alert with UnifiApOffline).
+        - alert: UnifiRadioNoChannel
+          expr: |
+            (unifi_ap_radio_running == 0)
+            and on (hostname, radio) (unifi_ap_radio_vaps > 0)
+            and on (hostname) (max by (hostname) (unifi_ap_uptime_seconds) > 0)
+          for: 15m
+          labels:
+            severity: warning
+            component: unifi-ap-defect
+          annotations:
+            summary: "{{ $labels.hostname }} {{ $labels.radio }} radio not serving (INIT / no channel) for 15+ min"
+            description: |
+              {{ $labels.hostname }} {{ $labels.radio }} radio has SSIDs configured but is
+              not in state RUN with a channel. Clients on SSIDs that only this radio
+              carries (e.g. VDHPRINT on AP03) fall back elsewhere or go offline.
+              Repair: force-provision, else restart the AP in the 01:00-06:00 window.

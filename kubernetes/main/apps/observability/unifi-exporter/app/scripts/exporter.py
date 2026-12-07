@@ -146,6 +146,43 @@ def render_ap_metrics(devices: list) -> str:
             hostname = _esc(hostname_raw)
             lines.append(f'unifi_ap_temperature_celsius{{hostname="{hostname}"}} {float(temp)}')
 
+    # ── per-radio health + AP load (tsk-2026-12-07-103: AP03 wifi0 hung in INIT) ──
+    # unifi_ap_radio_running: 1 if radio_table_stats state is RUN with a channel, else 0.
+    # unifi_ap_radio_vaps: SSIDs configured on that radio (vap_table), so a radio that
+    # SHOULD serve clients can be told apart from an unused one.
+    lines.append(
+        "# HELP unifi_ap_radio_running Radio is in state RUN with a channel (1) or not, e.g. INIT/channel null (0)."
+    )
+    lines.append("# TYPE unifi_ap_radio_running gauge")
+    vap_lines = [
+        "# HELP unifi_ap_radio_vaps Number of SSIDs (VAPs) configured on this radio.",
+        "# TYPE unifi_ap_radio_vaps gauge",
+    ]
+    for d in devices:
+        hostname = _esc(d.get("name") or d.get("hostname") or d.get("mac", "unknown"))
+        vaps = d.get("vap_table") or []
+        for rs in d.get("radio_table_stats") or []:
+            radio_code = rs.get("radio", "")
+            radio_label = RADIO_MAP.get(radio_code, radio_code)
+            running = 1 if (rs.get("state") == "RUN" and rs.get("channel") not in (None, "", 0)) else 0
+            nvap = sum(1 for v in vaps if v.get("radio") == radio_code)
+            lines.append(f'unifi_ap_radio_running{{hostname="{hostname}",radio="{radio_label}"}} {running}')
+            vap_lines.append(f'unifi_ap_radio_vaps{{hostname="{hostname}",radio="{radio_label}"}} {nvap}')
+    lines.extend(vap_lines)
+
+    loads = []
+    for d in devices:
+        try:
+            loads.append((d.get("name") or d.get("hostname") or d.get("mac", "unknown"),
+                          float((d.get("sys_stats") or {}).get("loadavg_1"))))
+        except (TypeError, ValueError):
+            pass
+    if loads:
+        lines.append("# HELP unifi_ap_load1 AP 1-minute load average (sys_stats.loadavg_1).")
+        lines.append("# TYPE unifi_ap_load1 gauge")
+        for hostname_raw, load in loads:
+            lines.append(f'unifi_ap_load1{{hostname="{_esc(hostname_raw)}"}} {load}')
+
     lines.append("")
     return "\n".join(lines)
 
