@@ -9,10 +9,10 @@
 #   Every run, whatever the free space (chg-2026-10-24-002, Larry G5): empty the team trash, i.e. remove
 #   ~/.team-trash/<YYYY-MM-DD>/ folders whose folder date is more than 7 days ago. The folder name is the date the data
 #   was moved there (mv keeps mtimes, so mtime would be wrong). Anything else in ~/.team-trash is left alone.
-# Every cleanup writes one change event on chg-2026-10-23-003. Prometheus keeps MacDiskSpaceLow/Critical as the alerts.
+# Every cleanup writes one change event on chg-2026-10-23-003 (into the ops-log spool, see spool_event).
+# Prometheus keeps MacDiskSpaceLow/Critical as the alerts.
 #   disk-guard.sh [--dry-run]
 set -uo pipefail
-REPO=/Users/sheijden/Code/homelab-migration/vdhinfra
 CLEAN_BELOW=15; TELL_BELOW=10; DRY=${1:-}
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
@@ -61,7 +61,21 @@ free_pct() { # <host>
   echo "$line" | awk '{printf "%d", $4*100/($2)}'
 }
 run_clean() { if [ "$1" = vdhmini01 ]; then bash -s <<<"$CLEAN"; else ssh -o ConnectTimeout=10 -o BatchMode=yes studio-host 'bash -s' <<<"$CLEAN"; fi; }
-log_event() { (cd "$REPO" && ./ops/ops change event chg-2026-10-23-003 executed --actor infra-ops --payload "$1" >/dev/null 2>&1) || true; }
+# Change lines go to the ops-log SPOOL, never into a checkout (2026-12-07: lines stuck in the main checkout blocked
+# its pull). net.vdhict.opslog-spool-drain moves them to main via hack/ops/opslog.sh drain-spool. Same shape as
+# ops/ops (compact, sorted keys); one O_APPEND write per line.
+SPOOL="${OPSLOG_SPOOL:-$HOME/.local/state/opslog-spool}/ops/changes.jsonl"
+spool_event() { # <chg> <payload-json>
+  python3 -I -c 'import datetime as d, json, os, sys
+p, chg, pl = sys.argv[1:4]
+os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+e = {"actor": "infra-ops", "chg": chg, "event": "executed", "payload": json.loads(pl),
+     "ts": d.datetime.now(d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+fd = os.open(p, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+os.write(fd, (json.dumps(e, separators=(",", ":"), ensure_ascii=False, sort_keys=True) + "\n").encode())
+os.close(fd)' "$SPOOL" "$1" "$2" >/dev/null 2>&1 || true
+}
+log_event() { spool_event chg-2026-10-23-003 "$1"; }
 
 run_trash() { if [ "$1" = vdhmini01 ]; then bash -s <<<"$TRASH"; else ssh -o ConnectTimeout=10 -o BatchMode=yes studio-host 'bash -s' <<<"$TRASH"; fi; }
 
@@ -69,7 +83,7 @@ for host in vdhmini01 vdhllmsrv01; do
   before=$(free_pct "$host") || { echo "$host: unreachable"; continue; }
   if [ "$DRY" != --dry-run ]; then
     t=$(run_trash "$host" | sed -n 's/^trash://p')
-    [ "${t:-0}" -gt 0 ] && { echo "$host: team trash: $t folder(s) older than 7 days removed"; (cd "$REPO" && ./ops/ops change event chg-2026-10-24-002 executed --actor infra-ops --payload "{\"step\":\"team-trash $host\",\"summary\":\"removed $t ~/.team-trash/<date> folder(s) older than 7 days\"}" >/dev/null 2>&1) || true; }
+    [ "${t:-0}" -gt 0 ] && { echo "$host: team trash: $t folder(s) older than 7 days removed"; spool_event chg-2026-10-24-002 "{\"step\":\"team-trash $host\",\"summary\":\"removed $t ~/.team-trash/<date> folder(s) older than 7 days\"}"; }
   fi
   echo "$host: ${before}% free"
   [ "$before" -lt "$CLEAN_BELOW" ] || continue

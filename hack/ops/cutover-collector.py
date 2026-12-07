@@ -4,7 +4,9 @@
 chg-2026-11-17-011 / tsk-2026-10-17-005. Stdlib only.
 
 Reads the JSON result lines of the family-ai cloud-cutover jobs (family-cloud-lock G5, family-cloud-alert G6,
-family-cloud-probe G7) from Loki and appends ONE `executed` event per real action via ./ops/ops:
+family-cloud-probe G7) from Loki and appends ONE `executed` event per real action to the ops-log SPOOL
+(~/.local/state/opslog-spool/ops/changes.jsonl, ops/ops line shape; since 2026-12-07 never into a checkout).
+net.vdhict.opslog-spool-drain moves it to main (hack/ops/opslog.sh drain-spool: ops/ops term fence + gitleaks):
   lock_closed / lock_reopened  (family-cloud-lock: CNP created / removed; heartbeat present/absent is skipped)
   probe_called / probe_refused (family-cloud-probe result line)
   alert_sent                   (family-cloud-alert changelog line)
@@ -23,7 +25,7 @@ from pathlib import Path
 
 CHG = 'chg-2026-11-17-011'
 TSK = 'tsk-2026-10-17-005'
-REPO = Path(os.environ.get('CUTOVER_REPO', '/Users/sheijden/Code/homelab-migration/vdhinfra'))
+SPOOL = Path(os.environ.get('OPSLOG_SPOOL', str(Path.home() / '.local/state/opslog-spool'))) / 'ops' / 'changes.jsonl'
 STATE = Path(os.environ.get('CUTOVER_STATE', str(Path.home() / '.local/state/cutover-collector')))
 CURSOR = STATE / 'cursor'
 STAMP = STATE / 'last-success'
@@ -114,12 +116,15 @@ def classify(app, line):
 
 
 def emit(payload):
-    cmd = ['./ops/ops', 'change', 'event', CHG, 'executed', '--actor', 'infra-ops',
-           '--payload-json', json.dumps(payload, separators=(',', ':'), sort_keys=True)]
-    out = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, timeout=60)
-    if out.returncode:
-        raise RuntimeError('ops change event failed: ' + (out.stderr or out.stdout).strip()[:200])
-
+    evt = {'actor': 'infra-ops', 'chg': CHG, 'event': 'executed', 'payload': payload,
+           'ts': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}
+    line = json.dumps(evt, separators=(',', ':'), ensure_ascii=False, sort_keys=True) + '\n'
+    SPOOL.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(SPOOL, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(fd, line.encode('utf-8'))   # one write per line: O_APPEND keeps concurrent writers whole
+    finally:
+        os.close(fd)
 
 def main():
     STATE.mkdir(parents=True, exist_ok=True)

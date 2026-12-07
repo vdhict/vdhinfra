@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Ops-log spool drain (2026-12-07). Every 15 min: hack/ops/opslog.sh drain-spool moves the change lines that
+     unattended Mini jobs (vdhwslin01 waker, disk-guard) append to ~/.local/state/opslog-spool/ops/changes.jsonl
+     onto main through the ops-log worktree. Silent: output only to the log file, nothing else.
+     Install: cp to ~/Library/LaunchAgents/ ; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.vdhict.opslog-spool-drain.plist
+     Rollback: launchctl bootout gui/$(id -u)/net.vdhict.opslog-spool-drain ; mv the plist to ~/Library/LaunchAgents.retired/
+     (the spool keeps filling; nothing is lost, the next drain run picks it all up). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.vdhict.opslog-spool-drain</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/bash</string>
+    <string>/Users/sheijden/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh</string>
+    <string>drain-spool</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/Users/sheijden/.local/share/mise/installs/gitleaks/latest:/Users/sheijden/.local/share/mise/shims:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartInterval</key><integer>900</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/opslog-spool-drain.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/opslog-spool-drain.log</string>
+</dict>
+</plist>

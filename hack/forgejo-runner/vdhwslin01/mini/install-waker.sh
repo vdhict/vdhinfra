@@ -25,7 +25,9 @@ DEST="$H/.local/libexec/vdhwslin01-waker"
 PL="$DEST/net.vdhict.vdhwslin01-waker.plist"; LA="$H/Library/LaunchAgents/net.vdhict.vdhwslin01-waker.plist"
 SRC=hack/forgejo-runner/vdhwslin01/mini/vdhwslin01-waker.py
 KUBECTL="${KUBECTL:-$(command -v kubectl || true)}"
-CHANGES="$REPO/ops/changes.jsonl"
+# The waker appends to the ops-log SPOOL, not a checkout (2026-12-07); net.vdhict.opslog-spool-drain moves the
+# lines to main (hack/ops/opslog.sh drain-spool). The path must end in /ops/changes.jsonl and exist.
+CHANGES="${CHANGES:-$H/.local/state/opslog-spool/ops/changes.jsonl}"
 die() { echo "install-waker: $*" >&2; exit 2; }
 
 [[ "$KUBECTL" == /* && -x "$KUBECTL" ]] || die "kubectl must resolve to an absolute executable (set KUBECTL=/abs/path)"

@@ -284,5 +284,134 @@ class TestScanRebuild(Base):
         self.assertIn("taken on main", why)
 
 
+class TestDrainSpool(Base):
+    """drain-spool (2026-12-07): unattended Mini writers -> spool -> main. Never touches a real remote or spool."""
+
+    def setUp(self):
+        super().setUp()
+        self.spool = self.t / "spool"
+        self.sf = self.spool / "ops/changes.jsonl"
+        self.sf.parent.mkdir(parents=True)
+        self.sf.write_text("")
+
+    def drain(self, *a):
+        return self.opslog("drain-spool", *a, env={"OPSLOG_SPOOL": str(self.spool)})
+
+    def files(self, prefix):
+        return sorted(n for n in os.listdir(self.sf.parent) if n.startswith(prefix))
+
+    def test_happy_dedupe_bot_and_move(self):
+        on_main = line("chg-2026-12-01-001")                                   # already on main: skipped
+        a = line("chg-2026-12-01-001", "executed", step="waker", jobs=1)
+        b = line("chg-2026-12-01-002", "validated", step="team-trash")
+        self.sf.write_text(on_main + a + a + b)                                # a twice: deduped in the batch
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(self.main_log().endswith(line("chg-2026-12-01-002", summary="UNREDACTED-MARKER") + a + b))
+        self.assertEqual(self.main_log().count(a), 1)
+        who = sh("git", "log", "-1", "--format=%an|%s", "main", cwd=self.origin).stdout.strip()
+        self.assertTrue(who.startswith("Atlas ops-log|ops(log): drain-spool 2 line(s)"), who)
+        self.assertTrue(self.sf.exists())                                      # the waker needs the path
+        self.assertEqual(self.sf.read_text(), "")
+        self.assertEqual(self.files("pending-"), [])
+        self.assertEqual(len(self.files("drained-")), 1)
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))
+
+    def test_idempotent_rerun(self):
+        a = line("chg-2026-12-01-001", "executed", step="waker")
+        self.sf.write_text(a)
+        self.assertEqual(self.drain().returncode, 0)
+        main1 = self.head(self.origin, "main")
+        p = self.drain()                                                       # empty spool: nothing at all
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+        self.sf.write_text(a)                                                  # same line again: no commit
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        self.assertEqual(self.main_log().count(a), 1)
+        self.assertEqual(len(self.files("drained-")), 2)
+
+    def test_dry_run_writes_nothing(self):
+        a = line("chg-2026-12-01-001", "executed", step="waker")
+        self.sf.write_text(a)
+        main1 = self.head(self.origin, "main")
+        p = self.drain("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("DRY-RUN: 1 spool line(s), 1 new", p.stdout)
+        self.assertEqual(self.sf.read_text(), a)
+        self.assertEqual(self.files("pending-") + self.files("drained-"), [])
+        self.assertEqual(self.head(self.origin, "main"), main1)
+
+    def test_unknown_id_kept(self):
+        self.sf.write_text(line("chg-2026-12-01-777", "executed"))
+        main1 = self.head(self.origin, "main")
+        p = self.drain()
+        self.assertEqual(p.returncode, 6, p.stderr)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        self.assertEqual(len(self.files("pending-")), 1)                       # kept for the next run / a human
+        self.assertEqual(self.sf.read_text(), "")
+
+    def test_not_json_and_no_actor_kept(self):
+        self.sf.write_text("not json\n")
+        self.assertEqual(self.drain().returncode, 6)
+        os.replace(self.sf.parent / self.files("pending-")[0], self.t / "bad1")
+        r = json.loads(line("chg-2026-12-01-001", "executed"))
+        r.pop("actor")
+        self.sf.write_text(json.dumps(r) + "\n")
+        self.assertEqual(self.drain().returncode, 7)
+        self.assertEqual(len(self.files("pending-")), 1)
+
+    def test_secret_refused_kept(self):
+        fake = secrets.token_urlsafe(24)                                       # generated, never a real secret
+        self.sf.write_text(line("chg-2026-12-01-001", "executed", api_key=fake))
+        main1 = self.head(self.origin, "main")
+        p = self.drain()
+        self.assertEqual(p.returncode, 5, p.stderr)
+        self.assertNotIn(fake, p.stderr + p.stdout)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        self.assertEqual(len(self.files("pending-")), 1)
+        self.assertEqual(sh("git", "status", "--porcelain", cwd=self.C).stdout.strip(), "")
+
+    def test_term_fence_fails_closed(self):
+        self.sf.write_text(line("chg-2026-12-01-001", "executed", step="waker"))
+        main1 = self.head(self.origin, "main")
+        p = self.opslog("drain-spool", env={"OPSLOG_SPOOL": str(self.spool), "OPS_LINT_TEST": "1",
+                                            "OPS_LINT_FAMILY_LIST": str(self.t / "missing-list")})
+        self.assertEqual(p.returncode, 5, p.stderr)
+        self.assertIn("term fence refused", p.stderr)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        self.assertEqual(len(self.files("pending-")), 1)
+
+    def test_hook_refusal_kept_commit_dropped(self):
+        self.hooks(self.C, "#!/bin/bash\necho 'pre-push: BLOCKED' >&2\nexit 1\n")
+        self.sf.write_text(line("chg-2026-12-01-001", "executed", step="waker"))
+        main1 = self.head(self.origin, "main")
+        p = self.drain()
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))
+        self.assertEqual(len(self.files("pending-")), 1)
+        self.hooks(self.C, None)                                               # hook fixed: next run drains it
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.files("pending-"), [])
+
+    def test_offline_kept_then_drained(self):
+        sh("git", "remote", "set-url", "origin", str(self.t / "nowhere.git"), cwd=self.C)
+        a = line("chg-2026-12-01-001", "executed", step="waker")
+        self.sf.write_text(a)
+        p = self.drain()
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.assertEqual(len(self.files("pending-")), 1)
+        b = line("chg-2026-12-01-002", "executed", step="team-trash")
+        self.sf.write_text(b)                                                  # more lines meanwhile
+        sh("git", "remote", "set-url", "origin", str(self.origin), cwd=self.C)
+        self.a_push(new=True)                                                  # and main moved
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(self.main_log().endswith(a + b))
+        self.assertEqual(self.files("pending-"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
