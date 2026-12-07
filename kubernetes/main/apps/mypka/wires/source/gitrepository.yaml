@@ -50,9 +50,15 @@ spec:
   # PVC weerbutler-data 1Gi; ES exchange-key only. Image stays v13 until the v14 build. Argus GO with conditions
   # (C1-C2 now, C3-C6 before unsuspend): ops/evidence/chg-2026-10-07-007/argus-weerbutler-20261203T043326Z.txt.
   # Rollback: branch atlas/2026-12-01-teamregie-flows-read commit f715c31.
+  # Runner Node 22.23.5 (chg-2026-10-21-011, tsk-2026-10-21-009, wq-099, Argus GO with conditions
+  # argus-runner-cf148e4-20261207T114056Z): range 36da6b6..cf4806b = Mack's 7af7bfb, 58ba7de (runner base + apt pins),
+  # cf148e4 (image/sources.lock ortho a9b0601: feeds only the WIRES image, outside /deploy/, inert until its own
+  # build), Heph 1fecd0b (C1 base pin f0960f8d) and cf4806b (deploy pin mypka-runner v6-1fecd0b index 63a167d1, amd64
+  # 9a48df02). Rendered /deploy/ diff = the runner CronJob image only; CronJob stays suspend: true.
+  # Rollback: branch atlas/2026-12-03-weerbutler commit 36da6b6 (runner 7bff7529, Argus C2).
   ref:
-    branch: atlas/2026-12-03-weerbutler
-    commit: 36da6b6872400a34bd6311d2c20f81638147e919
+    branch: atlas/2026-12-07-runner-node-22.23.5
+    commit: cf4806b770b79ddd07c522c6640b9046adcf567a
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
