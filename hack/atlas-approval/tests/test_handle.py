@@ -28,14 +28,19 @@ spec = importlib.util.spec_from_file_location("verifier", os.path.join(HERE, "..
 v = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v)
 
-T = tempfile.mkdtemp(prefix="verifier-handle-")
+# v3: real path (macOS /var is a symlink and the verifier refuses symlinks anywhere in a user-tree path)
+T = tempfile.mkdtemp(prefix="verifier-handle-", dir=os.path.realpath(tempfile.gettempdir()))
 for k, sub in dict(ETC="etc", VAR="var", INBOX="inbox").items():
     os.makedirs(os.path.join(T, sub))
 v.ALLOWED, v.REVOKED, v.UV_EXEMPT = (os.path.join(T, "etc", n) for n in ("allowed_signers", "revoked_keys", "uv_exempt"))
 v.VAR = os.path.join(T, "var")
 v.GRANTED, v.PROCESSED, v.REJECTED, v.REPLAY = (os.path.join(T, "var", n) for n in ("granted", "processed", "rejected", "replay"))
 v.INBOX = os.path.join(T, "inbox")
-v.CHANGELOG = os.path.join(T, "changes.jsonl")
+v.PROPOSALS = os.path.join(T, "changes.jsonl")
+v.OUTBOX = os.path.join(T, "var", "outbox")
+os.makedirs(os.path.join(T, "spool", "ops"))
+v.SPOOL = os.path.join(T, "spool", "ops", "changes.jsonl")
+open(v.SPOOL, "w").close()   # drain-spool keeps it in existence; the verifier never creates it
 v.OWNER = pwd.getpwuid(os.getuid()).pw_name
 v.notify = lambda *a, **k: None
 LOG = []
@@ -60,9 +65,9 @@ def changelog(chg):
     lines = [json.dumps({"actor": "infra-ops", "chg": chg, "event": "requested", "payload": {"summary": "test"}}),
              json.dumps({"actor": "infra-ops", "chg": chg, "event": "planned",
                          "payload": {"signature_eligible": True, "rollback": "test rollback"}})]
-    with open(v.CHANGELOG, "a") as fh:
+    with open(v.PROPOSALS, "a") as fh:
         fh.write("\n".join(lines) + "\n")
-    return v.proposal_bytes(chg)[0]
+    return v.proposal_bytes(chg, v.read_log())[0]
 
 
 def doc_for(chg, nonce, pbytes, text_suffix="test"):

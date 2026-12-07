@@ -19,9 +19,27 @@ State, root:wheel — the authority the execution gate reads:
 Untrusted input, uid 501 (the signature is what protects it):
     ~sheijden/atlas-approvals/inbox/<chg>.<nonce>.approval + .sig
 
-An `approved` event is ALSO appended to ops/changes.jsonl so the change log
-stays readable — but that event is a RECORD, never the authority. Anything
-running as uid 501 can forge it; nothing running as uid 501 can forge a grant.
+An `approved` event is ALSO recorded in the change log so it stays readable —
+but that event is a RECORD, never the authority. Anything running as uid 501
+can forge it; nothing running as uid 501 can forge a grant.
+
+v3 (wq-368, chg-2026-12-07-004 follow-up): nobody pushes from the main checkout
+any more, so the verifier no longer touches it.
+  READ   proposals from the ops-log worktree (follows main within 15 min):
+           ~sheijden/Code/homelab-migration/vdhinfra-opslog/ops/changes.jsonl
+         opened once, every path component without following a symlink, owner
+         checked on each fd, size-capped; both the proposal hash and the
+         "already decided" check use that ONE snapshot (v2 read the file twice).
+  WRITE  the record goes first to a root-only outbox (VAR/outbox/<chg>.<nonce>.jsonl),
+         then is appended to the spool that drain-spool pushes to main:
+           ~sheijden/.local/state/opslog-spool/ops/changes.jsonl
+         O_WRONLY|O_APPEND|O_NOFOLLOW, never O_CREAT (root never creates or owns
+         a file there), the open fd must be a regular file owned by the user (a
+         hardlink to a root file is refused), one write of the whole line. Only a
+         complete write moves the outbox file to outbox/sent/; otherwise it is
+         retried every loop. drain-spool's exact-line dedupe makes a re-send harmless.
+  DECIDED  the log lags main by up to 15 min, so "already decided" also counts
+         root-owned grants and outbox records for the change, not only log lines.
 """
 
 import hashlib
@@ -48,7 +66,10 @@ REJECTED = os.path.join(VAR, "rejected")
 
 OWNER = "sheijden"
 INBOX = f"/Users/{OWNER}/atlas-approvals/inbox"
-CHANGELOG = f"/Users/{OWNER}/Code/homelab-migration/vdhinfra/ops/changes.jsonl"
+PROPOSALS = f"/Users/{OWNER}/Code/homelab-migration/vdhinfra-opslog/ops/changes.jsonl"
+SPOOL = f"/Users/{OWNER}/.local/state/opslog-spool/ops/changes.jsonl"
+OUTBOX = os.path.join(VAR, "outbox")
+MAX_LOG = 64 * 1024 * 1024
 HA_TOKEN_FILE = f"/Users/{OWNER}/Code/homelab-migration/config/hasskey"
 HA_URL = "http://172.16.2.237:8123/api/services/notify/mobile_app_galaxy_s25_ultra"
 
@@ -71,7 +92,7 @@ def log(msg):
 def notify(title, message):
     """Out-of-band to Sander's handset. Best effort; never blocks a decision."""
     try:
-        token = open(HA_TOKEN_FILE).read().strip()
+        token = read_owned(HA_TOKEN_FILE, 4096).decode("ascii", "strict").strip()   # v3: no symlink as root
         body = json.dumps({"title": title, "message": message}).encode()
         subprocess.run(
             ["curl", "-sS", "-m", "10", "-X", "POST", HA_URL,
@@ -84,13 +105,29 @@ def notify(title, message):
 
 # ---------------------------------------------------------------- proposal
 
-def proposal_bytes(chg):
+def _lines(data):
+    """Split exactly like file iteration (on b"\n" only, newline kept), so v3 selects the bytes v2 did."""
+    start = 0
+    while start < len(data):
+        end = data.find(b"\n", start)
+        end = len(data) if end < 0 else end + 1
+        yield data[start:end]
+        start = end
+
+
+def read_log():
+    """The proposal log, read ONCE (v3): no symlink anywhere in the path, owner checked on the fd, size-capped."""
+    return read_owned(PROPOSALS, MAX_LOG)
+
+
+def proposal_bytes(chg, data):
     """The signed bytes: `requested` + `planned` lines for chg, in file order.
 
     Selection is on the DECODED `chg` field, and the WHOLE log is refused if any
     non-empty line is unparsable, is not an object, or carries a duplicate key.
     Both rules match the Mac-side command exactly; if the two ever disagree on
     which bytes were signed, the hash must fail rather than quietly differ.
+    `data` is the single snapshot from read_log().
     """
     dup = []
 
@@ -101,41 +138,46 @@ def proposal_bytes(chg):
         return dict(pairs)
 
     out, latest_planned = [], None
-    with open(CHANGELOG, "rb") as fh:
-        for raw in fh:
-            if not raw.strip():
-                continue
-            try:
-                obj = json.loads(raw.decode(), object_pairs_hook=nodup)
-            except Exception:
-                raise ValueError("change log has an unparsable line")
-            if dup:
-                raise ValueError("change log has a duplicate key")
-            if not isinstance(obj, dict):
-                raise ValueError("change log has a non-object line")
-            if obj.get("chg") == chg and obj.get("event") in ("requested", "planned"):
-                out.append(raw if raw.endswith(b"\n") else raw + b"\n")
-                if obj.get("event") == "planned":
-                    latest_planned = obj
+    for raw in _lines(data):
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw.decode(), object_pairs_hook=nodup)
+        except Exception:
+            raise ValueError("change log has an unparsable line")
+        if dup:
+            raise ValueError("change log has a duplicate key")
+        if not isinstance(obj, dict):
+            raise ValueError("change log has a non-object line")
+        if obj.get("chg") == chg and obj.get("event") in ("requested", "planned"):
+            out.append(raw if raw.endswith(b"\n") else raw + b"\n")
+            if obj.get("event") == "planned":
+                latest_planned = obj
     if not out:
         raise ValueError(f"no requested/planned events for {chg}")
     return b"".join(out), latest_planned
 
 
-def already_decided(chg):
-    """True if the change has moved past awaiting-approval."""
+def already_decided(chg, data):
+    """True if the change has moved past awaiting-approval.
+
+    v3: the log snapshot lags main (and the spool) by up to 15 min, so a decision this
+    verifier made is also found in its OWN root-owned state: a grant or an outbox record.
+    """
+    for d in (GRANTED, OUTBOX, os.path.join(OUTBOX, "sent")):
+        if os.path.isdir(d) and any(n.startswith(chg + ".") for n in os.listdir(d)):
+            return True
     seen = set()
-    with open(CHANGELOG) as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                o = json.loads(line)
-            except Exception:
-                return True  # unreadable log: fail closed
-            if o.get("chg") == chg:
-                seen.add(o.get("event"))
+    for line in _lines(data):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            o = json.loads(line.decode())
+        except Exception:
+            return True  # unreadable log: fail closed
+        if isinstance(o, dict) and o.get("chg") == chg:
+            seen.add(o.get("event"))
     return bool(seen & {"approved", "rejected", "executed", "closed", "rolled_back"})
 
 
@@ -380,10 +422,11 @@ def handle(name, require_uv):
 
         if replay_seen(nonce):
             return reject("nonce already used (replay)")
-        if already_decided(chg):
+        logdata = read_log()                                             # v3: ONE snapshot for both checks
+        if already_decided(chg, logdata):
             return reject("change is no longer awaiting approval")
 
-        pbytes, planned = proposal_bytes(chg)
+        pbytes, planned = proposal_bytes(chg, logdata)
         if hashlib.sha256(pbytes).hexdigest() != doc["proposal-sha256"]:
             return reject("proposal hash mismatch — the plan changed after signing")
         if doc["decision"] == "approve":
@@ -425,8 +468,7 @@ def handle(name, require_uv):
                                        f"RECORD, not the authority"},
               "resource": "", "risk": "",
               "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        with open(CHANGELOG, "a") as fh:
-            fh.write(json.dumps(ev, sort_keys=True) + "\n")
+        outbox_put(chg, nonce, json.dumps(ev, sort_keys=True) + "\n")   # v3: durable, root-only; spool below
 
         os.makedirs(PROCESSED, mode=0o700, exist_ok=True)
         shutil.copy2(doc_c, os.path.join(PROCESSED, name))              # the bytes that were verified
@@ -439,6 +481,7 @@ def handle(name, require_uv):
         notify(f"Atlas approval accepted ({doc['decision']})",
                f"{doc['approved-text']}\n\nuv={grant['uv_set']} "
                f"nonce={nonce[:8]}…\n\nIf you did not just sign this, say so now.")
+        flush_outbox()   # never raises: a spool problem must not turn an accepted approval into a refusal
     except Exception as e:
         reject(f"{type(e).__name__}: {e}")
     finally:
@@ -464,6 +507,122 @@ def read_once(path, limit):
         os.close(fd)
 
 
+# ---------------------------------------------------------------- v3: user-tree I/O as root
+
+def _owner_uid():
+    return pwd.getpwnam(OWNER).pw_uid
+
+
+def _open_nofollow(path, flags, mode=0):
+    """Open `path` walking EVERY component with O_NOFOLLOW (dir_fd chain), so no symlink anywhere is followed.
+
+    Each directory on the way must be owned by root or the owner, and not writable by others unless sticky;
+    a final-component symlink fails with ELOOP. Returns the fd of the final component.
+    """
+    import stat as _s
+    if not os.path.isabs(path):
+        raise ValueError("path must be absolute")
+    parts = [p for p in path.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        raise ValueError("bad path")
+    ok = (0, _owner_uid())
+    dfd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for comp in parts[:-1]:
+            nfd = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+            os.close(dfd)
+            dfd = nfd
+            st = os.fstat(dfd)
+            if st.st_uid not in ok:
+                raise ValueError(f"directory {comp}: unexpected owner")
+            if st.st_mode & _s.S_IWOTH and not st.st_mode & _s.S_ISVTX:
+                raise ValueError(f"directory {comp}: world-writable")
+        return os.open(parts[-1], flags | os.O_NOFOLLOW, mode, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def read_owned(path, limit):
+    """Bytes of a user-tree file: no symlink in the path, regular file owned by the OWNER (checked on the fd)."""
+    import stat as _s
+    fd = _open_nofollow(path, os.O_RDONLY)
+    try:
+        st = os.fstat(fd)
+        if not _s.S_ISREG(st.st_mode) or st.st_uid != _owner_uid():
+            raise ValueError(f"{os.path.basename(path)}: not a regular file owned by {OWNER}")
+        if st.st_size > limit:
+            raise ValueError(f"{os.path.basename(path)}: over {limit} bytes")
+        chunks, total = [], 0
+        while True:
+            b = os.read(fd, min(1 << 20, limit + 1 - total))
+            if not b:
+                break
+            chunks.append(b)
+            total += len(b)
+            if total > limit:
+                raise ValueError(f"{os.path.basename(path)}: over {limit} bytes")
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def append_spool(line):
+    """Append ONE line to the existing spool. Never creates it: root must not own anything in the user's spool.
+
+    The open fd must be a regular file owned by the OWNER (a hardlink or swap to a root-owned file is refused,
+    a symlink anywhere in the path fails). One write; a short write is an error (the caller retries; drain-spool
+    dedupes exact lines, so a retry after a partial success cannot double-record).
+    """
+    import stat as _s
+    data = line.encode("utf-8")
+    if not data.endswith(b"\n") or data.count(b"\n") != 1:
+        raise ValueError("spool record must be exactly one line")
+    fd = _open_nofollow(SPOOL, os.O_WRONLY | os.O_APPEND)
+    try:
+        st = os.fstat(fd)
+        if not _s.S_ISREG(st.st_mode) or st.st_uid != _owner_uid():
+            raise ValueError("spool is not a regular file owned by " + OWNER)
+        if os.write(fd, data) != len(data):
+            raise OSError("short write to spool")
+    finally:
+        os.close(fd)
+
+
+def outbox_put(chg, nonce, line):
+    """Durable root-only copy of the record, written before any attempt on the user's spool."""
+    os.makedirs(OUTBOX, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(OUTBOX, f"{chg}.{nonce}.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        if os.write(fd, line.encode("utf-8")) != len(line.encode("utf-8")):
+            raise OSError("short write to outbox")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def flush_outbox():
+    """Move every outbox record into the spool; on success the outbox file goes to outbox/sent/. Never raises."""
+    try:
+        if not os.path.isdir(OUTBOX):
+            return
+        sent = os.path.join(OUTBOX, "sent")
+        os.makedirs(sent, mode=0o700, exist_ok=True)
+        for n in sorted(os.listdir(OUTBOX)):
+            if not n.endswith(".jsonl"):
+                continue
+            p = os.path.join(OUTBOX, n)
+            try:
+                with open(p, encoding="utf-8") as fh:
+                    line = fh.read()
+                append_spool(line)
+                os.rename(p, os.path.join(sent, n))
+                log(f"RECORD {n} appended to the spool")
+            except Exception as e:
+                log(f"RECORD {n} kept in outbox, retried next loop: {type(e).__name__}: {str(e)[:120]}")
+    except Exception as e:
+        log(f"outbox flush failed (retried next loop): {type(e).__name__}")
+
+
 def stat_is_link(st):
     import stat as _s
     return _s.S_ISLNK(st.st_mode)
@@ -472,10 +631,11 @@ def stat_is_link(st):
 def main():
     require_uv = "--require-uv" in sys.argv
     once = "--once" in sys.argv
-    for d in (GRANTED, PROCESSED, REJECTED):
+    for d in (GRANTED, PROCESSED, REJECTED, OUTBOX):
         os.makedirs(d, mode=0o755 if d == GRANTED else 0o700, exist_ok=True)
-    log(f"atlas-approval-verify start require_uv={require_uv} once={once}")
+    log(f"atlas-approval-verify start v3 require_uv={require_uv} once={once} proposals={PROPOSALS} spool={SPOOL}")
     while True:
+        flush_outbox()   # v3: records the spool could not take earlier (spool missing, drain mid-claim)
         try:
             names = sorted(os.listdir(INBOX)) if os.path.isdir(INBOX) else []
         except Exception as e:
