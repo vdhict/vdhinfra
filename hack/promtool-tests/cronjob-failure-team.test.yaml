@@ -1,0 +1,127 @@
+---
+# promtool unit tests for PrometheusRule cronjob-failure-team (wq-356).
+# Not deployed; kept outside kubernetes/ so `just validate` does not read it.
+#
+# Run from a scratch dir (annotations stripped; promtool 3.7.2 = live):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/observability/cronjob-failure-team/app/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/cronjob-failure-team.test.yaml .
+#   promtool test rules cronjob-failure-team.test.yaml
+# Mutation control: drop `keep_firing_for: 10m` from rules.yaml and T2 must
+# FAIL at 30m (a kube-state-metrics gap would resolve + re-push).
+#
+# Series step is 1m. Minute N = N*60 seconds.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1  mypka/school: run created 600 s, fails at minute 15, success stamp
+  #     4000 s appears at minute 60 -> pending at 20m, FIRING at 30m, kept
+  #     firing at 66m (keep_firing_for), resolved at 75m.
+  #     mypka/tennis: failed, never succeeded -> FIRES (second branch).
+  #     mypka/ortho: failed but suspended -> SILENT.
+  #     mypka/voetbal: only a *-shadow-* Job failed -> SILENT.
+  #     family-ai/family-cloud-lock (*/2): one failed run, success 2 min
+  #     later -> SILENT (for: 10m).
+  #     observability/argus-posture-scan: out of scope -> SILENT.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_created{namespace="mypka",job_name="school-1"}'
+        values: '600x120'
+      - series: 'kube_job_owner{namespace="mypka",job_name="school-1",owner_kind="CronJob",owner_name="school"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="mypka",job_name="school-1"}'
+        values: '0x14 1x105'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="school"}'
+        values: '100x59 4000x60'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="school"}'
+        values: '0x120'
+
+      - series: 'kube_job_created{namespace="mypka",job_name="tennis-1"}'
+        values: '600x120'
+      - series: 'kube_job_owner{namespace="mypka",job_name="tennis-1",owner_kind="CronJob",owner_name="tennis"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="mypka",job_name="tennis-1"}'
+        values: '0x14 1x105'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="tennis"}'
+        values: '0x120'
+
+      - series: 'kube_job_created{namespace="mypka",job_name="ortho-1"}'
+        values: '600x120'
+      - series: 'kube_job_owner{namespace="mypka",job_name="ortho-1",owner_kind="CronJob",owner_name="ortho"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="mypka",job_name="ortho-1"}'
+        values: '1x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="ortho"}'
+        values: '1x120'
+
+      - series: 'kube_job_created{namespace="mypka",job_name="voetbal-shadow-x"}'
+        values: '600x120'
+      - series: 'kube_job_owner{namespace="mypka",job_name="voetbal-shadow-x",owner_kind="CronJob",owner_name="voetbal"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="mypka",job_name="voetbal-shadow-x"}'
+        values: '1x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="voetbal"}'
+        values: '100x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="voetbal"}'
+        values: '0x120'
+
+      - series: 'kube_job_created{namespace="family-ai",job_name="family-cloud-lock-1"}'
+        values: '120x120'
+      - series: 'kube_job_owner{namespace="family-ai",job_name="family-cloud-lock-1",owner_kind="CronJob",owner_name="family-cloud-lock"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="family-ai",job_name="family-cloud-lock-1"}'
+        values: '0x2 1x117'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-cloud-lock"}'
+        values: '0x4 300x115'
+      - series: 'kube_cronjob_spec_suspend{namespace="family-ai",cronjob="family-cloud-lock"}'
+        values: '0x120'
+
+      - series: 'kube_job_created{namespace="observability",job_name="argus-posture-scan-1"}'
+        values: '600x120'
+      - series: 'kube_job_owner{namespace="observability",job_name="argus-posture-scan-1",owner_kind="CronJob",owner_name="argus-posture-scan"}'
+        values: '1x120'
+      - series: 'kube_job_status_failed{namespace="observability",job_name="argus-posture-scan-1"}'
+        values: '1x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="observability",cronjob="argus-posture-scan"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CronJobLastRunFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: CronJobLastRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: school}
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: tennis}
+      - eval_time: 66m
+        alertname: CronJobLastRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: school}
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: tennis}
+      - eval_time: 75m
+        alertname: CronJobLastRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: tennis}
+
+  # T2  kube-state-metrics restart: the failed run's series go stale for two
+  #     minutes at 29-30m while the alert is firing -> STILL FIRING at 30m
+  #     (keep_firing_for), no resolve + re-push.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_created{namespace="family-ai",job_name="huiswerk-refresh-1"}'
+        values: '60x28 stale stale 60x60'
+      - series: 'kube_job_owner{namespace="family-ai",job_name="huiswerk-refresh-1",owner_kind="CronJob",owner_name="huiswerk-refresh"}'
+        values: '1x90'
+      - series: 'kube_job_status_failed{namespace="family-ai",job_name="huiswerk-refresh-1"}'
+        values: '1x90'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="huiswerk-refresh"}'
+        values: '10x90'
+      - series: 'kube_cronjob_spec_suspend{namespace="family-ai",cronjob="huiswerk-refresh"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CronJobLastRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: family-ai, cronjob: huiswerk-refresh}

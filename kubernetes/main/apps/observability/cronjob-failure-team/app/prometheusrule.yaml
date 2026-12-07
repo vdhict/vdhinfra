@@ -1,0 +1,91 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# CronJob last run failed -> team ntfy (wq-356, tsk-2026-10-30-125).
+#
+# Story: "did the newest run of a family-facing CronJob fail, and has nothing
+# succeeded since?" Before this, such a failure only made a silent card:
+# KubeJobFailed (dedup, 7d58d64b) and MypkaJobFailed are severity warning and
+# land on the card receiver, so nobody was pushed. This alert carries
+# component=cronjob-failure, which joins the team route in
+# alertmanager-secret.yaml: ntfy pka-team p3 07-23, p1 (silent) 23-07
+# (AGR-074), never HA, never the owner "alerts" topic, never a card. The
+# existing card alerts stay, so the board record is unchanged.
+#
+# Scope: namespaces mypka, family-ai, ha-zones (ha-zones is not live yet; it
+# is covered the moment its CronJob is unsuspended). Same signal as
+# MypkaJobFailed (mypka-wires-alerts): the newest failed non-shadow Job of a
+# CronJob is newer than the CronJob's last success, so the alert resolves on
+# the next successful run instead of firing for the 7 d a failed Job is kept.
+# Suspended CronJobs are silent. Manual Jobs (no CronJob owner) are ignored.
+#
+# for: 10m, so a */2 or */5 CronJob needs more than one failed run in a row.
+# keep_firing_for: 10m bridges kube-state-metrics restarts (the backtest saw a
+# 2 min gap on 2026-11-24 that would otherwise resolve + re-push).
+#
+# Backtest 2026-11-23T10:44Z..2026-12-07T10:34Z (14 d, step 1m): one
+# incident, mypka/ortho (13 failed runs, 0 successes, until it was suspended
+# 12-03); 0 hits in family-ai (0 failed Jobs in 14 d) and ha-zones (no Jobs).
+#
+# Flux postBuild substitution is disabled on this object because
+# label_replace uses "$1".
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cronjob-failure-team
+  labels:
+    app.kubernetes.io/name: cronjob-failure-team
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  groups:
+    - name: cronjob-failure-team
+      interval: 1m
+      rules:
+        # Creation time of the newest failed (non-shadow) Job per owning
+        # CronJob. One series per CronJob in scope (17 today). Own record
+        # name: namespace_cronjob:kube_job_failed_created_timestamp:max is
+        # the mypka-only record of mypka-wires-alerts (teamregie-flows uses it).
+        - record: namespace_cronjob:kube_job_failed_created_timestamp_team:max
+          expr: |
+            max by (namespace, cronjob) (
+              label_replace(
+                (
+                  kube_job_created{namespace=~"mypka|family-ai|ha-zones", job_name!~".*-shadow-.*"}
+                  * on(namespace, job_name) group_left(owner_name)
+                  kube_job_owner{namespace=~"mypka|family-ai|ha-zones", owner_kind="CronJob"}
+                )
+                and on(namespace, job_name)
+                (kube_job_status_failed{namespace=~"mypka|family-ai|ha-zones"} > 0),
+                "cronjob", "$1", "owner_name", "(.+)"
+              )
+            )
+        - alert: CronJobLastRunFailed
+          expr: |
+            (
+              namespace_cronjob:kube_job_failed_created_timestamp_team:max
+              > on(namespace, cronjob)
+              max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace=~"mypka|family-ai|ha-zones"})
+              or on(namespace, cronjob)
+              (
+                namespace_cronjob:kube_job_failed_created_timestamp_team:max
+                unless on(namespace, cronjob)
+                kube_cronjob_status_last_successful_time{namespace=~"mypka|family-ai|ha-zones"}
+              )
+            )
+            and on(namespace, cronjob)
+            (max by (namespace, cronjob) (kube_cronjob_spec_suspend{namespace=~"mypka|family-ai|ha-zones"}) == 0)
+          for: 10m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+            component: cronjob-failure
+          annotations:
+            summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }}: last run failed"
+            description: |
+              The newest Job of CronJob {{ $labels.namespace }}/{{ $labels.cronjob }}
+              failed and nothing has succeeded since. Newest Job:
+              `kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp`,
+              then `kubectl -n {{ $labels.namespace }} logs job/<newest>`.
+              Resolves on the next successful run. Rollback: suspend the
+              CronJob (that also silences this alert).
