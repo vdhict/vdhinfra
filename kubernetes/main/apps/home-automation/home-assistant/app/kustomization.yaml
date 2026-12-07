@@ -8,5 +8,6 @@ resources:
   - ./externalsecret-prometheus.yaml
   - ./servicemonitor.yaml
   - ./prometheusrule-energy.yaml
+  - ./prometheusrule-afval.yaml
 components:
   - ../../../../components/volsync

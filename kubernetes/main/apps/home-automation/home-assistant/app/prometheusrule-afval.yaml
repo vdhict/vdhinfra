@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# Afvalkalender bron verouderd (chg-2026-12-07-008, tsk-2026-10-30-125).
+# HA's binary_sensor.afval_bron_verouderd (package afvalkalender) goes on after
+# 36 h without a SUCCESSFUL Afvalbeheer fetch (Last_successful_update > 30 h,
+# plus delay_on 6 h), when the source is missing, or when it still shows a past
+# pickup date. HA exports it via the prometheus filter in configuration.yaml.
+# component=afvalkalender routes to the team ntfy: p3 by day, p1 silent at
+# night (AGR-074; alertmanager-secret). Never HA, never the owner topic.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: afvalkalender-bron
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: afvalkalender-bron
+      interval: 1m
+      rules:
+        - alert: AfvalBronVerouderd
+          expr: |
+            max(hass_binary_sensor_state{entity="binary_sensor.afval_bron_verouderd"}) == 1
+          for: 5m
+          labels:
+            severity: warning
+            component: afvalkalender
+          annotations:
+            summary: "Afvalkalender: waste-calendar source stale (no successful fetch for 36+ h, or missing/past data)"
+            description: |
+              binary_sensor.afval_bron_verouderd is on. Check sensor.afval_bron_leeftijd
+              (hours since Afvalbeheer's last successful fetch) and the attributes
+              Last_update_success / Last_successful_update / Sort_date on sensor.gft
+              and sensor.papier. While stale, the kitchen-tablet overlay may show
+              no or wrong text. Runbook: card tsk-2026-10-30-125.

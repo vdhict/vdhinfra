@@ -1,0 +1,49 @@
+---
+# promtool unit tests for PrometheusRule afvalkalender-bron (chg-2026-12-07-008, tsk-2026-10-30-125).
+# Not deployed; kept outside kubernetes/ so `just validate` does not read it.
+#
+# Run from a scratch dir (annotations stripped; promtool = live Prometheus image):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/home-automation/home-assistant/app/prometheusrule-afval.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/afvalkalender-bron.test.yaml .
+#   promtool test rules afvalkalender-bron.test.yaml
+# Mutation control: change the entity in rules.yaml and T1 must FAIL at 12m.
+#
+# Series step is 1m.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1  stale: HA's binary sensor goes on at minute 5 -> pending at 8m, FIRING at 12m
+  #     with the routing labels (component=afvalkalender -> team ntfy).
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.afval_bron_verouderd",friendly_name="Afval bron verouderd"}'
+        values: '0x5 1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AfvalBronVerouderd
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: AfvalBronVerouderd
+        exp_alerts:
+          - exp_labels: {severity: warning, component: afvalkalender}
+  # T2  fresh (the measured state on 2026-12-07): off -> never fires.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.afval_bron_verouderd"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AfvalBronVerouderd
+        exp_alerts: []
+  # T3  3-minute blip -> no alert (for: 5m).
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.afval_bron_verouderd"}'
+        values: '0x5 1x3 0x10'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: AfvalBronVerouderd
+        exp_alerts: []
