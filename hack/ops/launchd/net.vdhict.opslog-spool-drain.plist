@@ -5,14 +5,22 @@
      onto main through the ops-log worktree. Silent: output only to the log file, nothing else.
      Install: cp to ~/Library/LaunchAgents/ ; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.vdhict.opslog-spool-drain.plist
      Rollback: launchctl bootout gui/$(id -u)/net.vdhict.opslog-spool-drain ; mv the plist to ~/Library/LaunchAgents.retired/
-     (the spool keeps filling; nothing is lost, the next drain run picks it all up). -->
+     (the spool keeps filling; nothing is lost, the next drain run picks it all up).
+     wq-364 (2026-12-07): after the drain, the worktree is fetched and fast-forwarded to origin/main (only when its
+     log files are clean; queued local commits make the ff a no-op), so readers of
+     vdhinfra-opslog/ops/changes.jsonl (chase-c1, blocker-check) see new lines within 15 min without a manual pull. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>net.vdhict.opslog-spool-drain</string>
   <key>ProgramArguments</key><array>
     <string>/bin/bash</string>
-    <string>/Users/sheijden/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh</string>
-    <string>drain-spool</string>
+    <string>-c</string>
+    <string>W=/Users/sheijden/Code/homelab-migration/vdhinfra-opslog
+/bin/bash "$W/hack/ops/opslog.sh" drain-spool; rc=$?
+if [ -z "$(git -C "$W" status --porcelain -- ops/changes.jsonl ops/incidents.jsonl)" ] &amp;&amp; git -C "$W" fetch -q origin +refs/heads/main:refs/remotes/origin/main; then
+  git -C "$W" merge -q --ff-only refs/remotes/origin/main || echo "opslog-ff: $(date -u +%FT%TZ) not fast-forwardable (queued local commits); left for the next opslog run"
+fi
+exit $rc</string>
   </array>
   <key>EnvironmentVariables</key><dict>
     <key>PATH</key><string>/opt/homebrew/bin:/Users/sheijden/.local/share/mise/installs/gitleaks/latest:/Users/sheijden/.local/share/mise/shims:/usr/bin:/bin:/usr/sbin:/sbin</string>

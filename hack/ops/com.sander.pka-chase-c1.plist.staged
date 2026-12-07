@@ -16,7 +16,7 @@
     <key>C1_EXCHANGE_URL</key><string>ssh://git@forge-ssh.bluejungle.net/VDHICT/atlas-ops-export.git</string>
     <key>C1_KEY</key><string>/Users/sheijden/.ssh/forge_atlas_ops_export</string>
     <key>C1_HOST_ALIAS</key><string>forge-ssh.bluejungle.net</string>
-    <key>C1_CHANGES</key><string>/Users/sheijden/Code/homelab-migration/vdhinfra/ops/changes.jsonl</string>
+    <key>C1_CHANGES</key><string>/Users/sheijden/Code/homelab-migration/vdhinfra-opslog/ops/changes.jsonl</string>
     <key>C1_HOOK</key><string>/Users/sheijden/mypka-larry/vault/.claude/hooks/atlas-changes-since.py</string>
     <key>C1_TERMS</key><string>/Users/sheijden/.config/pka-chase/v2/client-terms.sha256</string>
   </dict>
