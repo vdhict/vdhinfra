@@ -11,3 +11,4 @@ resources:
   - ./network-policies/install.yaml
   - ./vikunja/install.yaml
   - ./vikunja-sync/install.yaml
+  - ./intent-drain/install.yaml

@@ -202,3 +202,50 @@ data:
                 deploy/zigbee2mqtt`. If it is still silent, restart only the
                 Zigbee chip from the SLZB web page. Query:
                 sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+.` [20m]))
+  intent-queue.yaml: |
+    groups:
+      - name: intent-queue
+        rules:
+          # intent-drain (wq-362, design docs/design/intent-queue-drain-in-cluster-20261207.md).
+          # Input: the ONE summary line per run, `"event":"summary"`, counts only (Argus C4).
+          # The per-item dead_letter lines carry intent ids; no rule and no annotation reads them.
+          # last_over_time is per stream and each run is a new pod: the 10m window spans at most
+          # two runs (schedule */5), and max() takes the newest reading across them.
+          # While DRY_RUN=1, dead_lettered means "would be dead-lettered": the 24 h dry run must
+          # show 0, or each one explained by cause (dead_lettered_by_cause_*).
+          # Routing: component=intent-queue -> ntfy pka-team, p3 by day, p1 (silent) by night.
+          - alert: IntentQueueDeadLetter
+            expr: |
+              max(last_over_time(
+                {namespace="vikunja", container="drain"} |= `"event":"summary"` | json
+                  | unwrap dead_lettered [10m]
+              )) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: intent-queue
+            annotations:
+              summary: "intent-drain: {{ $value }} intent(s) dead-lettered in the last run"
+              description: |
+                The drain found intents it cannot ack (closed cause list: name, frontmatter,
+                too-large, symlink, orphan-audio, audio-missing, conflict). A "conflict" is an id
+                that came back with different bytes than when it was acked (Argus C2). Counts by
+                cause: {namespace="vikunja", container="drain"} |= `"event":"summary"` | json
+                Do not read intent content to diagnose; the cause is enough.
+          - alert: IntentQueueOld
+            # 26 h: the applier (MacBook, route a) is not running, not the drain.
+            expr: |
+              max(last_over_time(
+                {namespace="vikunja", container="drain"} |= `"event":"summary"` | json
+                  | unwrap oldest_pending_s [10m]
+              )) > 93600
+            for: 15m
+            labels:
+              severity: warning
+              component: intent-queue
+            annotations:
+              summary: "intent queue: oldest pending intent is older than 26 h"
+              description: |
+                Pending intents have not been applied for over a day. The drain is not at fault:
+                the applier (bord-drain on the MacBook) has not run. Nothing is lost; the intents
+                wait in mypka/vikunja-intents.

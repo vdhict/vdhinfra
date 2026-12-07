@@ -11,6 +11,8 @@
 #   vikunja-sync   in:  nothing
 #                  out: vikunja pod 3456, Forgejo pod (devtools) 2222,
 #                       DNS (two names). vikunja also admits it on 3456.
+#   intent-drain   in:  nothing
+#                  out: Forgejo pod (devtools) 2222, DNS (one name; wq-362)
 #
 # There is deliberately NO egress to envoy-internal (172.16.2.241 or its
 # pods): that path lets a pod reach every internal hostname by SNI/Host
@@ -25,3 +27,4 @@ resources:
   - ./vikunja.yaml
   - ./volsync-mover.yaml
   - ./vikunja-sync.yaml
+  - ./intent-drain.yaml

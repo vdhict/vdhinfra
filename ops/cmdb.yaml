@@ -416,6 +416,16 @@ components:
     group: devtools
     sla_tier: ops-only
     health_source: k8s://hr/devtools/forgejo
+  mypka.intent-drain:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "CronJob vikunja/intent-drain (wq-362, chg-2026-12-07-002; design docs/design/intent-queue-drain-in-cluster-20261207.md, Argus GO with conditions 2026-12-07). Custodian of the owner's Vikunja intent queue mypka/vikunja-intents: validates, acks by vault ledger NAME (from mypka/vault-tasks), dead-letters, measures; never writes the vault. State = acked/index (id + sha256, permanent) inside the queue repo, no PVC. Shipped DRY_RUN=1, hard-guarded (exit 78 without ACK_ENABLED) until Argus C1 (MacBook applier reconcile) and C3 (Forgejo branch/tag protection on vikunja-intents) are met. KEYS: reuses the vikunja-sync deploy keys (1Password item vikunja-sync, fields vault_tasks_key READ + intents_key WRITE, Argus F4): no separate revocation (revoking stops the sync too) and Forgejo logs cannot tell drain from sync; split to own keys at the next rotation. TRUST: the ack authority (vault-tasks) is pushed from uid 501 on the Mini (Argus F1). NETWORK: CNP intent-drain egress = Forgejo pod 2222 + kube-dns for one name; when devtools gets its default-deny (sec-03) it MUST allow ingress from app.kubernetes.io/name=intent-drain on 2222. Mounts vikunja-sync-code (vault_core.py, known_hosts). Logs: one counts-only summary line per run; intent ids only in per-item dead_letter events."
+    depends_on: [k8s.devtools.forgejo, k8s.secrets.external-secrets]
+    sensitive: true
+    tier: 5
+    group: mypka
+    sla_tier: ops-only
+    health_source: k8s://cronjob/vikunja/intent-drain
 
   # ── Home Assistant + automations ─────────────────────────────────────
   ha.pod:

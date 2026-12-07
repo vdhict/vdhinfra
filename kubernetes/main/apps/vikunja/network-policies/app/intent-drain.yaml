@@ -1,0 +1,39 @@
+---
+# intent-drain (wq-362): NO ingress (default-deny keeps it closed). Egress to exactly two things:
+#   1. the Forgejo pod in devtools, TCP 2222 (behind Service forgejo-ssh 22 -> 2222; Cilium
+#      enforces after service translation, see vikunja-sync.yaml);
+#   2. kube-dns, for exactly ONE name: forgejo-ssh.devtools.svc.cluster.local. Every other name
+#      answers REFUSED; each drain run tests that (Argus C5, DNS_DENIED in the CronJob).
+# Unlike the sync: no Vikunja pod and no Vikunja DNS name (Argus C5). No internet, no
+# envoy-internal, no API server (no SA token, no RBAC).
+#
+# devtools has NO network policy today (sec-03 default-deny still owed). When it gets one, it
+# MUST allow ingress from this pod on 2222 (CMDB mypka.intent-drain).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: intent-drain
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: intent-drain
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: devtools
+            app.kubernetes.io/name: forgejo
+            app.kubernetes.io/instance: forgejo
+      toPorts:
+        - ports: [{port: "2222", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: forgejo-ssh.devtools.svc.cluster.local

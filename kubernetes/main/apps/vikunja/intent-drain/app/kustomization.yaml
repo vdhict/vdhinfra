@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# intent-drain (wq-362). NO image build: the vendor image python:3.13.15-bookworm (same digest as
+# vikunja-sync) runs code from the plain ConfigMap intent-drain-code. The intent contract and the
+# Forgejo host-key pin are NOT copied here: the CronJob mounts them from vikunja-sync-code.
+# Tests (synthetic data only): python3 -I hack/intent-drain/test_intent_drain.py
+#
+# No PVC (Argus C5). The only state is acked/index inside mypka/vikunja-intents itself (Argus C2).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./serviceaccount.yaml
+  - ./externalsecret.yaml
+  - ./cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: intent-drain-code
+    files:
+      - ./code/intent_drain.py
+      - ./code/run.sh
+generatorOptions:
+  # Fixed name: every run is a new pod, so a code change is picked up by the next Job.
+  disableNameSuffixHash: true
+  annotations:
+    # REQUIRED: run.sh contains ${VAULT_TASKS_URL:?}; Flux postBuild must not substitute it.
+    kustomize.toolkit.fluxcd.io/substitute: disabled

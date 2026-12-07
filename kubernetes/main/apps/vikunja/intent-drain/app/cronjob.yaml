@@ -1,0 +1,106 @@
+---
+# intent-drain (wq-362, chg-2026-12-07-002). Every 5 minutes, offset from vikunja-sync (2-59/5):
+# a clone of mypka/vikunja-intents and a depth-1 clone of mypka/vault-tasks (ledger names), then
+# intent_drain.py validates, plans acks / duplicates / conflicts / dead letters, checks the
+# invariant and prints ONE summary line of counts (Argus C4). It never writes the vault.
+#
+# DRY_RUN=1 and NO ACK_ENABLED: the code refuses anything else (exit 78). Every move happens only
+# in the pod's throwaway clone; nothing is committed or pushed. ACK_ENABLED is added only after
+# Argus C1 (MacBook applier reconcile) and C3 (Forgejo branch/tag protection) are met and read back.
+#
+# Same pod hardening as vikunja-sync: uid 65534, read-only root, no capabilities, seccomp
+# RuntimeDefault, keys copied to a memory tmpfs, no SA token. NO state PVC (Argus C5).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/v1/cronjob.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intent-drain
+spec:
+  schedule: "2-59/5 * * * *"
+  timeZone: Europe/Amsterdam
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0                # the next run, 5 min later, is the retry
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: intent-drain
+        spec:
+          serviceAccountName: intent-drain
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: drain
+              image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
+              command: ["/bin/sh", "/srv/drain/run.sh"]
+              env:
+                - {name: HOME, value: /work}
+                - {name: TZ, value: Europe/Amsterdam}
+                - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+                - {name: PYTHONUNBUFFERED, value: "1"}
+                - {name: GIT_CONFIG_NOSYSTEM, value: "1"}
+                - {name: INTENT_SHARED_CODE, value: /srv/shared}
+                - {name: DRY_RUN, value: "1"}
+                # Argus C5, checked by every run before it touches the queue: the allowed name
+                # must resolve, these must answer REFUSED (exit 5 otherwise).
+                - {name: DNS_ALLOWED, value: forgejo-ssh.devtools.svc.cluster.local}
+                - {name: DNS_DENIED, value: "vikunja.vikunja.svc.cluster.local,kubernetes.default.svc.cluster.local,example.com"}
+                - {name: VAULT_TASKS_URL, value: "ssh://git@forgejo-ssh.devtools.svc.cluster.local:22/mypka/vault-tasks.git"}
+                - {name: INTENTS_URL, value: "ssh://git@forgejo-ssh.devtools.svc.cluster.local:22/mypka/vikunja-intents.git"}
+              resources:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                privileged: false
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: code, mountPath: /srv/drain, readOnly: true}
+                - {name: shared, mountPath: /srv/shared, readOnly: true}
+                - {name: secrets, mountPath: /secrets, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: code
+              configMap:
+                name: intent-drain-code
+                defaultMode: 0444
+            # The intent contract + host-key pin, shared with vikunja-sync (never copied).
+            - name: shared
+              configMap:
+                name: vikunja-sync-code
+                defaultMode: 0444
+                items:
+                  - {key: vault_core.py, path: vault_core.py}
+                  - {key: rebuild_index.py, path: rebuild_index.py}
+                  - {key: known_hosts, path: known_hosts}
+            - name: secrets
+              secret:
+                secretName: intent-drain
+                defaultMode: 0440
+                items:
+                  - {key: vault_tasks_key, path: vault_tasks_key}
+                  - {key: intents_key, path: intents_key}
+            - name: work
+              emptyDir: {sizeLimit: 256Mi}
+            - name: tmp           # the keys' working copies: RAM only
+              emptyDir: {medium: Memory, sizeLimit: 64Mi}

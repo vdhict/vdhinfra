@@ -1,0 +1,56 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# intent-drain Job health (design "Failure and alerts"). severity warning + component intent-queue
+# -> Alertmanager route to team ntfy pka-team: p3 07-23, p1 (silent) 23-07 (AGR-074).
+# The queue-content alerts (dead letters, old pending) are Loki ruler rules in
+# observability/loki/app/loki-rules.yaml, on the summary line.
+# Both fire only while the CronJob exists AND is not suspended (same guard as vikunja-sync).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: intent-drain
+spec:
+  groups:
+    - name: intent-drain
+      interval: 1m
+      rules:
+        - alert: IntentDrainStale
+          expr: |
+            (
+              (time() - kube_cronjob_status_last_successful_time{namespace="vikunja", cronjob="intent-drain"}) > 1800
+              or
+              (absent(kube_cronjob_status_last_successful_time{namespace="vikunja", cronjob="intent-drain"}) * 0 + 1)
+            )
+            and on() (max(kube_cronjob_spec_suspend{namespace="vikunja", cronjob="intent-drain"}) == 0)
+          for: 10m
+          labels:
+            severity: warning
+            component: intent-queue
+          annotations:
+            summary: "intent-drain: no successful run for 30+ minutes"
+            description: |
+              The intent queue drain has not completed for 30+ minutes. Intents are not lost: they
+              stay pending in mypka/vikunja-intents. Read only the summary line of the last Job
+              (`kubectl -n vikunja logs job/<latest> | grep '"event":"summary"'`); it holds counts only.
+        - alert: IntentDrainFailing
+          expr: |
+            (
+              count(count by (job_name) (kube_job_status_failed{namespace="vikunja", job_name=~"intent-drain-[0-9]+"} > 0)) >= 3
+            )
+            and on()
+            (
+              (time() - max(kube_cronjob_status_last_successful_time{namespace="vikunja", cronjob="intent-drain"})) > 900
+            )
+            and on() (max(kube_cronjob_spec_suspend{namespace="vikunja", cronjob="intent-drain"}) == 0)
+          for: 1m
+          labels:
+            severity: warning
+            component: intent-queue
+          annotations:
+            summary: "intent-drain: 3 failed runs in a row"
+            description: |
+              Exit 3 = INVARIANT: the planned change would have lost an unapplied intent, so nothing
+              was pushed; suspend the CronJob and investigate. Exit 5 = the DNS guard found the egress
+              policy not as expected (a name other than forgejo-ssh resolved). Exit 78 = config
+              (key missing, or DRY_RUN off without ACK_ENABLED). Exit 4 = push failed.
+              Rollback: suspend the CronJob in git; pending intents stay in mypka/vikunja-intents.
