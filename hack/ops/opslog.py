@@ -157,6 +157,10 @@ def push(run, committed):
 #   3. commits as the bot ("Atlas ops-log"), pushes via push() (C3/C5), then reads origin/main back: only when EVERY
 #      pending line is on origin/main are the pending files moved to drained-<ts>.jsonl (mv, never rm).
 #   On any failure the pending files stay and the next run retries them; a re-run is idempotent (dedupe).
+#   wq-368: the root approval verifier (v3) also appends `approved`/`rejected` records here, into the user-owned inode
+#   (it never creates the file) and re-sends a record until its write completed, so an exact duplicate is normal and
+#   deduped. Its lines get the same checks as any other (chg on main, actor, term fence, gitleaks). A spool or
+#   pending file that is a symlink or not owned by this user stops the drain (exit 6) with the spool kept.
 #   drain-spool [--dry-run]     exit 0 drained/nothing to do, 4 queued/refused, 2 setup, 5 scan, 6 bad line, 7 actor.
 SPOOL = os.environ.get("OPSLOG_SPOOL") or os.path.expanduser("~/.local/state/opslog-spool")
 _CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
@@ -171,9 +175,18 @@ def _ensure_spool():
     d = os.path.join(SPOOL, "ops")
     os.makedirs(d, mode=0o700, exist_ok=True)
     f = os.path.join(d, "changes.jsonl")
-    if not os.path.exists(f):
+    if not os.path.lexists(f):
         os.close(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     return d, f
+
+
+def _own_regular(path):
+    """wq-368: the root approval verifier appends into the spool too (it never creates it). Every spool file read or
+    linked here must be a regular file, not a symlink, owned by this user; anything else stops with the spool kept."""
+    import stat
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+        stop(6, f"{os.path.basename(path)} in the spool is not a regular file owned by this user; spool kept")
 
 
 def _claim(d, f):
@@ -212,6 +225,7 @@ def _term_fence(new):
 def drain_spool(args):
     dry = "--dry-run" in args
     d, f = _ensure_spool()
+    _own_regular(f)
     if not dry:
         _claim(d, f)
     files = sorted(os.path.join(d, n) for n in os.listdir(d) if n.startswith("pending-") and n.endswith(".jsonl"))
@@ -219,6 +233,7 @@ def drain_spool(args):
         files.append(f)
     pending = []
     for pf in files:
+        _own_regular(pf)
         with open(pf, encoding="utf-8") as fh:
             for line in fh.read().splitlines():
                 if line.strip() and line + "\n" not in pending:

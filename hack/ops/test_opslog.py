@@ -396,6 +396,41 @@ class TestDrainSpool(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(self.files("pending-"), [])
 
+    def test_verifier_record_drained_and_resend_deduped(self):
+        # wq-368: the shape the root verifier v3 writes (json.dumps sort_keys, default separators), sent twice.
+        ev = {"actor": "user", "chg": "chg-2026-12-01-002", "event": "approved",
+              "payload": {"approved_by": "user", "scope": "this_change_only", "method": "ssh-sig", "nonce": "0" * 32,
+                          "proposal_sha256": "1" * 64, "approval_sha256": "2" * 64, "signer_key": "SHA256:test",
+                          "sk_flags": 5, "uv_set": True,
+                          "authority": "grant record at /usr/local/var/atlas-approval/granted/x.json \u2014 this log "
+                                       "line is a RECORD, not the authority"},
+              "resource": "", "risk": "", "ts": "2026-12-07T00:00:00Z"}
+        rec = json.dumps(ev, sort_keys=True) + "\n"
+        self.sf.write_text(rec + rec)
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count(rec), 1)
+        main1 = self.head(self.origin, "main")
+        self.sf.write_text(rec)                                                # outbox re-send after a drain
+        self.assertEqual(self.drain().returncode, 0)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+
+    def test_symlinked_or_foreign_spool_stops(self):
+        other = self.t / "other.jsonl"
+        other.write_text(line("chg-2026-12-01-001", "executed", step="x"))
+        os.replace(self.sf, self.t / "spool-real")
+        os.symlink(other, self.sf)
+        main1 = self.head(self.origin, "main")
+        p = self.drain()
+        self.assertEqual(p.returncode, 6, p.stderr)
+        self.assertIn("not a regular file owned by this user", p.stderr)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+        os.replace(self.sf, self.t / "old-link")
+        os.replace(self.t / "spool-real", self.sf)
+        os.symlink(other, self.sf.parent / "pending-20261207T000000000000Z.jsonl")
+        self.assertEqual(self.drain().returncode, 6)
+        self.assertEqual(self.head(self.origin, "main"), main1)
+
     def test_offline_kept_then_drained(self):
         sh("git", "remote", "set-url", "origin", str(self.t / "nowhere.git"), cwd=self.C)
         a = line("chg-2026-12-01-001", "executed", step="waker")

@@ -56,6 +56,27 @@ the `bio` key sets the user-verification bit. `allowed_signers` has no
 `verify-required` option, so ssh-keygen cannot enforce it for us; the verifier
 parses the flags byte itself and records it.
 
+## v3: where the log is read and written (wq-368)
+
+Nobody pushes from the main checkout any more, so v3 stops using it:
+
+- **Proposals** are read from the ops-log worktree,
+  `~/Code/homelab-migration/vdhinfra-opslog/ops/changes.jsonl`, which follows main within 15 min. The file is
+  opened once, with no symlink anywhere in the path and the owner checked on every fd. The proposal hash and the
+  "already decided" check use that one snapshot.
+- **Records** (`approved`/`rejected`) go first to a root-only outbox,
+  `/usr/local/var/atlas-approval/outbox/`. They are then appended to the opslog spool,
+  `~/.local/state/opslog-spool/ops/changes.jsonl`, which `opslog.sh drain-spool` pushes to main every 15 min.
+  The verifier never creates the spool file. The open fd must be a user-owned regular file, and a record leaves the
+  outbox only after a complete write. A re-send is an exact duplicate, which drain-spool dedupes.
+- **Already decided** also counts the verifier's own grants and outbox records, because the log lags main.
+- **Signer side:** `changes_path` in `~/.config/pka-approve/config.toml` on every signing machine must point at
+  the same worktree file. A mismatch fails closed with a hash mismatch.
+
+Tests: `tests/test_handle.py`, `tests/test_key_policy.py`, `tests/test_spool_v3.py`, and
+`tests/e2e_drain_dryrun.py`. The last one is the full path into a test bare repo. Install with
+`INSTALL-v3-for-sander.sh`, after the Argus review.
+
 ## The honest limit
 
 A signature binds Sander's consent to **Atlas's description** of a change, not to
