@@ -1,0 +1,103 @@
+# promtool unit tests for the unifi-gateway group of PrometheusRule unifi-ap-health
+# (wq-263, chg-2026-12-08-004). Not deployed; kept outside kubernetes/.
+#
+# Run from a scratch dir (annotations stripped; promtool 3.7.2 = live):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/observability/unifi-exporter/app/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/unifi-gateway.test.yaml .
+#   promtool test rules unifi-gateway.test.yaml
+#
+# Minute 0 = 00:30Z of the day. The first 61 values of T1-T3 are the real
+# per-minute max(unifi_gateway_uptime_seconds) from Prometheus.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1  2026-12-03: UDM down 00:57Z (exporter holds the last value), first poll
+  #     after boot at 01:12Z (minute 42) reads 795 s. Quiet before, FIRING at
+  #     01:12Z, still firing at 09:50Z (so the 07:00 local day route sends it),
+  #     resolved once uptime passes 9 h. Two pods in a row (pod restart at
+  #     minute 50) must not matter: the rule aggregates without pod/instance.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_gateway_uptime_seconds{job="observability/unifi-exporter",instance="10.42.4.26:9100",pod="unifi-exporter-a"}'
+        values: '689593 689660 689724 689785 689850 689911 689944 690033 690084 690162 690223 690286 690349 690406 690469 690533 690597 690658 690722 690722 690784 690835 690886 690976 691037 691096 691160 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 691221 795 846 938 1001 1064 1104 1189 1251 1312 stale'
+      - series: 'unifi_gateway_uptime_seconds{job="observability/unifi-exporter",instance="10.42.1.7:9100",pod="unifi-exporter-b"}'
+        values: '_x50 1374 1438 1438 1502 1565 1625 1691 1755 1815 1875 1875+60x540'
+    alert_rule_test:
+      - {alertname: UnifiGatewayRebooted, eval_time: 41m, exp_alerts: []}
+      - alertname: UnifiGatewayRebooted
+        eval_time: 42m
+        exp_alerts:
+          - exp_labels: {severity: warning, component: unifi-gateway, job: observability/unifi-exporter}
+      - alertname: UnifiGatewayRebooted
+        eval_time: 560m
+        exp_alerts:
+          - exp_labels: {severity: warning, component: unifi-gateway, job: observability/unifi-exporter}
+      - {alertname: UnifiGatewayRebooted, eval_time: 600m, exp_alerts: []}
+
+  # T2  2026-11-25: same pattern, first poll after boot at 01:10Z (minute 40), 806 s.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_gateway_uptime_seconds{job="observability/unifi-exporter",instance="10.42.4.26:9100",pod="unifi-exporter-a"}'
+        values: '1641788 1641855 1641920 1641978 1642047 1642108 1642169 1642239 1642301 1642367 1642430 1642495 1642545 1642606 1642680 1642742 1642805 1642868 1642868 1642929 1642986 1643057 1643095 1643162 1643248 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 1643310 806 864 930 995 1056 1120 1183 1250 1304 1304 1375 1443 1507 1567 1628 1690 1751 1813 1874 1937 2001'
+    alert_rule_test:
+      - {alertname: UnifiGatewayRebooted, eval_time: 39m, exp_alerts: []}
+      - alertname: UnifiGatewayRebooted
+        eval_time: 40m
+        exp_alerts:
+          - exp_labels: {severity: warning, component: unifi-gateway, job: observability/unifi-exporter}
+
+  # T3  2026-12-05 01:10Z (minute 40): stat/health answered without
+  #     gw_system-stats, uptime read 0 for one poll while the UDM was up. The
+  #     replaced rule fired on this; the new one stays SILENT throughout.
+  #     Plus an exporter pod restart without a reboot: SILENT.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_gateway_uptime_seconds{job="observability/unifi-exporter",instance="10.42.4.26:9100",pod="unifi-exporter-a"}'
+        values: '171120 171120 171178 171218 171310 171373 171434 171497 171560 171623 171687 171748 171809 171844 171935 171995 172058 172119 172180 172245 172296 172365 172431 172495 172557 172620 172620 172683 172744 172806 172866 172911 172972 173056 173117 173178 173242 173303 173368 173429 0 173557 173618 173678 173740 173799 173839 173929 173994 174059 174059 174099 174159 174253 174315 174380 174443 174505 174560 174625 174693 stale'
+      - series: 'unifi_gateway_uptime_seconds{job="observability/unifi-exporter",instance="10.42.2.9:9100",pod="unifi-exporter-c"}'
+        values: '_x61 174753+60x60'
+    alert_rule_test:
+      - {alertname: UnifiGatewayRebooted, eval_time: 40m, exp_alerts: []}
+      - {alertname: UnifiGatewayRebooted, eval_time: 41m, exp_alerts: []}
+      - {alertname: UnifiGatewayRebooted, eval_time: 55m, exp_alerts: []}
+      - {alertname: UnifiGatewayRebooted, eval_time: 65m, exp_alerts: []}
+      - {alertname: UnifiGatewayRebooted, eval_time: 120m, exp_alerts: []}
+
+  # T4  controller update 11.1.61 -> 11.1.70 at 50 h (minute 3000; an
+  #     exporter pod restart at 20 h on the way). FIRING for the new version
+  #     only, from 50 h until 70 h; never for 11.1.61; quiet before.
+  - interval: 10m
+    input_series:
+      - series: 'unifi_controller_version_info{job="observability/unifi-exporter",pod="unifi-exporter-a",version="11.1.61"}'
+        values: '1x119 stale'
+      - series: 'unifi_controller_version_info{job="observability/unifi-exporter",pod="unifi-exporter-b",version="11.1.61"}'
+        values: '_x120 1x179 stale'
+      - series: 'unifi_controller_version_info{job="observability/unifi-exporter",pod="unifi-exporter-b",version="11.1.70"}'
+        values: '_x300 1x200'
+    alert_rule_test:
+      - {alertname: UnifiControllerVersionChanged, eval_time: 21h, exp_alerts: []}
+      - {alertname: UnifiControllerVersionChanged, eval_time: 49h, exp_alerts: []}
+      - alertname: UnifiControllerVersionChanged
+        eval_time: 50h
+        exp_alerts:
+          - exp_labels: {severity: warning, component: unifi-gateway, version: "11.1.70"}
+      - alertname: UnifiControllerVersionChanged
+        eval_time: 69h
+        exp_alerts:
+          - exp_labels: {severity: warning, component: unifi-gateway, version: "11.1.70"}
+      - {alertname: UnifiControllerVersionChanged, eval_time: 71h, exp_alerts: []}
+
+  # T5  first deploy: no history at all. SILENT during the first 20 h and after
+  #     (guard), even though "the version" is new to the window.
+  - interval: 10m
+    input_series:
+      - series: 'unifi_controller_version_info{job="observability/unifi-exporter",pod="unifi-exporter-a",version="11.1.61"}'
+        values: '1x300'
+    alert_rule_test:
+      - {alertname: UnifiControllerVersionChanged, eval_time: 1m, exp_alerts: []}
+      - {alertname: UnifiControllerVersionChanged, eval_time: 10h, exp_alerts: []}
+      - {alertname: UnifiControllerVersionChanged, eval_time: 21h, exp_alerts: []}
+      - {alertname: UnifiControllerVersionChanged, eval_time: 45h, exp_alerts: []}

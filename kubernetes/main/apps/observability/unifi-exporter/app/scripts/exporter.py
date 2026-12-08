@@ -2,9 +2,12 @@
 """Minimal UniFi exporter — exposes WAN throughput, gateway uptime,
 and per-AP health metrics (uptime, client counts, firmware, uplink speed).
 
-Polls two endpoints every INTERVAL seconds:
+Polls these endpoints:
   /stat/health  — WAN throughput + gateway uptime (lightweight, unchanged)
-  /stat/device  — per-AP metrics (filter type==uap only)
+  /stat/device  — per-AP metrics (type==uap) + gateway model/firmware (type udm/ugw/uxg)
+  /stat/sysinfo — controller (Network app) version, every SYSINFO_EVERY polls (wq-263)
+Only named fields are read from each answer; responses are never logged
+(stat/device carries device secrets).
 
 Kindness to the UDM:
   - default 60s interval (same as before)
@@ -34,6 +37,10 @@ LISTEN_PORT = int(os.environ.get("LISTEN_PORT", "9100"))
 TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "10"))
 # wq-196: "mac,expected_essid,alias;mac,expected_essid,alias" (aliases only, never hostnames).
 WATCH_CLIENTS = os.environ.get("WATCH_CLIENTS", "")
+# wq-263: stat/sysinfo only every N polls (~10 min at 60 s); the version changes rarely.
+SYSINFO_EVERY = max(1, int(os.environ.get("SYSINFO_EVERY", "10")))
+# stat/device types that are the gateway (UDM family, USG, UXG).
+GATEWAY_TYPES = ("udm", "ugw", "uxg")
 
 # Map UniFi radio band codes to human-readable labels.
 RADIO_MAP = {"ng": "2g", "na": "5g", "6e": "6g"}
@@ -42,6 +49,7 @@ _state = {
     "wan_text": "# exporter starting\nunifi_exporter_up 0\n",
     "ap_text": "",
     "watch_text": "",
+    "version_text": "",
 }
 _lock = threading.Lock()
 
@@ -187,6 +195,49 @@ def render_ap_metrics(devices: list) -> str:
     return "\n".join(lines)
 
 
+def render_versions(controller_version, gateway) -> str:
+    """wq-263: info metrics (always 1). controller_version: str or None;
+    gateway: (model, version) or None. Missing parts are simply not emitted."""
+    lines = []
+    if controller_version:
+        lines += [
+            "# HELP unifi_controller_version_info UniFi Network application version (stat/sysinfo), always 1.",
+            "# TYPE unifi_controller_version_info gauge",
+            f'unifi_controller_version_info{{version="{_esc(controller_version)}"}} 1',
+        ]
+    if gateway:
+        model, version = gateway
+        lines += [
+            "# HELP unifi_gateway_version_info Gateway model and firmware (stat/device), always 1.",
+            "# TYPE unifi_gateway_version_info gauge",
+            f'unifi_gateway_version_info{{model="{_esc(model)}",version="{_esc(version)}"}} 1',
+        ]
+    return "\n".join(lines + [""]) if lines else ""
+
+
+def pick_gateway(devices: list):
+    """(model, version) of the first gateway in a stat/device list, or None."""
+    for d in devices:
+        if d.get("type") in GATEWAY_TYPES and d.get("version"):
+            return (d.get("model") or "unknown", d.get("version"))
+    return None
+
+
+def fetch_controller_version():
+    """GET stat/sysinfo; only data[0].version is read."""
+    req = urllib.request.Request(
+        f"{BASE_URL}/api/s/{SITE}/stat/sysinfo",
+        headers={"X-API-KEY": API_KEY, "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, context=_ssl_ctx(), timeout=TIMEOUT) as resp:
+        body = resp.read()
+    data = json.loads(body).get("data") or []
+    version = (data[0] or {}).get("version") if data else None
+    if not version:
+        raise ValueError("stat/sysinfo answered without data[0].version")
+    return str(version)
+
+
 def parse_watch(spec: str) -> list:
     """Parse WATCH_CLIENTS into [(mac, expected_essid, alias)]; malformed entries are skipped."""
     out = []
@@ -289,7 +340,7 @@ def fetch_wan():
 
 
 def fetch_devices() -> list:
-    """Poll /stat/device and return UAP (access point) entries only."""
+    """Poll /stat/device and return all device entries (callers filter by type)."""
     req = urllib.request.Request(
         f"{BASE_URL}/api/s/{SITE}/stat/device",
         headers={"X-API-KEY": API_KEY, "Accept": "application/json"},
@@ -297,18 +348,25 @@ def fetch_devices() -> list:
     with urllib.request.urlopen(req, context=_ssl_ctx(), timeout=TIMEOUT) as resp:
         body = resp.read()
     payload = json.loads(body)
-    data = payload.get("data") or []
-    return [d for d in data if d.get("type") == "uap"]
+    return payload.get("data") or []
 
 
 def poll_loop():
     backoff = INTERVAL
     last_good_wan = None
+    polls = 0
+    controller_version = None
+    gateway = None
     while True:
         # ── WAN / health poll ─────────────────────────────────────────────────
         wan_ok = False
         try:
             rx, tx, uptime = fetch_wan()
+            # wq-263: stat/health sometimes answers without gw_system-stats (uptime 0
+            # while the gateway is up; seen 2026-12-05 01:10Z). Keep the last good
+            # uptime so a missing field never looks like a reboot.
+            if uptime <= 0 and last_good_wan:
+                uptime = last_good_wan[2]
             wan_ok = True
             last_good_wan = (rx, tx, uptime)
             backoff = INTERVAL
@@ -321,7 +379,9 @@ def poll_loop():
         # ── AP / device poll (non-fatal — WAN still serves on AP failure) ─────
         ap_text = ""
         try:
-            devices = fetch_devices()
+            all_devices = fetch_devices()
+            devices = [d for d in all_devices if d.get("type") == "uap"]
+            gateway = pick_gateway(all_devices) or gateway
             ap_text = render_ap_metrics(devices)
             print(
                 f"ap poll ok: {len(devices)} UAPs",
@@ -346,8 +406,19 @@ def poll_loop():
                     json.JSONDecodeError, KeyError, ValueError, OSError) as exc:
                 print(f"watch poll failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
+        # ── controller version (non-fatal; last good value is kept) ──────────
+        if polls % SYSINFO_EVERY == 0:
+            try:
+                controller_version = fetch_controller_version()
+            except (urllib.error.URLError, urllib.error.HTTPError,
+                    json.JSONDecodeError, KeyError, ValueError, OSError) as exc:
+                print(f"sysinfo poll failed: {type(exc).__name__}", file=sys.stderr, flush=True)
+        polls += 1
+        version_text = render_versions(controller_version, gateway)
+
         with _lock:
             _state["wan_text"] = render_wan(rx, tx, uptime, ok=wan_ok)
+            _state["version_text"] = version_text
             _state["ap_text"] = ap_text
             _state["watch_text"] = watch_text
 
@@ -360,7 +431,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         with _lock:
-            body = (_state["wan_text"] + _state["ap_text"] + _state["watch_text"]).encode()
+            body = (_state["wan_text"] + _state["ap_text"] + _state["watch_text"]
+                    + _state["version_text"]).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

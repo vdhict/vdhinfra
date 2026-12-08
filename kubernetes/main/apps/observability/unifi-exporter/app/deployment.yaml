@@ -26,7 +26,7 @@ spec:
         app.kubernetes.io/name: unifi-exporter
       annotations:
         # The scripts ConfigMap has no name hash: bump this on every exporter.py change so the pod restarts.
-        vdhinfra/exporter-rev: "tsk-2026-12-07-103-1"
+        vdhinfra/exporter-rev: "wq-263-1"
     spec:
       serviceAccountName: unifi-exporter
       automountServiceAccountToken: false

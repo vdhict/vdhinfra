@@ -27,22 +27,6 @@ spec:
               minutes. WAN throughput, gateway uptime, and per-AP data is stale.
               Check: kubectl -n observability logs deploy/unifi-exporter
 
-        # ── UDM gateway unexpected reboot ────────────────────────────────────
-        - alert: UdmGatewayUnexpectedReboot
-          expr: unifi_gateway_uptime_seconds < 300
-          for: 0m
-          labels:
-            severity: warning
-            component: unifi-gateway
-          annotations:
-            summary: "UDM gateway rebooted (uptime < 5 min)"
-            description: |
-              The UDM Pro gateway uptime is {{ $value | humanizeDuration }}.
-              Cross-check the Grafana "UniFi AP Health" dashboard: if AP01
-              syslog activity also dropped, the AP reboots were UDM-caused
-              (expected after firmware upgrade). If AP01 was silent BEFORE
-              the UDM reboot, the AP01 crash may have caused the UDM cycle.
-
         # ── AP01 8.6.10 regression suspect ──────────────────────────────────
         # Fixed chg-2026-05-26-008: was gateway-wide unifi_gateway_uptime_seconds,
         # now targets AP01 specifically via unifi_ap_uptime_seconds.
@@ -229,3 +213,63 @@ spec:
               not in state RUN with a channel. Clients on SSIDs that only this radio
               carries (e.g. VDHPRINT on AP03) fall back elsewhere or go offline.
               Repair: force-provision, else restart the AP in the 01:00-06:00 window.
+
+    # ── Gateway reboot + controller version (wq-263, tsk-2026-12-03-901) ─────
+    # The UDM rebooted unplanned on 2026-12-03 ~00:57Z (and 2026-11-25 ~00:56Z)
+    # and nobody saw it. The old UdmGatewayUnexpectedReboot (uptime < 300) never
+    # fired for a reboot: the exporter backs off while the UDM is down, so its
+    # first poll after boot read 795-806 s. It only fired once, falsely, on a
+    # stat/health answer without gw_system-stats (uptime 0, 2026-12-05 01:10Z),
+    # and as a warning without a team component it went to cards.
+    # component=unifi-gateway routes to the team ntfy: p3 by day, p1 silent at
+    # night (alertmanager-secret). Backtest + promtool: chg-2026-12-08-004.
+    - name: unifi-gateway
+      interval: 1m
+      rules:
+        # Fires from the first poll after boot until 9 h of uptime: a night reboot
+        # (silent p1) is still firing at 07:00 and then reaches the day route (p3).
+        # max without (instance, pod): one series across exporter pod restarts.
+        # uptime > 0 and the resets() term keep a transient 0 (or exporter restart)
+        # from looking like a reboot.
+        - alert: UnifiGatewayRebooted
+          expr: |
+            (
+              (max without (instance, pod) (unifi_gateway_uptime_seconds) > 0) < 32400
+            )
+            and on ()
+            (
+              resets((max without (instance, pod) (unifi_gateway_uptime_seconds))[9h:1m]) > 0
+            )
+          labels:
+            severity: warning
+            component: unifi-gateway
+          annotations:
+            summary: "UDM gateway rebooted (up {{ $value | humanizeDuration }})"
+            description: |
+              The UDM gateway uptime dropped and is now {{ $value | humanizeDuration }}.
+              Planned? Check the change log and the UniFi update schedule. Firmware
+              now: unifi_gateway_version_info; controller: unifi_controller_version_info
+              (UnifiControllerVersionChanged fires as well on an app update).
+              Unplanned: read the UDM system log for the cause, and check WAN failover
+              and that the cluster LoadBalancer/DNS paths came back.
+        # A version not seen in the 7 days before the last 20 h: fires for 20 h after
+        # a change, so a night auto-update reaches the day route at 07:00. The guard
+        # keeps it quiet for the first 20 h after this rule's deploy (no history).
+        # A return to a version seen in that 7-day window does not fire.
+        - alert: UnifiControllerVersionChanged
+          expr: |
+            max by (version) (unifi_controller_version_info)
+            unless on (version)
+            max by (version) (max_over_time(unifi_controller_version_info[7d] offset 20h))
+            and on ()
+            (count(max_over_time(unifi_controller_version_info[7d] offset 20h)) > 0)
+          labels:
+            severity: warning
+            component: unifi-gateway
+          annotations:
+            summary: "UniFi Network updated to {{ $labels.version }}: read the changelog"
+            description: |
+              The UniFi Network application now reports version {{ $labels.version }}
+              (auto-update on the RC channel). Before the next non-trivial UniFi API
+              write: read the release notes and record cluster-relevant API deltas
+              (memory unifi-check-api-on-update; reference_unifi_<version> notes).
