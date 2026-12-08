@@ -166,6 +166,12 @@ both pins with the live CA inside its probe Job, where the kubelet projects `ca.
 1. Before the push: `connect-tls-check.sh baseline` (read-only): stores, every ExternalSecret on a 1Password store
    with its Ready state (2 are already SecretSyncedError on 2026-12-08 and are excluded from the trigger). It reads
    no Secret (Argus C2).
+   It also records the **canary per store** (`CANARY` lines): a Ready ExternalSecret with `refreshPolicy` Periodic
+   and a non-zero `refreshInterval` (security namespace first, then by name). A store without one gets store-Ready
+   after a re-validate only, logged as "no sync proof". planB and the rollback readback use exactly these canaries.
+   Run 2026-12-08 08:08Z: the old choice took `devtenant-build/devtenant-dev-write-tokens` (refreshInterval 0),
+   which a force-sync never refreshes, on https and on http alike: a false FAIL (rolled back, `bad856d8`) and a
+   false ROLLBACK-FAILED. The 9 other canaries and every TLS check PASSed on https.
 2. Push the plan-B commit, then at once `connect-tls-check.sh planB --sha <sha> --baseline <file> --revert`.
 3. **Settle** (≤ 15 min): Flux source past `<sha>`, every Kustomization that carries a file of the commit plus the
    Connect/ESO chain applied it and is Ready, Connect HelmRelease Ready. Early trigger: a store already on https that
@@ -180,7 +186,8 @@ both pins with the live CA inside its probe Job, where the kubelet projects `ca.
    `security/onepassword-mypka-token` on `onepassword-connect`): fresh `refreshTime` and Ready=True.
 5. **Window** (10 min, poll 30 s): trigger on any 1Password store not Ready or not https, or any ExternalSecret
    that was healthy in the baseline going Ready=False / SecretSyncedError.
-6. **Rollback** on any FAIL: `git revert <sha>` on a detached `origin/main` in a dedicated worktree, gitleaks,
+6. **Rollback** on any FAIL: `git revert <sha>` (keeping `hack/ops/connect-tls-check.sh` and this design note as they are on main: the
+   push after `bad856d8` is two commits, re-apply + check fix, and `--sha` is the re-apply) on a detached `origin/main` in a dedicated worktree, gitleaks,
    push to main through the normal pre-push gate (3 tries if main moved), Flux reconcile of the touched
    Kustomizations, then readback: Connect rolled out, **every store Ready on http** and one forced sync per store.
    Timings: settle ≤ 15 min, window 10 min, rollback ≤ 25 min (push + Flux ≤ 15, readback ≤ 10). Every step is

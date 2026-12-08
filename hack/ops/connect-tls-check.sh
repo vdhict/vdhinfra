@@ -50,6 +50,7 @@ CURL_IMAGE='docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472
 REPO=${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}
 REVERT_WT=${REVERT_WT:-$HOME/Code/homelab-migration/vdhinfra-connect-revert}
 CTX_WANT=${CTX_WANT:-admin@vdhinfra-local}
+KEEP="hack/ops/connect-tls-check.sh docs/design/onepassword-connect-tls-20261205.md"
 CHAIN_KS="onepassword-connect-pki external-secrets onepassword-connect external-secrets-stores external-secrets-stores-mypka external-secrets-stores-devtenant"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 OUT_DIR=${OUT_DIR:-.}
@@ -74,7 +75,10 @@ stores() {
     k get secretstore -A -o jsonpath='{range .items[*]}SecretStore {.metadata.namespace} {.metadata.name} {.spec.provider.onepassword.connectHost} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
   } | awk 'NF>=4 && $4 ~ /^https?:/ {split($4,u,":"); print $1, $2, $3, u[1], (NF>=5 ? $5 : "none")}'
 }
-# ExternalSecrets on a 1Password store: "<ns> <name> <storeKind> <storeName> <ready> <reason> <refreshTime>"
+# ExternalSecrets on a 1Password store:
+#   "<ns> <name> <storeKind> <storeName> <ready> <reason> <refreshTime> <refreshInterval> <refreshPolicy> <syncable>"
+# syncable=yes only for refreshPolicy Periodic with a non-zero refreshInterval: a force-sync never refreshes the
+# others (devtenant-dev-write-tokens, refreshInterval 0, gave the false FAIL of the 2026-12-08 08:08Z run).
 ess() {
   local sk
   sk=$(stores | awk '{print $1"/"($1=="SecretStore"?$2"/":"")$3}' | tr '\n' ' ')
@@ -83,8 +87,14 @@ ess() {
     | ($k + "/" + (if $k == "SecretStore" then .metadata.namespace + "/" else "" end) + (.spec.secretStoreRef.name // "")) as $key
     | select($sk | contains(" " + $key + " "))
     | ((.status.conditions // []) | map(select(.type == "Ready")) | .[0] // {}) as $c
-    | [.metadata.namespace, .metadata.name, $k, .spec.secretStoreRef.name, ($c.status // "?"), ($c.reason // "?"), (.status.refreshTime // "-")]
+    | (.spec.refreshInterval // "1h") as $ri | (.spec.refreshPolicy // "Periodic") as $rp
+    | [.metadata.namespace, .metadata.name, $k, .spec.secretStoreRef.name, ($c.status // "?"), ($c.reason // "?"),
+       (.status.refreshTime // "-"), $ri, $rp, (if $rp == "Periodic" and ($ri | test("^[0hms.]+$") | not) then "yes" else "no" end)]
     | @tsv' | tr '\t' ' '
+}
+canary_pick() { # <kind> <ns|-> <store> -> "<es_ns> <es_name>" or empty
+  ess | awk -v k="$1" -v n="$2" -v s="$3" '$3==k && $4==s && (k=="ClusterSecretStore" || $1==n) && $5=="True" && $10=="yes" {print ($1=="security"?0:1), $1, $2}' \
+    | sort | head -n 1 | cut -d' ' -f2-
 }
 # Pinned public CA (ConfigMaps only). body_hash = sha256 of the PEM body without armour lines, the same formula the
 # probe Job applies to the projected live ca.crt.
@@ -97,7 +107,14 @@ fp() { openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2; }
 if [ "$MODE" = baseline ]; then
   note "flux source $(k -n flux-system get gitrepository flux-system -o jsonpath='{.status.artifact.revision}')"
   stores | sed 's/^/STORE /' | tee -a "$OUT" >/dev/null
-  ess | awk '{print "ES", $1, $2, $3, $4, $5, $6}' | tee -a "$OUT" >/dev/null
+  ess | awk '{print "ES", $1, $2, $3, $4, $5, $6, $8, $9, $10}' | tee -a "$OUT" >/dev/null
+  # Canary per store, recorded here and used unchanged by planB and by the rollback readback:
+  # Ready ExternalSecret with syncable=yes, security namespace first, then by name. None -> store-Ready check only.
+  while read -r kind ns name scheme ready; do
+    c=$(canary_pick "$kind" "$ns" "$name")
+    if [ -n "$c" ]; then echo "CANARY $kind $ns $name $c"
+    else echo "CANARY $kind $ns $name - - none: no Ready ExternalSecret with a periodic non-zero refresh on this store"; fi
+  done < <(stores) | tee -a "$OUT"
   note "stores $(stores | wc -l | tr -d ' ') (not Ready: $(stores | awk '$5!="True"' | wc -l | tr -d ' ')), ES on them $(ess | wc -l | tr -d ' ') (not Ready: $(ess | awk '$5!="True"' | wc -l | tr -d ' '))"
   note "RESULT BASELINE written $OUT"
   exit 0
@@ -117,6 +134,7 @@ if [ "$ON_MAIN" = 0 ]; then
 fi
 [ -n "$BASELINE" ] && [ -s "$BASELINE" ] || { note "plan B is on main but --baseline <file> is missing; stop"; exit 2; }
 grep -q '^STORE ' "$BASELINE" || { note "baseline $BASELINE has no STORE lines; stop"; exit 2; }
+grep -q '^CANARY ' "$BASELINE" || { note "baseline $BASELINE has no CANARY lines (older format): take a fresh baseline; stop"; exit 2; }
 if [ "$REVERT" = 1 ]; then  # validate the rollback route BEFORE anything else, so a FAIL can always be reverted
   if [ -d "$REVERT_WT" ]; then
     [ -z "$(git -C "$REVERT_WT" status --porcelain --untracked-files=no)" ] || { note "revert worktree $REVERT_WT is dirty; stop"; exit 2; }
@@ -162,11 +180,18 @@ rollback() {
   note "ROLLBACK START $(el): git revert $SHORT on origin/main"
   for i in 1 2 3; do
     git -C "$REVERT_WT" fetch -q origin main && git -C "$REVERT_WT" checkout -q --detach origin/main || { note "rollback: fetch/checkout failed"; return 1; }
-    if ! git -C "$REVERT_WT" revert --no-edit "$SHA" >/dev/null 2>&1; then
-      git -C "$REVERT_WT" revert --abort >/dev/null 2>&1 || true
+    # The revert keeps the check tooling and its design note as they are on main ($KEEP): they are not part of the
+    # cluster change, and a later commit may have modified them (modify/delete conflict otherwise). Any other
+    # conflict aborts.
+    git -C "$REVERT_WT" revert --no-commit "$SHA" >/dev/null 2>&1
+    for kp in $KEEP; do
+      git -C "$REVERT_WT" cat-file -e "HEAD:$kp" 2>/dev/null && git -C "$REVERT_WT" checkout HEAD -- "$kp" >/dev/null 2>&1
+    done
+    if [ -n "$(git -C "$REVERT_WT" diff --name-only --diff-filter=U)" ] || git -C "$REVERT_WT" diff --cached --quiet; then
+      git -C "$REVERT_WT" revert --abort >/dev/null 2>&1 || git -C "$REVERT_WT" reset -q --hard HEAD
       note "rollback: git revert $SHORT does not apply cleanly on origin/main; aborted; revert by hand"; return 1
     fi
-    git -C "$REVERT_WT" commit -q --amend -m "revert(onepassword-connect): wq-284 plan B ($SHORT) - connect-tls-check FAIL
+    git -C "$REVERT_WT" commit -q -m "revert(onepassword-connect): wq-284 plan B ($SHORT) - connect-tls-check FAIL
 
 Automatic rollback by hack/ops/connect-tls-check.sh planB --revert (chg-2026-12-03-004).
 Evidence $(basename "$OUT")." || return 1
@@ -202,24 +227,34 @@ finish_fail() {
 }
 
 # ---- forced sync: one ExternalSecret per store (Ready in the baseline, security namespace preferred) ---------------
-force_sync_all() {
-  local kind ns name scheme ready pick before after ok
+force_sync_all() { # one forced sync per store, on the canary recorded in the baseline (same choice in the readback)
+  local kind ns name scheme ready line e_ns e_name before after ok
   while read -r kind ns name scheme ready <&3; do
-    pick=$(ess | awk -v k="$kind" -v s="$name" -v n="$ns" '$3==k && $4==s && (k=="ClusterSecretStore" || $1==n) && $5=="True" {print ($1=="security"?0:1), $1, $2}' \
-      | while read -r pri e_ns e_name; do grep -q "^ES $e_ns $e_name .* True " "$BASELINE" && echo "$pri $e_ns $e_name"; done | sort | head -n 1 | cut -d' ' -f2-)
-    [ -n "$pick" ] || { note "no baseline-healthy ExternalSecret on $kind $ns/$name (store readiness only)"; continue; }
-    set -- $pick
-    before=$(k -n "$1" get externalsecret "$2" -o jsonpath='{.status.refreshTime}')
-    k -n "$1" annotate externalsecret "$2" force-sync="$(date +%s)" --overwrite >/dev/null
+    line=$(grep "^CANARY $kind $ns $name " "$BASELINE" | head -n 1)
+    [ -n "$line" ] || { fail "$kind $ns/$name has no CANARY line in the baseline"; continue; }
+    set -- $line; e_ns=$5; e_name=$6
+    if [ "$e_ns" = - ]; then
+      # No syncable ExternalSecret on this store: store-Ready only. The annotation re-triggers the store's
+      # validation (vault list through Connect); this is NOT a secret-sync proof and is logged as such.
+      if [ "$kind" = ClusterSecretStore ]; then k annotate clustersecretstore "$name" connect-tls-check/validate="$(date +%s)" --overwrite >/dev/null
+      else k -n "$ns" annotate secretstore "$name" connect-tls-check/validate="$(date +%s)" --overwrite >/dev/null; fi
+      sleep 20
+      r=$(stores | awk -v k="$kind" -v n="$ns" -v s="$name" '$1==k && $2==n && $3==s {print $5}')
+      [ "$r" = True ] && pass "$kind $ns/$name: no syncable canary ExternalSecret; store Ready after a re-validate (store check only, no sync proof)" \
+                     || fail "$kind $ns/$name: no canary ExternalSecret and store Ready=$r after a re-validate"
+      continue
+    fi
+    before=$(k -n "$e_ns" get externalsecret "$e_name" -o jsonpath='{.status.refreshTime}')
+    k -n "$e_ns" annotate externalsecret "$e_name" force-sync="$(date +%s)" --overwrite >/dev/null
     ok=""
     for _ in $(seq 1 45); do
-      after=$(k -n "$1" get externalsecret "$2" -o jsonpath='{.status.refreshTime} {.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].reason}')
-      set -- "$1" "$2" $after
-      if [ "${3:-}" != "$before" ] && [ "${4:-}" = True ]; then ok=1; break; fi
+      after=$(k -n "$e_ns" get externalsecret "$e_name" -o jsonpath='{.status.refreshTime} {.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].reason}')
+      set -- $after
+      if [ "${1:-}" != "$before" ] && [ "${2:-}" = True ]; then ok=1; break; fi
       sleep 2
     done
-    [ -n "$ok" ] && pass "forced sync $1/$2 via $kind $ns/$name: fresh refreshTime, Ready" \
-                 || fail "forced sync $1/$2 via $kind $ns/$name: no fresh Ready (${4:-?}/${5:-?})"
+    [ -n "$ok" ] && pass "forced sync $e_ns/$e_name via $kind $ns/$name: fresh refreshTime, Ready" \
+                 || fail "forced sync $e_ns/$e_name via $kind $ns/$name: no fresh Ready (${2:-?}/${3:-?})"
   done 3< <(stores)
 }
 
