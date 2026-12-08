@@ -1,0 +1,31 @@
+---
+# wq-284 plan B (chg-2026-12-03-004): the PUBLIC certificate of the Connect CA
+# (security/onepassword-connect-ca, ca.crt only; the key never leaves security)
+# for the devtenant refresh CronJob (NODE_EXTRA_CA_CERTS). Pinned in Git because
+# nothing copies a Secret across namespaces here (no reflector/trust-manager).
+# sha256 fingerprint CC:12:93:AD:76:3D:81:EC:5E:DC:D3:69:F6:A9:27:41:70:07:42:6A:03:6D:82:BE:21:24:0E:FB:CA:32:70:43
+# Must equal ca.crt of the live CA: hack/ops/connect-tls-check.sh planB compares
+# fingerprints. On a CA re-key (design note, Rotation) or a fresh cluster this
+# file must be refreshed; until then the CronJob fails closed (TLS verify error).
+# Passkey (AGR-087): reviewed by Mack's team before the next wake.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: onepassword-connect-ca
+  namespace: devtenant-build
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIICNDCCAdugAwIBAgIUO7eVoceiU/OFErYLEd0PdDWqEGAwCgYIKoZIzj0EAwIw
+    JzElMCMGA1UEAxMcb25lcGFzc3dvcmQtY29ubmVjdCBsb2NhbCBDQTAeFw0yNjEy
+    MDUwNjM2MTZaFw0zNjEyMDIwNjM2MTZaMCcxJTAjBgNVBAMTHG9uZXBhc3N3b3Jk
+    LWNvbm5lY3QgbG9jYWwgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAS2NgQH
+    iBAP8zQZJArv5xmFmpQtXMDkbbhxJXiXp2H5HlZ1w7NObT8x4oroD5Nts9r5hLl7
+    Lov7xQPMd4GQIZVNo4HkMIHhMA4GA1UdDwEB/wQEAwICpDAPBgNVHRMBAf8EBTAD
+    AQH/MB0GA1UdDgQWBBQH1w4cByks8VSFkKh4DRbNVxZJzTCBngYDVR0eAQH/BIGT
+    MIGQoIGNMDCCLm9uZXBhc3N3b3JkLWNvbm5lY3Quc2VjdXJpdHkuc3ZjLmNsdXN0
+    ZXIubG9jYWwwIoIgb25lcGFzc3dvcmQtY29ubmVjdC5zZWN1cml0eS5zdmMwHoIc
+    b25lcGFzc3dvcmQtY29ubmVjdC5zZWN1cml0eTAVghNvbmVwYXNzd29yZC1jb25u
+    ZWN0MAoGCCqGSM49BAMCA0cAMEQCIDAbxYgBtpLpznvZzjEoHemezdvMEzHH2UKy
+    fmY/F3kzAiAdKB5dxz/uDpun2iymTtWd73jvOR/ZLMx/5uCRDgguBQ==
+    -----END CERTIFICATE-----

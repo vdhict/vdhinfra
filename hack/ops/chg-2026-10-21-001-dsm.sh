@@ -20,7 +20,13 @@ SID_FILE="${STATE_DIR}/sid"
 # Credentials come from 1Password home-infra through the cluster's Connect server (token in
 # security/onepassword-connect-secret, reached with a short-lived port-forward), not from the mypka-agents
 # service account (Larry 02-11: mypka-agents is to be revoked).
+# wq-284 plan B (chg-2026-12-03-004): Connect is HTTPS-only (Service 443 -> pod 8443). The port-forward goes to 443;
+# TLS trusts ONLY the cluster's Connect CA (pinned public cert, ConfigMap security/onepassword-connect-ca-public;
+# the CA Secret is never read) and the
+# certificate is checked against the Connect name (curl --resolve; Python SNI + hostname check). No verify skip.
 CONNECT_PORT="${DSM_CONNECT_PORT:-18081}"
+CONNECT_NAME=onepassword-connect.security.svc.cluster.local
+CONNECT_CA="${STATE_DIR}/connect-ca.crt"
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
 
@@ -36,13 +42,24 @@ need_sid() { [[ -s "$SID_FILE" ]] || { echo '{"success":false,"error":"no sessio
 
 connect_creds() { # prints username, password, current TOTP on three lines (captured, never shown)
   local pf rc=0
-  kubectl -n security port-forward svc/onepassword-connect "${CONNECT_PORT}:80" >/dev/null 2>&1 & pf=$!
-  for _ in $(seq 1 15); do curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${CONNECT_PORT}/health" && break; sleep 1; done
+  kubectl -n security get configmap onepassword-connect-ca-public -o 'jsonpath={.data.ca\.crt}' > "$CONNECT_CA" || return 1
+  [ "$(grep -c 'BEGIN CERTIFICATE' "$CONNECT_CA")" = 1 ] || return 1
+  kubectl -n security port-forward --address 127.0.0.1 svc/onepassword-connect "${CONNECT_PORT}:443" >/dev/null 2>&1 & pf=$!
+  for _ in $(seq 1 15); do
+    curl -s -o /dev/null --max-time 2 --noproxy '*' --cacert "$CONNECT_CA" --resolve "${CONNECT_NAME}:${CONNECT_PORT}:127.0.0.1" \
+      "https://${CONNECT_NAME}:${CONNECT_PORT}/health" && break; sleep 1
+  done
   OPC_TOKEN=$(kubectl -n security get secret onepassword-connect-secret -o jsonpath='{.data.token}' | base64 -d) \
-  OPC_URL="http://127.0.0.1:${CONNECT_PORT}/v1" python3 -c '
-import json,os,urllib.request,urllib.parse
-B=os.environ["OPC_URL"]; H={"Authorization":"Bearer "+os.environ["OPC_TOKEN"]}
-g=lambda p: json.load(urllib.request.urlopen(urllib.request.Request(B+p,headers=H),timeout=15))
+  OPC_CA="$CONNECT_CA" OPC_NAME="$CONNECT_NAME" OPC_PORT="$CONNECT_PORT" python3 -I -c '
+import http.client,json,os,socket,ssl,urllib.request,urllib.parse
+N=os.environ["OPC_NAME"]; P=int(os.environ["OPC_PORT"])
+class C(http.client.HTTPSConnection):  # TCP to the local port-forward; TLS SNI + hostname check on the Connect name
+    def connect(self): self.sock=self._context.wrap_socket(socket.create_connection(("127.0.0.1",P),self.timeout),server_hostname=N)
+class S(urllib.request.HTTPSHandler):
+    def https_open(self,req): return self.do_open(C,req,context=self._context)
+O=urllib.request.build_opener(urllib.request.ProxyHandler({}),S(context=ssl.create_default_context(cafile=os.environ["OPC_CA"])))
+B="https://%s:%d/v1"%(N,P); H={"Authorization":"Bearer "+os.environ["OPC_TOKEN"]}
+g=lambda p: json.load(O.open(urllib.request.Request(B+p,headers=H),timeout=15))
 v=[x for x in g("/vaults") if x["name"]=="home-infra"][0]["id"]
 i=g(f"/vaults/{v}/items?filter="+urllib.parse.quote("title eq \"vdhnas01-atlas-ops\""))[0]["id"]
 f=g(f"/vaults/{v}/items/{i}")["fields"]

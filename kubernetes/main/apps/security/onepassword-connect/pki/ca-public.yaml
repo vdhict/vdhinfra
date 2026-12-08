@@ -1,0 +1,28 @@
+---
+# wq-284 plan B, Argus C1 (2026-12-08): the PUBLIC certificate of the Connect CA, pinned, for every client
+# outside ESO (hack/ops port-forward scripts, pka-wires sign-images.sh, connect-tls-check.sh). Clients read this
+# ConfigMap, never Secret onepassword-connect-ca (a Secret read sends the CA key to the client process).
+# Same PEM as devtenant-build/onepassword-connect-ca; sha256 fingerprint
+# CC:12:93:AD:76:3D:81:EC:5E:DC:D3:69:F6:A9:27:41:70:07:42:6A:03:6D:82:BE:21:24:0E:FB:CA:32:70:43.
+# connect-tls-check.sh planB compares both pins with the live CA inside its probe Job (kubelet projects ca.crt only).
+# On a CA re-key or a fresh cluster refresh both pins; until then clients fail closed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: onepassword-connect-ca-public
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIICNDCCAdugAwIBAgIUO7eVoceiU/OFErYLEd0PdDWqEGAwCgYIKoZIzj0EAwIw
+    JzElMCMGA1UEAxMcb25lcGFzc3dvcmQtY29ubmVjdCBsb2NhbCBDQTAeFw0yNjEy
+    MDUwNjM2MTZaFw0zNjEyMDIwNjM2MTZaMCcxJTAjBgNVBAMTHG9uZXBhc3N3b3Jk
+    LWNvbm5lY3QgbG9jYWwgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAS2NgQH
+    iBAP8zQZJArv5xmFmpQtXMDkbbhxJXiXp2H5HlZ1w7NObT8x4oroD5Nts9r5hLl7
+    Lov7xQPMd4GQIZVNo4HkMIHhMA4GA1UdDwEB/wQEAwICpDAPBgNVHRMBAf8EBTAD
+    AQH/MB0GA1UdDgQWBBQH1w4cByks8VSFkKh4DRbNVxZJzTCBngYDVR0eAQH/BIGT
+    MIGQoIGNMDCCLm9uZXBhc3N3b3JkLWNvbm5lY3Quc2VjdXJpdHkuc3ZjLmNsdXN0
+    ZXIubG9jYWwwIoIgb25lcGFzc3dvcmQtY29ubmVjdC5zZWN1cml0eS5zdmMwHoIc
+    b25lcGFzc3dvcmQtY29ubmVjdC5zZWN1cml0eTAVghNvbmVwYXNzd29yZC1jb25u
+    ZWN0MAoGCCqGSM49BAMCA0cAMEQCIDAbxYgBtpLpznvZzjEoHemezdvMEzHH2UKy
+    fmY/F3kzAiAdKB5dxz/uDpun2iymTtWd73jvOR/ZLMx/5uCRDgguBQ==
+    -----END CERTIFICATE-----

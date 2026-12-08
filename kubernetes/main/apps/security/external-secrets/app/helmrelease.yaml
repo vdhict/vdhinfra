@@ -19,6 +19,32 @@ spec:
     installCRDs: true
     replicaCount: 3
     leaderElect: true
+    # wq-284: trust the local Connect CA (onepassword-connect-ca, pki/) for
+    # https://onepassword-connect.security.svc.cluster.local. The onepassword
+    # provider has no caBundle field (CRD v1, measured 2026-12-05), so trust is
+    # added to the controller's Go root pool: the image's SSL_CERT_FILE bundle
+    # stays loaded and SSL_CERT_DIR adds this directory. Only ca.crt is
+    # projected (never the CA key). optional: a missing CA cannot stop ESO;
+    # https stores then fail verification (fail closed), never skip it.
+    # Go reads the roots once per process: reloader restarts the controller
+    # when the CA Secret changes.
+    deploymentAnnotations:
+      secret.reloader.stakater.com/reload: onepassword-connect-ca
+    extraEnv:
+      - name: SSL_CERT_DIR
+        value: /etc/ssl/connect-ca
+    extraVolumes:
+      - name: connect-ca
+        secret:
+          secretName: onepassword-connect-ca
+          optional: true
+          items:
+            - key: ca.crt
+              path: onepassword-connect-ca.crt
+    extraVolumeMounts:
+      - name: connect-ca
+        mountPath: /etc/ssl/connect-ca
+        readOnly: true
     grafana:
       enabled: true
     serviceMonitor:
