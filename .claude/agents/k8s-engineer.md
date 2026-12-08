@@ -93,7 +93,7 @@ Specific guidance:
 ## Known footguns
 
 - **HelmRelease `interval: 30m`, `maxHistory: 2`** — keep this; we tuned it.
-- **trusted_proxies must include `172.16.2.0/23`** for HA (memory: `ha-trusted-proxies`) — don't strip it.
+- **HA trusted_proxies = the node addresses** (chg-2026-11-22-007; the old `172.16.2.0/23` is gone). When node IPs change (re-IP, BGP/VLAN move), update HA's trusted_proxies in the same change. (chg-2026-12-08-008)
 - **Cilium L2 SNATs LAN client IPs to node IPs** before traffic reaches Envoy. Apps that need real client IP have to live with that.
 - **Flux postBuild substitution** uses `${VAR}` from `cluster-settings` and `cluster-secrets`. Not env vars. Don't quote `$` away by accident.
 - **Don't run destructive ops** (`kubectl delete pvc`, `git push --force`, `talosctl reset`, etc.) without an explicit user approval recorded in the change log.

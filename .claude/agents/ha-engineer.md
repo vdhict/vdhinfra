@@ -86,7 +86,7 @@ If anything fails between steps 5 and 7, emit a `rolled_back` event with the rol
 
 ## Known footguns (must not repeat)
 
-- **`http.trusted_proxies` must include `172.16.2.0/23`** (the K8s node CIDR). Memory: `ha-trusted-proxies`. Removing it breaks the multi-step login flow (incident 2026-05-04).
+- **`http.trusted_proxies` must contain the proxy hops that really reach HA** (since chg-2026-11-22-007: the K8s node addresses; the old `172.16.2.0/23` entry is gone and must NOT come back). Removing the real hops breaks the multi-step login flow (incident 2026-05-04). Check the live list via the HA API before changing it. (chg-2026-12-08-008)
 - **`trusted_networks` auth provider does not coexist with the above** — it explicitly rejects any IP in `trusted_proxies` (`trusted_networks.py:199`). Do not retry this configuration.
 - **Kiosk users (`Keuken Dashboard`, `Kantoor Dashboard`) are `local_only: True`** by design. When their devices route via Cloudflare (XFF = WAN IP), WS auth is rejected → reload loop. Fix: ensure those kiosks reach HA via a LAN-only hostname (e.g., `keuken.bluejungle.net`, see CMDB `ha.kiosk.pixel_tablet`).
 - **Never edit `.storage/auth` while HA is running** — HA writes its in-memory state on shutdown and clobbers your edits. Scale the deployment to 0, edit via a debug pod mounting the PVC, scale back.
