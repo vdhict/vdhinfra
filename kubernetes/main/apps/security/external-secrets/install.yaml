@@ -10,11 +10,6 @@ spec:
   commonMetadata:
     labels:
       app.kubernetes.io/name: *app
-  # wq-284: the controller mounts the Connect CA, so on a fresh bootstrap the
-  # CA must exist before the controller first starts (Go caches its roots).
-  # No cycle: the pki chain needs only cert-manager (bootstrap helmfile, SOPS).
-  dependsOn:
-    - name: onepassword-connect-pki
   path: ./kubernetes/main/apps/security/external-secrets/app
   prune: true
   sourceRef:

@@ -37,16 +37,7 @@ spec:
             env:
               OP_BUS_PEERS: localhost:11221
               OP_BUS_PORT: "11220"
-              # wq-284 plan B: with OP_TLS_* set, Connect 1.8.2 serves ONLY
-              # HTTPS on OP_HTTPS_PORT; :80 is refused (phase 1, 2026-12-05,
-              # changes.jsonl rolled_back 05f79650). OP_HTTP_PORT stays as in
-              # the measured phase-1 config. Cert/key from Secret
-              # onepassword-connect-tls (cert-manager, pki/). PQ: Connect
-              # negotiates x25519/P-256 only (measured), not X25519MLKEM768.
-              OP_HTTP_PORT: "80"
-              OP_HTTPS_PORT: &tlsport 8443
-              OP_TLS_CERT_FILE: /tls/tls.crt
-              OP_TLS_KEY_FILE: /tls/tls.key
+              OP_HTTP_PORT: &port 80
               OP_SESSION:
                 valueFrom:
                   secretKeyRef:
@@ -54,30 +45,13 @@ spec:
                     key: 1password-credentials.json
               XDG_DATA_HOME: /config
             probes:
-              # wq-284 plan B canary: every probe is HTTPS on 8443 (kubelet
-              # does not verify the cert; the post-check does). A pod whose TLS
-              # listener does not come up never becomes Ready, the
-              # RollingUpdate keeps the old pod and the Helm upgrade fails ->
-              # remediation rollback. hack/ops/connect-tls-check.sh planB then
-              # reverts the plan-B commit on main.
-              startup:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet:
-                    path: /heartbeat
-                    port: *tlsport
-                    scheme: HTTPS
-                  periodSeconds: 5
-                  failureThreshold: 24
               liveness:
                 enabled: true
                 custom: true
                 spec:
                   httpGet:
                     path: /heartbeat
-                    port: *tlsport
-                    scheme: HTTPS
+                    port: *port
                   initialDelaySeconds: 15
                   periodSeconds: 30
                   failureThreshold: 3
@@ -87,8 +61,7 @@ spec:
                 spec:
                   httpGet:
                     path: /health
-                    port: *tlsport
-                    scheme: HTTPS
+                    port: *port
                   initialDelaySeconds: 15
             resources:
               requests:
@@ -154,24 +127,9 @@ spec:
       app:
         controller: onepassword-connect
         ports:
-          # wq-284 plan B: HTTPS only. In-cluster clients use
-          # https://onepassword-connect.security.svc.cluster.local (443);
-          # port-forward clients use svc/onepassword-connect :443 with the CA
-          # and --resolve on that name. Port 80 is gone (nothing listens).
-          https:
-            port: 443
-            targetPort: *tlsport
+          http:
+            port: *port
     persistence:
-      # wq-284: leaf cert + key, api container only, read-only.
-      tls:
-        type: secret
-        name: onepassword-connect-tls
-        defaultMode: 0440
-        advancedMounts:
-          onepassword-connect:
-            api:
-              - path: /tls
-                readOnly: true
       config:
         type: emptyDir
         globalMounts:

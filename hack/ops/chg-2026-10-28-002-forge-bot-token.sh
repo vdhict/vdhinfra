@@ -272,13 +272,7 @@ if ! kubectl -n "$CS_NS" get secret "$CS_SECRET" >/dev/null 2>&1; then
   ev "      $VAULT only). ESO then syncs it. Nothing minted, nothing written."
   exit 3
 fi
-# wq-284 plan B (chg-2026-12-03-004): Connect is HTTPS-only (Service 443 -> pod 8443). Trust ONLY the cluster's
-# Connect CA (pinned public cert, ConfigMap $CS_NS/onepassword-connect-ca-public; the CA Secret is never read) and check the certificate against the
-# Connect name (curl --resolve: SNI + hostname check). No verify skip.
-CNAME=onepassword-connect.$CS_NS.svc.cluster.local; CCA="$A/connect-ca.crt"
-kubectl -n "$CS_NS" get configmap onepassword-connect-ca-public -o 'jsonpath={.data.ca\.crt}' > "$CCA"
-[ "$(grep -c 'BEGIN CERTIFICATE' "$CCA")" = 1 ] || { ev "STOP: Connect CA in $CS_NS/onepassword-connect-ca-public unusable"; exit 3; }
-kubectl -n "$CS_NS" port-forward --address 127.0.0.1 "svc/$CS_SVC" :443 > "$A/pf.log" 2>&1 &
+kubectl -n "$CS_NS" port-forward --address 127.0.0.1 "svc/$CS_SVC" :80 > "$A/pf.log" 2>&1 &
 PF=$!; PORT=""
 for _ in $(seq 1 30); do
   PORT=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9][0-9]*\) .*/\1/p' "$A/pf.log" | head -1)
@@ -287,7 +281,7 @@ done
 [ -n "$PORT" ] || { ev "STOP: port-forward to $CS_NS/$CS_SVC did not start"; exit 3; }
 ( printf 'Authorization: Bearer '; kubectl -n "$CS_NS" get secret "$CS_SECRET" -o jsonpath='{.data.token}' | base64 -d; printf '\n' ) > "$CH"
 [ "$(wc -c < "$CH")" -gt 30 ] || { ev "STOP: Secret $CS_NS/$CS_SECRET has no token key"; exit 3; }
-cget() { curl -sS --max-time 20 --noproxy '*' --cacert "$CCA" --resolve "$CNAME:$PORT:127.0.0.1" -H @"$CH" -w '\nHTTP %{http_code}\n' "https://$CNAME:$PORT$1"; }
+cget() { curl -sS --max-time 20 -H @"$CH" -w '\nHTTP %{http_code}\n' "http://127.0.0.1:$PORT$1"; }
 R=$(cget "/v1/vaults?filter=name%20eq%20%22$VAULT%22"); ev "Connect GET vaults (name $VAULT) -> $(printf '%s' "$R" | tail -1)"
 VID=$(printf '%s' "$R" | sed '$d' | jq -r --arg v "$VAULT" '[.[] | select(.name == $v)] | if length == 1 then .[0].id else empty end' 2>/dev/null)
 [ -n "$VID" ] || { ev "STOP: vault $VAULT not exactly one through the cursus-gast Connect token"; exit 3; }
@@ -314,7 +308,7 @@ if [ -n "$IID" ]; then
          {id: "credential", label: "credential", type: "CONCEALED", value: ($t | rtrimstr("\n"))}])' "$BODY" > "$BODY.new"
   mv "$BODY.new" "$BODY"
   C=$(curl -sS --max-time 20 -H @"$CH" -H 'Content-Type: application/json' -X PUT --data @"$BODY" -o /dev/null -w '%{http_code}' \
-      --noproxy '*' --cacert "$CCA" --resolve "$CNAME:$PORT:127.0.0.1" "https://$CNAME:$PORT/v1/vaults/$VID/items/$IID")
+      "http://127.0.0.1:$PORT/v1/vaults/$VID/items/$IID")
   ev "Connect PUT item $ITEM -> $C"
 else
   jq -n --rawfile t "$TK" --arg u "$BOT" --arg vid "$VID" --arg title "$ITEM" '{
@@ -323,7 +317,7 @@ else
     fields: [{id: "username", label: "username", type: "STRING", value: $u},
              {id: "credential", label: "credential", type: "CONCEALED", value: ($t | rtrimstr("\n"))}]}' > "$BODY"
   curl -sS --max-time 20 -H @"$CH" -H 'Content-Type: application/json' -X POST --data @"$BODY" -o "$A/post.out" -w '%{http_code}' \
-      --noproxy '*' --cacert "$CCA" --resolve "$CNAME:$PORT:127.0.0.1" "https://$CNAME:$PORT/v1/vaults/$VID/items" > "$A/post.code" || echo 000 > "$A/post.code"
+      "http://127.0.0.1:$PORT/v1/vaults/$VID/items" > "$A/post.code" || echo 000 > "$A/post.code"
   C=$(cat "$A/post.code"); IID=$(jq -r '.id // empty' "$A/post.out" 2>/dev/null); : > "$A/post.out"
   ev "Connect POST item $ITEM -> $C"
 fi

@@ -19,8 +19,6 @@
 # Argus qa_passed 05-11). Dry/--yes/post-dry Jobs 09:27-09:31Z: the only new writes were AR1/AR2 web and
 # CA-DEVICE-REPORT; post-dry = the standing nightly set (9). Rollback: git revert -> a79ede4f, but first remove the
 # maxsession extraOrigin/CA from the desired state (the old image does not know them).
-# chg-2026-12-03-004 wq-284 plan B (2026-12-08): OP_CONNECT_HOST https + NODE_EXTRA_CA_CERTS (Connect CA ConfigMap).
-# Passkey (AGR-087): Mack's team reviews before the next wake; the CronJob stays suspended.
 apiVersion: batch/v1
 kind: CronJob
 metadata: {name: devtenant-refresh-contractor-new, namespace: devtenant-build}
@@ -59,14 +57,12 @@ spec:
               args: [renew-persona, --alias, tp-contractor-new, --yes]
               env:
                 - {name: DEVTENANT_KEY_DIR, value: /var/run/secrets/devtenant}
-                - {name: OP_CONNECT_HOST, value: https://onepassword-connect.security.svc.cluster.local}
-                - {name: NODE_EXTRA_CA_CERTS, value: /etc/ssl/connect-ca/ca.crt}
+                - {name: OP_CONNECT_HOST, value: http://onepassword-connect.security.svc.cluster.local}
                 - {name: OP_CONNECT_TOKEN_PASSKEY_POINT_DEV, valueFrom: {secretKeyRef: {name: devtenant-dev-write-tokens, key: dev}}}
               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
               volumeMounts:
                 - {name: build-key, mountPath: /var/run/secrets/devtenant/build, readOnly: true}
                 - {name: tmp, mountPath: /tmp}
-                - {name: connect-ca, mountPath: /etc/ssl/connect-ca, readOnly: true}
           containers:
             - name: bootstrap
               image: forge.bluejungle.net/palamedes/passkey-point-devtenant@sha256:f917456053c7d057b6db9854f8889a3b0c9e0a56396ace1bdf33bd97c6f98513
@@ -76,8 +72,7 @@ spec:
               env:
                 - {name: DEVTENANT_KEY_DIR, value: /var/run/secrets/devtenant}
                 - {name: DEVTENANT_ADMIN_UPN, value: admsheijden@7m5b27gbc.onmicrosoft.com}
-                - {name: OP_CONNECT_HOST, value: https://onepassword-connect.security.svc.cluster.local}
-                - {name: NODE_EXTRA_CA_CERTS, value: /etc/ssl/connect-ca/ca.crt}
+                - {name: OP_CONNECT_HOST, value: http://onepassword-connect.security.svc.cluster.local}
                 - {name: OP_CONNECT_TOKEN_PASSKEY_POINT_DEV, valueFrom: {secretKeyRef: {name: devtenant-dev-write-tokens, key: dev}}}
                 - {name: OP_CONNECT_TOKEN_PASSKEY_POINT_DEV_APP, valueFrom: {secretKeyRef: {name: devtenant-dev-write-tokens, key: dev-app}}}
                 - {name: OP_CONNECT_TOKEN_DEVTENANT_OPS, valueFrom: {secretKeyRef: {name: devtenant-ops-write-token, key: token}}}
@@ -87,11 +82,7 @@ spec:
                 - {name: build-key, mountPath: /var/run/secrets/devtenant/build, readOnly: true}
                 - {name: out, mountPath: /app/infra/devtenant/out}
                 - {name: tmp, mountPath: /tmp}
-                - {name: connect-ca, mountPath: /etc/ssl/connect-ca, readOnly: true}
           volumes:
             - {name: build-key, secret: {secretName: atlas-devtenant-build-key, defaultMode: 0400}}
             - {name: out, persistentVolumeClaim: {claimName: devtenant-out}}
             - {name: tmp, emptyDir: {sizeLimit: 128Mi}}
-            # wq-284 plan B: Connect is HTTPS-only; trust its CA (public cert, ConfigMap connect-ca.yaml). Not optional:
-            # a missing CA stops the pod (fail closed); verification is never skipped.
-            - {name: connect-ca, configMap: {name: onepassword-connect-ca, items: [{key: ca.crt, path: ca.crt}]}}

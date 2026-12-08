@@ -254,13 +254,7 @@ echo "== cosign key via 1Password Connect (PP_COSIGN_SOURCE=connect path of sign
   || { echo "out-of-band public key DER hash mismatch; refusing" >&2; exit 1; }
 ref=${OP_ITEM#op://}; VAULT=${ref%%/*}; ITEM=${ref#*/}
 NS=security; SVC=onepassword-connect; SEC=onepassword-connect-secret
-# wq-284 plan B (chg-2026-12-03-004): Connect is HTTPS-only (Service 443 -> pod 8443). Trust ONLY the cluster's
-# Connect CA (pinned public cert, ConfigMap $NS/onepassword-connect-ca-public; the CA Secret is never read) and check the certificate against the
-# Connect name (curl --resolve: SNI + hostname check). No verify skip.
-CNAME=onepassword-connect.$NS.svc.cluster.local; CCA="$KWORK/connect-ca.crt"
-kubectl -n "$NS" get configmap onepassword-connect-ca-public -o 'jsonpath={.data.ca\.crt}' > "$CCA"
-[ "$(grep -c 'BEGIN CERTIFICATE' "$CCA")" = 1 ] || { echo "Connect CA in $NS/onepassword-connect-ca-public unusable" >&2; exit 1; }
-kubectl -n "$NS" port-forward --address 127.0.0.1 "svc/$SVC" :443 > "$KWORK/port-forward.log" 2>&1 &
+kubectl -n "$NS" port-forward --address 127.0.0.1 "svc/$SVC" :80 > "$KWORK/port-forward.log" 2>&1 &
 PF=$!
 PORT=""
 for _ in $(seq 1 30); do
@@ -272,7 +266,7 @@ done
 [ -n "$PORT" ] || { echo "kubectl port-forward to $NS/$SVC did not start" >&2; exit 1; }
 PP_TOK=$(kubectl -n "$NS" get secret "$SEC" -o jsonpath='{.data.token}' | base64 -d)
 [ -n "$PP_TOK" ] || { echo "no Connect token in $NS/$SEC" >&2; exit 1; }
-cget() { printf 'Authorization: Bearer %s\n' "$PP_TOK" | curl -fsS --max-time 20 --noproxy '*' --cacert "$CCA" --resolve "$CNAME:$PORT:127.0.0.1" -H @- "https://$CNAME:$PORT$1"; }
+cget() { printf 'Authorization: Bearer %s\n' "$PP_TOK" | curl -fsS --max-time 20 -H @- "http://127.0.0.1:$PORT$1"; }
 VID=$(cget "/v1/vaults?filter=name%20eq%20%22$VAULT%22" | jq -r --arg v "$VAULT" '[.[] | select(.name == $v)] | if length == 1 then .[0].id else empty end')
 [ -n "$VID" ] || { echo "vault $VAULT: not exactly one through Connect" >&2; exit 1; }
 IID=$(cget "/v1/vaults/$VID/items?filter=title%20eq%20%22$ITEM%22" | jq -r --arg t "$ITEM" '[.[] | select(.title == $t)] | if length == 1 then .[0].id else empty end')

@@ -68,7 +68,5 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: security
             app.kubernetes.io/name: onepassword-connect
-      # wq-284 plan B: Connect is HTTPS-only. Service 443 -> pod 8443; the
-      # policy sees the pod port after the service translation.
       toPorts:
-        - ports: [{port: "8443", protocol: TCP}]
+        - ports: [{port: "80", protocol: TCP}]
