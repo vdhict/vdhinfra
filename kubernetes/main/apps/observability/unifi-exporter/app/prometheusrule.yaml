@@ -150,12 +150,18 @@ spec:
     - name: unifi-client-watch
       interval: 1m
       rules:
+        # tsk-2026-10-30-010 (chg-2026-12-08-010): it flapped while the U1 stayed on
+        # VDHFEMFLEX. Each exporter rollout (Recreate) starts a new series (instance/pod
+        # labels) and one stat/sta HTTP 500 (12-08 13:57Z) drops the series for a poll;
+        # both reset for: 30m -> resolved + re-fired 30 min later. max by() makes one
+        # series across pods; keep_firing_for bridges gaps (and delays resolve by 30m).
         - alert: UnifiClientOffExpectedSsid
           expr: |
-            unifi_watched_client_connected == 1
-            and
-            unifi_watched_client_on_expected_ssid == 0
+            max by (mac, alias, expected_essid) (unifi_watched_client_connected) == 1
+            and on (mac, alias, expected_essid)
+            max by (mac, alias, expected_essid) (unifi_watched_client_on_expected_ssid) == 0
           for: 30m
+          keep_firing_for: 30m
           labels:
             severity: warning
             component: unifi-client-watch

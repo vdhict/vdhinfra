@@ -1,0 +1,103 @@
+# promtool unit tests for the unifi-client-watch group of PrometheusRule unifi-ap-health
+# (tsk-2026-10-30-010, chg-2026-12-08-010). Run from a scratch dir, annotations stripped:
+#   yq '{"groups": [.spec.groups[] | select(.name=="unifi-client-watch") | del(.rules[].annotations)]}' \
+#     <repo>/kubernetes/main/apps/observability/unifi-exporter/app/prometheusrule.yaml > unifi-client-watch.rules.yaml
+#   promtool test rules unifi-client-watch.test.yaml        (promtool 3.7.2 = live)
+# The 48h real-data backtest (old rule flaps 3x, new rule one episode) is in the private evidence.
+rule_files:
+  - unifi-client-watch.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A. Exporter rollout (Recreate): pod a ends, pod b starts 1 min later with new
+  #    instance/pod labels, plus a single-poll drop (stat/sta HTTP 500) on pod b.
+  #    One alert, firing from 30m to the end, never resolved in between.
+  - interval: 30s
+    input_series:
+      - series: 'unifi_watched_client_connected{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '1x119 stale'
+      - series: 'unifi_watched_client_on_expected_ssid{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '0x119 stale'
+      - series: 'unifi_watched_client_connected{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.2.2:9100",pod="unifi-exporter-b"}'
+        values: '_x121 1x59 stale _ _ 1x120'
+      - series: 'unifi_watched_client_on_expected_ssid{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.2.2:9100",pod="unifi-exporter-b"}'
+        values: '_x121 0x59 stale _ _ 0x120'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: &u1_firing
+          - exp_labels: {mac: "40:d9:5a:7d:2e:06", alias: "snapmaker-u1", expected_essid: "VDHPRINT", severity: warning, component: unifi-client-watch}
+      - eval_time: 61m   # rollout gap
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 75m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 91m   # HTTP 500 drop
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 110m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 150m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+
+  # B. Back on VDHPRINT at 60m: keeps firing for keep_firing_for (30m), then resolves
+  #    and stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_watched_client_connected{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '1x180'
+      - series: 'unifi_watched_client_on_expected_ssid{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '0x59 1x121'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 89m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: *u1_firing
+      - eval_time: 91m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+
+  # C. Printer powered off (connected 0, not associated): never fires.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_watched_client_connected{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '0x120'
+      - series: 'unifi_watched_client_on_expected_ssid{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+
+  # D. A 20-min blip on the wrong SSID (shorter than for: 30m): never fires.
+  - interval: 1m
+    input_series:
+      - series: 'unifi_watched_client_connected{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '1x120'
+      - series: 'unifi_watched_client_on_expected_ssid{mac="40:d9:5a:7d:2e:06",alias="snapmaker-u1",expected_essid="VDHPRINT",instance="10.42.4.1:9100",pod="unifi-exporter-a"}'
+        values: '1x29 0x19 1x71'
+    alert_rule_test:
+      - eval_time: 49m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: UnifiClientOffExpectedSsid
+        exp_alerts: []
