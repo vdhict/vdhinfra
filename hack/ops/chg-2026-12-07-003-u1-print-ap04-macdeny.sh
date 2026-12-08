@@ -13,11 +13,26 @@
 # STEPS (each ends with a GET readback; no wlanconf/device object is printed or stored, reads stay in memory):
 #   0  Repair AP03 2.4 GHz.
 #        0a  cmd/devmgr force-provision AP03: no config change; wifi0 must reach RUN within 180 s.
-#        0b  only if 0a did not fix it: integration API RESTART of AP03 (a full AP reboot, its 5 GHz clients move
-#            to other APs); AP03 ONLINE + wifi0 RUN within 600 s.
+#        0b  only if 0a did not fix it: restart AP03 (a full AP reboot, its 5 GHz clients move to other APs).
+#            wq-375: the 08-12 night POST got http=422 because it was sent while AP03 was still mid-provision
+#            (stat/device state=5 right after 0a; the AP also drops informs every few minutes). So now:
+#              1. wait up to 300 s until AP03 is state=1 AND integration state ONLINE;
+#              2. integration POST devices/<AP03 integration UUID>/actions {"action":"RESTART"} (body per the
+#                 11.1.61 OpenAPI spec, api-docs/integration.json);
+#              3. if that is not http 200, or AP03 uptime does not reset within 240 s: legacy
+#                 cmd/devmgr {cmd:restart, mac, reboot_type:soft} (same key, same path as the proven force-provision).
+#            "Restarted" is proven ONLY by AP03 uptime going below its pre-restart value, never by an HTTP code.
+#            Then wifi0 RUN within 600 s.
+#        0c  opt-in only (WITH_POE=1), only if wifi0 is still not RUN after 0b: PoE power-cycle of AP03's switch
+#            port (VDHSW03 US-8 port 8, poe_mode passthrough; mapping re-checked live via LLDP before the write).
+#            Integration ports/8/actions {"action":"POWER_CYCLE"} first; the integration API reports poe:null on
+#            that passthrough port, so if it is not http 200 or no uptime reset in 240 s: legacy
+#            cmd/devmgr {cmd:power-cycle, mac:<VDHSW03>, port_idx:8}. Then wifi0 RUN within 600 s.
+#        Every action response is written, projected to status/code/message/requestId (or meta rc/msg) only, to
+#        $EVID/<chg>-<run-ts>-<step>.json. No device/wlanconf object is stored.
 #        Then the U1 gets up to 300 s to return by itself, with one kick-sta at 120 s.
 #        Nothing to roll back: no config is written. If AP03 does not recover the run STOPS and is reported;
-#        no A/B on top of a broken AP.
+#        no A/B on top of a broken AP. Every write in step 0 re-checks the 03:00-05:00 window first.
 #   A  only if the U1 is still not on VDHPRINT after step 0, or FORCE_A=1: VDHPRINT also on AP04
 #      (ap_group_ids [AP04-printer, AP03-printer], the S2 state of 13-11: fast apply, 0 household re-associations).
 #      Channels are NOT touched: iot_channel_lock stays as it is (lifting it on 09-11 made the U1 unreachable).
@@ -29,17 +44,20 @@
 #      Else roll back B and A to the exact before-state.
 #
 #   chg-2026-12-07-003-u1-print-ap04-macdeny.sh [--dry-run|run|rollback]
-#   env: RUN_DATE=YYYYMMDD (local night), FORCE_A=1, WITH_B=1, CTRL_VERSION_OK, MIN_UP, TOL_TOTAL/TOL_AP/TOL_FEM
+#   env: RUN_DATE=YYYYMMDD (local night, REQUIRED for run), FORCE_A=1, WITH_B=1, WITH_POE=1, EVID=<dir>,
+#        CTRL_VERSION_OK, MIN_UP, TOL_TOTAL/TOL_AP/TOL_FEM
 set -uo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 CHG=chg-2026-12-07-003
 OPSLOG=/Users/sheijden/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh
 B=https://172.16.2.1/proxy/network
 K=$(cat /Users/sheijden/Code/homelab-migration/config/unifi-api-key)
-RUN_DATE=${RUN_DATE:-20261208}
+RUN_DATE=${RUN_DATE:-}   # wq-375: no default; a stale default nearly re-armed a finished night
 CTRL_VERSION_OK=${CTRL_VERSION_OK:-11.1.61}   # Hermod changelog review 07-12 (reference_unifi_11_1_61)
 MIN_UP=${MIN_UP:-1800}
-FORCE_A=${FORCE_A:-0}; WITH_B=${WITH_B:-0}
+FORCE_A=${FORCE_A:-0}; WITH_B=${WITH_B:-0}; WITH_POE=${WITH_POE:-0}
+EVID=${EVID:-$HOME/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-07-103}   # private, not the repo
+RUN_TS=$(date -u +%Y%m%dT%H%M%SZ)   # evidence files are unique per run (write-once)
 TOL_TOTAL=${TOL_TOTAL:-3}; TOL_AP=${TOL_AP:-1}; TOL_FEM=${TOL_FEM:-2}   # natural night churn; U1 always excluded
 STATE="$HOME/.local/state/atlas-$CHG"; mkdir -p "$STATE"
 
@@ -53,12 +71,60 @@ WLAN_PRINT_NAME=VDHPRINT;      WLAN_PRINT_ID=e9ab0b26-4701-455c-9964-c5d45dbe8d3
 WLAN_FEM_NAME=VDHFEMFLEX;      WLAN_FEM_ID=507a4a2f-eb55-4ac1-9e50-0e3e702670dc
 GRP_AP03_NAME=AP03-printer;    GRP_AP03_ID=898ea480-2ced-4f73-96e1-cbcb526d07a5   # device_macs [AP03]
 GRP_AP04_NAME=AP04-printer;    GRP_AP04_ID=878d9eb2-ca2d-46ea-8a8b-54d834eab166   # device_macs [AP04]
+# AP03 uplink, measured 2026-12-08 ~04:30Z: VDHSW03 (US-8, fw 7.6.11) port 8, LLDP chassis = AP03, poe passthrough
+SW_NAME=VDHSW03; SW_MAC=18:e8:29:ef:3f:af; SW_IID=7a4ab7f6-db1e-3705-aded-b7757b7bc53c; SW_PORT=8
 
 # get <path>: JSON body on stdout if HTTP 200 (kept in memory only, never written to disk), else return 1
 get() { local out code; out=$(curl -sk --max-time 30 -w $'\n%{http_code}' -H "X-API-KEY: $K" "$B/$1") || return 1
   code=${out##*$'\n'}; [ "$code" = 200 ] || { echo "http $code ${1%%\?*}" > "$STATE/last-read"; return 1; }; printf '%s' "${out%$'\n'*}"; }
 py() { python3 -I -c "$@"; }
-event() { [ "$MODE" = --dry-run ] && return 0; "$OPSLOG" change event "$CHG" "$1" --actor infra-ops --payload-json "$2" >/dev/null 2>&1 || echo "(opslog event $1 not written)"; }
+# event: on failure keep opslog's own STOP line + the payload (ours, no secrets) in the evidence so Atlas can replay it
+event() { [ "$MODE" = --dry-run ] && return 0; local e
+  e=$("$OPSLOG" change event "$CHG" "$1" --actor infra-ops --payload-json "$2" 2>&1 >/dev/null) && return 0
+  e=$(printf '%s' "$e" | grep 'opslog:' | tail -1); echo "(opslog event $1 not written: ${e:-no message})"
+  printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "${e:-no message}" "$2" >> "$EVID/$CHG-$RUN_TS-opslog-unwritten.tsv"; }
+# act <label> <path> <json body>: POST; the response is projected (no other field kept) into
+# $EVID/$CHG-$RUN_TS-<label>.json; prints "http=<code> <summary>"
+act() { local out code f
+  out=$(curl -sk --max-time 30 -X POST -H "X-API-KEY: $K" -H 'Content-Type: application/json' -d "$3" -w $'\n%{http_code}' "$B/$2") || out=$'\n000'
+  code=${out##*$'\n'}; f="$EVID/$CHG-$RUN_TS-$1.json"
+  printf '%s' "${out%$'\n'*}" | py '
+import json,sys,hashlib,datetime
+raw=sys.stdin.buffer.read(); code,label,path,req=sys.argv[1:5]
+rec={"ts":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"step":label,"http":code,
+     "path":"/proxy/network/"+path,"request":json.loads(req),"body_bytes":len(raw),"body_sha12":hashlib.sha256(raw).hexdigest()[:12]}
+try: d=json.loads(raw) if raw.strip() else None
+except Exception: d="unparsed"
+if isinstance(d,dict) and "meta" in d:
+  m=d.get("meta") or {}; rec["meta"]={k:m.get(k) for k in ("rc","msg")}; rec["data_len"]=len(d.get("data") or [])
+elif isinstance(d,dict):
+  rec["error"]={k:d.get(k) for k in ("statusCode","statusName","code","message","timestamp","requestPath","requestId") if k in d}
+  rec["other_keys"]=sorted(k for k in d if k not in rec["error"])
+else: rec["body"]="empty" if d is None else "non-json"
+json.dump(rec,sys.stdout,sort_keys=True); sys.stdout.write("\n")
+e=rec.get("error") or rec.get("meta") or {}
+sys.stderr.write(("http=%s %s" % (code, " ".join(str(v) for v in e.values()) or rec.get("body",""))).replace(chr(34),chr(39)).replace(chr(92),"/")[:240]+"\n")' "$code" "$1" "$2" "$3" 2>&1 >"$f" | tail -1; }
+in_window() { local h; h=$((10#$(date +%H))); [ "$h" -ge 3 ] && [ "$h" -lt 5 ]; }
+istate() { get "integration/v1/sites/$SITE_ID/devices/$AP03_IID" | py 'import json,sys;print(json.load(sys.stdin).get("state"))' 2>/dev/null || echo readfail; }
+upof() { local u; u=${1#*up=}; u=${u%% *}; [[ "$u" =~ ^[0-9]+$ ]] && echo "$u" || echo -1; }
+# wait_online <s>: AP03 stat/device state=1 AND integration state ONLINE (the 08-12 422 was sent at state=5)
+wait_online() { local i s; for i in $(seq 1 $(($1/10))); do s=$(ap "$AP03_MAC")
+    [[ "$s" == state=1\ * ]] && [ "$(istate)" = ONLINE ] && { echo "AP03 ready after $(((i-1)*10)) s: $s"; return 0; }; sleep 10; done
+  echo "AP03 NOT ready after $1 s: $(ap "$AP03_MAC") integration=$(istate)"; return 1; }
+# wait_reboot <uptime before> <s>: proof of a restart = AP03 uptime below its pre-restart value
+wait_reboot() { local i s u; for i in $(seq 1 $(($2/10))); do sleep 10; s=$(ap "$AP03_MAC"); u=$(upof "$s")
+    [ "$u" -ge 0 ] && [ "$u" -lt "$1" ] && { echo "AP03 REBOOTED (uptime $1 -> $u) after $((i*10)) s"; return 0; }; done
+  echo "AP03 did NOT reboot within $2 s: $(ap "$AP03_MAC")"; return 1; }
+wait_radio() { local i; s=""; for i in $(seq 1 $(($1/10))); do sleep 10; s=$(ap "$AP03_MAC"); radio_ok "$s" && return 0; done; return 1; }
+# poe_port: "<switch mac> <port of AP03 by LLDP> <poe_enable> <poe_mode>" from stat/device (in memory)
+poe_port() { get api/s/default/stat/device | py '
+import json,sys
+for d in json.load(sys.stdin)["data"]:
+  if d.get("mac")==sys.argv[1]:
+    l=[x.get("local_port_idx") for x in d.get("lldp_table",[]) if (x.get("chassis_id") or "").lower()==sys.argv[2]]
+    p=[x for x in d.get("port_table",[]) if l and x.get("port_idx")==l[0]]; p=p[0] if p else {}
+    print(d.get("mac"), l[0] if l else "none", p.get("poe_enable"), p.get("poe_mode")); break
+else: print("none")' "$SW_MAC" "$AP03_MAC" 2>/dev/null || echo readfail; }
 rc_of() { py 'import json,sys
 try: m=json.load(sys.stdin)["meta"]; print(m.get("rc"), m.get("msg",""))
 except Exception: print("error unparsed")'; }
@@ -156,6 +222,11 @@ chk "apgroup $GRP_AP03_NAME" "$(grp_id "$GRP_AP03_NAME")" "$GRP_AP03_ID $AP03_MA
 chk "apgroup $GRP_AP04_NAME" "$(grp_id "$GRP_AP04_NAME")" "$GRP_AP04_ID $AP04_MAC"
 chk "device $AP03_NAME" "$(idev "$AP03_NAME")" "$AP03_IID $AP03_MAC"
 chk "device $AP04_NAME" "$(idev "$AP04_NAME")" "$AP04_IID $AP04_MAC"
+chk "device $SW_NAME" "$(idev "$SW_NAME")" "$SW_IID $SW_MAC"
+POE0=$(poe_port)   # only gates 0c: a mismatch disables the PoE cycle, it does not stop the run
+if [ "$POE0" = "$SW_MAC $SW_PORT True passthrough" ] || [ "$POE0" = "$SW_MAC $SW_PORT True auto" ]; then POE_OK=1; else POE_OK=0; fi
+echo "poe: AP03 uplink by LLDP '$POE0' (expect $SW_MAC $SW_PORT True passthrough|auto) -> 0c possible=$POE_OK"
+if [ "$MODE" != --dry-run ]; then mkdir -p "$EVID" && [ -w "$EVID" ] || { echo "stop: evidence dir $EVID not writable; nothing changed"; exit 2; }; fi
 
 PS0=$(wlan_state "$WLAN_PRINT_ID" "$PRINT_F"); FS0=$(wlan_state "$WLAN_FEM_ID" "$FEM_F")
 { [ "$PS0" = readfail ] || [ "$FS0" = readfail ]; } && { echo "stop: wlan state read failed; nothing changed"; exit 2; }
@@ -188,16 +259,23 @@ if radio_ok "$AP03_0"; then NEED0=0; echo "note: AP03 2.4 GHz already RUN, step 
 if [ "$MODE" = --dry-run ]; then
   echo "dry run (no writes). Would:"
   [ "$NEED0" = 1 ] && echo "  0a: POST cmd/devmgr {cmd:force-provision, mac:$AP03_MAC}; wait 180 s for AP03 2g=RUN" \
-                   && echo "  0b: if not RUN: POST integration/v1/sites/$SITE_ID/devices/$AP03_IID/actions {action:RESTART}; wait 600 s for AP03 state=1 + 2g=RUN; household canary 5 min" \
+                   && echo "  0b: if not RUN: wait <=300 s for AP03 state=1 + integration ONLINE (now: $(ap "$AP03_MAC" | cut -d' ' -f1) integration=$(istate))," \
+                   && echo "      POST integration/v1/sites/$SITE_ID/devices/$AP03_IID/actions {action:RESTART}; proof = uptime reset within 240 s" \
+                   && echo "      else POST cmd/devmgr {cmd:restart, mac:$AP03_MAC, reboot_type:soft}; proof = uptime reset within 240 s" \
+                   && echo "      then wait 600 s for 2g=RUN; household canary 5 min" \
+                   && echo "  0c (only WITH_POE=1, now $WITH_POE; possible=$POE_OK): if 2g still not RUN: POST integration/v1/sites/$SITE_ID/devices/$SW_IID/interfaces/ports/$SW_PORT/actions {action:POWER_CYCLE}" \
+                   && echo "      else POST cmd/devmgr {cmd:power-cycle, mac:$SW_MAC, port_idx:$SW_PORT}; proof = AP03 uptime reset within 240 s; 2g=RUN within 600 s" \
+                   && echo "      every action response projected to $EVID/$CHG-<run-ts>-<step>.json (dir writable: $([ -w "$EVID" ] && echo yes || echo NO))" \
                    && echo "      then U1 300 s to return (one kick-sta at 120 s); AP03 not recovered = STOP, report"
   echo "  A (only if U1 still not on VDHPRINT, or FORCE_A=1): PUT rest/wlanconf/$WLAN_PRINT_ID $PRINT_A_BODY; readback $PRINT_A_STATE + other-field hash $PH0; AP04 vapPRINT up; canary 5 min; rollback $PRINT_BEFORE_BODY"
   echo "  B (only with WITH_B=1): PUT rest/wlanconf/$WLAN_FEM_ID $FEM_B_BODY; readback $FEM_B_STATE + other-field hash $FH0; kick-sta; canary; U1 VDHPRINT $U1_IP Fluidd 200 in 600 s; rollback $FEM_BEFORE_BODY then A"
-  echo "  run gate: local date $RUN_DATE, 03:00-05:00 (now $(date +%Y%m%d) $(date +%H:%M))"
+  echo "  run gate: local date ${RUN_DATE:-UNSET (run refuses)}, 03:00-05:00 (now $(date +%Y%m%d) $(date +%H:%M))"
   if [ "$fail" = 0 ]; then echo "dry run: preconditions OK"; else echo "dry run: preconditions NOT met (a run would stop here, nothing changed)"; fi
   exit 0
 fi
 
-[ -e "$STATE/done-$RUN_DATE" ] && { echo "already done: $(cat "$STATE/done-$RUN_DATE")"; exit 0; }
+[[ "$RUN_DATE" =~ ^20[0-9]{6}$ ]] || { echo "refused: RUN_DATE=YYYYMMDD is required for run" >&2; exit 64; }
+[ -e "$STATE/done-$RUN_DATE" ] &&{ echo "already done: $(cat "$STATE/done-$RUN_DATE")"; exit 0; }
 [ "$(date +%Y%m%d)" = "$RUN_DATE" ] || { echo "only the night of $RUN_DATE; not running"; exit 0; }
 h=$((10#$(date +%H))); { [ "$h" -ge 3 ] && [ "$h" -lt 5 ]; } || { echo "refused: outside 03:00-05:00 local" >&2; exit 75; }
 [ "$fail" = 0 ] || { echo "stop: preconditions not met; nothing changed"; event executed '{"step":"night run stopped on preconditions, nothing changed"}'; exit 2; }
@@ -210,14 +288,48 @@ if [ "$NEED0" = 1 ]; then
   echo "0a readback AP03: $s"
   if radio_ok "$s"; then event executed "{\"step\":\"0a force-provision AP03\",\"rc\":\"$r\",\"ap03\":\"$s\"}"
   else
-    r=$(curl -sk --max-time 20 -X POST -H "X-API-KEY: $K" -H 'Content-Type: application/json' -d '{"action":"RESTART"}' -w ' http=%{http_code}' "$B/integration/v1/sites/$SITE_ID/devices/$AP03_IID/actions" | tail -c 20)
-    echo "0b RESTART AP03: $r"
-    for _ in $(seq 1 60); do sleep 10; s=$(ap "$AP03_MAC"); radio_ok "$s" && break; done
-    echo "0b readback AP03: $s"
+    # 0b: restart, proven by an uptime reset; integration first (only once ONLINE), legacy devmgr as fallback
+    rb=0; how=none; r1=skipped; r2=skipped
+    in_window || { echo "STOP: window closed before 0b"; event executed '{"step":"0b not started: window closed"}'; exit 1; }
+    wait_online 300; UPB=$(upof "$(ap "$AP03_MAC")")
+    if [ "$UPB" -lt 0 ]; then echo "STOP: AP03 uptime unreadable, a restart could not be proven"; event executed '{"step":"0b not started: AP03 uptime unreadable"}'; exit 1; fi
+    if [ "$(istate)" = ONLINE ]; then
+      r1=$(act 0b-restart-integration "integration/v1/sites/$SITE_ID/devices/$AP03_IID/actions" '{"action":"RESTART"}')
+      echo "0b RESTART AP03 (integration): $r1"
+      [[ "$r1" == http=200* ]] && wait_reboot "$UPB" 240 && { rb=1; how=integration; }
+    else echo "0b integration RESTART skipped: AP03 integration state $(istate), not ONLINE"; fi
+    if [ "$rb" = 0 ]; then
+      in_window || { echo "STOP: window closed before 0b legacy restart"; event executed "{\"step\":\"0b stopped: window closed\",\"integration\":\"$r1\"}"; exit 1; }
+      wait_online 120
+      r2=$(act 0b-restart-legacy api/s/default/cmd/devmgr "{\"cmd\":\"restart\",\"mac\":\"$AP03_MAC\",\"reboot_type\":\"soft\"}")
+      echo "0b RESTART AP03 (legacy devmgr): $r2"
+      wait_reboot "$UPB" 240 && { rb=1; how=legacy; }
+    fi
+    s=$(ap "$AP03_MAC"); [ "$rb" = 1 ] && { wait_radio 600; echo "0b readback AP03: $s"; }
+    event executed "{\"step\":\"0b restart AP03\",\"rebooted\":$rb,\"via\":\"$how\",\"integration\":\"$r1\",\"legacy\":\"$r2\",\"ap03\":\"$s\"}"
+    # 0c: opt-in PoE power-cycle of AP03's switch port (cold boot), only if the radio is still not RUN
+    if ! radio_ok "$s" && [ "$WITH_POE" = 1 ]; then
+      POE1=$(poe_port); UPC=$(upof "$(ap "$AP03_MAC")"); pc=0; how=none; r3=skipped; r4=skipped
+      if [ "$POE1" != "$POE0" ] || [ "$POE_OK" != 1 ] || [ "$UPC" -lt 0 ]; then echo "0c skipped: LLDP/PoE mapping now '$POE1' (before '$POE0', ok=$POE_OK) or uptime unreadable"
+      elif ! in_window; then echo "0c skipped: window closed"
+      else
+        r3=$(act 0c-powercycle-integration "integration/v1/sites/$SITE_ID/devices/$SW_IID/interfaces/ports/$SW_PORT/actions" '{"action":"POWER_CYCLE"}')
+        echo "0c POWER_CYCLE $SW_NAME port $SW_PORT (integration): $r3"
+        [[ "$r3" == http=200* ]] && wait_reboot "$UPC" 240 && { pc=1; how=integration; }
+        if [ "$pc" = 0 ] && in_window; then
+          r4=$(act 0c-powercycle-legacy api/s/default/cmd/devmgr "{\"cmd\":\"power-cycle\",\"mac\":\"$SW_MAC\",\"port_idx\":$SW_PORT}")
+          echo "0c power-cycle $SW_NAME port $SW_PORT (legacy devmgr): $r4"
+          wait_reboot "$UPC" 240 && { pc=1; how=legacy; }
+        fi
+        s=$(ap "$AP03_MAC"); [ "$pc" = 1 ] && { wait_radio 600; echo "0c readback AP03: $s"; }
+      fi
+      event executed "{\"step\":\"0c PoE cycle AP03\",\"cycled\":$pc,\"via\":\"$how\",\"integration\":\"$r3\",\"legacy\":\"$r4\",\"ap03\":\"$s\"}"
+      [ "$pc" = 1 ] && rb=1
+    fi
     if ! radio_ok "$s"; then
-      event executed "{\"step\":\"0b RESTART AP03 did not restore 2.4 GHz, run stopped\",\"ap03\":\"$s\"}"
-      echo "STOP: AP03 2.4 GHz not recovered after force-provision + restart; hardware/firmware issue, no A/B on top"; exit 1; fi
-    event executed "{\"step\":\"0b RESTART AP03\",\"ap03\":\"$s\"}"
+      [ "$rb" = 1 ] && why="AP03 rebooted but 2.4 GHz still not RUN: hardware/firmware issue" || why="no restart took effect (see $EVID/$CHG-$RUN_TS-*.json)"
+      event executed "{\"step\":\"step 0 did not restore 2.4 GHz, run stopped\",\"why\":\"$why\",\"ap03\":\"$s\"}"
+      echo "STOP: $why; no A/B on top"; exit 1; fi
     canary step0 || echo "WARN: household canary after AP03 restart not met (no config to roll back)"
   fi
   wait_u1 300 && U1OK=1 || U1OK=0
