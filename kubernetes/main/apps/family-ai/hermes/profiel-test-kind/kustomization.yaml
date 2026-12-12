@@ -12,8 +12,6 @@
 #   gezinsdienst has NO subject for this token (no [TEST] row, not in Mack's bundle) -> its POSTs get refused.
 # ./bundle.sops.yaml: SOUL 140b2e29 (bin/test-prompts), B1 exit 0 (ev chg-2026-11-28-114/01); wired by
 #   ../../teamtest/hermes, never by ../kustomization.yaml.
-# tsk-2026-12-11-204 re-land round 3 (family-ai-cluster 59ae523): same steps as 78f1425 (SOUL ab8d4b81, cloud-SOUL
-#   pins, workspace_id EMPTY, webeerlijk own-name block list, webzoek=true, web block, NO web toolset). Rollback: git revert.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test-kind"
