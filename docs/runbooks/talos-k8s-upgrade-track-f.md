@@ -56,7 +56,7 @@ version, the next `apply-config` from Git silently downgrades kubelet and the co
   `installer/` to `metal-installer/`). `kubernetesVersion` stays what is live. The wrapper refuses when
   talenv's `kubernetesVersion` differs from the live kubelet, and it renders the config and runs
   `apply-config --dry-run` against the node: any diff line other than the install image is a red pre-check
-  (counted, never shown; the full diff stays 0600 in the backup dir).
+  (counted, never shown; the full diff stays 0600 in the render dir, see §9).
 - After F2/F4 the wrapper renders Git again and runs `apply-config --dry-run` on all 6 nodes. Any diff is a WARN
   that **blocks the next step** until Git is fixed. It does not trigger a rollback, because service is green.
 
@@ -73,8 +73,10 @@ sed -i '' 's#factory.talos.dev/installer/#factory.talos.dev/metal-installer/#' k
 ```
 
 The `just main talos apply-node` recipe reads `clusterconfig/<node>.yaml`, but talhelper writes
-`clusterconfig/vdhinfra-<node>.yaml`. Do not use that recipe for track F. The wrapper renders into the
-backup dir and applies the right file.
+`clusterconfig/vdhinfra-<node>.yaml`. Do not use that recipe for track F. The wrapper renders into
+`~/.local/state/track-f/work/render-<tag>-<UTC>/` (0700, outside `config/talos-backups`), applies the right file
+from there, and on exit moves the dir to `~/.local/state/track-f/aside/` for the retention script (§9). No render
+stays in the backup dir.
 
 ## 3. Pre-check (every run, also `--dry-run`)
 
@@ -104,6 +106,17 @@ mode 0600. Readback: `etcdutl snapshot status -w json`. The file must be over 10
 over 1000 keys (8275 on 12-12). Red ends the run before any change. The snapshot holds every Secret: it never
 goes into a repo, chat or upload. Self-test on 2026-12-12 03:52 UTC: 269,574,176 bytes, 8275 keys, storage
 version 3.6.0, mode 600.
+
+**Encryption (C4 v2; FileVault stays off by owner choice, 10-09, for unattended boot after a power cut).** Right
+after the readback (`etcdutl snapshot status` runs on the plaintext) the wrapper writes
+`etcd-track-f-<tag>-<UTC>.db.age` with `age -r <recipient>`. The recipient is the one public key in
+`config/talos-backups/RECIPIENT.age-pub`; the private key lives only in 1Password (item `talos-backup-age-key`,
+vault `home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
+- Recipient file missing or invalid: **F2 runs with a WARN** (plaintext only); **F3 and F4 refuse** at
+  pre-check (exit 3, before lock, snapshot or change).
+- The wrapper never deletes. The plaintext `.db` stays until `hack/ops/track-f-backup-retention.sh --apply`
+  removes it (class B, only when its `.age` sibling is valid).
+- Talos renders go to `~/.local/state/track-f/work` (mode 0700) and are moved to `aside/` on exit; the retention script cleans them up (no render dirs in `config/talos-backups`).
 
 ## 5. Post-check and timeouts
 
@@ -155,9 +168,36 @@ the test cluster before F3.2. Outline (Sidero "disaster recovery"):
 2. For F4: revert the talenv commit and render, so the CPs get the old control-plane images.
 3. `talosctl -n <each CP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL`. This wipes etcd
    data on that CP. Only do it with the snapshot from §4 verified and the owner informed.
-4. `talosctl -n <one CP> bootstrap --recover-from=<snapshot.db>`; the other CPs join. (Flags of steps 3-4: confirm on the test cluster rehearsal.)
+4. Decrypt the snapshot (§6.2), then `talosctl -n <one CP> bootstrap --recover-from="$D/etcd.db"`; the other
+   CPs join. (Flags of steps 3-4: confirm on the test cluster rehearsal.) Then `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`.
 5. For F4: `talosctl upgrade-k8s --to <old>` to bring kubelets back; check all §5.2 lines on the old version.
 6. `flux resume`; run `track-f-step.sh --dry-run` for the step to get a full gate read.
+
+### 6.2 Decrypting a snapshot (the private key never touches the Mini's disk)
+
+The age identity is fetched on the MacBook (vdhmbp01, 1Password with Touch ID) and streamed over ssh into
+`age -d -i -` on the Mini. It only exists in a pipe; there is no key file to move aside afterwards. The
+decrypted snapshot goes to a fresh `mktemp -d` under the Mini's `$TMPDIR` (the secret-guard hook allows
+decryption only there or in a session scratchpad; over ssh `$TMPDIR` can be unset, so the block uses `getconf DARWIN_USER_TEMP_DIR`) and is moved to `~/.local/state/track-f/aside/` when done.
+
+```bash
+# on the MacBook (vdhmbp01); field name to confirm once Larry's team has created the item
+SNAP=/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-<tag>-<UTC>.db.age
+op read "op://home-infra/talos-backup-age-key/<private-key-field>" | ssh vdhmini01 "
+  eval \"\$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash)\"
+  D=\$(mktemp -d \"\$(getconf DARWIN_USER_TEMP_DIR)track-f-restore.XXXXXX\"); chmod 700 \"\$D\"
+  age -d -i - -o \"\$D/etcd.db\" '$SNAP' && etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
+```
+
+Then, on the Mini, optionally prove the file restores as etcd data (`etcdutl snapshot restore "$D/etcd.db"
+--data-dir "$D/restore-check"`; on Talos the real restore is `talosctl bootstrap --recover-from`, §6.1 step 4).
+Afterwards: `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>` and the retention script deletes it (class E).
+
+The ssh/1Password leg has not run yet (no real key exists); the age and etcdutl steps were tested 2026-12-12 with a throwaway keypair made in a session scratchpad (not the real key): wrapper `snapshot
+agetest` encrypted it, `age -d -i -` (identity on stdin) decrypted it, and `etcdutl snapshot status` gave the same
+hash, revision and key count as the plaintext; sha256 equal; `etcdutl snapshot restore` rc 0. Evidence:
+`~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-snapshot-agetest-20261212T054119Z.txt`, `track-f-C4v2-age-roundtrip-20261212T054147Z.txt`,
+`track-f-C4v2-etcdutl-restore-check-20261212T054256Z.txt`.
 
 ## 7. Night and day, node order (F3)
 
@@ -189,6 +229,11 @@ All files below are in `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-202
 | snapshot self-test | 269 MB, 8275 keys, readback OK, mode 600 | `track-f-snapshot-selftest-20261212T035242Z.txt` |
 | C1: patch downgrade 1.35.3 to 1.35.2 (`upgrade-k8s --dry-run`) | rc 0, 6 compatible, 15 updates (3 apiserver, 3 controller-manager, 3 scheduler, 6 kubelet), 0 prune | `track-f-C1-downgrade-dryrun-1.35.3-to-1.35.2-20261212T040035Z.txt` |
 | retention script dry run (`--keep 2`) | lists 5 entries to retire, deletes nothing; refuses a non-numeric `--keep` | §9 |
+| C4 v2: snapshot + age encrypt (TEST recipient) | PASS readback, `.age` header ok, size >= plaintext | `track-f-snapshot-agetest-20261212T054119Z.txt` |
+| C4 v2: decrypt (identity on stdin) + `etcdutl snapshot status` + sha256 | same hash/revision/keys (7298), sha256 equal | `track-f-C4v2-age-roundtrip-20261212T054147Z.txt` |
+| C4 v2: `etcdutl snapshot restore` of the decrypted copy | rc 0, member/snap + member/wal | `track-f-C4v2-etcdutl-restore-check-20261212T054256Z.txt` |
+| C4 v2: F2 dry-run without recipient | green with WARN "snapshot stays plaintext" | dry-run evidence 2026-12-12 ~05:42 UTC |
+| C4 v2: F3 dry-run without recipient | red "required from F3 on"; render dir moved to `~/.local/state/track-f/aside/`, 0 new `render-*` in the backup dir | dry-run evidence 2026-12-12 05:42 UTC |
 | Git render vs live, all 6 nodes | 0 diff lines (Git equals what runs) | `apply-config --dry-run`, measured by hand 12-12 03:4x UTC |
 
 Not yet exercised: the real action and rollback paths (by design they only run in a slot), the CNPG
@@ -196,11 +241,24 @@ switchover, and the etcd restore (test cluster, before F3.2).
 
 ## 9. Key material retention (Argus C4, before F3)
 
-Snapshots and render dirs in `config/talos-backups/` hold every Secret, the CAs and the secretbox key, on a disk
-without FileVault (FileVault is an owner decision, raised separately). After each green step Atlas runs
-`hack/ops/track-f-backup-retention.sh` (dry run, read the list) and then `--apply`. It keeps the 2 newest of each
-track-F class (`etcd-track-f-*.db`, `render-*/`, `upgrade-k8s-*.txt|.log`, `talos-upgrade-*.log`) and touches
-nothing else. It refuses while the `cluster-track-f` lock is held, so the snapshot of a halted step stays.
+FileVault stays off on the Mini (owner, 10-09: unattended boot after a power cut). Plaintext key material must
+therefore not stay on disk: snapshots are kept only as `.age` (§4), and renders live outside the backup dir and
+are deleted after the step. After each green step Atlas runs `hack/ops/track-f-backup-retention.sh` (dry run,
+read the list), then `--apply`. Literal paths only (`config/talos-backups`, `~/.local/state/track-f`); it refuses
+while the `cluster-track-f` lock is held, so a halted step keeps its material.
+
+| Class | What | Action |
+|---|---|---|
+| A | `etcd-track-f-*.db.age` (step snapshots) | keep the 2 newest |
+| S | `etcd-track-f-snapshot-*.db.age` (self-tests, may be encrypted to a test key) | delete |
+| B | plaintext `etcd-track-f-*.db` with a valid `.age` sibling | delete |
+| C | plaintext snapshot without `.age`, and the legacy `etcd-pre-chg-2026-10-05-012.db` | delete only with `--include-unencrypted` (Atlas, after the encryption check) |
+| D | legacy `config/talos-backups/render-*/` (before C4 v2) | delete |
+| E | `~/.local/state/track-f/{work,aside}/render-*/`, `aside/restore-*/` | delete |
+| F | `upgrade-k8s-*.txt|.log`, `talos-upgrade-*.log` | keep the 2 newest per pattern |
+| - | the 2026-10-05 node machine-config copies | reported, never touched (Atlas/owner decision) |
+
+Dry run on 2026-12-12 05:4x UTC: 13 entries (11 without `--include-unencrypted`), nothing deleted.
 
 ## 10. F2 checklist (Mon 14-12)
 

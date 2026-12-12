@@ -29,6 +29,12 @@ HA_TOKEN_FILE="${HA_TOKEN_FILE:-$HOME/Code/homelab-migration/config/hasskey}"
 NTFY_ENV="${NTFY_ENV:-$HOME/.config/aiops/ntfy.env}"
 SCHEMATIC="4b3cd373a192c8469e859b7a0cfbed3ecc3577c4a2d346a37b0aeff9cd17cdb0"
 # evidence is private (Argus C3, 12-12): never in the public repo tree
+# etcd snapshots are age-encrypted for this public key right after the readback (C4 v2, 12-12: FileVault stays off).
+# Missing: F2 runs with a WARN (plaintext only); F3/F4 refuse. Only `snapshot` (self-test) may override it.
+RECIPIENT_FILE="$BK/RECIPIENT.age-pub"
+# Talos renders (full machine configs + keys) never land in $BK: rendered in WORK, moved to ASIDE on exit,
+# deleted by hack/ops/track-f-backup-retention.sh. Literal paths, no rm here.
+TF_STATE="$HOME/.local/state/track-f"; WORK="$TF_STATE/work"; ASIDE="$TF_STATE/aside"
 EVDIR="${TRACKF_EVIDENCE_DIR:-$HOME/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301}"
 export TALOSCONFIG="${TALOSCONFIG:-$HOME/.talos/config}"
 [ -f "${SOPS_AGE_KEY_FILE:-}" ] || export SOPS_AGE_KEY_FILE="$HOME/Code/homelab-migration/config/age.key"
@@ -46,7 +52,8 @@ DRY=0; STEP=""; NODE=""; FROM=""; TO=""; LABEL=""; SWITCHOVER=0
 STEP="${1:-}"; shift || true
 case "$STEP" in
   F2|F3|F4) ;;
-  snapshot) LABEL="${1:?snapshot <label>}"; shift ;;
+  snapshot) LABEL="${1:?snapshot <label>}"; shift
+            if [ -n "${TRACKF_TEST_RECIPIENT_FILE:-}" ]; then RECIPIENT_FILE="$TRACKF_TEST_RECIPIENT_FILE"; TEST_RCPT=1; fi ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
 while [ $# -gt 0 ]; do
@@ -290,7 +297,7 @@ check_talenv() {  # the downgrade footgun guard
 
 check_tools() {
   local t miss=""
-  for t in kubectl talosctl jq yq curl git perl etcdutl talhelper; do command -v "$t" >/dev/null || miss="$miss $t"; done
+  for t in kubectl talosctl jq yq curl git perl etcdutl talhelper age; do command -v "$t" >/dev/null || miss="$miss $t"; done
   [ -z "$miss" ] && pass "tools present (talosctl $(talosctl version --client 2>/dev/null | awk '/Tag:/{print $2; exit}'), etcdutl $(etcdutl version 2>/dev/null | awk 'NR==1{print $3}'))" \
     || fail "tools missing:$miss (run: eval \"\$(mise env -s bash)\")"
   [ -f "$TALOSCONFIG" ] && pass "talosconfig present" || fail "talosconfig missing at $TALOSCONFIG"
@@ -301,6 +308,21 @@ check_backup_dir() {
   [ -d "$BK" ] || { fail "backup dir missing: $BK"; return; }
   m="$(stat -f '%Lp' "$BK")"; free="$(df -k "$BK" | awk 'NR==2{print int($4/1024/1024)}')"
   [ "$m" = 700 ] && [ "$free" -ge 5 ] && pass "backup dir 0700, ${free} GB free" || fail "backup dir mode=$m free=${free}GB (need 700 and >= 5 GB)"
+  mkdir -p "$WORK" "$ASIDE" && chmod 700 "$TF_STATE" "$WORK" "$ASIDE" \
+    && pass "render work/aside dirs 0700 outside the backup dir ($TF_STATE)" || fail "cannot prepare $WORK / $ASIDE"
+}
+
+RCPT=""
+check_recipient() {
+  local r=""
+  [ -f "$RECIPIENT_FILE" ] && r="$(grep -vE '^\s*(#|$)' "$RECIPIENT_FILE" | head -1 | tr -d ' \r')"
+  if printf '%s' "$r" | grep -qE '^age1[0-9a-z]{20,}$' && [ "$(grep -cvE '^\s*(#|$)' "$RECIPIENT_FILE")" = 1 ]; then
+    RCPT="$r"; pass "age recipient ${r:0:12}... from $(basename "$RECIPIENT_FILE")${TEST_RCPT:+ (TEST recipient, self-test only)}"
+  elif [ "$STEP" = F2 ] || [ "$STEP" = snapshot ]; then
+    warn "age recipient missing or invalid ($RECIPIENT_FILE): snapshot stays plaintext (allowed for F2 only)"
+  else
+    fail "age recipient missing or invalid ($RECIPIENT_FILE): required from F3 on"
+  fi
 }
 
 check_lock() {
@@ -349,9 +371,9 @@ pre_talos() {
     [ $SWITCHOVER = 1 ] && info "cnpg primary on $NODE: switchover will run before the upgrade (--cnpg-switchover)" \
       || fail "cnpg primary on $NODE: rerun with --cnpg-switchover or switch over first" ;; esac
   # render from this checkout (must equal origin/main, check_git) into a 0700 dir; diff counted, never shown
-  render_dir="$BK/render-$TAG-$TS"; mkdir -m 700 "$render_dir"
+  render_dir="$WORK/render-$TAG-$TS"; mkdir -m 700 "$render_dir"; RENDERS="${RENDERS:-} $render_dir"
   ( cd "$REPO/kubernetes/main/talos" && tmo 120 talhelper genconfig -o "$render_dir" >/dev/null 2>&1 ) \
-    && pass "talhelper genconfig ok (0700 render dir in backup dir)" || { fail "talhelper genconfig failed"; return; }
+    && pass "talhelper genconfig ok (0700 render dir in $WORK, moved to $ASIDE on exit)" || { fail "talhelper genconfig failed"; return; }
   local f="$render_dir/vdhinfra-$NODE.yaml" want_img got_img
   want_img="factory.talos.dev/metal-installer/$SCHEMATIC:v$TO"
   got_img="$(yq -r 'select(.machine) | .machine.install.image' "$f" | head -1)"
@@ -361,7 +383,7 @@ pre_talos() {
   chmod 600 "$dd"
   other="$(grep -E '^[+-][^+-]' "$dd" | grep -vcE '^[+-]\s+image: factory\.talos\.dev/(metal-)?installer/')"
   [ "$other" = 0 ] && pass "apply-config --dry-run: only the install image changes (0 other diff lines)" \
-    || fail "apply-config --dry-run: $other diff lines besides the install image (not shown; inspect $dd by hand)"
+    || fail "apply-config --dry-run: $other diff lines besides the install image (not shown; inspect $ASIDE/$(basename "$render_dir")/$(basename "$dd") by hand)"
   if is_cp "$NODE" && [ "$mt" = 1.14 ] && [ "$mf" = 1.13 ]; then
     local cpdone; cpdone="$(printf '%s\n' "$lines" | awk -F'\t' -v n="$NODE" -v t="$TO" '$1 ~ /master/ && $1!=n && $4==t' | wc -l | tr -d ' ')"
     [ "$cpdone" = 2 ] && info "etcd 3.7: $NODE is the LAST control-plane node; after it etcd moves to 3.7 and a red post-check HALTS (no automatic rollback)"
@@ -370,7 +392,7 @@ pre_talos() {
 
 precheck() {
   info "track-f-step $STEP ${NODE:+node=$NODE }from=$FROM to=$TO dry_run=$DRY repo=$REPO"
-  check_tools; check_git; check_window; check_lock; check_backup_dir; check_talenv
+  check_tools; check_git; check_window; check_lock; check_backup_dir; check_recipient; check_talenv
   check_etcd; check_ceph; check_flux; check_cnpg; check_volsync; canary
   case "$STEP" in F2|F4) pre_k8s ;; F3) pre_talos ;; esac
   info "pre-check result: $FAILS fail, $WARNS warn"
@@ -387,6 +409,19 @@ snapshot() {
   [ "$sz" -gt 104857600 ] && [ "$(printf '%s' "$st" | jq -r '.totalKey')" -gt 1000 ] \
     && pass "etcd snapshot readback: size and status OK ($f)" || { fail "etcd snapshot too small or empty"; return 1; }
   SNAPFILE="$f"
+  if [ -z "$RCPT" ]; then
+    warn "snapshot NOT encrypted (no recipient); plaintext stays until the retention script"
+    return 0
+  fi
+  ( set -o noclobber; age -r "$RCPT" -o "$f.age" "$f" ) 2>>"$EV" || { fail "age encryption failed"; return 1; }
+  chmod 600 "$f.age"
+  local asz; asz="$(stat -f %z "$f.age" 2>/dev/null || echo 0)"
+  if [ "$(head -c 21 "$f.age")" = "age-encryption.org/v1" ] && [ "$asz" -ge "$sz" ]; then
+    pass "snapshot encrypted: $(basename "$f").age bytes=$asz sha256=$(shasum -a 256 "$f.age" | cut -c1-16) (plaintext retired by the retention script)"
+    SNAPFILE_AGE="$f.age"
+  else
+    fail "encrypted snapshot looks wrong (header or size)"; return 1
+  fi
 }
 
 # ---------- waits ----------
@@ -488,8 +523,8 @@ run_k8s() {
 }
 
 post_render_drift() {  # Git must render exactly what runs now (the downgrade guard, after the fact)
-  local d="$BK/render-post-$TAG-$TS" n ip cnt tot=0
-  mkdir -m 700 "$d"
+  local d="$WORK/render-post-$TAG-$TS" n ip cnt tot=0
+  mkdir -m 700 "$d"; RENDERS="${RENDERS:-} $d"
   ( cd "$REPO/kubernetes/main/talos" && git -C "$REPO" fetch -q origin main && tmo 120 talhelper genconfig -o "$d" >/dev/null 2>&1 ) || { warn "post render failed"; return; }
   for n in $ALL_NODES; do
     ip="$(node_ip "$n")"
@@ -552,7 +587,10 @@ run_talos() {
 
 # ---------- main ----------
 cleanup() {
-  local rc=$?
+  local rc=$? d
+  for d in ${RENDERS:-}; do  # plaintext machine configs: out of the work dir, retention script deletes them
+    [ -d "$d" ] && mv "$d" "$ASIDE/" && info "render moved aside: $ASIDE/$(basename "$d")"
+  done
   [ $DRY = 1 ] && { info "evidence: $EV"; return 0; }
   if [ "${LOCKED:-0}" = 1 ]; then
     if [ $rc = 5 ] || [ "${DRIFT:-0}" = 1 ]; then  # Argus C5: a halt or render drift keeps the lock; release by hand after review
@@ -565,7 +603,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$STEP" = snapshot ]; then
-  check_tools; check_backup_dir
+  check_tools; check_backup_dir; check_recipient
   [ $FAILS = 0 ] || exit 6
   snapshot || exit 6
   exit 0
