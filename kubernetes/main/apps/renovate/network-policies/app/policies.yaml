@@ -1,0 +1,56 @@
+---
+# Every pod in renovate: nothing in, nothing out, unless a rule below allows it. An empty rule ({}) enrols the
+# endpoint in default-deny for that direction without allowing a peer.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# Renovate: DNS via kube-dns, then the internet on 443 only: GitHub (API, git over https, releases), the container
+# registries (ghcr.io, docker.io, quay.io, registry.k8s.io, public.ecr.aws and their CDNs) and Helm chart repos.
+# Registry CDNs move, so this is "public internet on 443", not an FQDN list (an FQDN miss is a silent lookup
+# failure, the exact fault this card fixes). No ingress at all. Other pods, nodes and the API server are not
+# "world", so default-deny already refuses them; the deny rules also take out the LAN and private/CGNAT ranges,
+# which Cilium counts as "world" (pp-ci pattern). The internal forge is unreachable by design; its packages are
+# disabled in .renovaterc.json5.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: renovate
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: renovate
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+  egressDeny:
+    - toEntities:
+        - kube-apiserver
+        - host
+        - remote-node
+    - toCIDRSet:
+        - cidr: 10.0.0.0/8
+        - cidr: 172.16.0.0/12
+        - cidr: 192.168.0.0/16
+        - cidr: 100.64.0.0/10
+        - cidr: 169.254.0.0/16

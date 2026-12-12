@@ -1,0 +1,14 @@
+---
+# Self-hosted Renovate (tsk-2026-11-20-933). Pod Security Admission `restricted` ENFORCED: non-root uid 12021,
+# drop ALL, no privilege escalation, seccomp RuntimeDefault, no ServiceAccount token.
+# prune stays disabled (ntfy pattern) so a directory removal never races the Kustomizations inside it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: renovate
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

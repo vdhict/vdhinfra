@@ -4,7 +4,7 @@
     "config:recommended",
     "docker:enableMajor",
     "helpers:pinGitHubActionDigests",
-    ":automergeBranch",
+    ":automergePr",
     ":dependencyDashboard",
     ":disableRateLimiting",
     ":semanticCommits",
@@ -16,13 +16,41 @@
   // mise, patch/digest) therefore only merges inside that window; every
   // stateful home-automation app has an hourly VolSync snapshot before it.
   timezone: "Europe/Amsterdam",
-  schedule: ["before 6am every day"],
-  automergeSchedule: ["after 1am and before 6am every day"],
-  // Backlog pacing (2026-10-12): after the timestamp-optional fix about 60 held updates become eligible at
-  // once. Cap them so a night merges a handful, not the whole backlog (overrides :disableRateLimiting).
-  branchConcurrentLimit: 8,
-  prConcurrentLimit: 8,
-  prHourlyLimit: 3,
+  // tsk-2026-11-20-933: the old strings "before 6am every day" / "after 1am and before 6am every day" do NOT parse
+  // in Renovate 45 ("Invalid schedule: Failed to parse", 100x in the 2026-12-12 dry run), and an invalid schedule
+  // counts as ALWAYS: neither window was enforced. These two parse (checked with 45.30.2 hasValidSchedule).
+  schedule: ["before 6am"],
+  automergeSchedule: ["after 1am and before 6am"],
+  // Self-hosted since tsk-2026-11-20-933 (plan F1): CronJob renovate/renovate runs 01:30 and 04:30. Automerge is
+  // PR-based and gated by B1: Renovate itself merges only when EVERY check on the PR (pr-checks: yamllint,
+  // kubeconform, flux-local, gitleaks) is green. main has no branch protection and repo auto-merge is off, so
+  // platformAutomerge stays false: Renovate is the gate, GitHub never merges on its own.
+  automergeType: "pr",
+  platformAutomerge: false,
+  ignoreTests: false,
+  automergeStrategy: "squash",
+  // The self-hosted GitHub App has no "Commit statuses: write". Renovate aborts the whole repo run when a status
+  // POST fails (REPOSITORY_CHANGED, platform/github setBranchStatus), so it posts none of its own GREEN statuses.
+  // minimumReleaseAge is still enforced before a branch exists (internalChecksFilter strict, the default);
+  // artifact and config errors still post RED, which fails safe (aborts, never merges).
+  statusCheckWhen: {
+    minimumReleaseAge: "never",
+    mergeConfidence: "never",
+    configValidation: "failed",
+    artifactError: "failed",
+  },
+  // Backlog (46 waiting on 2026-12-11): with the default behind-base-branch rebase every merge makes all other
+  // PRs stale, so a run merges ONE PR (about 23 nights for the backlog). conflicted: a green PR merges even when
+  // main moved on underneath it, unless it conflicts. Each PR is still checked, Flux/Helm remediation is the
+  // rollback. Revisit (back to the default) once the backlog is gone.
+  rebaseWhen: "conflicted",
+  // Pacing: about 10 new PRs a night (5 per run), merged by the next run when green. The 2026-12-12 dry run saw
+  // 104 branches: ~65 automerge-eligible, ~30 that never automerge (17 majors, 18 held core). Those stay open, so
+  // the concurrent caps sit above them (40) or they would starve automerge; prPriority -1 (majors, F4 rules)
+  // creates them last.
+  branchConcurrentLimit: 40,
+  prConcurrentLimit: 40,
+  prHourlyLimit: 5,
   // Renovate 42+ defaults to minimumReleaseAgeBehaviour=timestamp-required:
   // a release WITHOUT a releaseTimestamp never passes minimumReleaseAge.
   // ghcr.io returns no timestamps, so since ~2026-09-03 every ghcr image
@@ -97,20 +125,16 @@
       description: "Auto-merge GitHub Actions",
       matchManagers: ["github-actions"],
       automerge: true,
-      automergeType: "branch",
       matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "3 days",
-      ignoreTests: true,
     },
     {
       description: "Auto-merge home-automation container images",
       matchDatasources: ["docker"],
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
-      automergeType: "branch",
       matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "1 day",
-      ignoreTests: true,
     },
     {
       description: "Auto-merge home-automation Helm charts",
@@ -118,19 +142,15 @@
       matchManagers: ["flux"],
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
-      automergeType: "branch",
       matchUpdateTypes: ["minor", "patch"],
       minimumReleaseAge: "1 day",
-      ignoreTests: true,
     },
     {
       description: "Auto-merge mise dev tool minor/patch/digest updates",
       matchManagers: ["mise"],
       automerge: true,
-      automergeType: "branch",
       matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "3 days",
-      ignoreTests: true,
     },
     {
       description: "Signature/registry tools used by wake runbooks: only releases at least 14 days old (chg-2026-11-24-003 wq-203)",
@@ -139,30 +159,25 @@
       minimumReleaseAge: "14 days",
     },
     {
-      description: "Auto-merge patch/digest container & Helm bumps (non-critical paths)",
+      // Team decision 2026-12-11 (tsk-2026-11-20-933): patch, minor AND digest for all apps, gated by pr-checks.
+      // Majors never (no rule enables them); exceptions follow in the rules below this one.
+      description: "Auto-merge patch/minor/digest container & Helm bumps (all apps, gated by pr-checks)",
       matchDatasources: ["docker", "helm"],
       automerge: true,
-      automergeType: "branch",
-      matchUpdateTypes: ["patch", "digest"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "3 days",
-      ignoreTests: true,
     },
     {
-      description: "Disable auto-merge for critical infra paths (manual review required)",
+      // tsk-2026-11-20-933: narrowed to paths with a data, client or secrets reason. cert-manager, envoy-gateway,
+      // dragonfly-operator, kube-prometheus-stack, prometheus-operator-crds, thanos and components now follow the
+      // all-apps automerge (pr-checks green). Core platform (talos, kubernetes, rook, cilium, flux, bootstrap)
+      // is held by the two F4 rules at the bottom.
+      description: "Disable auto-merge for data/client/secrets paths (manual review required)",
       matchFileNames: [
-        "kubernetes/main/apps/rook-ceph/**",
-        "kubernetes/main/apps/kube-system/cilium/**",
-        "kubernetes/main/apps/flux-system/**",
-        "kubernetes/main/apps/cert-manager/**",
-        "kubernetes/main/apps/network/envoy-gateway/**",
+        // CNPG operator and the shared Postgres: a minor operator bump rolls the primary of every database.
         "kubernetes/main/apps/database/cloudnative-pg/**",
         "kubernetes/main/apps/database/postgres16/**",
-        "kubernetes/main/apps/database/dragonfly-operator/**",
-        "kubernetes/main/apps/observability/kube-prometheus-stack/**",
-        "kubernetes/main/apps/observability/prometheus-operator-crds/**",
-        "kubernetes/main/apps/observability/thanos/**",
-        "kubernetes/main/bootstrap/**",
-        "kubernetes/main/components/**",
+        // secrets infra and auth (external-secrets, 1Password Connect, auth): strict production scope.
         "kubernetes/main/apps/security/**",
         // devtools holds the Forgejo forge, which stores CLIENT repositories.
         // An unattended chart or image bump on a code forge is not something
@@ -218,6 +233,7 @@
     },
     {
       matchUpdateTypes: ["major"],
+      prPriority: -1,
       semanticCommitType: "feat",
       commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}})!:",
       commitMessageExtra: "( {{currentVersion}} ➔ {{newVersion}} )",
@@ -317,6 +333,7 @@
     {
       // automerge off until plan F4 (tsk-2026-12-06-301)
       description: "Core platform paths: no automerge until plan F4 (tsk-2026-12-06-301)",
+      prPriority: -1,
       matchFileNames: [
         "kubernetes/main/talos/**",
         "kubernetes/main/apps/rook-ceph/**",
@@ -329,6 +346,7 @@
     {
       // automerge off until plan F4 (tsk-2026-12-06-301)
       description: "Core platform packages wherever they appear: no automerge until plan F4 (tsk-2026-12-06-301)",
+      prPriority: -1,
       matchPackageNames: [
         "/siderolabs/",
         "/(^|/)kube-(apiserver|controller-manager|scheduler|proxy)$/",

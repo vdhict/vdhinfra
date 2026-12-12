@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Self-hosted Renovate (tsk-2026-11-20-933, plan F1): one CronJob, nightly, log to Loki via stdout.
+# Scripts and the global config carry ${...} (JS template literals): Flux postBuild substitution is disabled on the
+# generated ConfigMaps so it never eats them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./cronjob.yaml
+configMapGenerator:
+  - name: renovate-scripts
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - scripts/run.sh
+      - scripts/gh-app-token.mjs
+  - name: renovate-config
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - config/config.json

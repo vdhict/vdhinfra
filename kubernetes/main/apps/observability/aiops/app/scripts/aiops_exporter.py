@@ -10,13 +10,14 @@ Exposes on :9900/metrics, for the aiops PrometheusRules:
 
   Renovate health, polled from the GitHub API every GITHUB_INTERVAL seconds:
     renovate_last_activity_timestamp_seconds        newest updated_at of any
-                                                    issue/PR authored by
-                                                    renovate[bot]
-    renovate_open_prs                               open PRs by renovate[bot]
+                                                    issue/PR authored by a
+                                                    RENOVATE_BOT_LOGINS bot
+    renovate_open_prs                               open PRs by those bots on
+                                                    a renovate/ branch
     renovate_last_main_container_commit_timestamp_seconds
                                                     committer date of the newest
-                                                    "(container)" commit by
-                                                    renovate[bot] on main (0 if
+                                                    "(container)" commit by a
+                                                    Renovate bot on main (0 if
                                                     none in the last 100). Proves
                                                     updates LAND, not only that
                                                     the bot touched an issue.
@@ -53,9 +54,16 @@ INSTALL_ID = os.environ.get("GITHUB_APP_INSTALLATION_ID", "")
 KEY_PATH = os.environ.get("GITHUB_APP_KEY_PATH", "/secrets/github-app-key.pem")
 INTERVAL = int(os.environ.get("GITHUB_INTERVAL", "900"))
 PORT = int(os.environ.get("PORT", "9900"))
-BOT = "renovate[bot]"
+# tsk-2026-11-20-933: Renovate moved from the hosted app (renovate[bot]) to a self-hosted CronJob that writes as the
+# in-cluster GitHub App. Both identities are counted during the cut-over. The App also pushes health reports, so a
+# PR only counts when its head branch starts with RENOVATE_BRANCH_PREFIX, and a main commit only when its title
+# carries "(container)" (unchanged).
+BOTS = [b.strip() for b in os.environ.get("RENOVATE_BOT_LOGINS", "renovate[bot]").split(",") if b.strip()]
 # The commits API filters author by e-mail, not by the bot login.
-BOT_EMAIL = os.environ.get("RENOVATE_AUTHOR_EMAIL", "29139614+renovate[bot]@users.noreply.github.com")
+BOT_EMAILS = [e.strip() for e in os.environ.get(
+    "RENOVATE_AUTHOR_EMAILS",
+    os.environ.get("RENOVATE_AUTHOR_EMAIL", "29139614+renovate[bot]@users.noreply.github.com")).split(",") if e.strip()]
+BRANCH_PREFIX = os.environ.get("RENOVATE_BRANCH_PREFIX", "renovate/")
 
 _lock = threading.Lock()
 _gh = {"up": 0, "last_success": 0.0, "last_activity": None, "prs": [], "last_container_commit": None}
@@ -125,22 +133,32 @@ def gh_get(path: str, params: dict) -> list:
         return json.loads(r.read())
 
 
+def is_renovate_pr(p: dict) -> bool:
+    return ((p.get("user") or {}).get("login") in BOTS
+            and ((p.get("head") or {}).get("ref") or "").startswith(BRANCH_PREFIX))
+
+
 def poll_github() -> None:
-    newest = gh_get(f"/repos/{REPO}/issues", {"state": "all", "creator": BOT, "sort": "updated",
-                                             "direction": "desc", "per_page": 1})
+    activity = []
+    for bot in BOTS:
+        newest = gh_get(f"/repos/{REPO}/issues", {"state": "all", "creator": bot, "sort": "updated",
+                                                 "direction": "desc", "per_page": 1})
+        activity += [ts(newest[0]["updated_at"])] if newest else []
     prs, page = [], 1
     while page <= 5:
         batch = gh_get(f"/repos/{REPO}/pulls", {"state": "open", "per_page": 100, "page": page})
-        prs += [p for p in batch if (p.get("user") or {}).get("login") == BOT]
+        prs += [p for p in batch if is_renovate_pr(p)]
         if len(batch) < 100:
             break
         page += 1
-    commits = gh_get(f"/repos/{REPO}/commits", {"sha": "main", "author": BOT_EMAIL, "per_page": 100})
-    container = [c for c in commits
-                 if "(container)" in (c.get("commit", {}).get("message") or "").split("\n", 1)[0]]
+    container = []
+    for email in BOT_EMAILS:
+        commits = gh_get(f"/repos/{REPO}/commits", {"sha": "main", "author": email, "per_page": 100})
+        container += [ts(c["commit"]["committer"]["date"]) for c in commits
+                      if "(container)" in (c.get("commit", {}).get("message") or "").split("\n", 1)[0]]
     with _lock:
-        _gh["last_activity"] = ts(newest[0]["updated_at"]) if newest else None
-        _gh["last_container_commit"] = ts(container[0]["commit"]["committer"]["date"]) if container else 0.0
+        _gh["last_activity"] = max(activity) if activity else None
+        _gh["last_container_commit"] = max(container) if container else 0.0
         _gh["prs"] = [(p["number"], ts(p["created_at"])) for p in prs]
         _gh["up"] = 1
         _gh["last_success"] = time.time()

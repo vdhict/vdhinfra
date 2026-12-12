@@ -81,16 +81,22 @@ spec:
       interval: 5m
       rules:
         - alert: RenovateNoRun48h
-          # Proxy for "Renovate ran": newest update by renovate[bot] on any
-          # issue or PR (dashboard edits, PR rebases, new PRs).
-          expr: time() - renovate_last_activity_timestamp_seconds > 48 * 3600
+          # tsk-2026-11-20-933: Renovate runs as CronJob renovate/renovate, so
+          # "it ran" is now measured, not proxied: the last SUCCESSFUL Job
+          # (kube-state-metrics). Before the first success the clock starts at the CronJob's creation;
+          # a missing CronJob counts as not run. Was: newest issue/PR update by
+          # renovate[bot].
+          expr: |
+            (time() - max(kube_cronjob_status_last_successful_time{namespace="renovate",cronjob="renovate"}
+                          or kube_cronjob_created{namespace="renovate",cronjob="renovate"}) > 48 * 3600)
+            or on() (absent(kube_cronjob_created{namespace="renovate",cronjob="renovate"}) * (48 * 3600 + 1))
           for: 30m
           labels:
             severity: warning
             component: aiops-renovate
           annotations:
             summary: "No Renovate activity on vdhict/vdhinfra for {{ $value | humanizeDuration }}"
-            description: Renovate (hosted GitHub app) has not touched any issue or PR for over 48 h. Check the Dependency Dashboard and the app's job log.
+            description: CronJob renovate/renovate has had no successful run for over 48 h (or never). Check `kubectl -n renovate get jobs` and the run log in Loki ({namespace="renovate"}).
         - alert: RenovateNoContainerCommit14d
           # RenovateNoRun48h stayed green through the 2026-10 stall: the bot
           # kept touching issues/PRs while nothing landed. This asks the

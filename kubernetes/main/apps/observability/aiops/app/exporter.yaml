@@ -55,6 +55,12 @@ spec:
               value: /secrets/github-app-key.pem
             - name: GITHUB_INTERVAL
               value: "900"
+            # tsk-2026-11-20-933: hosted Renovate (renovate[bot]) and the self-hosted CronJob (writes as the
+            # in-cluster App) both count until the hosted app is gone; drop renovate[bot] afterwards.
+            - name: RENOVATE_BOT_LOGINS
+              value: "renovate[bot],sheijden-mac-mini-agent[bot]"
+            - name: RENOVATE_AUTHOR_EMAILS
+              value: "29139614+renovate[bot]@users.noreply.github.com,274214848+sheijden-mac-mini-agent[bot]@users.noreply.github.com"
           ports:
             - name: metrics
               containerPort: 9900
