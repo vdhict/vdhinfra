@@ -20,14 +20,14 @@ track-f-step.sh snapshot <label>
 | Phase | Real run | `--dry-run` |
 |---|---|---|
 | Pre-check (§3) | yes; one red line ends the run before anything changes (exit 3) | yes; this is all it does |
-| Change record, `ops lock cluster-track-f`, night lock (`atlas-night-lock.sh`) | yes | no |
+| Change record, `ops lock cluster-track-f`, night lock (`atlas-night-lock.sh`) | yes; the lock is **kept** after a halt (exit 5) or render drift, so the next step cannot start (Argus C5); release by hand after review | no |
 | etcd snapshot + readback (§4) | yes; red ends the run (exit 6) | no |
 | Action | `upgrade-k8s` (F2/F4) or `apply-config --mode=no-reboot` + `talosctl upgrade` (F3) | no (only `upgrade-k8s --dry-run` / `apply-config --dry-run`) |
 | Post-check with timeouts (§5) | yes | no |
 | Automatic rollback (§6) | F2: yes. F3: yes, except the cases in §6. F4: halt | no |
 | ntfy | only on rollback or halt; priority 1 (silent) 23:00-07:00 | never |
 | Change-log lines (`opslog.sh`) | new, then one `executed` per action, `validated`, `closed` / `rolled_back` | none |
-| Evidence | `ops/evidence/tsk-2026-12-06-301/track-f-<step>-<node>-v<to>-<UTC>.txt`, write-once | same, with `dryrun-` in the name |
+| Evidence | `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-<step>-<node>-v<to>-<UTC>.txt`, write-once, **private** (Argus C3; the wrapper refuses an evidence dir inside the repo) | same, with `dryrun-` in the name |
 
 Exit codes: 0 green, 2 usage, 3 pre-check red (nothing changed), 4 rolled back, 5 halted (a human is needed),
 6 snapshot red (nothing changed).
@@ -139,7 +139,8 @@ HA `GET /api/` returns 200 (token from `config/hasskey`, passed to curl on stdin
 
 | Step | Trigger | What happens |
 |---|---|---|
-| F2 | any red line in §5.2 | `upgrade-k8s --from <to> --to <from> --manifests-no-prune`, revert of the step's talenv commit on main, wait for kubelets, control plane and canary on the old version (20/10/20 min). Green: exit 4 + ntfy. Not green: halt. A patch downgrade inside one minor needs no etcd restore (the patch downgrade is accepted by `upgrade-k8s --dry-run`, tested 12-12). |
+| F2 | any red line in §5.2, except Flux-only (next row) | `upgrade-k8s --from <to> --to <from> --manifests-no-prune` (full output 0600 in the backup dir; evidence gets the same `update/error` filter as the forward run), revert of the step's talenv commit on main, wait for kubelets, control plane and canary on the old version (20/10/20 min). Green: exit 4 + ntfy. Not green: halt. A patch downgrade inside one minor needs no etcd restore. Evidence that `upgrade-k8s` accepts it: `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-C1-downgrade-dryrun-1.35.3-to-1.35.2-20261212T040035Z.txt` (dry run 1.35.3 to 1.35.2: rc 0, 6 compatible, 15 updates, 0 prune; not exercised end to end). |
+| F2 / F4 | **Flux not Ready after 15 min while the home canary is green** | **Halt, not a rollback** (Argus C2): Flux can go red for reasons outside the step (an unrelated merge), and a rollback would move the control plane for nothing. The not-Ready list goes into the evidence. Flux red **and** canary red: the F2 rollback above. |
 | F3 | node not Ready on target in 15 min; worker OSD not up in 15 min; CP etcd/readyz red; canary red 20 min after Ready | `talosctl -n <ip> rollback` (boots the previous A/B partition), wait 15 min for Ready on `--from`. Green: exit 4. Not: halt and DR runbook §B.3 (replace one node). |
 | F3, worker | Ceph not clean 60 min after the node | **Halt** (one more reboot means more backfill). Hold the mixed-version cluster, which is a supported state. |
 | F3.2, last CP | anything red on the third CP going 1.13 to 1.14 | **Halt.** Talos 1.14.8 brings etcd v3.7.4 (etcd is not pinned in our config). Once all three CPs run 3.7, a `talosctl rollback` to 1.13 (etcd 3.6) is not safe. The first two CPs still get the automatic rollback. |
@@ -173,6 +174,8 @@ watch HA during the switchover.
 
 ## 8. What is tested (2026-12-12, all read-only except the snapshot file)
 
+All files below are in `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/` (moved out of the public tree 12-12, Argus C3).
+
 | Test | Result | Evidence |
 |---|---|---|
 | F2 dry-run v1.35.3 to v1.35.12 | green (2 expected WARN: talenv commit pending, script not yet on main); upgrade-k8s plan 0 prunes | `track-f-F2-v1.35.12-dryrun-20261212T035249Z.txt` |
@@ -184,19 +187,29 @@ watch HA during the switchover.
 | F3 node02 with a wrong local `kubernetesVersion` (downgrade simulation) | red: 2 diff lines besides the install image | `...-dryrun-20261212T035346Z.txt` |
 | F3 node01 | night class; red without `--cnpg-switchover` (primary + mosquitto there) | `track-f-F3-vdhclu01node01-v1.12.12-dryrun-20261212T035323Z.txt` |
 | snapshot self-test | 269 MB, 8275 keys, readback OK, mode 600 | `track-f-snapshot-selftest-20261212T035242Z.txt` |
+| C1: patch downgrade 1.35.3 to 1.35.2 (`upgrade-k8s --dry-run`) | rc 0, 6 compatible, 15 updates (3 apiserver, 3 controller-manager, 3 scheduler, 6 kubelet), 0 prune | `track-f-C1-downgrade-dryrun-1.35.3-to-1.35.2-20261212T040035Z.txt` |
+| retention script dry run (`--keep 2`) | lists 5 entries to retire, deletes nothing; refuses a non-numeric `--keep` | §9 |
 | Git render vs live, all 6 nodes | 0 diff lines (Git equals what runs) | `apply-config --dry-run`, measured by hand 12-12 03:4x UTC |
 
 Not yet exercised: the real action and rollback paths (by design they only run in a slot), the CNPG
 switchover, and the etcd restore (test cluster, before F3.2).
 
-## 9. F2 checklist (Mon 14-12)
+## 9. Key material retention (Argus C4, before F3)
+
+Snapshots and render dirs in `config/talos-backups/` hold every Secret, the CAs and the secretbox key, on a disk
+without FileVault (FileVault is an owner decision, raised separately). After each green step Atlas runs
+`hack/ops/track-f-backup-retention.sh` (dry run, read the list) and then `--apply`. It keeps the 2 newest of each
+track-F class (`etcd-track-f-*.db`, `render-*/`, `upgrade-k8s-*.txt|.log`, `talos-upgrade-*.log`) and touches
+nothing else. It refuses while the `cluster-track-f` lock is held, so the snapshot of a halted step stays.
+
+## 10. F2 checklist (Mon 14-12)
 
 1. Sun 13-12 after the Mini's macOS 27 update: `eval "$(mise env -s bash)"`, then run
    `hack/ops/track-f-step.sh --dry-run F2 --from v1.35.3 --to v1.35.12` from a checkout of origin/main. Green
    except the talenv WARN.
-2. Argus F2 verdict present in the change log.
+2. Argus F2 verdict: GO with conditions, `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/argus-trackf-wrapper-F2-20261212T035917Z.md`. C1, C3 and the C2 halt rule are in this branch. On Atlas's side for C2: Renovate stays in dryRun until after F2.
 3. Sun 13-12 evening: push the talenv commit (§2). Rerun the dry-run: 0 WARN on talenv.
-4. Mon 14-12 01:00: `hack/ops/track-f-step.sh F2 --from v1.35.3 --to v1.35.12` (detached).
+4. Mon 14-12 01:00 sharp (not later, Argus A7): `caffeinate -i hack/ops/track-f-step.sh F2 --from v1.35.3 --to v1.35.12` in a detached tmux session.
 5. Morning: exit code and evidence in the digest; `kubectl get nodes` shows v1.35.12 everywhere.
 
 — Heph
