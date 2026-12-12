@@ -12,11 +12,6 @@
 #   gezinsdienst has NO subject for this token (no [TEST] row, not in Mack's bundle) -> its POSTs get refused.
 # ./bundle.sops.yaml: SOUL 140b2e29 (bin/test-prompts), B1 exit 0 (ev chg-2026-11-28-114/01); wired by
 #   ../../teamtest/hermes, never by ../kustomization.yaml.
-# tsk-2026-12-11-204 (Mack Ask 1, family-ai-cluster b306757): bundle = SOUL ab8d4b81 (bin/test-prompts) + cloud-SOUL pins
-#   (bin/test-cloud-soul, workspace_id still EMPTY), plugins gezin/lesstof/family-cloud from b306757, plugins/webeerlijk
-#   (bin/test-webzoek, block list = the test child's own name only), gezin instellingen webzoek=true, config web block
-#   searxng with keyless_fallback false and NO web toolset. SEARXNG_URL + egress to searxng:8080 already come from
-#   ../base and the shared hermes CNP. Rollback: git revert (back to 54246efd / SOUL 140b2e29).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test-kind"
