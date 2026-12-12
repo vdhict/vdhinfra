@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Argus C1/C2/C3 (tsk-2026-11-20-933): Renovate automerge policy and key isolation, text-level (no json5/yaml
+in stdlib), same approach as hack/ops/pin-guard/tests/test_pin_guard.py RenovateF4."""
+from __future__ import annotations
+
+import pathlib
+import re
+import unittest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
+RC = REPO_ROOT / ".renovaterc.json5"
+CRONJOB = REPO_ROOT / "kubernetes/main/apps/renovate/renovate/app/cronjob.yaml"
+TOKEN = REPO_ROOT / "kubernetes/main/apps/renovate/renovate/app/scripts/gh-app-token.mjs"
+
+
+def code(txt: str) -> str:
+    """Strip // comments (whole-line and trailing) so commented-out text never satisfies a test."""
+    return "\n".join("" if l.strip().startswith("//") else l.split(" //", 1)[0] for l in txt.splitlines())
+
+
+def rules(c: str) -> list[str]:
+    start = c.index("packageRules: [")
+    end = c.index("customManagers: [")
+    body, out, depth, cur = c[start:end], [], 0, ""
+    for ch in body[body.index("[") + 1:]:
+        if ch == "{":
+            depth += 1
+        if depth:
+            cur += ch
+        if ch == "}":
+            depth -= 1
+            if depth == 0:
+                out.append(cur)
+                cur = ""
+    return out
+
+
+class C1GatePathsNeverAutomerge(unittest.TestCase):
+    def setUp(self):
+        self.r = rules(code(RC.read_text()))
+        self.last_auto = max(i for i, b in enumerate(self.r) if "automerge: true" in b)
+
+    def _find(self, marker):
+        hits = [i for i, b in enumerate(self.r) if marker in b and "automerge: false" in b]
+        self.assertTrue(hits, marker)
+        return max(hits)
+
+    def test_gate_paths_rule_is_after_every_automerge_rule(self):
+        i = self._find('matchFileNames: [".github/**", "hack/**", ".renovaterc.json5"]')
+        self.assertGreater(i, self.last_auto)
+        self.assertNotIn("match", self.r[i].split("matchFileNames", 1)[1].split("]", 1)[1])  # no AND-narrowing
+
+    def test_github_actions_manager_rule_is_after_every_automerge_rule(self):
+        i = self._find('matchManagers: ["github-actions"]')
+        self.assertGreater(i, self.last_auto)
+
+    def test_no_rule_enables_automerge_for_github_actions(self):
+        for b in self.r:
+            if 'matchManagers: ["github-actions"]' in b:
+                self.assertNotIn("automerge: true", b)
+
+
+class C3OldScope(unittest.TestCase):
+    def test_no_automerge_rule_widens_beyond_old_scope(self):
+        for b in rules(code(RC.read_text())):
+            if "automerge: true" not in b:
+                continue
+            scoped = "home-automation" in b or 'matchManagers: ["mise"]' in b
+            if not scoped:
+                types = re.search(r"matchUpdateTypes: \[([^\]]*)\]", b)
+                self.assertIsNotNone(types, b)
+                self.assertNotIn('"minor"', types.group(1), b)
+                self.assertNotIn('"major"', types.group(1), b)
+
+    def test_tests_required(self):
+        c = code(RC.read_text())
+        self.assertNotIn("ignoreTests: true", c)
+        self.assertIn("ignoreTests: false", c)
+        self.assertIn("platformAutomerge: false", c)
+        self.assertNotIn('automergeType: "branch"', c)
+        self.assertNotIn(":automergeBranch", c)
+
+
+class C2KeyOnlyInInit(unittest.TestCase):
+    def test_key_mounted_only_by_init_container(self):
+        y = CRONJOB.read_text()
+        init, main = y.split("          containers:\n", 1)
+        main_spec = main.split("          volumes:\n", 1)[0]
+        self.assertIn("mountPath: /secrets", init)
+        self.assertNotIn("github-app-key", main_spec)
+        self.assertNotIn("GITHUB_APP_KEY_PATH", main_spec)
+        self.assertRegex(y, r"name: gh-token\n\s+emptyDir:\n\s+medium: Memory")
+
+    def test_token_script_requests_and_checks_exact_set(self):
+        js = TOKEN.read_text()
+        self.assertIn('const WANT = { contents: "write", issues: "write", metadata: "read", pull_requests: "write" };', js)
+        self.assertNotIn("workflows", js.split("const WANT", 1)[1].split("process.exit(1);\n}\nif (process.env.TOKEN_OUT)")[0].replace("No workflows", ""))
+        self.assertIn("FAIL CLOSED", js)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

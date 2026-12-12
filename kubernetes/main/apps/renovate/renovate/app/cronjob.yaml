@@ -7,8 +7,13 @@
 # automergeSchedule. The 01:30 run opens PRs; pr-checks (B1) runs on them; the 04:30 run merges the ones whose
 # checks are all green. One run a night would leave every PR waiting a full day for its merge.
 #
-# FIRST NIGHT: config/config.json has dryRun "full" (logs what it would do, writes nothing) until the hosted app
-# is off on vdhinfra, so there are never two writers. Switching it to live = remove that one line.
+# Argus C2: the App private key is mounted ONLY in the initContainer `token`, which mints a 1 h token narrowed to
+# contents/pull_requests/issues on vdhinfra, checks the returned permissions (fail closed) and writes it to an
+# emptyDir with medium Memory. The renovate container never mounts the key.
+#
+# dryRun: config/config.json has dryRun "full" (writes nothing). It comes off ONLY by the order in
+# docs/runbooks/renovate-selfhost-cutover.md (Argus C5): hosted app off -> readback -> one in-cluster dry run -> off.
+# Keep LOG_LEVEL at info: debug dumps whole commit contents into Loki (Argus answer 3).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -42,6 +47,41 @@ spec:
             fsGroup: 12021
             seccompProfile:
               type: RuntimeDefault
+          initContainers:
+            - name: token
+              image: ghcr.io/renovatebot/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
+              imagePullPolicy: IfNotPresent
+              args: ["node", "/scripts/gh-app-token.mjs"]
+              env:
+                # GitHub App identifiers: non-secret, same App as cluster-health and aiops-exporter.
+                - name: GITHUB_APP_ID
+                  value: "3302753"
+                - name: GITHUB_APP_INSTALLATION_ID
+                  value: "122063656"
+                - name: GITHUB_APP_KEY_PATH
+                  value: /secrets/github-app-key.pem
+                - name: TOKEN_OUT
+                  value: /run/gh-token/token
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: github-app-key
+                  mountPath: /secrets
+                  readOnly: true
+                - name: gh-token
+                  mountPath: /run/gh-token
           containers:
             - name: renovate
               image: ghcr.io/renovatebot/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
@@ -55,13 +95,6 @@ spec:
                   value: info
                 - name: LOG_FORMAT
                   value: json
-                # GitHub App identifiers: non-secret, same App as cluster-health and aiops-exporter.
-                - name: GITHUB_APP_ID
-                  value: "3302753"
-                - name: GITHUB_APP_INSTALLATION_ID
-                  value: "122063656"
-                - name: GITHUB_APP_KEY_PATH
-                  value: /secrets/github-app-key.pem
               resources:
                 requests:
                   cpu: 250m
@@ -81,13 +114,18 @@ spec:
                 - name: config
                   mountPath: /config
                   readOnly: true
-                - name: github-app-key
-                  mountPath: /secrets
+                - name: gh-token
+                  mountPath: /run/gh-token
                   readOnly: true
           volumes:
             - name: tmp
               emptyDir:
                 sizeLimit: 8Gi
+            # The 1 h token only, in RAM; gone with the pod.
+            - name: gh-token
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi
             - name: scripts
               configMap:
                 name: renovate-scripts

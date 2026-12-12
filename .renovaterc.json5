@@ -12,8 +12,8 @@
   dependencyDashboard: true,
   dependencyDashboardTitle: "Renovate Dashboard :robot:",
   // Owner windows (AGR-109, 2026-10-12): anything that can interrupt
-  // production lands 01:00-06:00 local. Branch automerge (home-automation,
-  // mise, patch/digest) therefore only merges inside that window; every
+  // production lands 01:00-06:00 local. Automerge (home-automation, mise,
+  // patch/digest) therefore only merges inside that window; every
   // stateful home-automation app has an hourly VolSync snapshot before it.
   timezone: "Europe/Amsterdam",
   // tsk-2026-11-20-933: the old strings "before 6am every day" / "after 1am and before 6am every day" do NOT parse
@@ -21,16 +21,17 @@
   // counts as ALWAYS: neither window was enforced. These two parse (checked with 45.30.2 hasValidSchedule).
   schedule: ["before 6am"],
   automergeSchedule: ["after 1am and before 6am"],
-  // Self-hosted since tsk-2026-11-20-933 (plan F1): CronJob renovate/renovate runs 01:30 and 04:30. Automerge is
-  // PR-based and gated by B1: Renovate itself merges only when EVERY check on the PR (pr-checks: yamllint,
-  // kubeconform, flux-local, gitleaks) is green. main has no branch protection and repo auto-merge is off, so
-  // platformAutomerge stays false: Renovate is the gate, GitHub never merges on its own.
+  // Self-hosted since tsk-2026-11-20-933 (plan F1, Argus GO with conditions C1-C5): CronJob renovate/renovate,
+  // 01:30 + 04:30. Automerge SCOPE is unchanged from the hosted app (Argus C3: widening waits for the post-merge
+  // guard, docs/design/renovate-postmerge-guard.md), but it is now PR-based and gated by B1: Renovate merges only
+  // when EVERY check on the PR (pr-checks: yamllint, kubeconform, flux-local, gitleaks) is green. main has no
+  // branch protection and repo auto-merge is off, so platformAutomerge stays false: Renovate is the gate.
   automergeType: "pr",
   platformAutomerge: false,
   ignoreTests: false,
   automergeStrategy: "squash",
-  // The self-hosted GitHub App has no "Commit statuses: write". Renovate aborts the whole repo run when a status
-  // POST fails (REPOSITORY_CHANGED, platform/github setBranchStatus), so it posts none of its own GREEN statuses.
+  // The GitHub App has no "Commit statuses: write". Renovate aborts the whole repo run when a status POST fails
+  // (REPOSITORY_CHANGED, platform/github setBranchStatus), so it posts none of its own GREEN statuses.
   // minimumReleaseAge is still enforced before a branch exists (internalChecksFilter strict, the default);
   // artifact and config errors still post RED, which fails safe (aborts, never merges).
   statusCheckWhen: {
@@ -39,15 +40,12 @@
     configValidation: "failed",
     artifactError: "failed",
   },
-  // Backlog (46 waiting on 2026-12-11): with the default behind-base-branch rebase every merge makes all other
-  // PRs stale, so a run merges ONE PR (about 23 nights for the backlog). conflicted: a green PR merges even when
-  // main moved on underneath it, unless it conflicts. Each PR is still checked, Flux/Helm remediation is the
-  // rollback. Revisit (back to the default) once the backlog is gone.
+  // Backlog: with the default behind-base-branch rebase every merge makes all other PRs stale, so a run merges
+  // ONE PR. conflicted: a green PR merges even when main moved on, unless it conflicts. Back to the default once
+  // the backlog is gone (Argus R3).
   rebaseWhen: "conflicted",
-  // Pacing: about 10 new PRs a night (5 per run), merged by the next run when green. The 2026-12-12 dry run saw
-  // 104 branches: ~65 automerge-eligible, ~30 that never automerge (17 majors, 18 held core). Those stay open, so
-  // the concurrent caps sit above them (40) or they would starve automerge; prPriority -1 (majors, F4 rules)
-  // creates them last.
+  // Pacing: 5 new PRs per run. Majors and held core never automerge and stay open, so the concurrent caps sit
+  // above them (40) or they would starve automerge; prPriority -1 (majors, F4 rules) creates them last.
   branchConcurrentLimit: 40,
   prConcurrentLimit: 40,
   prHourlyLimit: 5,
@@ -122,11 +120,14 @@
       minimumGroupSize: 3,
     },
     {
-      description: "Auto-merge GitHub Actions",
+      // Argus C1/C2 (tsk-2026-11-20-933): the self-hosted token carries NO workflows permission, and GitHub refuses
+      // any commit that touches .github/workflows without it, so Renovate cannot propose action bumps at all.
+      // Disabled (not failing every night) until a workflows-capable path exists (Argus R2: own Renovate App).
+      // The C1 rule at the bottom keeps them out of automerge in any case.
+      description: "GitHub Actions: disabled under the self-hosted token (no workflows permission)",
       matchManagers: ["github-actions"],
-      automerge: true,
-      matchUpdateTypes: ["minor", "patch", "digest"],
-      minimumReleaseAge: "3 days",
+      enabled: false,
+      automerge: false,
     },
     {
       description: "Auto-merge home-automation container images",
@@ -159,25 +160,28 @@
       minimumReleaseAge: "14 days",
     },
     {
-      // Team decision 2026-12-11 (tsk-2026-11-20-933): patch, minor AND digest for all apps, gated by pr-checks.
-      // Majors never (no rule enables them); exceptions follow in the rules below this one.
-      description: "Auto-merge patch/minor/digest container & Helm bumps (all apps, gated by pr-checks)",
+      description: "Auto-merge patch/digest container & Helm bumps (non-critical paths)",
       matchDatasources: ["docker", "helm"],
       automerge: true,
-      matchUpdateTypes: ["minor", "patch", "digest"],
+      matchUpdateTypes: ["patch", "digest"],
       minimumReleaseAge: "3 days",
     },
     {
-      // tsk-2026-11-20-933: narrowed to paths with a data, client or secrets reason. cert-manager, envoy-gateway,
-      // dragonfly-operator, kube-prometheus-stack, prometheus-operator-crds, thanos and components now follow the
-      // all-apps automerge (pr-checks green). Core platform (talos, kubernetes, rook, cilium, flux, bootstrap)
-      // is held by the two F4 rules at the bottom.
-      description: "Disable auto-merge for data/client/secrets paths (manual review required)",
+      description: "Disable auto-merge for critical infra paths (manual review required)",
       matchFileNames: [
-        // CNPG operator and the shared Postgres: a minor operator bump rolls the primary of every database.
+        "kubernetes/main/apps/rook-ceph/**",
+        "kubernetes/main/apps/kube-system/cilium/**",
+        "kubernetes/main/apps/flux-system/**",
+        "kubernetes/main/apps/cert-manager/**",
+        "kubernetes/main/apps/network/envoy-gateway/**",
         "kubernetes/main/apps/database/cloudnative-pg/**",
         "kubernetes/main/apps/database/postgres16/**",
-        // secrets infra and auth (external-secrets, 1Password Connect, auth): strict production scope.
+        "kubernetes/main/apps/database/dragonfly-operator/**",
+        "kubernetes/main/apps/observability/kube-prometheus-stack/**",
+        "kubernetes/main/apps/observability/prometheus-operator-crds/**",
+        "kubernetes/main/apps/observability/thanos/**",
+        "kubernetes/main/bootstrap/**",
+        "kubernetes/main/components/**",
         "kubernetes/main/apps/security/**",
         // devtools holds the Forgejo forge, which stores CLIENT repositories.
         // An unattended chart or image bump on a code forge is not something
@@ -358,6 +362,21 @@
         "/flux-operator/",
         "/flux-instance/",
       ],
+      automerge: false,
+    },
+    {
+      // Argus C1 (tsk-2026-11-20-933): the gate and its tooling never automerge. A bump of .github/** or hack/**
+      // can rewrite pr-checks (or hack/ci/kubeconform.sh it runs, or the local git hooks) and then pass on the
+      // rewritten gate; .renovaterc.json5 is the automerge policy itself. LAST rule so it wins over every
+      // automerge rule above. Test: hack/ops/renovate/tests/test_renovate_policy.py.
+      description: "Gate and tooling paths, and the github-actions manager: never automerge (Argus C1)",
+      matchFileNames: [".github/**", "hack/**", ".renovaterc.json5"],
+      automerge: false,
+    },
+    {
+      // Argus C1: two rules, because match* inside one rule is AND.
+      description: "github-actions manager: never automerge (Argus C1)",
+      matchManagers: ["github-actions"],
       automerge: false,
     },
   ],

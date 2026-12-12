@@ -1,10 +1,14 @@
-// Mints a GitHub App installation token for the self-hosted Renovate run (tsk-2026-11-20-933, F1).
-// Prints ONLY the token on stdout (consumed by run.sh, never logged); errors go to stderr without secrets.
-// The token is narrowed at mint time to the one repository and the permissions Renovate needs: the App also
-// holds actions:write, which Renovate never gets. Lifetime 1 h (GitHub fixed), so the Job has a 55 min deadline.
-// Stdlib only (node:crypto + global fetch), runs inside the vendor Renovate image, no extra image.
+// Mints a GitHub App installation token for the self-hosted Renovate run (tsk-2026-11-20-933, F1, Argus C2).
+// Runs in the initContainer, the ONLY container that mounts the App private key. Writes the token (mode 0600) to
+// TOKEN_OUT (an emptyDir, medium Memory) or, if unset, to stdout; never logs it.
+// Narrowed at mint time to ONE repository and contents/pull_requests/issues write (+ metadata read, which GitHub
+// always adds). No workflows, no actions. The RETURNED permissions and repository list are checked against exactly
+// that set and the run fails closed on any difference; the non-secret permissions object is logged as evidence.
+// Lifetime 1 h (GitHub fixed), so the Job has a 55 min deadline. Stdlib only, vendor Renovate image, no extra image.
 import { createSign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const WANT = { contents: "write", issues: "write", metadata: "read", pull_requests: "write" };
 
 const appId = process.env.GITHUB_APP_ID;
 const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
@@ -42,13 +46,7 @@ const res = await fetch(`https://api.github.com/app/installations/${installation
   },
   body: JSON.stringify({
     repositories: [repo],
-    permissions: {
-      contents: "write",
-      pull_requests: "write",
-      issues: "write",
-      workflows: "write",
-      metadata: "read",
-    },
+    permissions: { contents: "write", pull_requests: "write", issues: "write" },
   }),
 });
 if (res.status !== 201) {
@@ -60,5 +58,17 @@ if (!data.token || !data.token.startsWith("ghs_")) {
   console.error("gh-app-token: response carried no installation token");
   process.exit(1);
 }
-console.error(`gh-app-token: ok, expires ${data.expires_at}, repos=${(data.repositories || []).length}`);
-process.stdout.write(data.token);
+const got = data.permissions || {};
+const sortKeys = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
+const repos = (data.repositories || []).map((r) => r.name);
+console.error(`gh-app-token: permissions=${sortKeys(got)} repos=${JSON.stringify(repos)} expires=${data.expires_at}`);
+if (sortKeys(got) !== sortKeys(WANT) || repos.length !== 1 || repos[0] !== repo) {
+  console.error(`gh-app-token: FAIL CLOSED, token is not exactly ${sortKeys(WANT)} on [${repo}]; not handed out`);
+  process.exit(1);
+}
+if (process.env.TOKEN_OUT) {
+  writeFileSync(process.env.TOKEN_OUT, data.token, { mode: 0o600 });
+  console.error(`gh-app-token: ok, written to ${process.env.TOKEN_OUT}`);
+} else {
+  process.stdout.write(data.token);
+}
