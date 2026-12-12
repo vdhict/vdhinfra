@@ -1,0 +1,8 @@
+2026-12-12T03:52:42Z PASS tools present (talosctl v1.14.4, etcdutl 3.6.14)
+2026-12-12T03:52:42Z PASS talosconfig present
+2026-12-12T03:52:42Z PASS backup dir 0700, 40 GB free
+etcd snapshot saved to "/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-snapshot-selftest-20261212T035242Z.db" (269574176 bytes)
+snapshot info: hash e28b1d4a, revision 348510813, total keys 8275, total size 269574144
+2026-12-12T03:52:45Z INFO snapshot etcd-track-f-snapshot-selftest-20261212T035242Z.db bytes=269574176 status={"hash":3800767818,"revision":348510813,"totalKey":8275,"totalSize":269574144,"version":"3.6.0"}
+2026-12-12T03:52:45Z PASS etcd snapshot readback: size and status OK (/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-snapshot-selftest-20261212T035242Z.db)
+2026-12-12T03:52:45Z INFO evidence: /private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad/wt-trackf-wrap/ops/evidence/tsk-2026-12-06-301/track-f-snapshot-selftest-20261212T035242Z.txt

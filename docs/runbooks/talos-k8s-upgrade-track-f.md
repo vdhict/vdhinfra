@@ -1,0 +1,202 @@
+# Runbook: Talos and Kubernetes upgrades (track F)
+
+- Replaces `docs/runbooks/talos-upgrade-1.13.4.md` (moved to `docs/archive/`; its 12 deltas are in the plan §5.5).
+- Plan and dates: `docs/design/track-f-cluster-update-plan-20261212.md`. Card tsk-2026-12-06-301.
+- Tool: `hack/ops/track-f-step.sh` runs one step with its gates. This runbook says when to run it, what to commit
+  first, and what to do when it stops.
+- Regime: AGR-109, tests are the gate. On top of that, Atlas requires one Argus verdict per F2/F3/F4 step
+  before the real run. The wrapper and this runbook were reviewed once by Argus as a new runbook and guard.
+- Author: Heph (k8s-engineer), 2026-12-12.
+
+## 1. What the wrapper does
+
+```
+track-f-step.sh [--dry-run] F2 --from v1.35.3 --to v1.35.12
+track-f-step.sh [--dry-run] F3 --node <hostname> --from <talos> --to <talos> [--cnpg-switchover]
+track-f-step.sh [--dry-run] F4 --from v1.35.12 --to v1.36.8
+track-f-step.sh snapshot <label>
+```
+
+| Phase | Real run | `--dry-run` |
+|---|---|---|
+| Pre-check (§3) | yes; one red line ends the run before anything changes (exit 3) | yes; this is all it does |
+| Change record, `ops lock cluster-track-f`, night lock (`atlas-night-lock.sh`) | yes | no |
+| etcd snapshot + readback (§4) | yes; red ends the run (exit 6) | no |
+| Action | `upgrade-k8s` (F2/F4) or `apply-config --mode=no-reboot` + `talosctl upgrade` (F3) | no (only `upgrade-k8s --dry-run` / `apply-config --dry-run`) |
+| Post-check with timeouts (§5) | yes | no |
+| Automatic rollback (§6) | F2: yes. F3: yes, except the cases in §6. F4: halt | no |
+| ntfy | only on rollback or halt; priority 1 (silent) 23:00-07:00 | never |
+| Change-log lines (`opslog.sh`) | new, then one `executed` per action, `validated`, `closed` / `rolled_back` | none |
+| Evidence | `ops/evidence/tsk-2026-12-06-301/track-f-<step>-<node>-v<to>-<UTC>.txt`, write-once | same, with `dryrun-` in the name |
+
+Exit codes: 0 green, 2 usage, 3 pre-check red (nothing changed), 4 rolled back, 5 halted (a human is needed),
+6 snapshot red (nothing changed).
+
+Run it from the Mini, in a checkout of `origin/main` (the wrapper refuses a real run when the talos directory or
+the script differ from main), after `eval "$(mise env -s bash)"` (talosctl 1.14.4, etcdutl 3.6.14 from
+`github:etcd-io/etcd`, talhelper, kubectl). Talos access: `~/.talos/config` (the `kubernetes/main/talosconfig`
+path in `.justfile` does not exist; talosctl falls back to `~/.talos/config`). The wrapper always passes
+`-e` with all control-plane IPs, minus the node being upgraded, so the API stays reachable while
+master01 (the only endpoint in `~/.talos/config`) reboots.
+
+Unattended night runs: start it in a detached tmux session or a launchd one-shot at the slot time. The wrapper
+enforces the slot itself: night steps start only between 01:00 and 04:59, day steps between 07:00 and 19:59, and
+nothing runs from 23-12-2026 to 03-01-2027 (holiday freeze, owner decision 12-12).
+
+## 2. The commit that goes with a step (the downgrade footgun)
+
+`talosctl upgrade-k8s` writes the new Kubernetes images into the live machine config. If Git still says the old
+version, the next `apply-config` from Git silently downgrades kubelet and the control plane. So:
+
+- **F2 and F4:** the commit that sets `kubernetesVersion` in `kubernetes/main/talos/talenv.yaml` to the target
+  **is** the step. Push it to main right before the run (Flux does not apply the talos directory, so the commit
+  alone changes nothing on the cluster). The wrapper refuses a real run unless `origin/main` carries the target.
+  On rollback the wrapper reverts that commit on main itself.
+- **F3:** one commit per sub-step sets `talosVersion` (and in F3.0 the six `talosImageURL` lines from
+  `installer/` to `metal-installer/`). `kubernetesVersion` stays what is live. The wrapper refuses when
+  talenv's `kubernetesVersion` differs from the live kubelet, and it renders the config and runs
+  `apply-config --dry-run` against the node: any diff line other than the install image is a red pre-check
+  (counted, never shown; the full diff stays 0600 in the backup dir).
+- After F2/F4 the wrapper renders Git again and runs `apply-config --dry-run` on all 6 nodes. Any diff is a WARN
+  that **blocks the next step** until Git is fixed. It does not trigger a rollback, because service is green.
+
+Commit examples:
+
+```bash
+# F2 (Sunday evening 13-12, before the 01:00 slot)
+sed -i '' 's/^kubernetesVersion: v1.35.3$/kubernetesVersion: v1.35.12/' kubernetes/main/talos/talenv.yaml
+git commit -m "feat(talos): kubernetes v1.35.12 (track F F2)" kubernetes/main/talos/talenv.yaml && git push origin HEAD:main
+
+# F3.0 (before the first node, Tue 15-12)
+sed -i '' 's/^talosVersion: v1.12.6$/talosVersion: v1.12.12/' kubernetes/main/talos/talenv.yaml
+sed -i '' 's#factory.talos.dev/installer/#factory.talos.dev/metal-installer/#' kubernetes/main/talos/talconfig.yaml
+```
+
+The `just main talos apply-node` recipe reads `clusterconfig/<node>.yaml`, but talhelper writes
+`clusterconfig/vdhinfra-<node>.yaml`. Do not use that recipe for track F. The wrapper renders into the
+backup dir and applies the right file.
+
+## 3. Pre-check (every run, also `--dry-run`)
+
+Tools and talosconfig; git (talos dir and script equal `origin/main`); slot window and holiday freeze; ops lock
+free; backup dir `0700` with at least 5 GB free; talenv guard (§2); etcd 3 members, no errors, one leader, raft
+index converged; Ceph HEALTH_OK (or only the chronic BLUESTORE_SLOW_OP_ALERT / DB_DEVICE_STALLED_READ_ALERT),
+all PGs active+clean, 3 OSDs up/in, 3 mons; Flux: every non-suspended Kustomization and HelmRelease Ready
+(polled up to 10 min, because each push to main, opslog lines included, starts a short reconcile wave);
+CNPG `postgres16` healthy with ready = instances, last backup under 24 h; VolSync home sources
+(home-assistant, zigbee2mqtt, zwave-js-ui, node-red, esphome) synced within 75 min. They run hourly, so this
+is the pre-step VolSync run and no manual trigger is written. Then the home canary (§5.1).
+
+F2/F4 extra: every kubelet on `--from`; F2 must stay inside one minor, F4 must be exactly one minor;
+`upgrade-k8s --dry-run --pre-pull-images=false` exits 0 and Talos reports the versions compatible; prune or
+delete lines are counted (the real run always uses `--manifests-no-prune`, because CoreDNS is Helm-managed and
+disabled in Talos).
+
+F3 extra: the target node on `--from`, all nodes on `--from` or `--to`, at most one minor; Factory serves
+`metal-installer/<schematic>:v<to>`; placement of HA, zigbee2mqtt, mosquitto, zwave-js-ui and the CNPG primary.
+If the CNPG primary is on the node, the run needs `--cnpg-switchover`. Then render and `apply-config --dry-run`
+(§2).
+
+## 4. etcd snapshot (every real run)
+
+`talosctl -n <a CP that is not being upgraded> etcd snapshot config/talos-backups/etcd-track-f-<tag>-<UTC>.db`,
+mode 0600. Readback: `etcdutl snapshot status -w json`. The file must be over 100 MB (the DB is ~270 MB) and hold
+over 1000 keys (8275 on 12-12). Red ends the run before any change. The snapshot holds every Secret: it never
+goes into a repo, chat or upload. Self-test on 2026-12-12 03:52 UTC: 269,574,176 bytes, 8275 keys, storage
+version 3.6.0, mode 600.
+
+## 5. Post-check and timeouts
+
+### 5.1 Home canary (green = all)
+
+HA `GET /api/` returns 200 (token from `config/hasskey`, passed to curl on stdin, never printed);
+`binary_sensor.zigbee2mqtt_bridge_connection_state` = `on`; pods `home-assistant`, `zigbee2mqtt`, `mosquitto`,
+`zwave-js-ui` Ready; `postgres16` in healthy state.
+
+### 5.2 F2 / F4
+
+| Check | Timeout |
+|---|---|
+| `upgrade-k8s` exit 0 (F4: one automatic restart; Sidero says it is safe to restart) | 60 min |
+| all 6 kubelets on the target and Ready | 20 min |
+| kube-apiserver, kube-controller-manager, kube-scheduler on the target on all 3 CPs, Ready | 10 min |
+| apiserver `/readyz` ok | 10 min |
+| etcd 3/3 healthy | 10 min |
+| home canary green | 20 min |
+| Flux all Ready | 15 min |
+
+### 5.3 F3 (per node)
+
+| Check | Timeout |
+|---|---|
+| node Ready on the target Talos version | 15 min |
+| worker: its OSD up | 15 min |
+| CP: etcd 3/3 healthy, then `/readyz` | 10 min + 5 min |
+| home canary green | 20 min |
+| worker: Ceph back to all PGs active+clean | 60 min (red here is a **halt**, not a rollback) |
+
+## 6. Rollback and halt
+
+| Step | Trigger | What happens |
+|---|---|---|
+| F2 | any red line in §5.2 | `upgrade-k8s --from <to> --to <from> --manifests-no-prune`, revert of the step's talenv commit on main, wait for kubelets, control plane and canary on the old version (20/10/20 min). Green: exit 4 + ntfy. Not green: halt. A patch downgrade inside one minor needs no etcd restore (the patch downgrade is accepted by `upgrade-k8s --dry-run`, tested 12-12). |
+| F3 | node not Ready on target in 15 min; worker OSD not up in 15 min; CP etcd/readyz red; canary red 20 min after Ready | `talosctl -n <ip> rollback` (boots the previous A/B partition), wait 15 min for Ready on `--from`. Green: exit 4. Not: halt and DR runbook §B.3 (replace one node). |
+| F3, worker | Ceph not clean 60 min after the node | **Halt** (one more reboot means more backfill). Hold the mixed-version cluster, which is a supported state. |
+| F3.2, last CP | anything red on the third CP going 1.13 to 1.14 | **Halt.** Talos 1.14.8 brings etcd v3.7.4 (etcd is not pinned in our config). Once all three CPs run 3.7, a `talosctl rollback` to 1.13 (etcd 3.6) is not safe. The first two CPs still get the automatic rollback. |
+| F4 | any red line in §5.2 | **Halt.** A Kubernetes minor is not rolled back with talenv. |
+
+### 6.1 Manual recovery after an F3.2 or F4 halt (etcd restore)
+
+This is manual because it resets etcd and throws away every cluster write since the snapshot. Rehearse it on
+the test cluster before F3.2. Outline (Sidero "disaster recovery"):
+
+1. Stop all writers you can: `flux suspend` the root Kustomization.
+2. For F4: revert the talenv commit and render, so the CPs get the old control-plane images.
+3. `talosctl -n <each CP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL`. This wipes etcd
+   data on that CP. Only do it with the snapshot from §4 verified and the owner informed.
+4. `talosctl -n <one CP> bootstrap --recover-from=<snapshot.db>`; the other CPs join. (Flags of steps 3-4: confirm on the test cluster rehearsal.)
+5. For F4: `talosctl upgrade-k8s --to <old>` to bring kubelets back; check all §5.2 lines on the old version.
+6. `flux resume`; run `track-f-step.sh --dry-run` for the step to get a full gate read.
+
+## 7. Night and day, node order (F3)
+
+Default classes come from the plan §1.1 and are re-read by the wrapper: node01 and node03 always night (node01:
+CNPG primary + mosquitto; node03: HA, zigbee2mqtt, zwave-js-ui pinned to the Aeotec USB stick, NUT); node02 and
+the three CPs day, unless placement puts a home workload or the CNPG primary on them (then night). Order per
+sub-step: node02, master01, master02, master03 (day); node01 with `--cnpg-switchover`, then node03 (night).
+One node at a time; the next only after the previous exited 0.
+
+`--cnpg-switchover` sets `status.targetPrimary` on `postgres16` to a Ready replica on another node (what
+`kubectl cnpg promote` does; the plugin is not installed) and waits 10 min for a healthy new primary. This path
+has not run yet. Run it once in daytime as its own action before the F3.0 night (Tue 15-12, after node02), and
+watch HA during the switchover.
+
+## 8. What is tested (2026-12-12, all read-only except the snapshot file)
+
+| Test | Result | Evidence |
+|---|---|---|
+| F2 dry-run v1.35.3 to v1.35.12 | green (2 expected WARN: talenv commit pending, script not yet on main); upgrade-k8s plan 0 prunes | `track-f-F2-v1.35.12-dryrun-20261212T035249Z.txt` |
+| F2 dry-run during a Flux reconcile wave | red on Flux, which led to the 10-min poll | `...-dryrun-20261212T035059Z.txt` |
+| F2 crossing a minor (1.36.8) | red: "crosses a minor" + upgrade-k8s refuses | `track-f-F2-v1.36.8-dryrun-20261212T035300Z.txt` |
+| F4 to 1.36.8 on Talos 1.12 | red: upgrade-k8s dry-run refuses (Talos 1.12 supports up to 1.35) | `track-f-F4-v1.36.8-dryrun-20261212T035309Z.txt` |
+| F3 node02 dry-run, main as-is | red: install image still `installer/...:v1.12.6` (F3.0 commit pending) | `track-f-F3-vdhclu01node02-v1.12.12-dryrun-20261212T035318Z.txt` |
+| F3 node02 with the F3.0 edits applied locally (not committed) | green; diff = exactly the install image line | `...-dryrun-20261212T035335Z.txt` |
+| F3 node02 with a wrong local `kubernetesVersion` (downgrade simulation) | red: 2 diff lines besides the install image | `...-dryrun-20261212T035346Z.txt` |
+| F3 node01 | night class; red without `--cnpg-switchover` (primary + mosquitto there) | `track-f-F3-vdhclu01node01-v1.12.12-dryrun-20261212T035323Z.txt` |
+| snapshot self-test | 269 MB, 8275 keys, readback OK, mode 600 | `track-f-snapshot-selftest-20261212T035242Z.txt` |
+| Git render vs live, all 6 nodes | 0 diff lines (Git equals what runs) | `apply-config --dry-run`, measured by hand 12-12 03:4x UTC |
+
+Not yet exercised: the real action and rollback paths (by design they only run in a slot), the CNPG
+switchover, and the etcd restore (test cluster, before F3.2).
+
+## 9. F2 checklist (Mon 14-12)
+
+1. Sun 13-12 after the Mini's macOS 27 update: `eval "$(mise env -s bash)"`, then run
+   `hack/ops/track-f-step.sh --dry-run F2 --from v1.35.3 --to v1.35.12` from a checkout of origin/main. Green
+   except the talenv WARN.
+2. Argus F2 verdict present in the change log.
+3. Sun 13-12 evening: push the talenv commit (§2). Rerun the dry-run: 0 WARN on talenv.
+4. Mon 14-12 01:00: `hack/ops/track-f-step.sh F2 --from v1.35.3 --to v1.35.12` (detached).
+5. Morning: exit code and evidence in the digest; `kubectl get nodes` shows v1.35.12 everywhere.
+
+— Heph

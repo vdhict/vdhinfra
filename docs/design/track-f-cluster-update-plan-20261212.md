@@ -271,7 +271,7 @@ rollback` of a CP to 1.13 (etcd 3.6) is no longer safe. Therefore:
 - prep option: pin `cluster.etcd.image` to v3.6.14 during F3.2 and move etcd to 3.7 as its own step. Only if
   Talos 1.14 is confirmed to accept etcd 3.6 (release notes or the test cluster). Decision in prep.
 
-### 5.5 Is `docs/runbooks/talos-upgrade-1.13.4.md` still right? No. Twelve deltas
+### 5.5 Was `docs/runbooks/talos-upgrade-1.13.4.md` (now in `docs/archive/`) still right? No. Twelve deltas
 
 1. Target v1.13.4 is old; latest 1.13 is v1.13.13, and 1.14.8 is the end point.
 2. It skips the latest 1.12 patch (v1.12.12) that the Sidero path recommends.
@@ -289,7 +289,7 @@ rollback` of a CP to 1.13 (etcd 3.6) is no longer safe. Therefore:
     The talenv value must follow F2.
 12. Its "WD Red backfill" pre-flight note is stale (81/81 active+clean today).
 
-Proposal: archive that runbook in prep and replace it with `docs/runbooks/talos-upgrade-rolling.md` (version as a
+Proposal: archive that runbook in prep and replace it with `docs/runbooks/talos-k8s-upgrade-track-f.md` (version as a
 parameter, built on the wrapper). That replacement goes to Argus as the new runbook review.
 
 ## 6. F4: Kubernetes 1.35.12 to 1.36.8, then 1.37.x
@@ -377,7 +377,7 @@ verdict per F3/F4 step before execution. Combined:
 
 | Review | Covers | When |
 |---|---|---|
-| Argus, new runbook/guard (once) | `hack/ops/track-f-step.sh`, the canary, `docs/runbooks/talos-upgrade-rolling.md`, the snapshot storage | prep, before F2 |
+| Argus, new runbook/guard (once) | `hack/ops/track-f-step.sh`, the canary, `docs/runbooks/talos-k8s-upgrade-track-f.md`, the snapshot storage | prep, before F2 |
 | Argus verdict per step (Atlas's absolute) | F2, F3.0, F3.1, F3.2, F4-pre, F4a, F4b | before each step; F3.x covers day and night parts together |
 | Argus verdict (high: Flux system, secrets infra) | F5a, F6 | before the step (advised; Atlas decides) |
 | Argus, new service (once) | F5c, Flux Operator UI exposure and auth | before F5c |

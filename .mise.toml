@@ -8,6 +8,8 @@ SOPS_AGE_KEY_FILE = "{{config_root}}/age.key"
 # Cluster management
 "aqua:budimanjojo/talhelper" = "3.1.17"
 "aqua:siderolabs/talos" = "1.14.4"
+# etcdutl for etcd snapshot readback (track F). github backend: the aqua entry ships darwin-amd64 only on arm64.
+"github:etcd-io/etcd" = "3.6.14"
 "aqua:kubernetes/kubernetes/kubectl" = "1.37.1"
 "aqua:fluxcd/flux2" = "2.9.6"
 "aqua:helm/helm" = "4.3.1"
