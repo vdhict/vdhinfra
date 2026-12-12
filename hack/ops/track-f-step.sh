@@ -28,7 +28,8 @@ HA_URL="${HA_URL:-http://172.16.2.237:8123}"
 HA_TOKEN_FILE="${HA_TOKEN_FILE:-$HOME/Code/homelab-migration/config/hasskey}"
 NTFY_ENV="${NTFY_ENV:-$HOME/.config/aiops/ntfy.env}"
 SCHEMATIC="4b3cd373a192c8469e859b7a0cfbed3ecc3577c4a2d346a37b0aeff9cd17cdb0"
-EVDIR="$REPO/ops/evidence/tsk-2026-12-06-301"
+# evidence is private (Argus C3, 12-12): never in the public repo tree
+EVDIR="${TRACKF_EVIDENCE_DIR:-$HOME/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301}"
 export TALOSCONFIG="${TALOSCONFIG:-$HOME/.talos/config}"
 [ -f "${SOPS_AGE_KEY_FILE:-}" ] || export SOPS_AGE_KEY_FILE="$HOME/Code/homelab-migration/config/age.key"
 CPS="172.16.2.84 172.16.2.85 172.16.2.86"
@@ -79,6 +80,7 @@ SNAP_NODE="${TEP%%,*}"
 # ---------- evidence + output ----------
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 TAG="$STEP${NODE:+-$NODE}${TO:+-v$TO}${LABEL:+-$LABEL}"
+case "$EVDIR" in "$REPO"/*) echo "refused: evidence dir inside the repo tree" >&2; exit 2 ;; esac
 mkdir -p "$EVDIR"
 EV="$EVDIR/track-f-$TAG-$([ $DRY = 1 ] && echo dryrun-)$TS.txt"
 ( set -o noclobber; : > "$EV" ) 2>/dev/null || { echo "evidence file exists already: $EV" >&2; exit 2; }
@@ -113,7 +115,7 @@ olog() {  # one change-log line per action; best effort after the change record 
   [ -n "$CHG" ] || return 0
   local ev="$1" summary="$2"
   "$OPSLOG" change event "$CHG" "$ev" --actor k8s-engineer \
-    --payload-json "$(jq -cn --arg s "$summary" --arg e "ops/evidence/tsk-2026-12-06-301/$(basename "$EV")" \
+    --payload-json "$(jq -cn --arg s "$summary" --arg e "${EV/#$HOME/~}" \
       --arg t "tsk-2026-12-06-301" '{summary:$s, evidence:$e, task:$t, note:"AGR-109: tests are the gate"}')" \
     >>"$EV" 2>&1 || warn "opslog event $ev failed (recorded here only)"
 }
@@ -422,7 +424,10 @@ halt() {
 
 rollback_k8s() {
   say "ROLLBACK: $1"
-  TCTL_TMO=3600 tctl -n "$SNAP_NODE" upgrade-k8s --from "$TO" --to "$FROM" --manifests-no-prune 2>&1 | redact | tail -20 >>"$EV"
+  local rlog="$BK/upgrade-k8s-rollback-$TAG-$TS.log"
+  TCTL_TMO=3600 tctl -n "$SNAP_NODE" upgrade-k8s --from "$TO" --to "$FROM" --manifests-no-prune >"$rlog" 2>&1
+  chmod 600 "$rlog"
+  redact <"$rlog" | grep -E "update |error|Error" | tail -20 | sed 's/^/      /' >>"$EV"   # same filter as run_k8s
   # revert the talenv commit of this step on main (Git = what the cluster runs)
   local c wt; c="$(git -C "$REPO" log -1 --format=%H origin/main -- kubernetes/main/talos/talenv.yaml)"
   if git -C "$REPO" show "$c" -- kubernetes/main/talos/talenv.yaml | grep -q "^+kubernetesVersion: v$TO"; then
@@ -468,7 +473,11 @@ run_k8s() {
   [ -z "$red" ] && { wait_for 600 "post: apiserver /readyz ok" readyz || red="/readyz not ok within 10 min"; }
   [ -z "$red" ] && { wait_for 600 "post: etcd 3/3 healthy" etcd_ok || red="etcd not healthy within 10 min"; }
   [ -z "$red" ] && { wait_for 1200 "post: home canary green" canary_q || red="home canary red 20 min after kubelets"; }
-  [ -z "$red" ] && { wait_for 900 "post: Flux all Ready" flux_ready || red="Flux not Ready within 15 min"; }
+  if [ -z "$red" ] && ! wait_for 900 "post: Flux all Ready" flux_ready; then
+    # Argus C2: Flux can go red for reasons outside this step (e.g. an unrelated merge). Canary green = halt, no rollback.
+    canary_q && halt "Flux not Ready within 15 min while the home canary is green: not rolled back. Not Ready: $(flux_notready)"
+    red="Flux not Ready within 15 min and home canary red"
+  fi
   if [ -n "$red" ]; then
     [ "$STEP" = F4 ] && halt "F4 red: $red. Restore = manual etcd restore from $SNAPFILE (runbook §F4)"
     rollback_k8s "$red"
@@ -490,7 +499,7 @@ post_render_drift() {  # Git must render exactly what runs now (the downgrade gu
     say "      render-vs-live $n diff_lines=$cnt"
   done
   [ $tot = 0 ] && pass "post: Git render equals live config on all 6 nodes (no downgrade on a later apply)" \
-    || warn "post: Git render differs from live on $tot lines; BLOCKS the next step until fixed (no rollback: service is green)"
+    || { warn "post: Git render differs from live on $tot lines; BLOCKS the next step until fixed (no rollback: service is green; lock kept)"; DRIFT=1; }
 }
 
 cnpg_switchover() {
@@ -543,8 +552,13 @@ run_talos() {
 
 # ---------- main ----------
 cleanup() {
-  [ $DRY = 1 ] && return 0
-  [ "${LOCKED:-0}" = 1 ] && "$MAINREPO/ops/ops" lock release cluster-track-f >>"$EV" 2>&1
+  local rc=$?
+  [ $DRY = 1 ] && { info "evidence: $EV"; return 0; }
+  if [ "${LOCKED:-0}" = 1 ]; then
+    if [ $rc = 5 ] || [ "${DRIFT:-0}" = 1 ]; then  # Argus C5: a halt or render drift keeps the lock; release by hand after review
+      info "ops lock cluster-track-f KEPT (exit $rc, drift ${DRIFT:-0}); release: ops/ops lock release cluster-track-f"
+    else "$MAINREPO/ops/ops" lock release cluster-track-f >>"$EV" 2>&1; fi
+  fi
   [ "${NLOCKED:-0}" = 1 ] && "$NIGHTLOCK" clear >>"$EV" 2>&1
   info "evidence: $EV"
 }

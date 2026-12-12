@@ -142,7 +142,7 @@ safe: the 28-02 deadline concerns 1.35, and F4a takes us to 1.36 (supported to 2
    node-red and esphome, and wait for `lastSyncTime` newer than the step start (state is involved);
 4. the action;
 5. post-check with timeouts (§3.4); on a trigger, the rollback for that step (§4-§8);
-6. write evidence to `ops/evidence/tsk-2026-12-06-301/track-f-<step>-<node>-<UTC stamp>.txt` (write-once names);
+6. write evidence to `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-<step>-<node>-<UTC stamp>.txt` (write-once names, private: Argus C3);
 7. release the lock.
 
 The wrapper runs on the Mini with `TALOSCONFIG=kubernetes/main/talosconfig`. Measured today: the Mini reaches the
