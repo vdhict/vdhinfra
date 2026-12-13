@@ -12,6 +12,8 @@
 #   gezinsdienst has NO subject for this token (no [TEST] row, not in Mack's bundle) -> its POSTs get refused.
 # ./bundle.sops.yaml: SOUL 140b2e29 (bin/test-prompts), B1 exit 0 (ev chg-2026-11-28-114/01); wired by
 #   ../../teamtest/hermes, never by ../kustomization.yaml.
+# tsk-2026-12-11-204 round 5 (family-ai-cluster e735168, Argus GO test child): webeerlijk from the full live render
+#   (render-bundle --modus live, kid gate with the private term list, counts/sha only in evidence); rest as round 4.
 # tsk-2026-12-11-204 round 4 (family-ai-cluster 4363691, Codex GO): SOUL ab8d4b81 + cloud-SOUL pins (workspace_id EMPTY),
 #   plugins gezin/lesstof/family-cloud/webeerlijk from 4363691, webzoek=true, web block, NO web toolset. Rollback: git revert.
 apiVersion: kustomize.config.k8s.io/v1beta1
