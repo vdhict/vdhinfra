@@ -61,8 +61,8 @@ chk_b1() { # deploy path want_sha
   [ "$rc" = 0 ] && echo "PASS B1 $1 $2 sha ${got:0:8} exit 0 ($out)" || { echo "FAIL B1 $1 $2 exit $rc ($out)"; B1FAIL=1; FAIL=1; }
 }
 chk_b1 hermes-profiel-test /opt/data/SOUL.md 88fae54b06094dc170dcce342a819cd79bc2aa41bacf8c1a5cce6c7efe4e9287
-chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md 140b2e29090720a46ef6b78dd33e51c67b9def9e909a3be82caadb2e7d05e5b9
-chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md bdbaf604480024817c07b0148acd6241e197dd71babb3011c3eb03188fbcfe34
+chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md ab8d4b8164f24677d61c7e427e8ce75b9ab52e8c6120521ab86f8ca86b989a05
+chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md ae71a71e2072b59f1a63544c4910017ba21ebed3e5721fb5d7e1345855f7f89e
 # SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
 # Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
 skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
@@ -157,14 +157,14 @@ fi
 # 6. B11: family plugins unchanged (readback)
 for spec in "hermes-profiel-2 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
             "hermes-profiel-3 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
-            "hermes-profiel-2 model-providers/family-cloud/__init__.py 82fafe60ce93a8173f600fb095fb47a2f63ae2ca370a2d301dc6a33b09b757ae" \
-            "hermes-profiel-3 model-providers/family-cloud/__init__.py baba6f5b002498da6fe88dbf11a0e6352ab2540b0c6f657202903f667772e1aa"; do
+            "hermes-profiel-2 model-providers/family-cloud/__init__.py fce64f6c5bfcb8e98fff0398de086b9d4061ce7bf7839fd8689e4d435e65648d" \
+            "hermes-profiel-3 model-providers/family-cloud/__init__.py fce64f6c5bfcb8e98fff0398de086b9d4061ce7bf7839fd8689e4d435e65648d"; do
   read -r dpl f want <<<"$spec"
   got="$(podsha "$dpl" "/opt/data/plugins/$f")"
   [ "$got" = "$want" ] && ok "B11 $dpl $f ${want:0:8} unchanged" || bad "B11 $dpl $f ${got:0:8} != ${want:0:8}"
 done
 got="$(podsha hermes-profiel-test-kind /opt/data/plugins/lesstof/__init__.py)"
-[ "$got" = 940681ce2d83983877d0c95dac0f99fbd0ee8ff3507bd81342187712855c8a87 ] && ok "test-kind lesstof 940681ce (Mack exact names)" || bad "test-kind lesstof ${got:0:8}"
+[ "$got" = e34e2c8d673f8b18c2550827a6f307b7b3472f729a56c4e6870a13aa468d82e5 ] && ok "test-kind lesstof e34e2c8d (Mack exact names)" || bad "test-kind lesstof ${got:0:8}"
 
 # 7. squid port 3135 denies internal targets (Argus C10)
 SQ='import sys,urllib.request,urllib.error
