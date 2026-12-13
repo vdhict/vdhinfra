@@ -19,7 +19,8 @@
 #              1. wait up to 300 s until AP03 is state=1 AND integration state ONLINE;
 #              2. integration POST devices/<AP03 integration UUID>/actions {"action":"RESTART"} (body per the
 #                 11.1.61 OpenAPI spec, api-docs/integration.json);
-#              3. if that is not http 200, or AP03 uptime does not reset within 240 s: legacy
+#              3. if that is not http 200, or AP03 uptime does not reset within 240 s, and only once AP03 is back
+#                 online (wq-376; else no fallback): legacy
 #                 cmd/devmgr {cmd:restart, mac, reboot_type:soft} (same key, same path as the proven force-provision).
 #            "Restarted" is proven ONLY by AP03 uptime going below its pre-restart value, never by an HTTP code.
 #            Then wifi0 RUN within 600 s.
@@ -53,7 +54,7 @@ OPSLOG=/Users/sheijden/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh
 B=https://172.16.2.1/proxy/network
 K=$(cat /Users/sheijden/Code/homelab-migration/config/unifi-api-key)
 RUN_DATE=${RUN_DATE:-}   # wq-375: no default; a stale default nearly re-armed a finished night
-CTRL_VERSION_OK=${CTRL_VERSION_OK:-11.1.61}   # Hermod changelog review 07-12 (reference_unifi_11_1_61)
+CTRL_VERSION_OK=${CTRL_VERSION_OK:-11.1.65}   # Hermod review 13-12: 11.1.65 notes + live OpenAPI, no devmgr/actions/wlanconf delta
 MIN_UP=${MIN_UP:-1800}
 FORCE_A=${FORCE_A:-0}; WITH_B=${WITH_B:-0}; WITH_POE=${WITH_POE:-0}
 EVID=${EVID:-$HOME/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-07-103}   # private, not the repo
@@ -84,7 +85,9 @@ event() { [ "$MODE" = --dry-run ] && return 0; local e
   e=$(printf '%s' "$e" | grep 'opslog:' | tail -1); echo "(opslog event $1 not written: ${e:-no message})"
   printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "${e:-no message}" "$2" >> "$EVID/$CHG-$RUN_TS-opslog-unwritten.tsv"; }
 # act <label> <path> <json body>: POST; the response is projected (no other field kept) into
-# $EVID/$CHG-$RUN_TS-<label>.json; prints "http=<code> <summary>"
+# $EVID/$CHG-$RUN_TS-<label>.json; prints "http=<code> code=<error code> | <controller text>" (console only)
+# wq-376: opslog events (public) carry only the code part: ecode "<act output>"
+ecode() { printf '%s' "${1%% |*}"; }
 act() { local out code f
   out=$(curl -sk --max-time 30 -X POST -H "X-API-KEY: $K" -H 'Content-Type: application/json' -d "$3" -w $'\n%{http_code}' "$B/$2") || out=$'\n000'
   code=${out##*$'\n'}; f="$EVID/$CHG-$RUN_TS-$1.json"
@@ -103,7 +106,10 @@ elif isinstance(d,dict):
 else: rec["body"]="empty" if d is None else "non-json"
 json.dump(rec,sys.stdout,sort_keys=True); sys.stdout.write("\n")
 e=rec.get("error") or rec.get("meta") or {}
-sys.stderr.write(("http=%s %s" % (code, " ".join(str(v) for v in e.values()) or rec.get("body",""))).replace(chr(34),chr(39)).replace(chr(92),"/")[:240]+"\n")' "$code" "$1" "$2" "$3" 2>&1 >"$f" | tail -1; }
+import re
+ec=str(e.get("code") or e.get("statusName") or (e.get("msg") if e.get("rc")!="ok" else e.get("rc")) or rec.get("body") or "none")
+ec=ec if re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}",ec) else "unparsed"
+sys.stderr.write(("http=%s code=%s | %s" % (code, ec, " ".join(str(v) for v in e.values()))).replace(chr(34),chr(39)).replace(chr(92),"/")[:240]+"\n")' "$code" "$1" "$2" "$3" 2>&1 >"$f" | tail -1; }
 in_window() { local h; h=$((10#$(date +%H))); [ "$h" -ge 3 ] && [ "$h" -lt 5 ]; }
 istate() { get "integration/v1/sites/$SITE_ID/devices/$AP03_IID" | py 'import json,sys;print(json.load(sys.stdin).get("state"))' 2>/dev/null || echo readfail; }
 upof() { local u; u=${1#*up=}; u=${u%% *}; [[ "$u" =~ ^[0-9]+$ ]] && echo "$u" || echo -1; }
@@ -125,8 +131,8 @@ for d in json.load(sys.stdin)["data"]:
     p=[x for x in d.get("port_table",[]) if l and x.get("port_idx")==l[0]]; p=p[0] if p else {}
     print(d.get("mac"), l[0] if l else "none", p.get("poe_enable"), p.get("poe_mode")); break
 else: print("none")' "$SW_MAC" "$AP03_MAC" 2>/dev/null || echo readfail; }
-rc_of() { py 'import json,sys
-try: m=json.load(sys.stdin)["meta"]; print(m.get("rc"), m.get("msg",""))
+rc_of() { py 'import json,sys,re   # wq-376: rc + api.err.* code only, never free controller text
+try: m=json.load(sys.stdin)["meta"]; c=str(m.get("msg") or ""); print(m.get("rc"), c if re.fullmatch(r"api\.[A-Za-z0-9_.]{1,60}",c) else "")
 except Exception: print("error unparsed")'; }
 
 ctrl() { get api/s/default/stat/sysinfo | py 'import json,sys;d=json.load(sys.stdin)["data"][0];print(d.get("version"),int(d.get("uptime") or 0))' 2>/dev/null || echo readfail 0; }
@@ -299,14 +305,15 @@ if [ "$NEED0" = 1 ]; then
       [[ "$r1" == http=200* ]] && wait_reboot "$UPB" 240 && { rb=1; how=integration; }
     else echo "0b integration RESTART skipped: AP03 integration state $(istate), not ONLINE"; fi
     if [ "$rb" = 0 ]; then
-      in_window || { echo "STOP: window closed before 0b legacy restart"; event executed "{\"step\":\"0b stopped: window closed\",\"integration\":\"$r1\"}"; exit 1; }
-      wait_online 120
-      r2=$(act 0b-restart-legacy api/s/default/cmd/devmgr "{\"cmd\":\"restart\",\"mac\":\"$AP03_MAC\",\"reboot_type\":\"soft\"}")
-      echo "0b RESTART AP03 (legacy devmgr): $r2"
-      wait_reboot "$UPB" 240 && { rb=1; how=legacy; }
+      in_window || { echo "STOP: window closed before 0b legacy restart"; event executed "{\"step\":\"0b stopped: window closed\",\"integration\":\"$(ecode "$r1")\"}"; exit 1; }
+      if wait_online 120; then   # wq-376: no fallback restart before AP03 is back online
+        r2=$(act 0b-restart-legacy api/s/default/cmd/devmgr "{\"cmd\":\"restart\",\"mac\":\"$AP03_MAC\",\"reboot_type\":\"soft\"}")
+        echo "0b RESTART AP03 (legacy devmgr): $r2"
+        wait_reboot "$UPB" 240 && { rb=1; how=legacy; }
+      else r2="skipped: AP03 not back online"; echo "0b legacy restart $r2"; fi
     fi
     s=$(ap "$AP03_MAC"); [ "$rb" = 1 ] && { wait_radio 600; echo "0b readback AP03: $s"; }
-    event executed "{\"step\":\"0b restart AP03\",\"rebooted\":$rb,\"via\":\"$how\",\"integration\":\"$r1\",\"legacy\":\"$r2\",\"ap03\":\"$s\"}"
+    event executed "{\"step\":\"0b restart AP03\",\"rebooted\":$rb,\"via\":\"$how\",\"integration\":\"$(ecode "$r1")\",\"legacy\":\"$(ecode "$r2")\",\"ap03\":\"$s\"}"
     # 0c: opt-in PoE power-cycle of AP03's switch port (cold boot), only if the radio is still not RUN
     if ! radio_ok "$s" && [ "$WITH_POE" = 1 ]; then
       POE1=$(poe_port); UPC=$(upof "$(ap "$AP03_MAC")"); pc=0; how=none; r3=skipped; r4=skipped
@@ -317,13 +324,15 @@ if [ "$NEED0" = 1 ]; then
         echo "0c POWER_CYCLE $SW_NAME port $SW_PORT (integration): $r3"
         [[ "$r3" == http=200* ]] && wait_reboot "$UPC" 240 && { pc=1; how=integration; }
         if [ "$pc" = 0 ] && in_window; then
-          r4=$(act 0c-powercycle-legacy api/s/default/cmd/devmgr "{\"cmd\":\"power-cycle\",\"mac\":\"$SW_MAC\",\"port_idx\":$SW_PORT}")
-          echo "0c power-cycle $SW_NAME port $SW_PORT (legacy devmgr): $r4"
-          wait_reboot "$UPC" 240 && { pc=1; how=legacy; }
+          if wait_online 120; then   # wq-376: no fallback cycle before AP03 is back online
+            r4=$(act 0c-powercycle-legacy api/s/default/cmd/devmgr "{\"cmd\":\"power-cycle\",\"mac\":\"$SW_MAC\",\"port_idx\":$SW_PORT}")
+            echo "0c power-cycle $SW_NAME port $SW_PORT (legacy devmgr): $r4"
+            wait_reboot "$UPC" 240 && { pc=1; how=legacy; }
+          else r4="skipped: AP03 not back online"; echo "0c legacy power-cycle $r4"; fi
         fi
         s=$(ap "$AP03_MAC"); [ "$pc" = 1 ] && { wait_radio 600; echo "0c readback AP03: $s"; }
       fi
-      event executed "{\"step\":\"0c PoE cycle AP03\",\"cycled\":$pc,\"via\":\"$how\",\"integration\":\"$r3\",\"legacy\":\"$r4\",\"ap03\":\"$s\"}"
+      event executed "{\"step\":\"0c PoE cycle AP03\",\"cycled\":$pc,\"via\":\"$how\",\"integration\":\"$(ecode "$r3")\",\"legacy\":\"$(ecode "$r4")\",\"ap03\":\"$s\"}"
       [ "$pc" = 1 ] && rb=1
     fi
     if ! radio_ok "$s"; then
