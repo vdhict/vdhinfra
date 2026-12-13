@@ -18,6 +18,9 @@ import urllib.request
 
 MAX_BYTES = 25 * 1024 * 1024
 MAX_TEXT = 200_000
+# P3-N1 (Argus, Atlas 13-12): Open WebUI's own reader costs about 2.5 GB of memory on a 9.7 MB spreadsheet. Everything that reader
+# parses is capped; PDFs (school scans) and photos keep the normal limits.
+MAX_OFFICE_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 50_000_000      # phone cameras (48 MP); the decompression-bomb guard stays: checked on the header, before any decode
 PHOTO_MAX_SIDE = 2400        # long side of a photo sent to the vision model; qwen3-vl sees the same 4072 image tokens at 2400 and 3200 (VALIDATION.md)
 MAX_PDF_PAGES = 40           # 40 scanned pages took 21.9 s through Vision plus 4 model pages (VALIDATION.md); pages beyond the deadline get a marker
@@ -43,6 +46,7 @@ MELDINGEN = {
     'unreadable': 'De tekst op deze foto of pagina is niet goed te lezen. Probeer een scherpere foto met goed licht. ' + WAT_WERKT,
     'file_wait': 'Het bestand wordt nog gelezen. Wacht even en stuur je bericht daarna opnieuw.',
     'oud_office': "Dit bestand is in een oud formaat van Word, Excel of PowerPoint (zoals .doc, .xls of .ppt) en dat kan ik niet lezen. Open het bestand in Word, Excel of PowerPoint, kies 'Opslaan als' en bewaar het als .docx, .xlsx of .pptx. Upload dan dat bestand.",
+    'office_size': 'Dit bestand is te groot om te lezen: voor Word, Excel, PowerPoint en vergelijkbare bestanden is de grens 5 MB. Maak het bestand kleiner of sla het op als PDF en upload dat.',
     'file_failed': 'Het bestand kon niet worden gelezen. ' + WAT_WERKT,
 }
 STANDAARD_MELDING = 'Dit bestand kan ik niet lezen. ' + WAT_WERKT
@@ -270,6 +274,27 @@ def vision(data, beschrijf=False):
     return text
 
 
+DOC_SUFFIXES = {'.docx', '.docm', '.dotx', '.xlsx', '.xlsm', '.xltx', '.xlsb', '.pptx', '.pptm', '.doc', '.xls', '.ppt', '.odt', '.ods', '.odp',
+                '.epub', '.csv', '.tsv', '.txt', '.md', '.rst', '.html', '.htm', '.xml', '.json', '.rtf', '.msg', '.eml'}
+AV_SUFFIXES = {'.mp3', '.m4a', '.wav', '.ogg', '.oga', '.opus', '.flac', '.aac', '.mp4', '.m4v', '.mov', '.webm', '.mpeg', '.mpga'}
+
+
+def eigen_lezer(data, filename='', content_type=''):
+    """True when Open WebUI's own document reader would parse this file. Zip and old Office containers count under any name, a document
+    extension counts whatever the upload claims to be (the reader is chosen by name), a claimed content type alone never exempts."""
+    if data[:4] == b'PK\x03\x04' or is_ole(data):
+        return True
+    suffix = Path(filename or '').suffix.lower()
+    if suffix in DOC_SUFFIXES:
+        return True
+    if suffix in IMAGE_SUFFIXES or is_heif(data) or data[:3] == b'\xff\xd8\xff' or data[:4] in (b'\x89PNG', b'GIF8', b'II*\x00', b'MM\x00*') \
+            or data[:2] == b'BM' or (data[:4] == b'RIFF' and data[8:12] == b'WEBP'):
+        return False                                           # sanitize() decodes or refuses these
+    if suffix == '.pdf' or (not suffix and data[:5] == b'%PDF-'):
+        return False
+    return not (suffix in AV_SUFFIXES and str(content_type or '').lower().startswith(('audio/', 'video/')))
+
+
 async def prepare_upload(file, user, metadata):
     """Image -> plain text before OWUI stores anything; documents use OWUI extraction.
 
@@ -286,6 +311,11 @@ async def prepare_upload(file, user, metadata):
         fam = True
     if fam:
         UPLOAD_USER.set(user.id)
+        # P3-N1: before anything parses it, for every group member (also those still on the old path).
+        head = await file.read(MAX_OFFICE_BYTES + 1)
+        await file.seek(0)
+        if len(head) > MAX_OFFICE_BYTES and eigen_lezer(head, file.filename, getattr(file, 'content_type', '')):
+            raise http_fout(Weigering('office_size'))
     if not await scoped(user.id):
         return
     beschrijf = {'beschrijf': True} if await nieuw(user.id) else {}

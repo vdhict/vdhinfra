@@ -1,5 +1,5 @@
 {
- "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py, server.py and studiemateriaal/core.py from family-ai-cluster 0928b38 (koppelregel round 3 on 05ef117 on 65456cc: F1 separators/fillers/plates scrubbed, Codex 3 paraphrases, neutral word core.py:77, docstring oud_office; Argus 20261213T115358Z T1-T4; 65456cc koppelregel: worker announces X-Bijlage-Layout, overlay LAYOUT_EIS 1 refuses a described photo from an older core; Argus 20261213T090456Z R1-R6; on 0b64980 = 35831e7 + b3645bb t6 oud_office reason for ALL family users + vocr p13 fail-closed layout gate, WIDE_GAP 0.04 / HEIGHT_CV 0.30 synthetic-measured; Argus 20261203T115131Z + T0 20261203T120915Z)",
+ "bron": "family-ai-cluster 04634d5 (fe6fd3e + Argus C2/C3/N4 + R1/S1/S2), bin/owui-bijlagen-build; service/* from family-ai-cluster 2fd1efa (uploads-snel + lezen-snel + Argus C1-C3/L3, chg-2026-11-17-006); service/owui_bijlagen/__init__.py, server.py and studiemateriaal/core.py from family-ai-cluster ce4cd60 (koppelregel round 5 on 98df1ce/0928b38: OCR text checked before the model + sharper prompt (W3), 5 MB cap for files the own document reader parses (P3-N1); Argus 20261213T175144Z T1-T6; round 3: F1 separators/fillers/plates scrubbed, Codex 3 paraphrases, neutral word core.py:77, docstring oud_office; Argus 20261213T115358Z T1-T4; 65456cc koppelregel: worker announces X-Bijlage-Layout, overlay LAYOUT_EIS 1 refuses a described photo from an older core; Argus 20261213T090456Z R1-R6; on 0b64980 = 35831e7 + b3645bb t6 oud_office reason for ALL family users + vocr p13 fail-closed layout gate, WIDE_GAP 0.04 / HEIGHT_CV 0.30 synthetic-measured; Argus 20261203T115131Z + T0 20261203T120915Z)",
  "doel": "land 3 overlay, sha256 per ConfigMap key ('/' encoded as '--'); init container refuses on mismatch",
  "sha256": {
   "open_webui--config.py": "0ab5a98b6b1500177d25c37f5604795267c6df6ca9e9e02f6ecc25a81d957dec",
@@ -17,9 +17,9 @@
   "open_webui--utils--access_control--__init__.py": "f0c4d033fcb1c6829b1d2506d0d54fab3061625db4c8e93b637b0ab8f01f0bd4",
   "open_webui--utils--files.py": "4183622e47f152a0becd6cc2397e009750d14a30444c03ed50cd2c5f0d91711c",
   "open_webui--utils--middleware.py": "0a791bdef3616a9a9dbd27931698418670f612ff84a0aa888c362515c239482b",
-  "service--owui_bijlagen--__init__.py": "bb61647df7586cf98541fb10d594ffcbcf54c2a93e7e1c6d3e6ccdb0942d96c4",
+  "service--owui_bijlagen--__init__.py": "86e271354a4dc6370eb5644750940cdca9a8520c95f46304c7f3f73b6cbfeea3",
   "service--owui_bijlagen--server.py": "51f57133bee8c131ae86eee1ea65d8d53e221be762e4a8919760c41bf4d0d123",
   "service--studiemateriaal--__init__.py": "a51eb6cbf23cb8cd48c0b745407c42d17953c1debedaf42da9bb430251af3971",
-  "service--studiemateriaal--core.py": "e0d207d8edb4c9993656a82ab29f3bea64bada8a129e6f77867552bc38be1972"
+  "service--studiemateriaal--core.py": "ed9f37a2074f2695ebe28297a6196c0fd56ead28d73e44b38b12797271e3b2bb"
  }
 }
