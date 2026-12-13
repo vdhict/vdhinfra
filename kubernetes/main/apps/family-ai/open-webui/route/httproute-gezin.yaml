@@ -67,6 +67,21 @@ spec:
             group: gateway.envoyproxy.io
             kind: HTTPRouteFilter
             name: open-webui-user-directory-403
+    # chg-2026-12-13-003 Argus F7: no direct model proxy (streams past the output filters), see
+    # httproutefilter-model-proxy.yaml. PathPrefix matches per path element: /openai and /openai/... both caught.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /openai
+        - path:
+            type: PathPrefix
+            value: /ollama
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: open-webui-model-proxy-403
     - matches:
         - path:
             type: PathPrefix

@@ -1,0 +1,22 @@
+---
+# chg-2026-12-13-003 / inc-2026-12-13-038 (Argus F7, tsk-2026-12-11-204), measured 2026-12-13 on Open WebUI v0.11.4:
+# POST /openai/chat/completions and /openai/responses keep the caller's "stream": true (routers/openai.py) and Hermes
+# streams the raw deltas BEFORE its output filters (family filter included), so any logged-in account could read an
+# unfiltered answer with its own session. The chat UI only uses /api/chat/completions (stream forced off), so Envoy
+# answers 403 for /openai and /ollama on BOTH chat routes (LAN and tailnet); the request never reaches Open WebUI.
+# Admin connection settings (Admin > Settings > Connections) go through hack/ops/*-owui-in-pod.py on 127.0.0.1.
+# Side effect: the Ollama version line in Settings > About stays empty. Re-check the Open WebUI route list on every
+# Renovate bump.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/httproutefilter_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: open-webui-model-proxy-403
+spec:
+  directResponse:
+    contentType: text/plain
+    statusCode: 403
+    body:
+      type: Inline
+      inline: |
+        forbidden

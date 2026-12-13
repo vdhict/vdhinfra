@@ -8,3 +8,4 @@ resources:
   - ./httproutefilter-gezin.yaml
   - ./httproutefilter-agent-files.yaml
   - ./httproutefilter-user-directory.yaml   # chg-2026-11-28-112 Argus C3
+  - ./httproutefilter-model-proxy.yaml       # chg-2026-12-13-003 Argus F7
