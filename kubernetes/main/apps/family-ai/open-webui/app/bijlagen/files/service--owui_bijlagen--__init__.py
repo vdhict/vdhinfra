@@ -885,7 +885,7 @@ OLE_BINAIR_CT = {'application/msword', 'application/vnd.ms-outlook', 'applicatio
 
 def ole_weren(file, path):
     """P3 (Argus 30-11): Open WebUI's own reader takes .doc and .msg for everyone and reads old binary containers with far more memory
-    than the hardened readers (851 MB measured for a .xls). On the new path a file is refused (Weigering 'file_failed') when it claims
+    than the hardened readers (851 MB measured for a .xls). On the new path a file is refused (Weigering 'oud_office') when it claims
     to be an old binary Office/Outlook format by its extension or content type, or when it is an OLE container under ANY name. The
     check reads 8 bytes. A file that is none of these is left to the own reader as before."""
     suffix = Path(getattr(file, 'filename', '') or '').suffix.lower()

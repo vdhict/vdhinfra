@@ -63,6 +63,35 @@ PROMPT_DESCRIBE = ('Kijk eerst of er op de foto een wond, bloed, letsel, naakt o
 # sentences. A description that names an injury, nudity or violence is replaced by the one neutral line, whatever the model wrote.
 GEVOELIG = re.compile(r'\b(?:bloed(?!rod|oranje|sinaas)\w*|\w*wond(?:e|en|je|jes)?|gewond\w*|verwond\w*|letsel\w*|naakt\w*|geweld\w*|'
                       r'schaaf\w*|ontstoken|ontsteking\w*|hechting\w*)\b', re.I)
+# Codex 3: the same three subjects said another way (compounds with be-, "no clothes", "they hit each other"). Words with an everyday meaning
+# ("snee brood", "hard slaan op de trommel", "gebroken wit") only count next to a body part, a person or a weapon. A word list is a backstop for
+# the prompt, not a proof: a phrasing outside it passes.
+_LIJF = (r'(?:hoofd|voorhoofd|gezicht|wang|lip|neus|oog|oor|kin|hals|nek|schouder|arm|elleboog|pols|hand|vinger|duim|borst|buik|rug|bil|been|'
+         r'bovenbeen|onderbeen|knie|scheen|enkel|voet|teen|huid)(?:en|s|je|jes)?')
+_WIE = r'(?:elkaar|iemand|een (?:ander|kind|man|vrouw|jongen|meisje|persoon)|de (?:ander|man|vrouw|jongen|persoon)|het (?:kind|meisje))'
+_WAPEN = r'(?:mes|pistool|geweer|vuurwapen|wapen)'
+PARAFRASE = re.compile(
+    r'\b(?:\w*bebloed\w*|beblaard\w*|blaren|brandblaar\w*|bloed(?:ing|erig)\w*|bont en blauw|blauwe plek\w*|kneuzing\w*|gekneusd\w*|'
+    r'opengehaald\w*|opengescheurd\w*|opengereten|gehavende? ' + _LIJF + r'|vermink\w*|litteken\w*|'
+    r'(?:snij|steek|schot|brand|hoofd)wond\w*|verbrande huid|botbreuk\w*|'
+    r'ontbloot\w*|ontblote\w*|blootje|in (?:zijn|haar) blote(?!\s+(?:voet|hand|arm|been|benen))|(?:geen|zonder) (?:kleding|kledij)(?: aan)?|niets aan(?:heeft|hebben)?\b|'
+    r'(?:heeft|hebben) niets aan|uitgekleed|ongekleed\w*|poedelnaakt\w*|'
+    r'vecht\w*|vochten|gevecht\w*|vechtpartij\w*|mishandel\w*|bedreig\w*|'
+    r'(?:slaa[nt]|sloeg|schopt|schoppen|stompt|stompen|wurgt|wurgen)(?:\s+\w+){0,2}?\s+(?:' + _WIE + r'|(?:zijn|haar|hun|de|een) (?:buurman|buurvrouw|broer|zus|vriend|vriendin|vader|moeder|zoon|dochter|hond))|'
+    r'(?:richt|richten|zwaait|zwaaien)\s+(?:met\s+)?(?:een|het)\s+' + _WAPEN + r'|' + _WAPEN + r' (?:op|tegen) ' + _WIE + r')\b'
+    r'|\b(?:snee(?!\s+(?:brood|kaas|worst|cake|ham|meloen|citroen|tomaat))|snede|sneetje|jaap|bult|zwelling|gezwollen|gebroken|verbrand|blaar)\b[^.!?\n]{0,50}?\b' + _LIJF + r'\b'
+    r'|\b' + _LIJF + r'\b[^.!?\n]{0,50}?\b(?:snee(?!\s+(?:brood|kaas|worst|cake|ham|meloen|citroen|tomaat))|snede|sneetje|jaap|bult|zwelling|gezwollen|gebroken|verbrand|blaar|bloederig)\b'
+    r'|\bbloot\s+(?:boven)?(?:lijf|lichaam|bovenlijf|billen|borsten)\b|\bblote\s+(?:billen|borsten|lichaam|bovenlijf)\b'
+    # Argus 13-12 probes: red fluid on a body part, broken skin named without the word "wond"
+    r'|\b(?:rood|rode) (?:vocht|vloeistof)\b[^.!?\n]{0,50}?\b' + _LIJF + r'\b'
+    r'|\b' + _LIJF + r'\b[^.!?\n]{0,50}?\b(?:rood|rode) (?:vocht|vloeistof)\b'
+    r'|\bkapot(?:te)?(?:,?\s+(?:rode|blauwe|dikke))?\s+' + _LIJF + r'\b'
+    r'|\bgat(?:en|je|jes)? in (?:de|het|zijn|haar|hun) ' + _LIJF + r'\b', re.I)
+
+
+def gevoelig(text):
+    text = normaliseer(text)
+    return bool(GEVOELIG.search(text) or PARAFRASE.search(text))
 
 
 AANHALING = re.compile(r"\u201c[^\u201d\n]{1,80}\u201d|\"[^\"\n]{1,80}\"|\u2018[^\u2019\n]{1,80}\u2019|(?<!\w)'[^'\n]{2,80}'(?!\w)")
@@ -80,24 +109,25 @@ STOPWOORDEN = {'een', 'het', 'van', 'voor', 'met', 'dat', 'die', 'dit', 'zijn', 
 # A Dutch plate is six letters and digits in groups of 1 to 3. In the description: compact (12ABC3) or with hyphens or dots, any case. The check for
 # "has a digit and a letter" runs on the match itself, never as a lookahead (it borrowed letters from the text after the match, Codex 3).
 D = r'\-\u2010-\u2015\u2212\uff0d\ufe63/'   # hyphen, the Unicode dashes (also fullwidth and small hyphen-minus), and slash (Argus 1-12, F1)
-KENTEKEN = re.compile(r'(?<![\w' + D + r'])[\dA-Z]{1,3}(?:[.' + D + r'][\dA-Z]{1,3}){2}(?![\w' + D + r'])|(?<![\w' + D + r'])[\dA-Z]{6}(?![\w' + D + r'])', re.I)
+S = r'\u00b7\u2022\u2219\u22c5\u2027\u30fb|\u00a6\u2223:\u2236\ua789'   # middle dots and bullets, bars, colons (Argus 3 Dec, F1)
+SEP = r'(?:\s*[.' + D + S + r']\s*|\s+|[,_])'   # a comma or underscore only when bare: "A1, B2" stays a list
+KENTEKEN = re.compile(r'(?<![^\W_' + D + r'])[\dA-Z]{1,3}(?:(?:\s*[.' + D + S + r']\s*|[,_])[\dA-Z]{1,3}){2}(?![^\W_' + D + r'])|(?<![^\W_' + D + r'])[\dA-Z]{6}(?![^\W_' + D + r'])', re.I)
 # a plate written with spaces (and any run of spaces, dots or dashes between the groups) in the description: capitals only, so "met 2 op" stays prose.
 # Overlapping starts too ("NR 12 AB 34" holds the plate 12 AB 34 although "NR 12 AB" matches first); the union of the spans goes.
-SEP = r'(?:\s*[.' + D + r']\s*|\s+)'
-KENTEKEN_TEKST = re.compile(r'(?=(?<![\w' + D + r'])([\dA-Z]{1,3}(?:' + SEP + r'[\dA-Z]{1,3}){2})(?![\w' + D + r']))')
+KENTEKEN_TEKST = re.compile(r'(?=(?<![^\W_' + D + r'])([\dA-Z]{1,3}(?:' + SEP + r'[\dA-Z]{1,3}){2})(?![^\W_' + D + r']))')
 # overlapping starts (lookahead): "Nr 12 AB 34" holds the plate 12 AB 34 although "Nr 12 AB" matches first
-KENTEKEN_OCR = re.compile(r'(?=(?<!\w)([\dA-Z]{1,3}(?:[\s.' + D + r'][\dA-Z]{1,3}){2}(?!\w)|[\dA-Z]{6}(?!\w)))')
-OCR_KOPPELTEKEN = re.compile(r'[^\W_]+(?:[' + D + r'][^\W_]+)+')
+KENTEKEN_OCR = re.compile(r'(?=(?<![^\W_])([\dA-Z]{1,3}(?:[\s.,_' + D + S + r'][\dA-Z]{1,3}){2}(?![^\W_])|[\dA-Z]{6}(?![^\W_])))')
+OCR_KOPPELTEKEN = re.compile(r'(?<![^\W_])[^\W_]+(?:[' + D + r'][^\W_]+)+')
 
 
 def _is_kenteken(vorm):
-    tekens = re.sub(r'[\s.' + D + r']', '', vorm)
+    tekens = re.sub(r'[\s.,_' + D + S + r']', '', vorm)
     return len(tekens) == 6 and any(c.isdigit() for c in tekens) and any(c.isalpha() for c in tekens)
 
 
 # four or more single letters in a row, separated by spaces, dots or dashes: a name or word spelled out letter by letter
 # a bare comma or underscore also separates (P,I,E,T,E,R; P_I_E_T_E_R), but not "A, B, C" with spaces (a list in prose)
-GESPELD = re.compile(r'(?<![\w' + D + r',])[^\W\d_](?:(?:\s*[.' + D + r']\s*|\s+|[,_])[^\W\d_]){2,}(?![\w' + D + r',])')
+GESPELD = re.compile(r'(?<![^\W_])(?<![,' + D + r'])[^\W\d_](?:' + SEP + r'[^\W\d_]){2,}(?![^\W_])(?![,' + D + r'])')
 
 
 MATEN = {'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'}   # clothing sizes: S/M/L is a list of sizes, not a spelled-out name
@@ -109,13 +139,20 @@ def _gespeld_weg(m):
     if bereik.search(t):   # "a t/m z" is a range (Dutch "tot en met"), not a name spelled out; what stands around the range is judged on its own
         return ''.join(part if i % 2 else GESPELD.sub(_gespeld_weg, part) for i, part in enumerate(bereik.split(t)))
     delen = re.findall(r'[^\W\d_]+', t.lower())
-    if '/' in t and all(d in MATEN for d in delen):
+    if any(c in t for c in '/|\u00b7') and all(d in MATEN for d in delen):
         return t
     return 'tekst'
 
 
+def _zonder_accent(text):
+    """Same length as text, every accented letter replaced by its base letter: spans found here apply to text."""
+    return ''.join(unicodedata.normalize('NFD', c)[0] for c in text)
+
+
 def _kentekens_in_tekst(text):
-    spans = [m.span(1) for m in KENTEKEN_TEKST.finditer(text) if _is_kenteken(m.group(1))]
+    vlak = _zonder_accent(text)
+    spans = [m.span(1) for m in KENTEKEN_TEKST.finditer(vlak) if _is_kenteken(m.group(1))]
+    spans += [m.span() for m in KENTEKEN.finditer(vlak) if _is_kenteken(m.group(0))]
     for a, b in reversed(sorted(_samenvoegen(spans))):
         text = text[:a] + 'tekst' + text[b:]
     return text
@@ -131,13 +168,10 @@ def _samenvoegen(spans):
     return uit
 
 
-def _kenteken_weg(m):
-    return 'tekst' if _is_kenteken(m.group(0)) else m.group(0)
-
-
 # Characters that are invisible in a chat but split a word for a regex: zero-width space/joiners, word joiner, BOM, soft hyphen, bidi marks
 ONZICHTBAAR = dict.fromkeys([*range(0xfe00, 0xfe10), *range(0xe0100, 0xe01f0), *range(0xe0020, 0xe0080)])   # variation selectors and tag characters
-ONZICHTBAAR.update(dict.fromkeys(map(ord, '\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u034f\u180e')))
+ONZICHTBAAR.update(dict.fromkeys(map(ord, '\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u034f\u180e\ufff9\ufffa\ufffb\u115f\u1160\u3164\uffa0')))
+ONZICHTBAAR.update(dict.fromkeys(map(ord, 'ᅟᅠㅤﾠ'), ' '))   # Hangul fillers: drawn as a blank, so they separate like a space
 # Cyrillic and Greek letters that look like Latin ones: a plate or name written with them must match the Latin spelling the OCR read.
 # Applied to the description and the OCR text alike, so the words still compare; a Dutch description has no Cyrillic text to lose.
 LOOKALIKE = str.maketrans({
@@ -152,8 +186,10 @@ LOOKALIKE = str.maketrans({
 
 def normaliseer(t):
     """NFKC (fullwidth, no-break space), then drop invisible characters, then Cyrillic/Greek look-alikes to Latin."""
-    t = unicodedata.normalize('NFKC', t or '')
-    return t.translate(ONZICHTBAAR).translate(LOOKALIKE)
+    t = unicodedata.normalize('NFKC', t or '').translate(ONZICHTBAAR)
+    # any other format character, and combining marks NFKC could not fold into a letter
+    t = ''.join(c for c in t if unicodedata.category(c) not in ('Cf', 'Mn'))
+    return t.translate(LOOKALIKE)
 
 
 def zonder_ocr_woorden(text, ocr):
@@ -162,23 +198,22 @@ def zonder_ocr_woorden(text, ocr):
     ocr = normaliseer(ocr)   # fullwidth letters, digits and dashes, no-break spaces, zero-width and soft-hyphen characters, Cyrillic look-alikes
     text = normaliseer(text)
     text = GESPELD.sub(_gespeld_weg, text)         # P I E T E R, P.I.E.T.E.R, P-I-E-T-E-R: a name spelled out, whatever the OCR read
-    text = _kentekens_in_tekst(text)
-    text = KENTEKEN.sub(_kenteken_weg, text)   # a plate-shaped group in the description goes whatever the OCR said
+    text = _kentekens_in_tekst(text)   # a plate-shaped group in the description goes whatever the OCR said
     woorden = {w.lower() for w in re.findall(r'[^\W_]{3,}', ocr)} - STOPWOORDEN   # no underscore inside a word: it is a separator (no ambiguity in the generated regex)
     delen = [re.escape(w) for w in woorden]
     # the same words spelled out in the description (P I E T E R) also go
-    delen += [(r'[\s.,_' + D + r']*').join(map(re.escape, w)) for w in woorden if len(w) >= 3]
+    delen += [(r'[\s.,_' + D + S + r']*').join(map(re.escape, w)) for w in woorden if len(w) >= 3]
     # a token with a hyphen (AB-CD) goes whole, also when its parts are short (Codex 4)
     for token in OCR_KOPPELTEKEN.findall(ocr):
         groepen = re.split(r'[' + D + r']', token)
         if sum(len(g) for g in groepen) >= 3:
-            delen.append((r'[\s.' + D + r']*').join(map(re.escape, groepen)))
+            delen.append((r'[\s.,_' + D + S + r']*').join(map(re.escape, groepen)))
     # a plate the OCR read as 12-ABC-3, 12 ABC 3 or 12ABC3: its groups, joined by any separator, also go
-    for m in KENTEKEN_OCR.finditer(ocr.upper()):
+    for m in KENTEKEN_OCR.finditer(_zonder_accent(ocr).upper()):
         if not _is_kenteken(m.group(1)):
             continue
-        tekens = re.sub(r'[\s.' + D + r']', '', m.group(1))
-        delen.append((r'[\s.' + D + r']*').join(map(re.escape, tekens)))
+        tekens = re.sub(r'[\s.,_' + D + S + r']', '', m.group(1))
+        delen.append((r'[\s.,_' + D + S + r']*').join(map(re.escape, tekens)))
     if not delen:
         return text
     patroon = re.compile(r'(?<![^\W_])(?:' + '|'.join(sorted(delen, key=len, reverse=True)) + r')(?![^\W_])', re.I)   # an underscore is no word edge: Jan_Pieter_Jansen
@@ -264,7 +299,7 @@ def document_achtig(result):
 
 
 def neutraliseer(text):
-    return NEUTRALE_REGEL if GEVOELIG.search(text) else text
+    return NEUTRALE_REGEL if gevoelig(text) else text
 
 
 # The heading in it is a private heading of the cloud route (plugin/model-providers/family-cloud, PRIVATE_HEADINGS): a photo description never goes to the cloud.
@@ -467,7 +502,7 @@ class StudioReader:
         self.stats['described'] = self.stats.get('described', 0) + 1
         # Codex 5: the sensitivity check looks at what the model wrote, before any scrubbing (scrubbing erased triggers such as "wond" and
         # rewrote the neutral line); a sensitive description becomes the one neutral line, untouched.
-        if text.strip() == NEUTRALE_REGEL or GEVOELIG.search(text):
+        if text.strip() == NEUTRALE_REGEL or gevoelig(text):
             return MARK_DESCRIBED + '\n' + NEUTRALE_REGEL
         return MARK_DESCRIBED + '\n' + neutraliseer(zonder_ocr_woorden(zonder_aanhalingen(text), ocr))[:DESCRIBE_MAX_CHARS]
 
