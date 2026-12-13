@@ -192,6 +192,10 @@ LAYOUT_COLUMN_TOL = 0.03     # PROVISIONAL (design note): ... within this of the
 LAYOUT_HEIGHT_CV = 0.30      # Atlas 3 Dec: the tilted worksheet sits 0.018 under the old 0.25. MEASURED ON SYNTHETIC FIXTURES ONLY, not on real family photos
 LAYOUT_PAGE_AREA = 0.35      # PROVISIONAL (design note): the text bounding box covers at least this share of the image
 LAYOUT_WIDE_GAP = 0.04       # Atlas 3 Dec: pages max 0.013, boards from 0.062. MEASURED ON SYNTHETIC FIXTURES ONLY, not on real family photos. A jump in sorted left edges this big is a gap
+# Coupling rule (core plus helper, Argus 3 Dec): the worker announces this number on every 200 answer (X-Bijlage-Layout); the overlay accepts a
+# described photo only from a worker that announces >= its LAYOUT_EIS. A core.py revert that drops the layout test MUST lower or remove this
+# number in the same commit, and take p1-3 out of OWUI_ATTACHMENT_NIEUW_GROEPEN there too (tests.test_koppelregel checks both).
+LAYOUT_BOXES_VERSION = 1
 LAYOUT_MAX_GAPS = 1          # PROVISIONAL (design note): at most one wide gap in the left edges
 
 

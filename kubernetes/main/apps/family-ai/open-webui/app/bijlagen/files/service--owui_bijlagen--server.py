@@ -11,7 +11,7 @@ import time
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from service.studiemateriaal.core import StudioReader
+from service.studiemateriaal.core import StudioReader, LAYOUT_BOXES_VERSION
 from service.owui_bijlagen import MAX_BYTES, MAX_PDF_PAGES, MAX_PIXELS, MAX_TEXT, PHOTO_MAX_SIDE, Weigering, is_heif, sanitize
 
 SECONDS_PER_PAGE = 2     # a page read by Apple Vision, rendering included: measured (VALIDATION.md); pages that need the model are bounded by the deadline below
@@ -209,6 +209,7 @@ def handler(reader, token, inflight=1, waiters=3, wait_s=240):
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(body)))
+                self.send_header('X-Bijlage-Layout', str(LAYOUT_BOXES_VERSION))   # coupling rule: the core that answers says which layout test it has
                 self.end_headers(); self.wfile.write(body)
             except Exception as error:
                 refuse(self, error)

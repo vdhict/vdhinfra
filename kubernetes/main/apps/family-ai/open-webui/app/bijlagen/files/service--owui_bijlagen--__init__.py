@@ -88,6 +88,7 @@ async def scoped(user_id, db=None):
 
 
 NIEUW_ENV = 'OWUI_ATTACHMENT_NIEUW_GROEPEN'
+LAYOUT_EIS = 1   # coupling rule: a described photo is only accepted from a worker whose core announces this layout version (X-Bijlage-Layout)
 
 
 def nieuwe_groepen():
@@ -215,6 +216,19 @@ def worker_reason(error):
     return code if isinstance(code, str) and code in WORKER_REASONS else 'vision_down'
 
 
+def layout_versie(response):
+    """The layout version the worker announced (X-Bijlage-Layout); 0 when absent, malformed, not a plain non-negative integer, or
+    announced more than once with different values (Codex: the lowest of repeated headers counts, never the first)."""
+    try:
+        kop = response.headers
+        waarden = kop.get_all('X-Bijlage-Layout') if hasattr(kop, 'get_all') else [kop.get('X-Bijlage-Layout')]
+    except Exception:
+        return 0
+    if not isinstance(waarden, (list, tuple)) or not waarden or not all(isinstance(w, str) and w.isascii() and w.isdigit() and len(w) < 6 for w in waarden):
+        return 0
+    return min(int(w) for w in waarden)
+
+
 def vision(data, beschrijf=False):
     """Explicit backend setting; no automatic cloud fallback or arbitrary image URL fetch.
 
@@ -242,9 +256,13 @@ def vision(data, beschrijf=False):
     try:
         with http.open(req, timeout=300) as response:   # Argus C3/R1: 20 pages x ~11.5 s fits, still under 600
             result = json.loads(response.read(MAX_TEXT * 6 + 1024))
+            layout = layout_versie(response)
     except urllib.error.HTTPError as error:
         raise Weigering(worker_reason(error))
     except OSError:   # connection refused, reset, timeout
+        raise Weigering('vision_down')
+    if beschrijf and layout < LAYOUT_EIS:
+        # Old core (a revert) with the new helper would judge a photo by counts alone: a board of words could pass as a document. Fail closed.
         raise Weigering('vision_down')
     text = result.get('text')
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
