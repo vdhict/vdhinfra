@@ -64,6 +64,8 @@ def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 fam = []
 for t in raw_family:
+    # marked lines ("achternaam: X", "school: X") count by their value (Argus F2, 13-12)
+    t = re.sub(r"^\s*(?:achternaam|school)\s*:\s*", "", t, flags=re.I)
     ws = re.findall(r"[a-z0-9]+", strip_accents(t).lower())
     if ws and not all(w in owner for w in ws):
         fam.append(re.escape(strip_accents(t).strip()))

@@ -89,6 +89,13 @@ CT="$T/nope" run "$R" "$B" "$S"; check "missing client list fails closed" 1 $?
 FL="$T/nope" run "$R" "$B" "$S"; check "missing family list fails closed" 1 $?
 FD="$T/nope" run "$R" "$B" "$S"; check "missing client_filter fails closed" 1 $?
 
+# marked list lines ("achternaam: X", "school: X") still count by their value (Argus F2, 13-12); synthetic terms only
+printf 'achternaam: Zqxsyntheticsur\nSchool:  Zqxsyntheticsch\n' > "$T/fam-marked.txt"
+R=$(mkrepo marked); B=$(git -C "$R" rev-parse HEAD)
+S=$(commit "$R" notes.md "met Zqxsyntheticsur gesproken"); FL="$T/fam-marked.txt" run "$R" "$B" "$S"; check "marked surname line refused" 1 $? "REFUSED: notes.md:1 (family)"
+R=$(mkrepo marked2); B=$(git -C "$R" rev-parse HEAD)
+S=$(commit "$R" notes.md "bij Zqxsyntheticsch op bezoek"); FL="$T/fam-marked.txt" run "$R" "$B" "$S"; check "marked school line refused" 1 $? "REFUSED: notes.md:1 (family)"
+
 R=$(mkrepo newbr); S=$(commit "$R" notes.md "fine"); S=$(commit "$R" notes.md "a ZqxSyntheticCo line")
 run "$R" 0000000000000000000000000000000000000000 "$S"; rc=$?; check "new-branch push refused on client" 1 $rc "(client)"
 R=$(mkrepo newbrok); S=$(commit "$R" notes.md "fine"); run "$R" 0000000000000000000000000000000000000000 "$S"; check "new-branch clean push passes" 0 $?
