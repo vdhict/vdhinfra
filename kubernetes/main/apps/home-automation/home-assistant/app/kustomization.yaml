@@ -9,5 +9,6 @@ resources:
   - ./servicemonitor.yaml
   - ./prometheusrule-energy.yaml
   - ./prometheusrule-afval.yaml
+  - ./prometheusrule-presence-guard.yaml
 components:
   - ../../../../components/volsync

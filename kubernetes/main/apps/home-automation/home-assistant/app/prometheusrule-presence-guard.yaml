@@ -1,0 +1,45 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# Presence sensor in a living-room off guard is unavailable (chg-2026-12-13-002).
+# On 11-12 the woonkamer FP300 (binary_sensor.presence_woonkamer) was unavailable
+# for 16 h; the three off automations (woonkamer_avond_uit, 1753005600008,
+# woonkamer_dawn_backstop) required it to be 'off', so the lights stayed on 31 h.
+# The guards now treat not-'on' as "no vote", so this rule only tells the team a
+# guard sensor is blind.
+# Scope: the presence sensors used in those guards. FP2 zone 3 was already in
+# HA's prometheus filter (binary_sensor.presence_sensor_fp2_*); the FP300 was
+# added to the filter in configuration.yaml by the same change.
+# Routing: severity=warning, component not in any ntfy matcher, so it falls
+# through to the `cards` receiver: a card, no push, no sound (alertmanager-secret).
+# Note: Z2M's passive availability timeout is 2000 min, so a silent Zigbee radio
+# shows up here only after ~33 h; Loki rule Zigbee2MQTTNoDeviceMessages covers that.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: presence-guard-sensors
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: presence-guard-sensors
+      interval: 1m
+      rules:
+        - alert: PresenceGuardSensorUnavailable
+          expr: |
+            max by (entity) (
+              hass_entity_available{entity=~"binary_sensor.presence_woonkamer|binary_sensor.presence_sensor_fp2_f08e_presence_sensor_3"}
+            ) == 0
+          for: 30m
+          labels:
+            severity: warning
+            component: presence-guard
+          annotations:
+            summary: "Presence sensor {{ $labels.entity }} used in a living-room off guard is unavailable for 30+ min"
+            description: |
+              {{ $labels.entity }} is unavailable in HA. The off guards
+              (woonkamer_avond_uit, 1753005600008, woonkamer_dawn_backstop) then
+              decide on the other sensors only (FP2 zone 3, TV, Sonos).
+              FP300 is Zigbee: check Z2M availability/last_seen and the Loki rule
+              Zigbee2MQTTNoDeviceMessages; FP2 is wifi (same device as the kitchen
+              FP2 wedge watchdog, automation fp2_keuken_offline_detectie).
