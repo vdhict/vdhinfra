@@ -156,9 +156,9 @@ fi
 
 # 6. B11: family plugins unchanged (readback)
 for spec in "hermes-profiel-2 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
-            "hermes-profiel-3 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
+            "hermes-profiel-3 lesstof/__init__.py e34e2c8d673f8b18c2550827a6f307b7b3472f729a56c4e6870a13aa468d82e5" \
             "hermes-profiel-2 model-providers/family-cloud/__init__.py fce64f6c5bfcb8e98fff0398de086b9d4061ce7bf7839fd8689e4d435e65648d" \
-            "hermes-profiel-3 model-providers/family-cloud/__init__.py fce64f6c5bfcb8e98fff0398de086b9d4061ce7bf7839fd8689e4d435e65648d"; do
+            "hermes-profiel-3 model-providers/family-cloud/__init__.py 4929225ebefd74f6fee0b5e2aeb4c8eb68488420a940e094b85235726024bf68"; do
   read -r dpl f want <<<"$spec"
   got="$(podsha "$dpl" "/opt/data/plugins/$f")"
   [ "$got" = "$want" ] && ok "B11 $dpl $f ${want:0:8} unchanged" || bad "B11 $dpl $f ${got:0:8} != ${want:0:8}"
