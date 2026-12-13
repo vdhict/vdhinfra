@@ -7736,3 +7736,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 14% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 14% free"},"ts":"2026-12-12T22:45:55Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-24-002","event":"executed","payload":{"step":"team-trash vdhmini01","summary":"removed 1 ~/.team-trash/<date> folder(s) older than 7 days"},"ts":"2026-12-12T23:15:56Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 14% < 15%: cleaned own temp data (brew,npm,uv,scratch:9); now 14% free"},"ts":"2026-12-13T00:46:00Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 14% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 14% free"},"ts":"2026-12-13T01:16:04Z"}
