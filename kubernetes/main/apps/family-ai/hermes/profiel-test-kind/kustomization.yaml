@@ -48,6 +48,26 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/resources/requests
         value: {cpu: 20m, memory: 256Mi}
+  # wq-398 / Argus C3 (tsk-2026-12-11-204): Hermes' model metadata fetches (agent/models_dev.py on every agent init,
+  # hermes_cli/model_catalog.py every 20 min) went to egress-proxy:3128 and were dropped by the CNP (5 SYN / 5 s each).
+  # Bypass the proxy for exactly those three hosts: the pod's DNS refuses them, so they now fail in ~0 s with no SYN.
+  # HTTP(S)_PROXY stay as they are, so tools/url_safety.py keeps its proxy-configured behaviour. Never open the CNP.
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hermes-profiel
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: NO_PROXY
+                    value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com"
+                  - name: no_proxy
+                    value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com"
   - target: {kind: PersistentVolumeClaim, name: hermes-profiel-data}
     patch: |-
       - op: replace
