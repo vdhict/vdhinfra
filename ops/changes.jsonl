@@ -7878,3 +7878,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"requested","payload":{"reason":"tsk-2026-12-14-111 rename 3 Zigbee plugs","requested_by":"ha-engineer","summary":"device registry name_by_user/area_id for 3 plugs + entity name Kerstbol; no entity_id change"},"resource":"ha.zigbee.plugs","risk":"low","ts":"2026-12-14T06:12:26Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"executed","payload":{"external_actions":["WS device_registry/update x3","entity_registry/update x2 name=Kerstbol"],"rollback_material":"scratchpad chg-111-snapshot.json (0600)"},"ts":"2026-12-14T06:12:40Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"validated","payload":{"evidence":"device_registry/list + /api/states friendly_name; note Kerstbol Kerstbol duplication","status":"pass"},"ts":"2026-12-14T06:12:44Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-14T06:12:48Z"}
