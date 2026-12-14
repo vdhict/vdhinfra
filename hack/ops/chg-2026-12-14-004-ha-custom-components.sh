@@ -218,7 +218,8 @@ add_entry() { # add_entry <label> <ip> <mac>
   local label="$1" ip="$2" mac="$3" fid r typ step eid conn
   r="$(api -X POST -d '{"handler":"localthings","show_advanced_options":false}' "$HA_BASE/api/config/config_entries/flow")"
   fid="$(jq -r .flow_id <<<"$r")"; step="$(jq -r .step_id <<<"$r")"
-  [ "$step" = user ] || { api -X DELETE "$HA_BASE/api/config/config_entries/flow/$fid" >/dev/null || true; log "[$label] unexpected first step $step: aborted"; return 1; }
+  # user_reuse = same host-only form, reuses the CA of the 1st entry (localthings config_flow.py:1278/1591)
+  case "$step" in user|user_reuse) ;; *) false ;; esac || { api -X DELETE "$HA_BASE/api/config/config_entries/flow/$fid" >/dev/null || true; log "[$label] unexpected first step $step: aborted"; return 1; }
   r="$(api -X POST -d "{\"host\":\"$ip\"}" "$HA_BASE/api/config/config_entries/flow/$fid")"
   typ="$(jq -r .type <<<"$r")"; step="$(jq -r '.step_id // .reason // ""' <<<"$r")"
   if [ "$typ" != create_entry ]; then
@@ -306,7 +307,7 @@ if [ "$MODE" = entries ]; then
     log "after entry rollback: localthings entries=$(lt_entry_ids "$(entries_json)" | grep -c . || true); smartthings=$(st_line "$(entries_json)")"
   fi
   if [ "$rc" = 0 ]; then LT_PASS=1; fi   # D1: only a full pass (both loaded, no new error types, SmartThings unchanged) keeps them
-  log "RESULT add-entries=$(case $rc in 0) echo PASS ;; 2) echo STOP-CERT-REFUSED ;; *) echo FAIL ;; esac) (no machine command sent; remote-start rewiring is a separate, approved step)"
+  log "RESULT add-entries=$(case $rc in (0) echo PASS ;; (2) echo STOP-CERT-REFUSED ;; (*) echo FAIL ;; esac) (no machine command sent; remote-start rewiring is a separate, approved step)"
   exit $rc
 fi
 
