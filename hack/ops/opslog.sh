@@ -6,4 +6,4 @@
 # wq-406: night/launchd/cron callers may lack the mise shims; add them so gitleaks is found (still fail-closed if absent).
 command -v gitleaks >/dev/null 2>&1 || PATH="$PATH:$HOME/.local/share/mise/shims:/opt/homebrew/bin"
 export PATH
-exec python3 -I"$(cd "$(dirname "$0")" && pwd)/opslog.py" "$@"
+exec python3 -I "$(cd "$(dirname "$0")" && pwd)/opslog.py" "$@"
