@@ -103,8 +103,10 @@ cc_errors() { # ERROR/CRITICAL lines that mention the components; returns 1 if t
   { grep -E ' (ERROR|CRITICAL) ' "$ELF" || true; } | grep -c -i -E 'powercalc|localthings|smartthings_local' || true
 }
 new_err_classes() { # new_err_classes <baseline file> -> prints new classes; returns 1 if log not fetchable
-  err_loggers >| "$WORK/err_loggers-now-$ELN.txt" || return 1
-  comm -13 "$1" "$WORK/err_loggers-now-$ELN.txt" || true
+  local now="$WORK/err_loggers-now-$(date -u +%s)-$RANDOM.txt"   # name fixed BEFORE the call (fix: ELN moved inside err_loggers)
+  err_loggers >| "$now" || return 1
+  [ -f "$now" ] || return 1
+  comm -13 "$1" "$now" || return 1   # a failed compare is a FAIL, never "0 new classes"
 }
 SRC_PY='
 import json
