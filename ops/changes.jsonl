@@ -7879,3 +7879,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"executed","payload":{"external_actions":["WS device_registry/update x3","entity_registry/update x2 name=Kerstbol"],"rollback_material":"scratchpad chg-111-snapshot.json (0600)"},"ts":"2026-12-14T06:12:40Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"validated","payload":{"evidence":"device_registry/list + /api/states friendly_name; note Kerstbol Kerstbol duplication","status":"pass"},"ts":"2026-12-14T06:12:44Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-14T06:12:48Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-14-005","event":"validated","payload":{"evidence":"entity name set null on switch.0xa4c138935509f13a and light.woonkamer_smartplug_woonkamer_raam; /api/states friendly_name=Kerstbol for both","status":"pass"},"ts":"2026-12-14T06:13:08Z"}
