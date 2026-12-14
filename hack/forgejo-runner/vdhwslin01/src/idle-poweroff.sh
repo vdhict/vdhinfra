@@ -6,7 +6,7 @@
 #   1. /run/team-boot exists, says started_by=team and carries THIS boot's
 #      boot_id. It is written in the initramfs by the ssh unlock path
 #      (vdh-teamboot); Sander's own boots (console unlock) never have it.
-#   2. uptime >= 2 h, and no live provisioning lock (chg-2026-11-28-101):
+#   2. uptime >= 30 min (tsk-2026-12-13-102), and no live provisioning lock (chg-2026-11-28-101):
 #      provision.sh writes /run/vdh-runner/provisioning (boot_id=, since= in
 #      seconds of uptime) before every step and removes it after a successful
 #      run. A lock of this boot younger than 2 h means KEEP; an older one is
@@ -17,7 +17,7 @@
 #      by root (the uid this runs as) means KEEP until a reboot clears /run
 #      (tmpfs). Only root can create /run/vdh-runner, so only root can do that.
 #   3. the runner has no job (/run/forgejo-runner/job-active absent) and the
-#      last job ended >= 60 min ago.
+#      last job ended >= 15 min ago (tsk-2026-12-13-102).
 #   4. nobody else is using the box (rules shared with the estate, pka-run
 #      guard_blocks/input_guard_blocks, AGR-114):
 #      - ignore up to one local seat0 user session that began within 180 s
@@ -57,8 +57,8 @@ fi
 AUTOLOGIN_WINDOW_US=180000000
 INPUT_QUIET_MIN_S=3600
 INPUT_HEARTBEAT_MAX_S=30
-RUNNER_IDLE_MIN_S=3600
-UPTIME_MIN_S=7200
+RUNNER_IDLE_MIN_S=900
+UPTIME_MIN_S=1800
 # A provisioning lock older than this is stale: > the 5400 s timeout of the expect driver.
 PROV_LOCK_MAX_S=7200
 # Sessions of these users never block (agent = team ssh, runner = CI service).

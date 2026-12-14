@@ -96,7 +96,7 @@ unlock never passes through it. switch_root carries `/run` into the booted syste
 
 - **Team boot:** the controller unlocks, or Larry uses his unlock key.
 - **idle-poweroff:** acts only when the marker carries THIS boot's id and:
-  - uptime is at least 2 h;
+  - uptime is at least 30 min (tsk-2026-12-13-102; was 2 h) and the last runner job ended at least 15 min ago (was 60 min);
   - no provisioning is running (chg-2026-11-28-101). `provision.sh` rewrites
     `/run/vdh-runner/provisioning` (this boot's id and the uptime) before every step after preflight
     and removes it after a successful run. A lock of this boot that is younger than 2 h keeps the box

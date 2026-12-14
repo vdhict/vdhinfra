@@ -119,14 +119,23 @@ expect "marker from another boot -> keep" "$d" KEEP "boot_id does not match"
 d="$(new_case sander-marker)"; printf 'started_by=sander\nboot_id=%s\n' "$BOOT" > "$d/run/team-boot"
 expect "marker not team -> keep" "$d" KEEP "started_by=team"
 
-d="$(new_case young)"; echo "7199.99 1.00" > "$d/proc/uptime"
-expect "uptime < 2h -> keep" "$d" KEEP "uptime 7199s"
+d="$(new_case young)"; echo "1799.99 1.00" > "$d/proc/uptime"
+expect "uptime < 30 min -> keep" "$d" KEEP "uptime 1799s < 1800s"
+
+# tsk-2026-12-13-102: 30 min passes the uptime gate, but the 60 min input window (Argus C1b)
+# still counts from sampler start, so a 30 min boot is kept by the input rule, not the uptime rule.
+d="$(new_case uptime-30min)"; echo "1800.00 1.00" > "$d/proc/uptime"
+printf 'boot_id=%s\nheartbeat=1798\nsince=60\nlast_input=\n' "$(cat "$d/proc/sys/kernel/random/boot_id")" > "$d/run/vdh-input/state"
+expect "uptime exactly 30 min passes uptime gate, input window keeps" "$d" KEEP "local input 1740s ago < 3600s"
 
 d="$(new_case job)"; date +%s > "$d/run/forgejo-runner/job-active"
 expect "job running -> keep" "$d" KEEP "runner has a job"
 
-d="$(new_case recent-job)"; echo $(( NOW - 1800 )) > "$d/run/forgejo-runner/last-job-end"
-expect "last job 30 min ago -> keep" "$d" KEEP "last job ended 1800s"
+d="$(new_case recent-job)"; echo $(( NOW - 899 )) > "$d/run/forgejo-runner/last-job-end"
+expect "last job 899 s ago -> keep" "$d" KEEP "last job ended 899s ago < 900s"
+
+d="$(new_case job-15min)"; echo $(( NOW - 900 )) > "$d/run/forgejo-runner/last-job-end"
+expect "last job exactly 15 min ago, all idle -> poweroff" "$d" POWEROFF "runner_idle=900"
 
 d="$(new_case no-job-this-boot)"; find "$d/run/forgejo-runner/last-job-end" -delete
 expect "no job this boot, all idle -> poweroff" "$d" POWEROFF "runner_idle=none-this-boot"
