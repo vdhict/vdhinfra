@@ -34,9 +34,13 @@ REPO="$HOME/Code/homelab-migration/vdhinfra"
 GATE_SECONDS=600
 ENT_GATE_SECONDS=900          # 15-min canary window, poll every 30 s after RUNNING
 HA_TARGET_YEAR=2026; HA_TARGET_MONTH=12
-MIN_TOTAL_LOADED=142          # chg-2026-12-12-008 baseline
+MIN_TOTAL_LOADED=144          # 107 loaded today + 37 non-ignored powercalc (Atlas, Argus F4)
 MIN_PC_LOADED=37              # non-ignored powercalc entries
 WASHER_MAC="50:fd:d5:14:27:e2"; DRYER_MAC="50:fd:d5:17:ec:ed"
+# Argus C1: reviewed PyPI wheel, pinned in the staged manifest and pre-installed with --require-hashes before the first flow
+STL_PIN="smartthings-local==0.1.27"
+STL_WHL="smartthings_local-0.1.27-py3-none-any.whl"
+STL_SHA="a144ad7ac92c4f48b454793cab6eff83332d95a1ae0c55a73d74e018dfff802e"
 
 # ---- pinned values, recorded 2026-12-14 from the GitHub release API -------------------------------
 # name | repo | tag | asset | sha256 of asset (== GitHub asset digest) | tag commit (lightweight tag) | manifest version | mode
@@ -83,11 +87,24 @@ st_entities() { # smartthings registry entity count + how many have a usable sta
   api "$HA_BASE/api/states" | jq -r --arg ids "$ids" '($ids|split("\n")|map(select(length>0))) as $i
     | [.[]|select(.entity_id as $e|$i|index($e))|select(.state!="unavailable")] as $ok | "\($i|length) \($ok|length)"'
 }
-err_loggers() { # sorted unique logger names of ERROR/CRITICAL lines in the current HA log
-  api "$HA_BASE/api/error_log" | grep -E ' (ERROR|CRITICAL) ' | sed -E 's/^[^[]*\[([^]]*)\].*/\1/' | sort -u || true
+ELN=0
+fetch_errlog() { # Argus C2: non-blind. Returns 1 unless /api/error_log answers HTTP 200 with a non-empty body.
+  local code; ELN=$((ELN + 1)); ELF="$WORK/errlog-$ELN.txt"
+  code="$(curl -s -o "$ELF" -w '%{http_code}' -H @<(authhdr) "$HA_BASE/api/error_log" || echo 000)"
+  [ "$code" = 200 ] && [ -s "$ELF" ] || { log "error_log fetch FAILED (http $code)"; return 1; }
 }
-cc_errors() { # ERROR/CRITICAL lines that mention the two components
-  api "$HA_BASE/api/error_log" | grep -E ' (ERROR|CRITICAL) ' | grep -c -i -E 'powercalc|localthings|smartthings_local' || true
+err_lines() { grep -c -E ' (ERROR|CRITICAL) ' "$ELF" || true; }
+err_loggers() { # sorted unique logger names of ERROR/CRITICAL lines; returns 1 if the log could not be fetched
+  fetch_errlog || return 1
+  { grep -E ' (ERROR|CRITICAL) ' "$ELF" || true; } | sed -E 's/^[^[]*\[([^]]*)\].*/\1/' | sort -u
+}
+cc_errors() { # ERROR/CRITICAL lines that mention the components; returns 1 if the log could not be fetched
+  fetch_errlog || return 1
+  { grep -E ' (ERROR|CRITICAL) ' "$ELF" || true; } | grep -c -i -E 'powercalc|localthings|smartthings_local' || true
+}
+new_err_classes() { # new_err_classes <baseline file> -> prints new classes; returns 1 if log not fetchable
+  err_loggers >| "$WORK/err_loggers-now-$ELN.txt" || return 1
+  comm -13 "$1" "$WORK/err_loggers-now-$ELN.txt" || true
 }
 SRC_PY='
 import json
@@ -203,7 +220,7 @@ add_entry() { # add_entry <label> <ip> <mac>
   if [ "$typ" != create_entry ]; then
     api -X DELETE "$HA_BASE/api/config/config_entries/flow/$fid" >/dev/null 2>&1 || true
     case "$step" in credential|credential_psk|ca_rejected|fallback_ca|psk_owner|psk_peer|legacy_token*)
-      log "[$label] REPORT-NOW: appliance refused the certificate / needs credentials (step=$step); flow aborted, nothing stored" ;;
+      log "[$label] REPORT-NOW: appliance refused the certificate / needs credentials (step=$step); flow aborted, nothing stored"; return 2 ;;
     *) log "[$label] flow ended at type=$typ step=$step errors=$(jq -c '.errors // {}' <<<"$r"); flow aborted" ;; esac
     return 1
   fi
@@ -214,25 +231,76 @@ add_entry() { # add_entry <label> <ip> <mac>
        api -X DELETE "$HA_BASE/api/config/config_entries/entry/$eid" >/dev/null || true; return 1 ;; esac
   echo "$eid" >> "$WORK/lt_new_ids.txt"
 }
+RECORD_PY='
+import base64, hashlib, importlib.metadata as md, os, sys
+want = {}
+for line in sys.stdin.read().splitlines():
+    parts = line.rsplit(",", 2)
+    if len(parts) == 3 and parts[1].startswith("sha256="):
+        want[parts[0]] = parts[1][7:]
+d = md.distribution("smartthings-local")
+print("version", d.version)
+bad = 0; n = 0
+for path, h in sorted(want.items()):
+    f = d.locate_file(path)
+    if not os.path.isfile(f):
+        bad += 1; print("MISSING", path); continue
+    got = base64.urlsafe_b64encode(hashlib.sha256(open(f, "rb").read()).digest()).rstrip(b"=").decode()
+    n += 1
+    if got != h:
+        bad += 1; print("DIFF", path)
+print("record_files", len(want), "checked", n, "bad", bad)
+sys.exit(1 if bad or d.version != "0.1.27" else 0)
+'
+pin_dependency() { # Argus C1(b,c): reviewed wheel, hash-required, PyPI only; read back version + every RECORD hash
+  local W="$WORK/wheel" req
+  mkdir "$W"
+  curl -fsSL --proto '=https' --proto-redir '=https' -o "$W/$STL_WHL" \
+    "$(curl -fsS https://pypi.org/pypi/smartthings-local/0.1.27/json | jq -r --arg f "$STL_WHL" '.urls[]|select(.filename==$f)|.url')"
+  [ "$(shasum -a 256 "$W/$STL_WHL" | cut -d' ' -f1)" = "$STL_SHA" ] || die "C1: local wheel hash != reviewed"
+  python3 -I -c 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(z.read("smartthings_local-0.1.27.dist-info/RECORD").decode())' "$W/$STL_WHL" >| "$W/RECORD"
+  req="/tmp/$CHG-req-$RUN_TS.txt"   # pod /tmp, not /config
+  printf '%s --hash=sha256:%s\n' "$STL_PIN" "$STL_SHA" | KXI sh -c "set -C; cat > '$req'"
+  KX env -u UV_EXTRA_INDEX_URL -u PIP_EXTRA_INDEX_URL uv pip install --python /usr/local/bin/python3 --no-deps --require-hashes \
+    --index-url https://pypi.org/simple -r "$req" 2>&1 | sed 's/^/[C1 uv] /'
+  KXI python3 -I -c "$RECORD_PY" < "$W/RECORD" | sed 's/^/[C1 readback] /' || die "C1: installed smartthings-local != reviewed wheel"
+}
 if [ "$MODE" = entries ]; then
   KX test -e "$CC/localthings" || die "localthings not installed (run --live first)"
+  [ "$(KX python3 -I -c 'import json;print(json.load(open("/config/custom_components/localthings/manifest.json"))["requirements"])')" = "['cbor2>=5.4.6', '$STL_PIN']" ] \
+    || die "C1: live localthings manifest is not pinned to $STL_PIN"
+  EJ0="$(entries_json)"
+  [ "$(lt_entry_ids "$EJ0" | grep -c . || true)" = 0 ] || die "localthings entries already exist; resolve by hand"
+  err_loggers >| "$WORK/err_loggers0.txt" || die "C2: error log not fetchable; refusing a blind gate"
+  [ "$(err_lines)" -gt 0 ] || die "C2: baseline log has 0 ERROR/CRITICAL lines: blind"
+  log "baseline ERROR/CRITICAL lines $(err_lines), logger classes $(grep -c . "$WORK/err_loggers0.txt" || true)"
+  pin_dependency
   log "machines before: $(machine_states)"
-  EJ0="$(entries_json)"; ST0="$(st_line "$EJ0")"; read -r STN0 STOK0 <<<"$(st_entities)"
+  ST0="$(st_line "$EJ0")"; read -r STN0 STOK0 <<<"$(st_entities || echo "0 0")"
   log "smartthings before: entries=$ST0 entities=$STN0 usable=$STOK0"
   rc=0
-  add_entry washer "$WASHER_IP" "$WASHER_MAC" || rc=1
-  add_entry dryer "$DRYER_IP" "$DRYER_MAC" || rc=1
+  add_entry washer "$WASHER_IP" "$WASHER_MAC" || rc=$?
+  if [ "$rc" != 2 ]; then add_entry dryer "$DRYER_IP" "$DRYER_MAC" || rc=$?; fi   # certificate refused -> stop at once
   sleep 60
   EJ1="$(entries_json)"
   log "localthings entries: $(jq -r '[.[]|select(.d=="localthings")|.s]|group_by(.)|map("\(.[0])=\(length)")|join(",")' <<<"$EJ1")"
   ltn="$("$HACLI" ws config/entity_registry/list 2>/dev/null | jq -r '[.result[]|select(.platform=="localthings" and .disabled_by==null)|.entity_id]|join("\n")')"
   log "localthings entities: total=$(grep -c . <<<"$ltn" || true) usable=$(api "$HA_BASE/api/states" | jq -r --arg ids "$ltn" '($ids|split("\n")) as $i|[.[]|select(.entity_id as $e|$i|index($e))|select(.state!="unavailable")]|length')"
-  read -r STN1 STOK1 <<<"$(st_entities)"
+  read -r STN1 STOK1 <<<"$(st_entities || echo "-1 -1")"
   log "smartthings after: entries=$(st_line "$EJ1") entities=$STN1 usable=$STOK1 (must equal before)"
   [ "$(st_line "$EJ1")" = "$ST0" ] && [ "$STN1" = "$STN0" ] && [ "$STOK1" -ge "$STOK0" ] || { log "SmartThings changed"; rc=1; }
   [ "$(jq '[.[]|select(.d=="localthings" and .s=="loaded")]|length' <<<"$EJ1")" = 2 ] || rc=1
+  [ "$(grep -c . <<<"$ltn" || true)" -gt 0 ] || rc=1
+  if NEWCLS="$(new_err_classes "$WORK/err_loggers0.txt")"; then   # Argus C3
+    log "new ERROR/CRITICAL logger classes: $(grep -c . <<<"$NEWCLS" || true) [$(tr '\n' ' ' <<<"$NEWCLS")]"; [ -z "$NEWCLS" ] || rc=1
+  else log "C2: error log not fetchable -> FAIL"; rc=1; fi
+  if E1="$(cc_errors)"; then log "ERROR lines mentioning localthings|smartthings_local|powercalc: $E1"; [ "$E1" = 0 ] || rc=1; else rc=1; fi
   log "machines after: $(machine_states)"
-  log "RESULT add-entries=$([ $rc = 0 ] && echo PASS || echo FAIL) (no machine command sent; remote-start rewiring is a separate, approved step)"
+  if [ "$rc" != 0 ]; then   # Argus C3: auto-rollback of the entries; dir stays (--live passed)
+    delete_lt_entries; sleep 10
+    log "after entry rollback: localthings entries=$(lt_entry_ids "$(entries_json)" | grep -c . || true); smartthings=$(st_line "$(entries_json)")"
+  fi
+  log "RESULT add-entries=$(case $rc in 0) echo PASS ;; 2) echo STOP-CERT-REFUSED ;; *) echo FAIL ;; esac) (no machine command sent; remote-start rewiring is a separate, approved step)"
   exit $rc
 fi
 
@@ -299,8 +367,21 @@ for pin in "${PINS[@]}"; do
   gh api "repos/$REPOSLUG/contents/hacs.json?ref=$TAG" --jq .content | base64 -d >| "$D/hacs.json"
   python3 -I -c "$HACS_PY" "$D/hacs.json" "$HA_TARGET_YEAR" "$HA_TARGET_MONTH" | sed "s/^/[$NAME] /" \
     || die "[$NAME] hacs.json requires newer HA than $HA_TARGET_YEAR.$HA_TARGET_MONTH"
+  if [ "$NAME" = localthings ]; then   # Argus C1(a)
+    log "[$NAME] release tree hash $(tree_local "$D/x")"
+    python3 -I -c '
+import json, sys
+p, old, new = sys.argv[1:4]
+m = json.load(open(p))
+req = m["requirements"]
+if old not in req: sys.exit("requirement %r not found: %r" % (old, req))
+m["requirements"] = [new if r == old else r for r in req]
+open(p, "w").write(json.dumps(m, indent=2) + "\n")
+print("manifest requirements %r -> %r" % (req, m["requirements"]))
+' "$D/x/manifest.json" "smartthings-local>=0.1.25" "$STL_PIN" | sed "s/^/[$NAME] C1 /"
+  fi
   tree_local "$D/x" >| "$D/treehash"
-  log "[$NAME] local tree hash $(cat "$D/treehash")"
+  log "[$NAME] tree hash to stage $(cat "$D/treehash")"
 done
 
 # ---- 2. baseline ---------------------------------------------------------------------------------
@@ -312,8 +393,9 @@ log "baseline: entries loaded=$TL0 powercalc non-ignored=$(wc -l < "$WORK/pc_non
 [ "$(lt_entry_ids "$EJ0" | grep -c . || true)" = 0 ] || die "localthings entries already exist"
 ST0="$(st_line "$EJ0")"; read -r STN0 STOK0 <<<"$(st_entities || echo "0 0")"
 log "baseline smartthings: entries=$ST0 entities=$STN0 usable=$STOK0"
-err_loggers >| "$WORK/err_loggers0.txt"
-log "baseline ERROR/CRITICAL logger classes in current log: $(grep -c . "$WORK/err_loggers0.txt" || true)"
+err_loggers >| "$WORK/err_loggers0.txt" || die "C2: error log not fetchable; refusing a blind gate"
+[ "$(err_lines)" -gt 0 ] || die "C2: baseline log has 0 ERROR/CRITICAL lines (known non-empty): regex or fetch is blind"
+log "baseline ERROR/CRITICAL lines $(err_lines), logger classes $(grep -c . "$WORK/err_loggers0.txt" || true)"
 log "baseline machines: $(machine_states)"
 HASTART0="$(ha_started)"; log "baseline HA start: $HASTART0"
 OLDV_PC="$(KX python3 -I -c 'import json;print(json.load(open("/config/custom_components/powercalc/manifest.json"))["version"])')"
@@ -399,7 +481,7 @@ RESTART_ISSUED=1; restart_ha || rollback
 gate_running || rollback
 
 log "canary: polling every 30s up to ${ENT_GATE_SECONDS}s"
-t1=$SECONDS; fail=1
+t1=$SECONDS; fail=1; green_since=""
 while :; do
   EJ1="$(entries_json || true)"; [ -n "$EJ1" ] || EJ1='[]'
   TL1="$(num "$(total_loaded "$EJ1")")"
@@ -410,7 +492,8 @@ while :; do
   G=$(num "$(jq -r .gated <<<"$GJ1" 2>/dev/null)"); GO=$(num "$(jq -r .gated_ok <<<"$GJ1" 2>/dev/null)")
   ok=0; [ "$set_ok" = 1 ] && [ "$PCL1" -ge "$MIN_PC_LOADED" ] && [ "$TL1" -ge "$MIN_TOTAL_LOADED" ] && [ "$TL1" -ge $((TL0 + MIN_PC_LOADED)) ] && [ "$G" -gt 0 ] && [ "$GO" = "$G" ] && ok=1
   log "canary t=$((SECONDS - t1))s total_loaded=$TL1 pc_loaded=$PCL1 all_nonignored_loaded=$set_ok ent=$GJ1 ok=$ok"
-  [ "$ok" = 1 ] && [ $((SECONDS - t1)) -ge 300 ] && { fail=0; break; }   # hold green >= 5 min before passing
+  if [ "$ok" = 1 ]; then [ -n "$green_since" ] || green_since=$SECONDS; else green_since=""; fi   # Argus C4: reset on any red
+  if [ -n "$green_since" ] && [ $((SECONDS - green_since)) -ge 300 ]; then fail=0; log "canary green continuously $((SECONDS - green_since))s"; break; fi
   [ $((SECONDS - t1)) -lt "$ENT_GATE_SECONDS" ] || break
   sleep 30
 done
@@ -421,11 +504,12 @@ log "localthings manifest seen by HA loader: $LTM"; [ "$LTM" = 0.41.0 ] || fail=
 EJ2="$(entries_json || echo "[]")"; read -r STN1 STOK1 <<<"$(st_entities || echo "-1 -1")"
 log "smartthings after: entries=$(st_line "$EJ2") entities=$STN1 usable=$STOK1 (before $ST0 / $STN0 / $STOK0)"
 { [ "$(st_line "$EJ2")" = "$ST0" ] && [ "$STN1" = "$STN0" ] && [ "$STOK1" -ge "$STOK0" ]; } || { log "SmartThings changed"; fail=1; }
-err_loggers >| "$WORK/err_loggers1.txt"
-NEWCLS="$(comm -13 "$WORK/err_loggers0.txt" "$WORK/err_loggers1.txt" || true)"
-log "new ERROR/CRITICAL logger classes since restart: $(grep -c . <<<"$NEWCLS" || true) [$(tr '\n' ' ' <<<"$NEWCLS")]"
-[ -z "$NEWCLS" ] || fail=1
-E1="$(cc_errors)"; log "ERROR lines mentioning powercalc|localthings: $E1"; [ "$E1" = 0 ] || fail=1
+if NEWCLS="$(new_err_classes "$WORK/err_loggers0.txt")"; then
+  log "new ERROR/CRITICAL logger classes since restart: $(grep -c . <<<"$NEWCLS" || true) [$(tr '\n' ' ' <<<"$NEWCLS")]"
+  [ -z "$NEWCLS" ] || fail=1
+else log "C2: error log not fetchable after restart -> FAIL"; fail=1; fi
+if E1="$(cc_errors)"; then log "ERROR lines mentioning powercalc|localthings: $E1"; [ "$E1" = 0 ] || fail=1
+else log "C2: error log not fetchable -> FAIL"; fail=1; fi
 log "machines: $(machine_states)"
 log "on disk now: powercalc $(KX python3 -I -c 'import json;print(json.load(open("/config/custom_components/powercalc/manifest.json"))["version"])'), localthings $(KX python3 -I -c 'import json;print(json.load(open("/config/custom_components/localthings/manifest.json"))["version"])')"
 [ "$fail" = 0 ] || rollback
