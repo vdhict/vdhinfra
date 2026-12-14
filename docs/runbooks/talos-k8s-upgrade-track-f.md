@@ -63,11 +63,11 @@ version, the next `apply-config` from Git silently downgrades kubelet and the co
 Commit examples:
 
 ```bash
-# F2 (Sunday evening 13-12, before the 01:00 slot)
+# F2 (evening before the night slot, Fri 18-12; slot Sat 19-12 01:00, fallback Sun 20-12)
 sed -i '' 's/^kubernetesVersion: v1.35.3$/kubernetesVersion: v1.35.12/' kubernetes/main/talos/talenv.yaml
 git commit -m "feat(talos): kubernetes v1.35.12 (track F F2)" kubernetes/main/talos/talenv.yaml && git push origin HEAD:main
 
-# F3.0 (before the first node, Tue 15-12)
+# F3.0 (before the first node, Mon 21-12)
 sed -i '' 's/^talosVersion: v1.12.6$/talosVersion: v1.12.12/' kubernetes/main/talos/talenv.yaml
 sed -i '' 's#factory.talos.dev/installer/#factory.talos.dev/metal-installer/#' kubernetes/main/talos/talconfig.yaml
 ```
@@ -209,7 +209,7 @@ One node at a time; the next only after the previous exited 0.
 
 `--cnpg-switchover` sets `status.targetPrimary` on `postgres16` to a Ready replica on another node (what
 `kubectl cnpg promote` does; the plugin is not installed) and waits 10 min for a healthy new primary. This path
-has not run yet. Run it once in daytime as its own action before the F3.0 night (Tue 15-12, after node02), and
+has not run yet. Run it once in daytime as its own action before the F3.0 night (Mon 21-12, after node02), and
 watch HA during the switchover.
 
 ## 8. What is tested (2026-12-12, all read-only except the snapshot file)
@@ -260,14 +260,14 @@ while the `cluster-track-f` lock is held, so a halted step keeps its material.
 
 Dry run on 2026-12-12 05:4x UTC: 13 entries (11 without `--include-unencrypted`), nothing deleted.
 
-## 10. F2 checklist (Mon 14-12)
+## 10. F2 checklist (night Fri 18 to Sat 19-12; revised 2026-12-14, F2 stopped on 14-12 at the pre-check: age public key missing, owner's MacBook, earliest Thu 17-12 evening)
 
-1. Sun 13-12 after the Mini's macOS 27 update: `eval "$(mise env -s bash)"`, then run
+1. After the age key exists (Thu 17-12 evening at the earliest): `eval "$(mise env -s bash)"`, then run
    `hack/ops/track-f-step.sh --dry-run F2 --from v1.35.3 --to v1.35.12` from a checkout of origin/main. Green
    except the talenv WARN.
 2. Argus F2 verdict: GO with conditions, `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/argus-trackf-wrapper-F2-20261212T035917Z.md`. C1, C3 and the C2 halt rule are in this branch. On Atlas's side for C2: Renovate stays in dryRun until after F2.
-3. Sun 13-12 evening: push the talenv commit (§2). Rerun the dry-run: 0 WARN on talenv.
-4. Mon 14-12 01:00 sharp (not later, Argus A7): `caffeinate -i hack/ops/track-f-step.sh F2 --from v1.35.3 --to v1.35.12` in a detached tmux session.
+3. Fri 18-12 evening: push the talenv commit (§2). Rerun the dry-run: 0 WARN on talenv.
+4. Sat 19-12 01:00 sharp (fallback Sun 20-12 01:00; not later, Argus A7): `caffeinate -i hack/ops/track-f-step.sh F2 --from v1.35.3 --to v1.35.12` in a detached tmux session.
 5. Morning: exit code and evidence in the digest; `kubectl get nodes` shows v1.35.12 everywhere.
 
 — Heph

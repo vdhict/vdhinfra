@@ -7,25 +7,31 @@
 - Measured: 2026-12-12 03:35 to 03:40 UTC from the Mini (kubectl, talosctl read-only, GitHub API, docs.siderolabs.com).
 - Author: Heph (k8s-engineer).
 
+## Revision 2026-12-14
+
+F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot encryption is missing (it can only be made on the owner's MacBook, earliest Thu 17-12 evening). Every step takes a snapshot, so the key gates all of track F. New dates below (agreed with Larry 070713); F3.3 (Talos 1.15.x) is new. If F2 or F3.0 goes red, F3.0 moves to after the holiday freeze. Dependencies unchanged: F3 before F4; Cilium 1.20 (F4-pre) before F4a; F5a before F4b.
+
 ## 0. Summary
 
 | Step | What | Date / slot (local time) | Risk | Automatic rollback |
 |---|---|---|---|---|
 | prep | wrapper script + canary, test-cluster rehearsal (snapshot restore, `upgrade-k8s --dry-run`), `talhelper genconfig` for 1.12.12/1.13.13/1.14.8 | Sat 12-12 day (no production) | none | n/a |
-| F2 | Kubernetes v1.35.3 to v1.35.12 (`upgrade-k8s`, all nodes' kubelets) | Mon 14-12 01:00-03:00 | high | `upgrade-k8s --to 1.35.3` + talenv revert (patch level, no etcd restore) |
-| F3.0 day | Talos v1.12.6 to v1.12.12: node02, master01, master02, master03 | Tue 15-12 10:00-14:00 | high | `talosctl rollback` on the node |
-| F3.0 night | Talos v1.12.12: node01 (CNPG switchover first), node03 | Wed 16-12 01:00-04:00 | high | `talosctl rollback` on the node |
-| F6 | `cluster-secrets` under Flux (SOPS decryption on the flux-system KS) | Wed 16-12 14:00-15:00 | high | git revert; old Secret restored from pre-step copy |
-| F3.1 day | Talos to v1.13.13: node02 + 3 CP | Thu 17-12 10:00-14:00 | high | `talosctl rollback` |
-| F3.1 night | Talos v1.13.13: node01, node03 | Fri 18-12 01:00-04:00 | high | `talosctl rollback` |
-| F3.2 day | Talos to v1.14.8: node02 + 3 CP (etcd 3.6 to 3.7, see §5.4) | Mon 21-12 10:00-14:00 | high | `talosctl rollback` until the 3rd CP; after that etcd restore (manual) |
-| F3.2 night | Talos v1.14.8: node01, node03 | Tue 22-12 01:00-04:00 | high | `talosctl rollback` |
-| (pause) | no production steps 23-12 to 03-01 (holidays, family at home) | proposal for Atlas | | |
-| F5a | Flux v2.9.6 to v2.10.2, flux-operator 0.62.1 to 0.64.1 (needs F1) | Mon 04-01-2027 14:00-15:00 | high | HelmRelease remediation + git revert |
-| F4-pre | Cilium 1.19.8 to 1.20.x (k8s 1.36 needs it, §2.3) | Tue 05-01-2027 01:00-03:00 | high | HelmRelease remediation + git revert |
-| F4a | Kubernetes v1.35.12 to v1.36.8 | Thu 07-01-2027 01:00-03:00 | high | halt automatically; etcd restore is manual (§6.4) |
-| F5b | app-template 3.7.3/4.6.2 to 5.x per app, `it-tools` first | from Fri 08-01-2027, day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
-| F5c | weave-gitops to Flux Operator web UI | Thu 14-01-2027 14:00-15:00 | medium (new service) | git revert |
+| F2 | Kubernetes v1.35.3 to v1.35.12 (`upgrade-k8s`, all nodes' kubelets) | night Fri 18 to Sat 19-12 01:00-03:00 (fallback: night Sat 19 to Sun 20-12) | high | `upgrade-k8s --to 1.35.3` + talenv revert (patch level, no etcd restore) |
+| F3.0 day | Talos v1.12.6 to v1.12.12: node02, master01, master02, master03 | Mon 21-12 10:00-14:00 | high | `talosctl rollback` on the node |
+| F3.0 night | Talos v1.12.12: node01 (CNPG switchover first), node03 | Tue 22-12 01:00-04:00 | high | `talosctl rollback` on the node |
+| F6 | `cluster-secrets` under Flux (SOPS decryption on the flux-system KS) | Wed 06-01-2027 14:00-15:00 | high | git revert; old Secret restored from pre-step copy |
+| F3.1 day | Talos to v1.13.13: node02 + 3 CP | Mon 04-01-2027 10:00-14:00 | high | `talosctl rollback` |
+| F3.1 night | Talos v1.13.13: node01, node03 | Tue 05-01-2027 01:00-04:00 | high | `talosctl rollback` |
+| F3.2 day | Talos to v1.14.8: node02 + 3 CP (etcd 3.6 to 3.7, see §5.4) | Thu 07-01-2027 10:00-14:00 | high | `talosctl rollback` until the 3rd CP; after that etcd restore (manual) |
+| F3.2 night | Talos v1.14.8: node01, node03 | Fri 08-01-2027 01:00-04:00 | high | `talosctl rollback` |
+| F3.3 day (new) | Talos to v1.15.x: node02 + 3 CP. Only if 1.15.x is released at least 14 days and the upgrade path 1.14.8 to 1.15 and the image factory schematic are confirmed (to be verified; Talos 1.14 loses community support when 1.15.0 ships, around 27-12) | Mon 11-01-2027 10:00-14:00 | high | `talosctl rollback` |
+| F3.3 night (new) | Talos v1.15.x: node01, node03 | Tue 12-01-2027 01:00-04:00 | high | `talosctl rollback` |
+| (pause) | no production steps 23-12 to 03-01 (holidays, family at home) | owner decision 12-12 | | |
+| F5a | Flux v2.9.6 to v2.10.2, flux-operator 0.62.1 to 0.64.1 (needs F1) | Wed 13-01-2027 14:00-15:00 | high | HelmRelease remediation + git revert |
+| F4-pre | Cilium 1.19.8 to 1.20.x (k8s 1.36 needs it, §2.3) | night Thu 14-01-2027 01:00-03:00 | high | HelmRelease remediation + git revert |
+| F4a | Kubernetes v1.35.12 to v1.36.8 | night Tue 19-01-2027 01:00-03:00 | high | halt automatically; etcd restore is manual (§6.4) |
+| F5b | app-template 3.7.3/4.6.2 to 5.x per app, `it-tools` first | from Wed 20-01-2027, day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
+| F5c | weave-gitops to Flux Operator web UI | Thu 28-01-2027 14:00-15:00 | medium (new service) | git revert |
 | F4b | Kubernetes v1.36.8 to v1.37.x | first Wed night 01:00-03:00 after Cilium 1.21 GA + 7 days, target before 15-02-2027 | high | as F4a |
 
 One production step at a time (ops lock `cluster-track-f`). Sun 13-12 has no production step: the Mini (operator
@@ -92,8 +98,11 @@ Sources, read 2026-12-12 03:37 UTC:
 
 Consequences:
 - Kubernetes 1.37 needs Talos 1.14. Kubernetes 1.36 needs Talos 1.13 or 1.14. So F3 (to 1.14) goes before F4.
-- Talos 1.14 itself loses community support when 1.15.0 ships (around 27-12). A follow-up **F3.3 (Talos 1.15)** is
-  needed early 2027, after its matrix is published. Not part of this plan.
+- Talos 1.14 itself loses community support when 1.15.0 ships (around 27-12). **F3.3 (Talos 1.15.x)** follows F3.2
+  (Mon 11-01 / Tue 12-01-2027), provided 1.15.x is released at least 14 days and the path 1.14.8 to 1.15 and the
+  image factory schematic are confirmed (to be verified). The 1.15 matrix is not published yet: whether Talos 1.15
+  supports Kubernetes 1.36 and 1.37 is **to be verified**; F4a and F4b stay valid on Talos 1.14 (§2.1), so F3.3 is
+  not a prerequisite for them.
 
 ### 2.2 Upgrade paths and minimums
 
@@ -207,7 +216,7 @@ Never upgrade a second node while a gate is red.
 
 - Why: latest 1.35 patch; Flux 2.10 already accepts 1.35.3 (>= 1.35.2), so F2 is hygiene, not a blocker.
 - Supported: Talos 1.12 supports 1.35.
-- Slot: **Mon 14-12 01:00-03:00** (touches the kubelet on every node, node01 and node03 included).
+- Slot: **night Fri 18 to Sat 19-12 01:00-03:00**, fallback night Sat 19 to Sun 20-12 (touches the kubelet on every node, node01 and node03 included).
 - Commands:
 
 ```bash
@@ -254,9 +263,10 @@ node01 and node03 (night). Ceph 81 active+clean between workers; etcd 3/3 betwee
 
 | Sub-step | Day (10:00-14:00): node02, master01-03 | Night (01:00-04:00): node01, node03 |
 |---|---|---|
-| F3.0 to v1.12.12 | Tue 15-12 | Wed 16-12 |
-| F3.1 to v1.13.13 | Thu 17-12 | Fri 18-12 |
-| F3.2 to v1.14.8 | Mon 21-12 | Tue 22-12 |
+| F3.0 to v1.12.12 | Mon 21-12 | Tue 22-12 |
+| F3.1 to v1.13.13 | Mon 04-01-2027 | Tue 05-01-2027 |
+| F3.2 to v1.14.8 | Thu 07-01-2027 | Fri 08-01-2027 |
+| F3.3 to v1.15.x (new, conditions in §0) | Mon 11-01-2027 | Tue 12-01-2027 |
 
 At least 24 h between sub-steps, so a nightly VolSync and CNPG backup lands on each version.
 
@@ -297,7 +307,7 @@ parameter, built on the wrapper). That replacement goes to Argus as the new runb
 ### 6.1 Prerequisites
 
 - F3 done (Talos 1.14.8 on all nodes).
-- **F4-pre, Cilium 1.19.8 to 1.20.x** (1.19 is only tested to 1.35). Night Tue 05-01-2027 01:00-03:00, HelmRelease
+- **F4-pre, Cilium 1.19.8 to 1.20.x** (1.19 is only tested to 1.35). Night Thu 14-01-2027 01:00-03:00, HelmRelease
   values unchanged unless the 1.20 upgrade notes say otherwise; post-check `cilium status` OK on every node, a pod
   to service and pod to external flow, HTTP 200 through envoy-internal and envoy-external, home canary green.
   Rollback: HelmRelease remediation, plus git revert if remediation does not converge.
@@ -316,7 +326,7 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
 
 ### 6.3 Slots
 
-- F4a: **Thu 07-01-2027 01:00-03:00**.
+- F4a: **night Tue 19-01-2027 01:00-03:00**.
 - F4b: the first Wednesday night 01:00-03:00 that is at least 7 days after Cilium 1.21 GA and its rollout. Target
   before 15-02-2027; if it slips past 28-02-2027, the cluster is still on a supported 1.36.
 
@@ -339,7 +349,7 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
   2.10.x`), flux-operator and flux-instance charts 0.62.1 to 0.64.1 (0.65.0 came out 2026-12-10; take it only if it
   is 7 days old on the day). Breaking changes in 2.10: notification Alert/Provider promoted to v1 (no Alert or
   Provider in the repo: grep empty), ImageRepository storage backend default (no image automation in use: to
-  re-check). Slot **Mon 04-01-2027 14:00-15:00** (no node reboots). Post-check: `flux version` shows 2.10.2, `flux
+  re-check). Slot **Wed 13-01-2027 14:00-15:00** (no node reboots). Post-check: `flux version` shows 2.10.2, `flux
   get ks -A` and `flux get hr -A` all Ready, one test commit reconciles from main within 5 min. Rollback:
   HelmRelease remediation; on no convergence `git revert` and Flux reconciles the old version.
 - **F5b**, app-template to 5.x (5.4.0 on 2026-12-09). Breaking in common 5.0.0: `rawResources` wrapper key,
@@ -348,9 +358,9 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
   OCIRepository, then the shared OCIRepository goes 4.6.2 to 5.x. Per app the post-check is its own route returning
   200 (or pod Ready if it has no route). Apps that need the API (`automountServiceAccountToken`) get it set
   explicitly. Home-automation apps (home-assistant, zigbee2mqtt, mosquitto, zwave-js-ui, esphome, node-red) run in
-  01:00-06:00, one per night step; the rest by day, one namespace at a time. From Fri 08-01-2027.
+  01:00-06:00, one per night step; the rest by day, one namespace at a time. From Wed 20-01-2027.
 - **F5c**, weave-gitops (app v0.38.0) to the Flux Operator web UI. New exposed service: route on envoy-internal only,
-  auth in front (Authelia), read-only RBAC. Argus reviews it once as a new service. Slot Thu 14-01-2027
+  auth in front (Authelia), read-only RBAC. Argus reviews it once as a new service. Slot Thu 28-01-2027
   14:00-15:00, then weave-gitops is removed in the same change (HelmRelease removal; nothing is stored in it).
 
 ## 8. F6: `cluster-secrets` under Flux
@@ -362,7 +372,7 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
   `secretRef: sops-age`), and add `./cluster-secrets.sops.yaml` to `kubernetes/main/cluster/kustomization.yaml`.
   The alternative (ExternalSecret from 1Password) makes the root of variable substitution depend on 1Password
   Connect being up; SOPS has no runtime dependency, so SOPS is preferred.
-- Slot: **Wed 16-12 14:00-15:00** (no node touch, between F3.0 and F3.1).
+- Slot: **Wed 06-01-2027 14:00-15:00** (no node touch, between F3.1 and F3.2).
 - Before: copy of the live Secret into `config/talos-backups/cluster-secrets-pre-f6-<TS>.yaml` (0600, never printed).
 - Post-check: flux-system KS Ready; the Secret's managedFields show kustomize-controller; per key the sha256 prefix
   of live equals the decrypted repo value (printed as "same"/"DIFF" only); every Kustomization that uses postBuild
