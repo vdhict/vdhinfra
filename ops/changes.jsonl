@@ -7947,3 +7947,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-14-004","event":"closed","payload":{"outcome":"success","summary":"powercalc 1.27.1 + LocalThings 0.41.0 live (route b, Argus C1-C4+D1), washer+dryer local, remote start proven via LocalThings"},"ts":"2026-12-14T18:41:32Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-14T18:50:25Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-14T19:20:28Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-14T19:50:31Z"}
