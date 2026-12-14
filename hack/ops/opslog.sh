@@ -3,4 +3,7 @@
 #   setup once:  git -C ~/Code/homelab-migration/vdhinfra worktree add --detach ~/Code/homelab-migration/vdhinfra-opslog origin/main
 #   use:         ~/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh change new <resource> <risk> --actor infra-ops --summary "..."
 # Env: OPSLOG_WT (worktree path), OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME.
-exec python3 -I "$(cd "$(dirname "$0")" && pwd)/opslog.py" "$@"
+# wq-406: night/launchd/cron callers may lack the mise shims; add them so gitleaks is found (still fail-closed if absent).
+command -v gitleaks >/dev/null 2>&1 || PATH="$PATH:$HOME/.local/share/mise/shims:/opt/homebrew/bin"
+export PATH
+exec python3 -I"$(cd "$(dirname "$0")" && pwd)/opslog.py" "$@"
