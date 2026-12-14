@@ -97,6 +97,11 @@ unlock never passes through it. switch_root carries `/run` into the booted syste
 - **Team boot:** the controller unlocks, or Larry uses his unlock key.
 - **idle-poweroff:** acts only when the marker carries THIS boot's id and:
   - uptime is at least 30 min (tsk-2026-12-13-102; was 2 h) and the last runner job ended at least 15 min ago (was 60 min);
+  - no forge job is waiting or running for this runner (tsk-2026-12-14-122). The box has no forge read access, so
+    the Mini waker writes its own query result to `/run/vdh-queue/state` (tmpfiles dir owned by agent) over the
+    agent ssh alias every 2 min while the box is up. Work found: KEEP ("poweroff skipped: N jobs waiting"). A failed
+    query or a missing, stale (> 5 min) or foreign report is "unknown": KEEP until unknown for 30 min, then go on.
+    `pka-run --off` runs the same query (`vdhwslin01-waker.py --queue-json`) through `queue_check` in the estate;
   - no provisioning is running (chg-2026-11-28-101). `provision.sh` rewrites
     `/run/vdh-runner/provisioning` (this boot's id and the uptime) before every step after preflight
     and removes it after a successful run. A lock of this boot that is younger than 2 h keeps the box

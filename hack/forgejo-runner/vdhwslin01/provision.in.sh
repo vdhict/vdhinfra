@@ -454,6 +454,9 @@ step_payload() {
   nsswitch_content | write_file /etc/vdh-runner/nsswitch.conf 0644 root:root
   runner_yaml | write_file /etc/vdh-runner/runner.yaml 0644 root:root
   [[ -f /etc/vdh-runner/vm.env ]] || printf 'VM_CPUS=12\nVM_MEM=24G\n' | write_file /etc/vdh-runner/vm.env 0644 root:root
+  # tsk-2026-12-14-122: the Mini waker writes its forge-queue report here as agent; idle-poweroff reads it.
+  getent passwd agent >/dev/null || die "user agent missing (the waker's queue report needs it)"
+  printf 'd /run/vdh-queue 0755 agent agent -\n' | write_file /etc/tmpfiles.d/vdh-queue.conf 0644 root:root
   run systemctl daemon-reload
 }
 
@@ -633,6 +636,7 @@ step_services() {
   say "services"
   run systemctl daemon-reload
   run systemctl enable --now vdh-teamboot-record.service
+  run systemd-tmpfiles --create /etc/tmpfiles.d/vdh-queue.conf
   run systemctl enable --now idle-poweroff.timer
   run systemctl enable vdh-input-sampler.service
   # Apply the updated unit on the current team boot.
@@ -800,7 +804,8 @@ uninstall() {
     /usr/local/lib/vdh-runner/teamboot-shell /usr/local/bin/forgejo-runner \
     /var/lib/vdh-runner-golden/golden.qcow2 /var/lib/vdh-runner-stage/base.qcow2 \
     /usr/local/libexec/vdh-runner/nft-guard /etc/systemd/system/vdh-runner-nft-guard.service \
-    /etc/systemd/system/vdh-runner-nft-guard.timer
+    /etc/systemd/system/vdh-runner-nft-guard.timer \
+    /etc/tmpfiles.d/vdh-queue.conf /run/vdh-queue/state
   local slot=""; [[ -f /etc/vdh-runner/luks-keyslot ]] && slot="$(cat /etc/vdh-runner/luks-keyslot)"
   [[ -d /etc/vdh-runner ]] && run find /etc/vdh-runner -mindepth 1 -delete
   [[ -d /var/cache/vdh-runner ]] && run find /var/cache/vdh-runner -mindepth 1 -delete

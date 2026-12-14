@@ -56,6 +56,7 @@ class FakeIO:
         self.query_error = query_error
         self.events, self.notes, self.webhooks, self.unlocks, self.persisted = [], [], [], 0, 0
         self.unlocked_at = None
+        self.reports = []
 
     def now(self):
         return self.t
@@ -76,6 +77,10 @@ class FakeIO:
         if self.query_error:
             raise RuntimeError("psql rc=2")
         return self.jobs
+
+    def report_queue(self, cmd):
+        self.reports.append(cmd)
+        return 0
 
     def post_webhook(self, n):
         self.webhooks.append(n)
@@ -320,6 +325,96 @@ def curl_calls():
             return [l for l in f if l.startswith("ARGV: ")]
     except OSError:
         return []
+
+
+class QueueGuard(unittest.TestCase):
+    """tsk-2026-12-14-122: one query for the waker, pka-run --off and idle-poweroff."""
+
+    def test_summary_counts_waiting_and_running_our_labels_only(self):
+        rows = [(["docker"], DAY - 100, 5), (["x86-linux"], DAY - 40, 6),
+                (["gpu"], DAY - 900, 5), (["docker"], DAY - 5000, 1)]
+        self.assertEqual(w.queue_summary(rows, DAY), {"ok": True, "waiting": 1, "running": 1, "oldest_s": 100})
+
+    def test_summary_empty(self):
+        self.assertEqual(w.queue_summary([], DAY), {"ok": True, "waiting": 0, "running": 0, "oldest_s": 0})
+
+    def test_report_cmd_integers_only(self):
+        c = w.queue_report_cmd(True, 2, 1, 99, 0)
+        self.assertIn("ok=1\\nwaiting=2\\nrunning=1\\noldest=99\\nfail_for=0", c)
+        self.assertIn("/proc/sys/kernel/random/boot_id", c)
+        with self.assertRaises(ValueError):
+            w.queue_report_cmd(True, -1, 0, 0, 0)
+        with self.assertRaises((ValueError, TypeError)):
+            w.queue_report_cmd(True, "1; reboot", 0, 0, 0)
+
+    def test_box_up_tick_reports_queue_without_waking(self):
+        io = FakeIO(ports=lambda io, p: p == 22)
+        a, _ = run(io, st())
+        self.assertEqual((a, io.webhooks, io.unlocks), ("none", [], 0))
+        self.assertEqual(len(io.reports), 1)
+        self.assertIn("ok=1\\nwaiting=1\\n", io.reports[0])
+
+    def test_box_up_query_failure_reports_unknown_with_duration(self):
+        io = FakeIO(ports=lambda io, p: p == 22, query_error=True)
+        s = st(query_fail_since=DAY - 700)
+        run(io, s)
+        self.assertIn("ok=0\\n", io.reports[0])
+        self.assertIn("fail_for=700", io.reports[0])
+
+    def test_box_off_or_dry_no_report(self):
+        io = FakeIO()
+        run(io, st(wakes_today=w.DAILY_CAP))
+        self.assertEqual(io.reports, [])
+        io = FakeIO(ports=lambda io, p: p == 22)
+        run(io, st(), dry=True)
+        self.assertEqual(io.reports, [])
+
+    def _qj(self, io, args=None):
+        a = w.parse_args(["--queue-json"] + (args or []))
+        buf = _io.StringIO()
+        with redirect_stdout(buf):
+            rc = w.queue_json_main(a, os.path.abspath(spec.origin), io=io)
+        return rc, json.loads(buf.getvalue())
+
+    def _pins(self):
+        return ["--expect-sha256", w.file_sha256(spec.origin), "--kubectl", "/bin/sh",
+                "--changes-log", self._changes()]
+
+    def _changes(self):
+        d = os.path.join(TMP, "ops"); os.makedirs(d, exist_ok=True)
+        f = os.path.join(d, "changes.jsonl"); open(f, "a").close()
+        return f
+
+    def test_queue_json_ok(self):
+        rc, out = self._qj(FakeIO(jobs=[(["docker"], DAY - 30, 5)]), self._pins())
+        self.assertEqual((rc, out), (0, {"ok": True, "waiting": 1, "running": 0, "oldest_s": 30}))
+
+    def test_queue_json_with_dry_run_flag_as_pka_run_calls_it(self):
+        rc, out = self._qj(FakeIO(jobs=[]), self._pins() + ["--dry-run"])
+        self.assertEqual((rc, out["ok"]), (0, True))
+
+    def test_queue_json_reads_pins_from_installed(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        f = os.path.join(d, "vdhwslin01-waker.py")
+        with open(spec.origin, "rb") as a, open(f, "wb") as b:
+            b.write(a.read())
+        with open(os.path.join(d, "INSTALLED"), "w") as m:
+            m.write("commit=x\nsha256=%s\nkubectl=/bin/sh\nchanges_log=%s\n" % (w.file_sha256(f), self._changes()))
+        a = w.parse_args(["--queue-json", "--dry-run"])
+        buf = _io.StringIO()
+        with redirect_stdout(buf):
+            rc = w.queue_json_main(a, f, io=FakeIO(jobs=[(["docker"], DAY - 7, 5)]))
+        self.assertEqual((rc, json.loads(buf.getvalue())["waiting"]), (0, 1))
+
+    def test_queue_json_query_failure_is_rc2(self):
+        rc, out = self._qj(FakeIO(query_error=True), self._pins())
+        self.assertEqual((rc, out["ok"]), (2, False))
+
+    def test_queue_json_bad_pin_is_rc2_and_never_queries(self):
+        io = FakeIO(query_error=True)
+        rc, out = self._qj(io, ["--expect-sha256", "0" * 64, "--kubectl", "/bin/sh", "--changes-log", self._changes()])
+        self.assertEqual(rc, 2)
+        self.assertIn("self-check", out["error"])
 
 
 class ScriptedRealIO(w.RealIO):

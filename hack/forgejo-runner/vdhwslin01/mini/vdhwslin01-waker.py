@@ -13,7 +13,9 @@ and only for a boot that this waker started.
        vdh-teamboot wrapper writes /run/team-boot and echoes the boot_id
     -> wait for sshd on 22 -> one change-log line.
   box at the unlock prompt that we did not cause -> never unlocked.
-  box up -> never touched.
+  box up -> never woken or unlocked. Each tick only reports the queue to the box
+    (tsk-2026-12-14-122): ssh alias vdhwslin01 (agent, existing key) writes
+    /run/vdh-queue/state, which idle-poweroff reads before it powers off.
 
 A FAILED WAKE IS NEVER SILENT. Each of these writes one change-log line
 (`executed`, result wake_failed) and one ntfy message:
@@ -48,7 +50,12 @@ Installed (Argus B4) by mini/install-waker.sh from a commit on origin/main to
                    itself in the exact ops/ops format (sorted keys, compact JSON):
                    no code from a working tree is executed.
   --dry-run        probe + query + decide, print the decision. No webhook, no unlock,
-                   no change-log line, no ntfy, no state write.
+                   no change-log line, no ntfy, no state write, no queue report.
+  --queue-json     (tsk-2026-12-14-122) read-only: print the queue this runner can take as
+                   one JSON line {"ok","waiting","running","oldest_s"} and exit 0 (ok) or 2
+                   (query failed). Pins it does not get on the command line are read from
+                   INSTALLED next to this file. pka-run --off calls this before a poweroff,
+                   so the waker's query is the only implementation. No lock, no state.
 Stdlib only, Python 3.9 (/usr/bin/python3 on macOS).
 """
 import fcntl
@@ -94,6 +101,7 @@ KUBE_CONTEXT = "admin@vdhinfra-local"
 CURL = os.environ.get("WAKER_TEST_CURL", "/usr/bin/curl")   # tests only: a stub that records calls
 HA_URL = "http://172.16.2.237:8123"
 UNLOCK_ALIAS = "vdhwslin01-unlock"
+BOX_ALIAS = "vdhwslin01"          # agent ssh, same alias pka-run uses
 
 QUERY_SQL = (
     "SELECT j.runs_on, j.created, j.status FROM action_run_job j "
@@ -134,6 +142,26 @@ def matching_jobs(rows, labels=LABELS, status=5):
         if s and s <= set(labels) and int(st) == status:
             out.append(int(created))
     return out
+
+
+def queue_summary(rows, now):
+    """The one filter for 'work this runner can take' (waker, pka-run --off, idle-poweroff)."""
+    waiting, running = matching_jobs(rows), matching_jobs(rows, status=6)
+    oldest = (now - min(waiting + running)) if (waiting or running) else 0
+    return {"ok": True, "waiting": len(waiting), "running": len(running), "oldest_s": max(0, int(oldest))}
+
+
+def queue_report_cmd(ok, waiting, running, oldest_s, fail_for_s):
+    """Shell run on the box as agent. Only integers from here; the box stamps boot id and uptime."""
+    vals = [int(bool(ok)), int(waiting), int(running), int(oldest_s), int(fail_for_s)]
+    if any(v < 0 for v in vals):
+        raise ValueError("negative queue value")
+    return ("umask 022; d=/run/vdh-queue; [ -d \"$d\" ] && [ ! -L \"$d\" ] || exit 3; "
+            "t=\"$d/.state.$$\"; "
+            "{ printf 'boot_id=%%s\\n' \"$(cat /proc/sys/kernel/random/boot_id)\"; "
+            "printf 'uptime=%%s\\n' \"$(cut -d. -f1 /proc/uptime)\"; "
+            "printf 'ok=%d\\nwaiting=%d\\nrunning=%d\\noldest=%d\\nfail_for=%d\\n'; } > \"$t\" "
+            "&& mv -f \"$t\" \"$d/state\"" % tuple(vals))
 
 
 def parse_rows(text):
@@ -211,7 +239,8 @@ def file_sha256(path):
 
 
 def parse_args(argv):
-    a = {"dry": "--dry-run" in argv, "expect": None, "kubectl": None, "changes": None}
+    a = {"dry": "--dry-run" in argv, "queue_json": "--queue-json" in argv,
+         "expect": None, "kubectl": None, "changes": None}
     for flag, key in (("--expect-sha256", "expect"), ("--kubectl", "kubectl"), ("--changes-log", "changes")):
         if flag in argv:
             i = argv.index(flag)
@@ -292,6 +321,14 @@ class RealIO:
         if p.returncode != 0:
             raise RuntimeError("psql rc=%d" % p.returncode)
         return parse_rows(p.stdout.decode())
+
+    def report_queue(self, cmd):
+        try:
+            p = _run(["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                      "-o", "LogLevel=ERROR", BOX_ALIAS, cmd], stdin=subprocess.DEVNULL, timeout=30)
+            return p.returncode
+        except subprocess.TimeoutExpired:
+            return 124
 
     def post_webhook(self, n_jobs):
         with open(WEBHOOK_FILE, "rb") as f:
@@ -410,6 +447,15 @@ def tick(io, state, dry=False):
     n = len(jobs)
     oldest = (now - min(jobs)) if jobs else 0
 
+    if box == "up" and not dry:
+        # tsk-2026-12-14-122: idle-poweroff on the box has no forge read access; it reads this.
+        fail_for = (now - state["query_fail_since"]) if not query_ok else 0
+        both = jobs + running
+        q_oldest = (now - min(both)) if both else 0
+        rc = io.report_queue(queue_report_cmd(query_ok, n, len(running), q_oldest, fail_for))
+        if rc != 0:
+            log("queue report to the box failed (rc %s); the box treats a stale report as unknown" % rc)
+
     if not query_ok:
         if now - state["query_fail_since"] >= QUERY_FAIL_GRACE_S and not dry:
             report_failure(io, state, now, "queue_unreadable",
@@ -500,6 +546,8 @@ def wait_port(io, port, seconds):
 
 def main(argv):
     args = parse_args(argv)
+    if args["queue_json"]:
+        return queue_json_main(args, os.path.abspath(__file__))
     dry = args["dry"]
     os.makedirs(CONF, mode=0o700, exist_ok=True)
     lockfd = os.open(LOCK_FILE, os.O_WRONLY | os.O_CREAT, 0o600)
@@ -513,6 +561,34 @@ def main(argv):
         return run_locked(args, dry)
     finally:
         os.close(lockfd)   # releases the flock
+
+
+def fill_from_installed(args, path):
+    """--queue-json: take missing pins from INSTALLED next to the installed waker."""
+    try:
+        with open(os.path.join(os.path.dirname(path), "INSTALLED")) as f:
+            meta = dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
+    except OSError:
+        meta = {}
+    for key, name in (("expect", "sha256"), ("kubectl", "kubectl"), ("changes", "changes_log")):
+        if not args[key]:
+            args[key] = meta.get(name)
+    return args
+
+
+def queue_json_main(args, path, io=None):
+    bad = self_check(fill_from_installed(args, path), path)
+    if bad:
+        print(json.dumps({"ok": False, "error": "self-check: " + bad}, sort_keys=True))
+        return 2
+    io = io or RealIO(True, args["kubectl"], args["changes"])
+    try:
+        out = queue_summary(io.query_jobs(), io.now())
+    except Exception as e:  # noqa: BLE001 - any failure means "unknown queue"
+        print(json.dumps({"ok": False, "error": "query failed (%s)" % type(e).__name__}, sort_keys=True))
+        return 2
+    print(json.dumps(out, sort_keys=True))
+    return 0
 
 
 def run_locked(args, dry):

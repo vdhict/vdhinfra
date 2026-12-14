@@ -18,6 +18,15 @@
 #      (tmpfs). Only root can create /run/vdh-runner, so only root can do that.
 #   3. the runner has no job (/run/forgejo-runner/job-active absent) and the
 #      last job ended >= 15 min ago (tsk-2026-12-13-102).
+#   3b. no forge job waiting or running that this runner can take (tsk-2026-12-14-122).
+#      The box has no forge read access (every job-listing route needs org-owner
+#      rights, Argus D2), so the Mini waker, the only forge reader, writes its own
+#      query result to /run/vdh-queue/state over the agent ssh route every 2 min
+#      while the box is up; pka-run --off runs the same query. Work found: KEEP
+#      ("poweroff skipped: N jobs waiting"). A failed query or a missing, stale or
+#      foreign report is "queue unknown": KEEP until it has been unknown for 30 min,
+#      then go on, so a forge or Mini outage cannot hold the box on for ever. The
+#      report is agent-written: a forged "empty" only removes this extra guard.
 #   4. nobody else is using the box (rules shared with the estate, pka-run
 #      guard_blocks/input_guard_blocks, AGR-114):
 #      - ignore up to one local seat0 user session that began within 180 s
@@ -61,6 +70,9 @@ RUNNER_IDLE_MIN_S=900
 UPTIME_MIN_S=1800
 # A provisioning lock older than this is stale: > the 5400 s timeout of the expect driver.
 PROV_LOCK_MAX_S=7200
+# Queue report (rule 3b): older than this is stale; unknown this long means go on.
+QUEUE_STALE_S=300
+QUEUE_UNKNOWN_MAX_S=1800
 # Sessions of these users never block (agent = team ssh, runner = CI service).
 EXCLUDED_USERS=" agent runner "
 
@@ -125,10 +137,41 @@ else
   runner_idle="none-this-boot"
 fi
 
-# --- 4. is anybody else using the box? ---------------------------------------
 prop() { # prop <key> <text>
   sed -n "s/^$1=//p" <<<"$2" | head -n1
 }
+
+# --- 3b. forge queue, as reported by the Mini waker (tsk-2026-12-14-122) -----
+qdir="${ROOT}/run/vdh-queue"
+qstate="${qdir}/state"
+[[ ! -L "$qdir" && ! -L "$qstate" ]] || keep "symlink in /run/vdh-queue"
+queue="unknown"
+q_unknown_for="$uptime_s"   # no usable report this boot: unknown since boot
+if [[ -e "$qstate" ]]; then
+  [[ -f "$qstate" ]] || keep "queue report is not a regular file"
+  q="$(cat "$qstate" 2>/dev/null)" || keep "queue report unreadable"
+  q_boot="$(prop boot_id "$q")"; q_up="$(prop uptime "$q")"; q_ok="$(prop ok "$q")"
+  q_wait="$(prop waiting "$q")"; q_run="$(prop running "$q")"; q_old="$(prop oldest "$q")"; q_fail="$(prop fail_for "$q")"
+  if [[ "$q_boot" == "$boot_id" && "$q_ok" =~ ^[01]$ && "$q_up" =~ ^[0-9]+$ && "$q_wait" =~ ^[0-9]+$ \
+        && "$q_run" =~ ^[0-9]+$ && "$q_old" =~ ^[0-9]+$ && "$q_fail" =~ ^[0-9]+$ ]]; then
+    q_age=$(( uptime_s - q_up ))
+    (( q_age >= 0 )) || keep "queue report in the future"
+    if (( q_age <= QUEUE_STALE_S && q_ok == 1 )); then
+      (( q_wait + q_run == 0 )) \
+        || keep "poweroff skipped: ${q_wait} jobs waiting, ${q_run} running, oldest ${q_old}s"
+      queue="empty"
+    else
+      q_unknown_for=$(( q_age + (q_ok == 1 ? 0 : q_fail) ))
+    fi
+  fi
+fi
+if [[ "$queue" == "unknown" ]]; then
+  (( q_unknown_for >= QUEUE_UNKNOWN_MAX_S )) \
+    || keep "queue unknown for ${q_unknown_for}s < ${QUEUE_UNKNOWN_MAX_S}s (fail-safe)"
+  queue="unknown-${q_unknown_for}s"
+fi
+
+# --- 4. is anybody else using the box? ---------------------------------------
 
 # 4a. sessions: ignore at most one early local seat0 session.
 sessions="$("$LOGINCTL" list-sessions --no-legend 2>/dev/null)" \
@@ -218,7 +261,7 @@ done <<<"$inhibitors"
 (( header_seen == 1 )) || keep "inhibitor list empty or layout unknown"
 
 # --- 6. power off ------------------------------------------------------------
-echo "idle-poweroff: POWEROFF: started_by=team boot_id=${boot_id} uptime=${uptime_s}s input_quiet=${quiet_s}s runner_idle=${runner_idle} provisioning=${provisioning}"
+echo "idle-poweroff: POWEROFF: started_by=team boot_id=${boot_id} uptime=${uptime_s}s input_quiet=${quiet_s}s runner_idle=${runner_idle} queue=${queue} provisioning=${provisioning}"
 if ! "$SYSTEMCTL" poweroff --check-inhibitors=no; then
   echo "idle-poweroff: KEEP: systemctl poweroff refused"
 fi

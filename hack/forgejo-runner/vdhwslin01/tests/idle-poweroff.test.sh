@@ -60,10 +60,16 @@ inhibit_table() {
   } > "$d/inhibit/out"
 }
 
+# queue_report <dir> <uptime> <ok> <waiting> <running> <oldest> <fail_for> [boot_id]
+queue_report() {
+  printf 'boot_id=%s\nuptime=%s\nok=%s\nwaiting=%s\nrunning=%s\noldest=%s\nfail_for=%s\n' \
+    "${8:-$BOOT}" "$2" "$3" "$4" "$5" "$6" "$7" > "$1/run/vdh-queue/state"
+}
+
 # new_case <name>: a fully idle team boot that SHOULD power off; tests break one thing.
 new_case() {
   local d="$T/$1"
-  mkdir -p "$d/run/forgejo-runner" "$d/run/vdh-input" "$d/proc/sys/kernel/random" "$d/inhibit"
+  mkdir -p "$d/run/forgejo-runner" "$d/run/vdh-input" "$d/run/vdh-queue" "$d/proc/sys/kernel/random" "$d/inhibit"
   make_stubs "$d"
   echo "$BOOT" > "$d/proc/sys/kernel/random/boot_id"
   printf 'started_by=team\nboot_id=%s\nvia=initramfs-ssh-unlock\n' "$BOOT" > "$d/run/team-boot"
@@ -75,6 +81,8 @@ new_case() {
   printf 'Name=agent\nClass=user\nSeat=\nRemote=yes\nTimestampMonotonic=5000000000\n' > "$d/logind/session-7"
   # sampler state: running since uptime 60, last input at 5000, heartbeat fresh (uptime is 9000)
   printf 'boot_id=%s\nheartbeat=9000\nsince=60\nlast_input=5000\n' "$BOOT" > "$d/run/vdh-input/state"
+  # Mini waker queue report (tsk-2026-12-14-122): 60 s old, query ok, nothing for this runner.
+  queue_report "$d" 8940 1 0 0 0 0
   # logind inhibitors as listed on the box at 2026-11-27T01:12Z (evidence 101): delay locks only.
   inhibit_table "$d" \
     'NetworkManager 0    root     1493 NetworkManager  sleep NetworkManager needs to turn off networks delay' \
@@ -124,7 +132,7 @@ expect "uptime < 30 min -> keep" "$d" KEEP "uptime 1799s < 1800s"
 
 # tsk-2026-12-13-102: 30 min passes the uptime gate, but the 60 min input window (Argus C1b)
 # still counts from sampler start, so a 30 min boot is kept by the input rule, not the uptime rule.
-d="$(new_case uptime-30min)"; echo "1800.00 1.00" > "$d/proc/uptime"
+d="$(new_case uptime-30min)"; echo "1800.00 1.00" > "$d/proc/uptime"; queue_report "$d" 1790 1 0 0 0 0
 printf 'boot_id=%s\nheartbeat=1798\nsince=60\nlast_input=\n' "$(cat "$d/proc/sys/kernel/random/boot_id")" > "$d/run/vdh-input/state"
 expect "uptime exactly 30 min passes uptime gate, input window keeps" "$d" KEEP "local input 1740s ago < 3600s"
 
@@ -337,6 +345,52 @@ expect "lock 7199 s old -> keep" "$d" KEEP "provisioning in progress (lock 7199s
 
 d="$(new_case prov-stale)"; prov_lock "$d" "boot_id=${BOOT}\nsince=1800\n"
 expect "lock exactly 2 h old is stale (failed run) -> poweroff" "$d" POWEROFF "provisioning=stale-7200s"
+
+# --- 3b. forge queue guard (tsk-2026-12-14-122) -------------------------------
+d="$(new_case queue-empty)"
+expect "queue report fresh and empty -> poweroff" "$d" POWEROFF "queue=empty"
+
+d="$(new_case queue-waiting)"; queue_report "$d" 8940 1 2 0 95 0
+expect "job waiting for this runner -> keep" "$d" KEEP "poweroff skipped: 2 jobs waiting, 0 running, oldest 95s"
+
+d="$(new_case queue-running)"; queue_report "$d" 8940 1 0 1 30 0
+expect "job running for this runner -> keep" "$d" KEEP "poweroff skipped: 0 jobs waiting, 1 running"
+
+d="$(new_case queue-fail-young)"; queue_report "$d" 8940 0 0 0 0 600
+expect "query failed 660 s -> keep (fail-safe)" "$d" KEEP "queue unknown for 660s < 1800s"
+
+d="$(new_case queue-fail-just-under)"; queue_report "$d" 8940 0 0 0 0 1739
+expect "query failed 1799 s -> keep" "$d" KEEP "queue unknown for 1799s < 1800s"
+
+d="$(new_case queue-fail-max)"; queue_report "$d" 8940 0 0 0 0 1740
+expect "query failed 30 min -> poweroff anyway" "$d" POWEROFF "queue=unknown-1800s"
+
+d="$(new_case queue-stale)"; queue_report "$d" 8599 1 0 0 0 0
+expect "report 401 s old (Mini silent) -> keep" "$d" KEEP "queue unknown for 401s < 1800s"
+
+d="$(new_case queue-stale-waiting)"; queue_report "$d" 8599 1 3 0 50 0
+expect "stale report is unknown, not 'waiting' -> keep as unknown" "$d" KEEP "queue unknown for 401s"
+
+d="$(new_case queue-stale-long)"; queue_report "$d" 7000 1 0 0 0 0
+expect "report 2000 s old -> poweroff anyway" "$d" POWEROFF "queue=unknown-2000s"
+
+d="$(new_case queue-none)"; find "$d/run/vdh-queue/state" -delete
+expect "no report this boot, uptime 9000 -> unknown since boot, poweroff" "$d" POWEROFF "queue=unknown-9000s"
+
+d="$(new_case queue-other-boot)"; queue_report "$d" 8940 1 5 0 10 0 "aaaaaaaa-0000-4000-8000-000000000000"
+expect "report of another boot is ignored (unknown since boot)" "$d" POWEROFF "queue=unknown-9000s"
+
+d="$(new_case queue-garbage)"; printf 'boot_id=%s\nuptime=8940\nok=1\nwaiting=lots\n' "$BOOT" > "$d/run/vdh-queue/state"
+expect "malformed report -> unknown since boot" "$d" POWEROFF "queue=unknown-9000s"
+
+d="$(new_case queue-future)"; queue_report "$d" 9500 1 0 0 0 0
+expect "report from the future -> keep" "$d" KEEP "queue report in the future"
+
+d="$(new_case queue-symlink)"; find "$d/run/vdh-queue/state" -delete; ln -s /etc/passwd "$d/run/vdh-queue/state"
+expect "report is a symlink -> keep" "$d" KEEP "symlink in /run/vdh-queue"
+
+d="$(new_case queue-dir)"; find "$d/run/vdh-queue/state" -delete; mkdir "$d/run/vdh-queue/state"
+expect "report is a directory -> keep" "$d" KEEP "queue report is not a regular file"
 
 d="$(new_case prov-other-boot)"; prov_lock "$d" "boot_id=deadbeef\nsince=8970\n"
 expect "lock of another boot is never honoured -> poweroff" "$d" POWEROFF "provisioning=other-boot"
