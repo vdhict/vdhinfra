@@ -18,6 +18,8 @@
 #   L4 token never in argv (Argus C7): curl reads the header from a process-substitution fd.
 # Downloaded content is untrusted: never executed locally, only hashed, parsed (python -I, zipfile) and copied.
 # No rm / unlink / find -delete anywhere: leftovers (stage dirs, .old dirs, backups) are kept on purpose (AGR-121).
+# RUNBOOK: HA runs from the venv /config/.venv (VIRTUAL_ENV, PATH), root fs is read-only. The venv is rebuilt on every HA
+#   image change, so AFTER EVERY HA IMAGE BUMP redo the smartthings-local pre-install + RECORD readback (pin_dependency).
 set -Eeuo pipefail
 set -o noclobber
 
@@ -263,9 +265,9 @@ pin_dependency() { # Argus C1(b,c): reviewed wheel, hash-required, PyPI only; re
   python3 -I -c 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(z.read("smartthings_local-0.1.27.dist-info/RECORD").decode())' "$W/$STL_WHL" >| "$W/RECORD"
   req="/tmp/$CHG-req-$RUN_TS.txt"   # pod /tmp, not /config
   printf '%s --hash=sha256:%s\n' "$STL_PIN" "$STL_SHA" | KXI sh -c "set -C; cat > '$req'"
-  KX env -u UV_EXTRA_INDEX_URL -u PIP_EXTRA_INDEX_URL uv pip install --python /usr/local/bin/python3 --no-deps --require-hashes \
+  KX env -u UV_EXTRA_INDEX_URL -u PIP_EXTRA_INDEX_URL uv pip install --python /config/.venv/bin/python --no-deps --require-hashes \
     --index-url https://pypi.org/simple -r "$req" 2>&1 | sed 's/^/[C1 uv] /'
-  KXI python3 -I -c "$RECORD_PY" < "$W/RECORD" | sed 's/^/[C1 readback] /' || die "C1: installed smartthings-local != reviewed wheel"
+  KXI /config/.venv/bin/python -I -c "$RECORD_PY" < "$W/RECORD" | sed 's/^/[C1 readback] /' || die "C1: installed smartthings-local != reviewed wheel"
 }
 if [ "$MODE" = entries ]; then
   KX test -e "$CC/localthings" || die "localthings not installed (run --live first)"
