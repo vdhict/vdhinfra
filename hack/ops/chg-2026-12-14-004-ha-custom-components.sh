@@ -281,6 +281,7 @@ if [ "$MODE" = entries ]; then
   ST0="$(st_line "$EJ0")"; read -r STN0 STOK0 <<<"$(st_entities || echo "0 0")"
   log "smartthings before: entries=$ST0 entities=$STN0 usable=$STOK0"
   rc=0
+  trap '[ "${LT_PASS:-0}" = 1 ] || delete_lt_entries' EXIT   # Argus D1: any exit before PASS removes the entries
   add_entry washer "$WASHER_IP" "$WASHER_MAC" || rc=$?
   if [ "$rc" != 2 ]; then add_entry dryer "$DRYER_IP" "$DRYER_MAC" || rc=$?; fi   # certificate refused -> stop at once
   sleep 60
@@ -302,6 +303,7 @@ if [ "$MODE" = entries ]; then
     delete_lt_entries; sleep 10
     log "after entry rollback: localthings entries=$(lt_entry_ids "$(entries_json)" | grep -c . || true); smartthings=$(st_line "$(entries_json)")"
   fi
+  if [ "$rc" = 0 ]; then LT_PASS=1; fi   # D1: only a full pass (both loaded, no new error types, SmartThings unchanged) keeps them
   log "RESULT add-entries=$(case $rc in 0) echo PASS ;; 2) echo STOP-CERT-REFUSED ;; *) echo FAIL ;; esac) (no machine command sent; remote-start rewiring is a separate, approved step)"
   exit $rc
 fi
