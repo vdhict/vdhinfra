@@ -1,22 +1,141 @@
 #!/usr/bin/env bash
-# wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), night window 01:00-06:00 local.
+# wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
 # Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run                    preflight + baseline only, no writes
 #         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--window day|night] [--confirm-owner-home]
 #           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home AND the owner's
 #                          HA person entity = home (entity id from a private local file, never in
 #                          this repo), because a rollback without hands on the SLZB is not certain
 #           --window night start 01:00-05:00 local (only once a hands-free rollback is proven)
-# Flow (--go): window check -> preflight (versions, probe) -> baseline (device lines + reporting devices)
+# Flow (--go): window + owner check -> preflight (versions, radio auto-update off, firmware files pinned by
+#   SHA-256 + size, probe) -> baseline (device lines + reporting devices, 30 min)
 #   -> copy Z2M coordinator backup to the private backup dir -> VolSync zigbee2mqtt manual sync
 #   -> watchdog runbook.z2m_watchdog = alleen-melden (old value restored by the EXIT trap)
 #   -> SLZB-OS OTA (GET /api2?action=8&fwUrl=...) -> wait espRev == v3.4.7 -> check radio fw unchanged
-#   -> Z2M rollout restart -> 15 min canary -> GREEN: close | RED: rollback to v3.2.8 + Z2M restart.
+#   -> Z2M rollout restart -> 30 min canary
+#   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
+#   -> canary UNREADABLE (Loki/SLZB unreachable): stop, state unknown, NO downgrade (hands-on with the owner).
 # Logging: one opslog line per step (actor ha-engineer). No ntfy, no HA notification: no sound.
-# The ONLY device writes are the two OTA GETs (update, and on RED the downgrade). Never the "Zigbee restart"
-# button (CMD_ZB_RST): it reproduces the silent-radio fault (wq-420 research).
+# The ONLY device writes are the OTA GETs (update, and on a measured RED the downgrade). Never the "Zigbee
+# restart" button (CMD_ZB_RST): it reproduces the silent-radio fault (wq-420 research).
 # The rollback (downgrade to the unlisted v3.2.8 by URL) is NOT confirmed by SMLIGHT: see the chg record.
+# Argus review chg-2026-12-15-010: C1 pinned firmware, C2 baseline fail-closed, C3 unreadable != RED,
+# C4 rollback reads the version first, C5 header + aiops-mode read. Tests: hack/ops/wq-422-slzb-os-update.test.sh
 set -uo pipefail
 
+SLZB="http://slzb.vdh.lan"
+OS_NEW="v3.4.7";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin"
+OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin"
+# Pinned 2026-12-15 from two separate downloads each (identical); SMLIGHT publishes no hash manifest.
+SHA_NEW="7c36239a2ee86cd4855262eebbefef1efa4f1fbfd47ce7cd30dea54da96b55e6"; SIZE_NEW=2860752
+SHA_OLD="2d884f900650e681cab8b3a6fb898496741fd5a78d24fc9a1f65db1fce41a214"; SIZE_OLD=2654592
+ZB_FW="20260311"                                  # radio firmware must NOT change in this change
+NS=home-automation; DEPLOY=zigbee2mqtt
+PRIV="${HOME}/backups/vdhinfra-private-20261206/ops/evidence/wq-422"
+OPSLOG="${HOME}/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
+LOKI_PORT=13122
+CANARY_MIN=30                                     # canary and baseline window (Atlas 2026-12-15)
+MIN_BASE_LINES=200                                # 30 min norm is ~550; below = radio already silent
+MIN_BASE_DEV=5                                    # 30 min norm is ~11 reporting devices
+DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
+STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
+PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""
+
+# ================================================================ functions
+log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+die() { log "RED: $*"; exit 1; }
+isnum() { [[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
+int() { printf '%s' "${1%%.*}"; }
+ops() {  # ops <event> <json>
+  [ "$MODE" = "--go" ] || return 0
+  "$OPSLOG" change event "$CHG" "$1" --actor ha-engineer --payload-json "$2" >/dev/null 2>&1 || log "warn: opslog $1 not written"
+}
+slzb_param() { curl -s -m8 "$SLZB/api2?action=1&param=$1"; }
+
+loki_up() {   # (re)start the Loki port-forward until /ready answers; return 1 if it never does
+  curl -s -m3 "localhost:${LOKI_PORT}/ready" 2>/dev/null | grep -q ready && return 0
+  [ -n "$PF" ] && kill "$PF" 2>/dev/null
+  kubectl -n observability port-forward svc/loki ${LOKI_PORT}:3100 >/dev/null 2>&1 & PF=$!
+  for _ in $(seq 1 20); do curl -s -m2 "localhost:${LOKI_PORT}/ready" 2>/dev/null | grep -q ready && return 0; sleep 1; done
+  return 1
+}
+# Loki instant query. Prints the value, "0" for a successful EMPTY result (no matching lines), and NOTHING
+# when Loki is unreachable or answers an error: callers treat non-numeric as "unreadable", never as 0.
+lq() { curl -s -m30 -G "localhost:${LOKI_PORT}/loki/api/v1/query" --data-urlencode "query=$1" 2>/dev/null \
+         | jq -r 'if .status == "success" then (.data.result[0].value[1] // "0") else empty end' 2>/dev/null; }
+dev_lines() { lq "sum(count_over_time(${STREAM} ${DEV_FILTER} [${1}m]))"; }
+dev_count() { lq "count(sum by (t) (count_over_time(${STREAM} ${DEV_FILTER} | regexp \`topic .zigbee2mqtt/(?P<t>0x[0-9a-f]+)\` [${1}m])))"; }
+invalid()   { lq "sum(count_over_time(${STREAM} |= \`INVALID_PARAM\` [${1}m]))"; }
+
+fw_check() {  # fw_check <url> <sha256> <size> <dir>: download, compare size + SHA-256
+  local f="$4/$(basename "$1")" sz sh
+  curl -sf -m180 -o "$f" "$1" || { log "download failed: $1"; return 1; }
+  sz=$(wc -c < "$f" | tr -d ' '); sh=$(shasum -a 256 "$f" | cut -d' ' -f1)
+  [ "$sz" = "$3" ] && [ "$sh" = "$2" ] && return 0
+  log "firmware mismatch $(basename "$1"): size $sz (want $3) sha256 $sh (want $2)"; return 1
+}
+
+baseline_ok() {   # C2: both values readable, numeric and above the floor
+  isnum "$B_LINES" && isnum "$B_DEV" || { log "baseline unreadable (lines '$B_LINES', devices '$B_DEV')"; return 1; }
+  [ "$(int "$B_LINES")" -ge $MIN_BASE_LINES ] || { log "baseline lines $B_LINES < $MIN_BASE_LINES"; return 1; }
+  [ "$(int "$B_DEV")" -ge $MIN_BASE_DEV ] || { log "baseline devices $B_DEV < $MIN_BASE_DEV"; return 1; }
+}
+
+# canary_verdict: GREEN | RED | UNREADABLE from C_LINES C_DEV C_INV C_ZB vs B_LINES B_DEV (C3)
+canary_verdict() {
+  if ! isnum "$C_LINES" || ! isnum "$C_DEV" || ! isnum "$C_INV" || [ -z "${C_ZB:-}" ]; then echo UNREADABLE; return; fi
+  if [ "$(int "$C_LINES")" -ge $(( $(int "$B_LINES") * 8 / 10 )) ] && [ "$(int "$C_DEV")" -ge $(( $(int "$B_DEV") - 1 )) ] \
+     && [ "$(int "$C_INV")" = 0 ] && [ "$C_ZB" = "$ZB_FW" ]; then echo GREEN; else echo RED; fi
+}
+canary() {  # lines >= 80% of baseline, devices >= baseline - 1, no INVALID_PARAM, radio fw unchanged
+  sleep $((CANARY_MIN * 60))
+  loki_up || log "Loki port-forward not ready before the canary queries"
+  C_LINES=$(dev_lines $CANARY_MIN); C_DEV=$(dev_count $CANARY_MIN); C_INV=$(invalid $CANARY_MIN)
+  C_ZB=$(slzb_param zbRev)
+  log "canary: lines=${C_LINES:-?} (base $B_LINES) devices=${C_DEV:-?} (base $B_DEV) invalid=${C_INV:-?} radio=${C_ZB:-?}"
+  VERDICT=$(canary_verdict)
+}
+
+flash() {  # flash <url> <expected-version>
+  log "OTA -> $2"
+  curl -s -m20 -G "$SLZB/api2" --data-urlencode "action=8" --data-urlencode "fwUrl=$1" >/dev/null
+  sleep 60
+  for _ in $(seq 1 54); do                      # up to ~10 min
+    [ "$(slzb_param espRev)" = "$2" ] && return 0; sleep 10
+  done
+  return 1
+}
+z2m_restart() {
+  kubectl -n $NS rollout restart deploy/$DEPLOY >/dev/null && kubectl -n $NS rollout status deploy/$DEPLOY --timeout=300s >/dev/null
+}
+rollback() {  # C4: read the running version first; only a device that really runs v3.4.7 is downgraded
+  local cur; cur=$(slzb_param espRev)
+  log "== rollback ($1); SLZB-OS now '${cur:-unreachable}'"
+  case "$cur" in
+    "$OS_NEW") if flash "$URL_OLD" "$OS_OLD"; then RB="os $OS_OLD"; else RB="downgrade FAILED, SLZB not back on $OS_OLD"; fi ;;
+    "$OS_OLD") RB="update did not take, still $OS_OLD: no reflash" ;;
+    *)         RB="SLZB-OS unreadable ('${cur}'): NO blind OTA, hands-on check with the owner"
+               ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
+               die "$1 -> $RB" ;;
+  esac
+  z2m_restart && RB="$RB, z2m restarted" || RB="$RB, z2m restart FAILED"
+  ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
+  die "$1 -> $RB (check by hand with the owner; the watchdog mode is restored by the trap)"
+}
+cleanup() {
+  if [ "$WD_SET" = 1 ]; then
+    kubectl -n observability patch cm aiops-mode --type merge \
+      -p "{\"data\":{\"runbook.z2m_watchdog\":\"${OLD_WD}\"}}" >/dev/null 2>&1 \
+      && log "watchdog runbook.z2m_watchdog restored to ${OLD_WD}" \
+      || log "RED: could not restore runbook.z2m_watchdog to ${OLD_WD}: do it by hand"
+  fi
+  [ -n "$PF" ] && kill "$PF" 2>/dev/null
+  return 0
+}
+
+# Tests source this file with WQ422_LIB=1 to get the functions only.
+[ "${WQ422_LIB:-0}" = 1 ] && return 0
+
+# ================================================================ main
 MODE="${1:-}"; CHG="${2:-}"; WINDOW=day; OWNER_HOME=0
 shift $(( $# < 2 ? $# : 2 ))
 while [ $# -gt 0 ]; do
@@ -26,57 +145,18 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1"; exit 2 ;;
   esac
 done
-SLZB="http://slzb.vdh.lan"
-OS_NEW="v3.4.7";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin"
-OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin"
-ZB_FW="20260311"                                  # radio firmware must NOT change in this change
-NS=home-automation; DEPLOY=zigbee2mqtt
-PRIV="${HOME}/backups/vdhinfra-private-20261206/ops/evidence/wq-422"
-OPSLOG="${HOME}/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
-LOKI_PORT=13122
-CANARY_MIN=30                                     # canary and baseline window (Atlas 2026-12-15)
-DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
-STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
-
-eval "$(mise env -s bash 2>/dev/null)" 2>/dev/null || true
-TS=$(date -u +%Y%m%dT%H%M%SZ)
-log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
-die() { log "RED: $*"; exit 1; }
-ops() {  # ops <event> <json>
-  [ "$MODE" = "--go" ] || return 0
-  "$OPSLOG" change event "$CHG" "$1" --actor ha-engineer --payload-json "$2" >/dev/null 2>&1 || log "warn: opslog $1 not written"
-}
-slzb_param() { curl -s -m8 "$SLZB/api2?action=1&param=$1"; }
-
 case "$MODE" in
   --dry-run) ;;
   --go) [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]] || die "--go needs a chg id" ;;
   *) echo "usage: $0 --dry-run | --go <chg-id> [--window day|night] [--confirm-owner-home]"; exit 2 ;;
 esac
-
-# ---------------------------------------------------------------- Loki access (port-forward, killed on exit)
-kubectl -n observability port-forward svc/loki ${LOKI_PORT}:3100 >/dev/null 2>&1 & PF=$!
-OLD_WD=""; WD_SET=0
-cleanup() {
-  if [ "$WD_SET" = 1 ]; then
-    kubectl -n observability patch cm aiops-mode --type merge \
-      -p "{\"data\":{\"runbook.z2m_watchdog\":\"${OLD_WD}\"}}" >/dev/null 2>&1 \
-      && log "watchdog runbook.z2m_watchdog restored to ${OLD_WD}" \
-      || log "RED: could not restore runbook.z2m_watchdog to ${OLD_WD}: do it by hand"
-  fi
-  kill "$PF" 2>/dev/null
-}
+eval "$(mise env -s bash 2>/dev/null)" 2>/dev/null || true
+TS=$(date -u +%Y%m%dT%H%M%SZ)
 trap cleanup EXIT
-for _ in $(seq 1 15); do curl -s -m2 "localhost:${LOKI_PORT}/ready" | grep -q ready && break; sleep 1; done
-lq() { curl -s -m30 -G "localhost:${LOKI_PORT}/loki/api/v1/query" --data-urlencode "query=$1" \
-         | jq -r '.data.result[0].value[1] // "0"' 2>/dev/null; }
-dev_lines()   { lq "sum(count_over_time(${STREAM} ${DEV_FILTER} [${1}m]))"; }
-dev_count()   { lq "count(sum by (t) (count_over_time(${STREAM} ${DEV_FILTER} | regexp \`topic .zigbee2mqtt/(?P<t>0x[0-9a-f]+)\` [${1}m])))"; }
-invalid()     { lq "sum(count_over_time(${STREAM} |= \`INVALID_PARAM\` [${1}m]))"; }
+loki_up || die "Loki port-forward not ready"
 
-# ---------------------------------------------------------------- 0. window + preflight
-H=$(TZ=Europe/Amsterdam date +%H)
-H=${H#0}
+# ---------------------------------------------------------------- 0. window + owner + preflight
+H=$(TZ=Europe/Amsterdam date +%H); H=${H#0}
 if [ "$MODE" = "--go" ]; then
   case "$WINDOW" in
     day)   [ "$OWNER_HOME" = 1 ] || die "--window day needs --confirm-owner-home (rollback may need hands on the SLZB)"
@@ -102,23 +182,25 @@ log "preflight: SLZB-OS=$ESP radio=$ZB"
 [ "$ESP" = "$OS_OLD" ] || die "SLZB-OS is '$ESP', expected $OS_OLD"
 [ "$ZB" = "$ZB_FW" ] || die "radio fw is '$ZB', expected $ZB_FW"
 # Radio firmware auto-update must be OFF (Settings -> OTA -> "Zigbee automatic update enabled"), or the
-# new OS may flash new radio firmware on its own. Read-only: the OTA settings page carries the value in
+# new OS may flash new radio firmware on its own. Read-only: the OTA settings page carries the value in its
 # respValuesArr response HEADER (JSON); only the "enabled" key is extracted, nothing else is printed or stored.
 ZB_AUTO=$(curl -s -m10 -o /dev/null -D - "$SLZB/api2?action=0&page=7" | tr -d '\r' \
   | sed -n 's/^[Rr]esp[Vv]alues[Aa]rr: //p' | head -1 | jq -r 'if has("enabled") then (.enabled|tostring) else "missing" end' 2>/dev/null)
 log "radio auto-update enabled: ${ZB_AUTO:-unreadable}"
 [ "$ZB_AUTO" = "false" ] || die "SLZB 'Zigbee automatic update' is '${ZB_AUTO:-unreadable}', must be false (switch it off in the UI first)"
-for u in "$URL_NEW" "$URL_OLD"; do
-  curl -sfI -m15 "$u" >/dev/null || die "OTA file not reachable: $u"
-done
+# C1: both firmware files downloaded and compared against the pinned size + SHA-256, BEFORE any backup or write.
+FWDIR=$(mktemp -d "${TMPDIR:-/tmp}/wq422-fw.XXXXXX")
+fw_check "$URL_NEW" "$SHA_NEW" "$SIZE_NEW" "$FWDIR" || die "firmware $OS_NEW does not match the pinned hash/size"
+fw_check "$URL_OLD" "$SHA_OLD" "$SIZE_OLD" "$FWDIR" || die "firmware $OS_OLD does not match the pinned hash/size"
+log "firmware pinned: $OS_NEW + $OS_OLD size and SHA-256 match ($FWDIR)"
 PROBE=$(kubectl get --raw "/api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/query?query=min_over_time(probe_success%7Btarget_friendly%3D%22slzb-06%22%7D%5B15m%5D)" 2>/dev/null \
         | jq -r '.data.result[0].value[1] // "?"')
 [ "$PROBE" = "1" ] || die "blackbox probe slzb-06 not green for 15 min ($PROBE)"
 B_LINES=$(dev_lines $CANARY_MIN); B_DEV=$(dev_count $CANARY_MIN)
-log "baseline: device lines ${CANARY_MIN}m=$B_LINES, reporting devices ${CANARY_MIN}m=$B_DEV"
-[ "${B_LINES%.*}" -ge 200 ] || die "baseline already low ($B_LINES lines/${CANARY_MIN}m): radio silent? fix first, do not update"
+log "baseline: device lines ${CANARY_MIN}m=${B_LINES:-unreadable}, reporting devices ${CANARY_MIN}m=${B_DEV:-unreadable}"
+baseline_ok || die "baseline not usable: radio silent or Loki unreadable; fix first, do not update"
 if [ "$MODE" = "--dry-run" ]; then log "RESULT dry-run GREEN (no writes)"; exit 0; fi
-ops executed "{\"step\":\"preflight\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"window\":\"$WINDOW\",\"owner_home_confirmed\":$OWNER_HOME,\"baseline_lines_30m\":$B_LINES,\"baseline_devices_30m\":$B_DEV}"
+ops executed "{\"step\":\"preflight\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"firmware_pinned\":true,\"window\":\"$WINDOW\",\"owner_home_confirmed\":$OWNER_HOME,\"baseline_lines_30m\":$B_LINES,\"baseline_devices_30m\":$B_DEV}"
 
 # ---------------------------------------------------------------- 1. backups
 install -d -m 700 "$PRIV"
@@ -138,7 +220,9 @@ log "backups: coordinator_backup $BK_SIZE bytes (private dir), VolSync $MID Succ
 ops executed "{\"step\":\"backup\",\"coordinator_backup_bytes\":$BK_SIZE,\"volsync\":\"$MID Successful\"}"
 
 # ---------------------------------------------------------------- 2. watchdog report-only during the window
-OLD_WD=$(kubectl -n observability get cm aiops-mode -o jsonpath='{.data.runbook\.z2m_watchdog}')
+# C5: a failed read stops here (nothing changed yet); an absent key means "aan" (z2m_watchdog.py default).
+OLD_WD=$(kubectl -n observability get cm aiops-mode -o jsonpath='{.data.runbook\.z2m_watchdog}') \
+  || die "could not read ConfigMap aiops-mode"
 OLD_WD=${OLD_WD:-aan}
 kubectl -n observability patch cm aiops-mode --type merge -p '{"data":{"runbook.z2m_watchdog":"alleen-melden"}}' >/dev/null \
   || die "could not set watchdog to alleen-melden"
@@ -146,42 +230,17 @@ WD_SET=1
 [ "$(kubectl -n observability get cm aiops-mode -o jsonpath='{.data.runbook\.z2m_watchdog}')" = alleen-melden ] || die "watchdog readback"
 ops executed "{\"step\":\"watchdog\",\"runbook.z2m_watchdog\":\"alleen-melden\",\"restore_to\":\"$OLD_WD\"}"
 
-# ---------------------------------------------------------------- helpers for flash + canary
-flash() {  # flash <url> <expected-version>
-  log "OTA -> $2"
-  curl -s -m20 -G "$SLZB/api2" --data-urlencode "action=8" --data-urlencode "fwUrl=$1" >/dev/null
-  sleep 60
-  for _ in $(seq 1 54); do                      # up to ~10 min
-    [ "$(slzb_param espRev)" = "$2" ] && return 0; sleep 10
-  done
-  return 1
-}
-z2m_restart() {
-  kubectl -n $NS rollout restart deploy/$DEPLOY >/dev/null && kubectl -n $NS rollout status deploy/$DEPLOY --timeout=300s >/dev/null
-}
-canary() {  # GREEN if, over the CANARY_MIN min after the Z2M restart: lines >= 80% of the baseline rate,
-            # reporting devices >= baseline - 1, no INVALID_PARAM, radio fw unchanged (Atlas 2026-12-15)
-  sleep $((CANARY_MIN * 60))
-  C_LINES=$(dev_lines $CANARY_MIN); C_DEV=$(dev_count $CANARY_MIN); C_INV=$(invalid $CANARY_MIN)
-  C_ZB=$(slzb_param zbRev)
-  log "canary: lines=$C_LINES (base $B_LINES) devices=$C_DEV (base $B_DEV) invalid=$C_INV radio=$C_ZB"
-  [ "${C_LINES%.*}" -ge $(( ${B_LINES%.*} * 8 / 10 )) ] && [ "${C_DEV%.*}" -ge $(( ${B_DEV%.*} - 1 )) ] \
-    && [ "${C_INV%.*}" = 0 ] && [ "$C_ZB" = "$ZB_FW" ]
-}
-rollback() {
-  log "== rollback to $OS_OLD"
-  if flash "$URL_OLD" "$OS_OLD"; then RB="os $OS_OLD"; else RB="downgrade FAILED, SLZB not back on $OS_OLD"; fi
-  z2m_restart && RB="$RB, z2m restarted" || RB="$RB, z2m restart FAILED"
-  ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
-  die "$1 -> $RB (morning: check by hand; the watchdog mode is restored by the trap)"
-}
-
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
-ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\"}"
+ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
 flash "$URL_NEW" "$OS_NEW" || rollback "SLZB not back on $OS_NEW within 10 min"
 [ "$(slzb_param zbRev)" = "$ZB_FW" ] || rollback "radio firmware changed during the OS update"
 z2m_restart || rollback "Z2M rollout after update failed"
 ops executed "{\"step\":\"z2m_restart\",\"os\":\"$OS_NEW\"}"
-canary || rollback "canary RED (lines $C_LINES/$B_LINES, devices $C_DEV/$B_DEV, invalid $C_INV)"
-ops validated "{\"status\":\"pass\",\"os\":\"$OS_NEW\",\"radio\":\"$ZB_FW\",\"canary\":{\"lines_30m\":$C_LINES,\"baseline_lines_30m\":$B_LINES,\"devices\":$C_DEV,\"baseline_devices\":$B_DEV,\"invalid_param\":0}}"
-log "RESULT GREEN: SLZB-OS $OS_NEW, Z2M healthy; watchdog mode restored by the trap"
+canary
+case "$VERDICT" in
+  GREEN) ops validated "{\"status\":\"pass\",\"os\":\"$OS_NEW\",\"radio\":\"$ZB_FW\",\"canary\":{\"lines_30m\":$C_LINES,\"baseline_lines_30m\":$B_LINES,\"devices\":$C_DEV,\"baseline_devices\":$B_DEV,\"invalid_param\":0}}"
+         log "RESULT GREEN: SLZB-OS $OS_NEW, Z2M healthy; watchdog mode restored by the trap" ;;
+  RED)   rollback "canary RED (lines $C_LINES/$B_LINES, devices $C_DEV/$B_DEV, invalid $C_INV, radio $C_ZB)" ;;
+  *)     ops executed "{\"step\":\"canary\",\"status\":\"unknown\",\"why\":\"canary unreadable (Loki or SLZB not reachable)\",\"rollback\":\"none\"}"
+         die "canary UNREADABLE: state unknown, NO downgrade; check by hand with the owner" ;;
+esac
