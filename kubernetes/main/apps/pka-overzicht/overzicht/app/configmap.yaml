@@ -4,7 +4,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: sander-overzicht
-  namespace: mypka
+  namespace: pka-overzicht
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
 data:
@@ -35,12 +35,12 @@ data:
 # The page. Flux creates it ONCE with a placeholder (ssa: IfNotPresent) and never overwrites it afterwards, so the
 # Mini's patches survive every reconcile. Keys: overzicht.html (the page, counts-only for tier-a/b/untiered, term
 # filtered and gated on the Mini) and generated (UTC ISO timestamp of the run; "never" = placeholder).
-# Note for review: the mypka tenant SA can read ConfigMaps in mypka, so it can read this page (counts-only content).
+# In pka-overzicht the mypka tenant has no rights, so it cannot read or change the page (Argus C1).
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: sander-overzicht-page
-  namespace: mypka
+  namespace: pka-overzicht
   annotations:
     kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
     kustomize.toolkit.fluxcd.io/substitute: disabled

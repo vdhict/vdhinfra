@@ -8,9 +8,9 @@
 # 2 gate      our own check over the HTML: client_filter hits 0 (keyed v2 list) and family-term hits 0 (markers
 #             stripped, owner word allowed) via hack/ops/chg-2026-12-15-008-page-gate.py. Any hit or gate error:
 #             STOP, nothing leaves the Mini.
-# 3 scope     the kubeconfig must be the narrow writer: can patch configmap/sander-overzicht-page in mypka, can NOT
-#             create configmaps, get secrets, or list anything. A broader identity (e.g. admin) is refused.
-# 4 patch     merge patch {data: {overzicht.html, generated}} on mypka/sander-overzicht-page, then read back
+# 3 scope     the kubeconfig must be the narrow writer: can patch configmap/sander-overzicht-page in pka-overzicht,
+#             can NOT update it, create configmaps, get secrets, list anything, or touch mypka. Broader = refused.
+# 4 patch     merge patch {data: {overzicht.html, generated}} on pka-overzicht/sander-overzicht-page, then read back
 #             `generated`; only an equal readback counts as success.
 # 5 health    ~/.local/state/pka-overzicht/health.json {last_success, consecutive_failures} for pka-heartbeat-check
 #             (wires.conf line Sanders-Mini|sander-overzicht|7200|jsonfield:...:last_success = "page older than 2 h").
@@ -61,8 +61,8 @@ echo "overzicht: gate $counts"
 [ -f "$KCFG" ] || stop "no writer kubeconfig (token not issued yet)"
 [ "$(stat -f %Lp "$KCFG")" = "600" ] || stop "kubeconfig not 0600"
 k() { "$KUBECTL" --kubeconfig "$KCFG" --request-timeout=20s "$@"; }
-[ "$(k auth can-i patch configmap/sander-overzicht-page -n mypka 2>/dev/null)" = "yes" ] || stop "writer cannot patch the page"
-for probe in "create configmaps -n mypka" "get secrets -n mypka" "list configmaps -n mypka" "get pods -n kube-system"; do
+[ "$(k auth can-i patch configmap/sander-overzicht-page -n pka-overzicht 2>/dev/null)" = "yes" ] || stop "writer cannot patch the page"
+for probe in "update configmap/sander-overzicht-page -n pka-overzicht" "create configmaps -n pka-overzicht" "list configmaps -n pka-overzicht" "get secrets -n pka-overzicht" "get configmaps -n mypka" "get pods -n kube-system"; do
   # shellcheck disable=SC2086
   [ "$(k auth can-i $probe 2>/dev/null)" = "no" ] || stop "kubeconfig broader than the writer ($probe)"
 done
@@ -76,7 +76,7 @@ body = open(page, encoding="utf-8").read()
 if len(body.encode()) > 900_000: sys.exit("page too large for a ConfigMap")
 t = out + ".tmp"; open(t, "w").write(json.dumps({"data": {"overzicht.html": body, "generated": ts}})); os.chmod(t, 0o600); os.replace(t, out)
 PYEOF
-k -n mypka patch configmap sander-overzicht-page --type merge --patch-file "$STATE/patch.json" >/dev/null || stop "patch refused"
-[ "$(k -n mypka get configmap sander-overzicht-page -o jsonpath='{.data.generated}')" = "$TS" ] || stop "readback mismatch"
+k -n pka-overzicht patch configmap sander-overzicht-page --type merge --patch-file "$STATE/patch.json" >/dev/null || stop "patch refused"
+[ "$(k -n pka-overzicht get configmap sander-overzicht-page -o jsonpath='{.data.generated}')" = "$TS" ] || stop "readback mismatch"
 health ok
 echo "overzicht: published generated=$TS bytes=$(wc -c < "$PAGE" | tr -d ' ')"

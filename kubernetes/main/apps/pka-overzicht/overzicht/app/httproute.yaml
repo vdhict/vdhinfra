@@ -1,13 +1,15 @@
 ---
 # envoy-internal only (LAN + WireGuard/Headscale), never envoy-external, no public DNS record (controller: none;
-# external-dns-unifi writes the LAN record). Host mypka-overzicht, not overzicht: VAP mypka-tenant-httproutes
-# allows only mypka-<name> directly under the domain in this namespace. No filters (VAP). Authelia: securitypolicy.yaml.
+# external-dns-unifi writes the LAN record). Host overzicht-sander: never claimable by the mypka tenant (its VAP
+# accepts only mypka-<name>, and the tenant has no rights in this namespace). Authelia: securitypolicy.yaml.
+# Cookie and Authorization are removed before nginx (Argus C1, inc-2026-12-15-038): route filters run in the
+# router after ext_authz, so Authelia still sees the session; nginx needs neither header.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.networking.k8s.io/httproute_v1.json
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: sander-overzicht
-  namespace: mypka
+  namespace: pka-overzicht
   annotations:
     external-dns.alpha.kubernetes.io/controller: none
 spec:
@@ -18,9 +20,13 @@ spec:
       namespace: network
       sectionName: https
   hostnames:
-    - mypka-overzicht.${SECRET_DOMAIN}
+    - overzicht-sander.${SECRET_DOMAIN}
   rules:
     - matches:
         - path: {type: PathPrefix, value: /}
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Cookie, Authorization]
       backendRefs:
         - {name: sander-overzicht, port: 80}

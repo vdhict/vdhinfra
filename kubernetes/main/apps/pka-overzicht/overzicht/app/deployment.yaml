@@ -7,7 +7,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: sander-overzicht
-  namespace: mypka
+  namespace: pka-overzicht
   labels: {app.kubernetes.io/name: sander-overzicht}
 spec:
   replicas: 1

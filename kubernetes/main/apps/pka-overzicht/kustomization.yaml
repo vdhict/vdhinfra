@@ -1,0 +1,10 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Platform namespaces for Sander's overview page (wq-395, tsk-2026-12-12-202, chg-2026-12-15-008; Argus C1
+# 2026-12-15): pka-overzicht serves the page, pka-writers holds the Mini's writer identity. The mypka tenant has no
+# rights in either (its RoleBinding is in mypka only). Picked up by the cluster-apps directory scan.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./overzicht/install.yaml

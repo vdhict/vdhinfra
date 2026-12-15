@@ -89,13 +89,13 @@ access_control:
         - mypka-teamregie.${SECRET_DOMAIN}
       policy: deny
     # Sander's overview page (chg-2026-12-15-008, wq-395): owner only, same group and
-    # order rule as teamregie (SecurityPolicy mypka/sander-overzicht-authelia).
+    # order rule as teamregie (SecurityPolicy pka-overzicht/sander-overzicht-authelia).
     - domain:
-        - mypka-overzicht.${SECRET_DOMAIN}
+        - overzicht-sander.${SECRET_DOMAIN}
       policy: two_factor
       subject: [group:teamregie]
     - domain:
-        - mypka-overzicht.${SECRET_DOMAIN}
+        - overzicht-sander.${SECRET_DOMAIN}
       policy: deny
     # One factor auth for LAN
     - domain:

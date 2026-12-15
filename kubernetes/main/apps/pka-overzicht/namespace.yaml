@@ -1,0 +1,29 @@
+---
+# Serving stack of the overview page: nginx + the page ConfigMap. Platform-only; prune disabled on the namespace
+# (estate pattern), rollback removes it by hand as a recorded step.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/namespace_v1.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pka-overzicht
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    vdhinfra.io/boundary: platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# The Mini's writer identity. Nothing runs here (quota pods 0, in overzicht/app/writer.yaml).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/namespace_v1.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pka-writers
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    vdhinfra.io/boundary: platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

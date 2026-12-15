@@ -1,15 +1,5 @@
 ---
-# The Mini's writer identity (Larry 095327). Its own namespace, outside the tenant's reach and outside mypka
-# (the mypka guardrail VAP refuses service-account-token Secrets there). Nothing runs here: pods quota 0.
-# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/namespace_v1.json
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: pka-writers
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
-    pod-security.kubernetes.io/warn: restricted
----
+# The Mini's writer identity (Larry 095327, Argus C2/C3). Nothing runs in pka-writers.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/resourcequota_v1.json
 apiVersion: v1
 kind: ResourceQuota
@@ -21,8 +11,13 @@ spec:
     pods: "0"
     services: "0"
     persistentvolumeclaims: "0"
+    secrets: "0"             # no service-account-token Secret can exist here: the token is a bound TokenRequest
     configmaps: "1"          # kube-root-ca.crt only
 ---
+# Token (Argus C3, after Sander's yes only): bound TokenRequest, 90 days, minted by
+# hack/ops/overzicht/issue-writer-token.sh straight into ~/.config/pka-overzicht/kubeconfig (0600) on the Mini,
+# never printed; registered in observability/aiops-token-expiry (warning 14 d). Rotate: rerun the script.
+# Revoke: delete this ServiceAccount; Flux recreates it with a new UID, which voids every earlier token.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/serviceaccount_v1.json
 apiVersion: v1
 kind: ServiceAccount
@@ -30,30 +25,27 @@ metadata:
   name: overzicht-writer
   namespace: pka-writers
 automountServiceAccountToken: false
-# NO token Secret in this change. After Sander's yes, a separate change adds a kubernetes.io/service-account-token
-# Secret for this SA (or a bounded TokenRequest), records it in the token register (observability/aiops-token-expiry),
-# and the Mini kubeconfig ~/.config/pka-overzicht/kubeconfig (0600) is built from it.
 ---
-# The writer's ONLY right: get, patch, update on the ONE ConfigMap sander-overzicht-page. No create (cannot be
-# name-restricted; Flux creates the object), no list/watch, no delete. Same shape as teamregie-flows-writer.
+# The writer's ONLY right: get and patch on the ONE ConfigMap sander-overzicht-page (Argus C2: no update; the
+# Mini uses a merge patch). No create (cannot be name-restricted; Flux creates the object), no list/watch/delete.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/rbac.authorization.k8s.io/role_v1.json
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: overzicht-writer
-  namespace: mypka
+  namespace: pka-overzicht
 rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     resourceNames: ["sander-overzicht-page"]
-    verbs: ["get", "patch", "update"]
+    verbs: ["get", "patch"]
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/rbac.authorization.k8s.io/rolebinding_v1.json
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: overzicht-writer
-  namespace: mypka
+  namespace: pka-overzicht
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

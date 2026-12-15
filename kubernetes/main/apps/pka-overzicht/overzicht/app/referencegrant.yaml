@@ -1,0 +1,17 @@
+---
+# Lets SecurityPolicies in pka-overzicht (only those) reference the Authelia Service in security.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.networking.k8s.io/referencegrant_v1beta1.json
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pka-overzicht-to-authelia
+  namespace: security
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: pka-overzicht
+  to:
+    - group: ""
+      kind: Service
+      name: authelia

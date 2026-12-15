@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Sander's overview page (wq-395, tsk-2026-12-12-202, chg-2026-12-15-008; route agreed Larry 095327; Argus C1-C4).
+# Generated and gated on the Mini (vault there; sander-open e5b59f9 term filter + our page gate), written into ONE
+# ConfigMap (pka-overzicht/sander-overzicht-page) by ServiceAccount pka-writers/overzicht-writer, whose only right
+# is get/patch on that ConfigMap. The cluster holds no vault key and runs no generator. nginx-unprivileged
+# (read-only root, no egress) serves the one key at https://overzicht-sander.<domain> via envoy-internal behind
+# Authelia two_factor (owner only); Cookie and Authorization are stripped before nginx.
+# NOT here on purpose: the writer's token (bound TokenRequest, 90 d, issued after Sander's yes; Argus C3).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      vdhinfra.io/boundary: platform
+    includeSelectors: false
+    includeTemplates: false
+resources:
+  - ./writer.yaml
+  - ./configmap.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+  - ./networkpolicy.yaml
+  - ./httproute.yaml
+  - ./securitypolicy.yaml
+  - ./referencegrant.yaml

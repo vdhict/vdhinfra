@@ -1,12 +1,11 @@
 ---
-# In: envoy-internal on 8080 only. Out: nothing (no egress rule: this policy plus the platform default deny and
-# the egress boundary leave only the namespace-wide DNS allow; nginx needs no network out).
+# In: envoy-internal on 8080 only. Out: nothing (egressDeny all; nginx needs no network out, not even DNS).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: sander-overzicht
-  namespace: mypka
+  namespace: pka-overzicht
 spec:
   description: "sander-overzicht: in from envoy-internal :8080 only; no egress."
   endpointSelector:
