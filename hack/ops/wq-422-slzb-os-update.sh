@@ -2,8 +2,9 @@
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), night window 01:00-06:00 local.
 # Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run                    preflight + baseline only, no writes
 #         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--window day|night] [--confirm-owner-home]
-#           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home, because a
-#                          rollback without hands on the SLZB is not certain (Atlas 2026-12-15)
+#           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home AND the owner's
+#                          HA person entity = home (entity id from a private local file, never in
+#                          this repo), because a rollback without hands on the SLZB is not certain
 #           --window night start 01:00-05:00 local (only once a hands-free rollback is proven)
 # Flow (--go): window check -> preflight (versions, probe) -> baseline (device lines + reporting devices)
 #   -> copy Z2M coordinator backup to the private backup dir -> VolSync zigbee2mqtt manual sync
@@ -83,6 +84,18 @@ if [ "$MODE" = "--go" ]; then
     night) { [ "$H" -ge 1 ] && [ "$H" -lt 5 ]; } || die "outside 01:00-05:00 local night start window (now ${H}h)" ;;
     *)     die "--window must be day or night" ;;
   esac
+fi
+# Owner at home (Larry 095327, AGR-137): the owner's HA person entity must be "home" at start.
+# The entity id is NOT in this public repo: it is read from a private local file. Read-only HA API.
+OWNER_FILE="${OWNER_PERSON_FILE:-$HOME/.config/vdhinfra/owner-person-entity}"
+HACLI="${HOME}/Code/homelab-migration/ha-cli.sh"
+OWNER_ENT=$(head -1 "$OWNER_FILE" 2>/dev/null | tr -d '[:space:]')
+[[ "$OWNER_ENT" =~ ^person\.[a-z0-9_]+$ ]] || die "owner person entity missing or malformed in $OWNER_FILE"
+OWNER_STATE=$("$HACLI" state "$OWNER_ENT" 2>/dev/null | sed -E 's/^[^=]*= ([^ ]+).*/\1/')
+OWNER_AT_HOME=no; [ "$OWNER_STATE" = home ] && OWNER_AT_HOME=yes   # never log the zone name (privacy)
+log "owner at home per HA: $OWNER_AT_HOME"
+if [ "$MODE" = "--go" ] && [ "$WINDOW" = day ] && [ "$OWNER_STATE" != home ]; then
+  die "owner not home per HA: stop, fallback moment per the chg record"
 fi
 ESP=$(slzb_param espRev); ZB=$(slzb_param zbRev)
 log "preflight: SLZB-OS=$ESP radio=$ZB"
