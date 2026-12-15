@@ -1,0 +1,31 @@
+---
+# Two hosts, same backend. cookie-selftest gets the gateway default (authelia_session removed);
+# cookie-selftest-keep carries the route-level override (policies.yaml), exactly like the Authelia portal.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cookie-selftest
+  namespace: gateway-selftest
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: envoy-internal, namespace: network, sectionName: https}
+  hostnames: ["cookie-selftest.${SECRET_DOMAIN}"]
+  rules:
+    - backendRefs: [{name: cookie-echo, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cookie-selftest-keep
+  namespace: gateway-selftest
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: envoy-internal, namespace: network, sectionName: https}
+  hostnames: ["cookie-selftest-keep.${SECRET_DOMAIN}"]
+  rules:
+    - backendRefs: [{name: cookie-echo, port: 80}]

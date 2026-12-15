@@ -1,0 +1,108 @@
+---
+# nginx answers only "authelia_session=present|absent selftest=<value of the selftest cookie>": never the value of
+# authelia_session or any other cookie, and no access log. A browser that wanders here learns nothing new.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cookie-echo
+  namespace: gateway-selftest
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  default.conf: |
+    map $cookie_authelia_session $as_state { "" absent; default present; }
+    map $cookie_selftest $st_value { "~^[A-Za-z0-9_-]{1,32}$" $cookie_selftest; default "-"; }
+    server {
+      listen 8080;
+      server_tokens off;
+      access_log off;
+      location = / {
+        default_type text/plain;
+        add_header Cache-Control "no-store" always;
+        return 200 "authelia_session=$as_state selftest=$st_value\n";
+      }
+      location = /healthz { default_type text/plain; return 200 "ok\n"; }
+      location / { return 404; }
+    }
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/apps/deployment_v1.json
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cookie-echo
+  namespace: gateway-selftest
+  labels: {app.kubernetes.io/name: cookie-echo}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels: {app.kubernetes.io/name: cookie-echo}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cookie-echo}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: echo
+          image: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - {name: http, containerPort: 8080, protocol: TCP}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: conf
+          configMap: {name: cookie-echo}
+        - name: tmp
+          emptyDir: {sizeLimit: 8Mi}
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/service_v1.json
+apiVersion: v1
+kind: Service
+metadata:
+  name: cookie-echo
+  namespace: gateway-selftest
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: cookie-echo}
+  ports:
+    - {name: http, port: 80, targetPort: 8080, protocol: TCP}
+---
+# In: envoy-internal on 8080 only. Out: nothing.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cookie-echo
+  namespace: gateway-selftest
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: cookie-echo}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+  egressDeny:
+    - toEntities: [all]
