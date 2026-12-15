@@ -349,7 +349,8 @@ spec:
             # Container name is the Loki stream selector of the watchdog rules
             # ({namespace="observability", container="z2m-watchdog"}).
             - name: z2m-watchdog
-              image: ghcr.io/vdhict/cluster-health:sha-de00b79
+              # Pinned by digest (Argus C2): this pod holds a Deployment patch token.
+              image: ghcr.io/vdhict/cluster-health:sha-de00b79@sha256:21a040e48306568e801020e508d15c24c57eca5a7e9f0e28a5a62682a71084c5
               imagePullPolicy: IfNotPresent
               command: ["python3", "/scripts/z2m_watchdog.py"]
               env:

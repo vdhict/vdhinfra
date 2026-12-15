@@ -28,5 +28,6 @@ data:
   runbook.crashloop_restart: aan
   # wq-393: read by the z2m watchdog (CronJob health-z2m-watchdog), not by
   # triage. IfNotPresent: the live ConfigMap does NOT get this key from Git;
-  # absent means "aan" (follows mode). Add it by hand to switch the watchdog.
-  runbook.z2m_watchdog: aan
+  # it was set live by kubectl patch (chg-2026-12-15-006, Argus C1). Default
+  # report-only; "aan" only after 24 h of runs without a false restart_dry.
+  runbook.z2m_watchdog: alleen-melden
