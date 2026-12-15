@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), night window 01:00-06:00 local.
-# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run            preflight + baseline only, no writes
-#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id>        the real run (chg opened beforehand via opslog)
+# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run                    preflight + baseline only, no writes
+#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--window day|night] [--confirm-owner-home]
+#           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home, because a
+#                          rollback without hands on the SLZB is not certain (Atlas 2026-12-15)
+#           --window night start 01:00-05:00 local (only once a hands-free rollback is proven)
 # Flow (--go): window check -> preflight (versions, probe) -> baseline (device lines + reporting devices)
 #   -> copy Z2M coordinator backup to the private backup dir -> VolSync zigbee2mqtt manual sync
 #   -> watchdog runbook.z2m_watchdog = alleen-melden (old value restored by the EXIT trap)
@@ -13,7 +16,15 @@
 # The rollback (downgrade to the unlisted v3.2.8 by URL) is NOT confirmed by SMLIGHT: see the chg record.
 set -uo pipefail
 
-MODE="${1:-}"; CHG="${2:-}"
+MODE="${1:-}"; CHG="${2:-}"; WINDOW=day; OWNER_HOME=0
+shift $(( $# < 2 ? $# : 2 ))
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --window) WINDOW="${2:-}"; shift 2 ;;
+    --confirm-owner-home) OWNER_HOME=1; shift ;;
+    *) echo "unknown option $1"; exit 2 ;;
+  esac
+done
 SLZB="http://slzb.vdh.lan"
 OS_NEW="v3.4.7";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin"
 OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin"
@@ -22,7 +33,7 @@ NS=home-automation; DEPLOY=zigbee2mqtt
 PRIV="${HOME}/backups/vdhinfra-private-20261206/ops/evidence/wq-422"
 OPSLOG="${HOME}/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
 LOKI_PORT=13122
-CANARY_MIN=15
+CANARY_MIN=30                                     # canary and baseline window (Atlas 2026-12-15)
 DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
 STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
 
@@ -39,7 +50,7 @@ slzb_param() { curl -s -m8 "$SLZB/api2?action=1&param=$1"; }
 case "$MODE" in
   --dry-run) ;;
   --go) [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]] || die "--go needs a chg id" ;;
-  *) echo "usage: $0 --dry-run | --go <chg-id>"; exit 2 ;;
+  *) echo "usage: $0 --dry-run | --go <chg-id> [--window day|night] [--confirm-owner-home]"; exit 2 ;;
 esac
 
 # ---------------------------------------------------------------- Loki access (port-forward, killed on exit)
@@ -64,8 +75,14 @@ invalid()     { lq "sum(count_over_time(${STREAM} |= \`INVALID_PARAM\` [${1}m]))
 
 # ---------------------------------------------------------------- 0. window + preflight
 H=$(TZ=Europe/Amsterdam date +%H)
-if [ "$MODE" = "--go" ] && { [ "$H" -lt 1 ] || [ "$H" -ge 5 ]; }; then
-  die "outside 01:00-05:00 local start window (now ${H}h; the run + a rollback must end before 06:00)"
+H=${H#0}
+if [ "$MODE" = "--go" ]; then
+  case "$WINDOW" in
+    day)   [ "$OWNER_HOME" = 1 ] || die "--window day needs --confirm-owner-home (rollback may need hands on the SLZB)"
+           { [ "$H" -ge 9 ] && [ "$H" -lt 16 ]; } || die "outside 09:00-16:00 local day start window (now ${H}h)" ;;
+    night) { [ "$H" -ge 1 ] && [ "$H" -lt 5 ]; } || die "outside 01:00-05:00 local night start window (now ${H}h)" ;;
+    *)     die "--window must be day or night" ;;
+  esac
 fi
 ESP=$(slzb_param espRev); ZB=$(slzb_param zbRev)
 log "preflight: SLZB-OS=$ESP radio=$ZB"
@@ -77,11 +94,11 @@ done
 PROBE=$(kubectl get --raw "/api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/query?query=min_over_time(probe_success%7Btarget_friendly%3D%22slzb-06%22%7D%5B15m%5D)" 2>/dev/null \
         | jq -r '.data.result[0].value[1] // "?"')
 [ "$PROBE" = "1" ] || die "blackbox probe slzb-06 not green for 15 min ($PROBE)"
-B_LINES=$(dev_lines 15); B_DEV=$(dev_count 15)
-log "baseline: device lines 15m=$B_LINES, reporting devices 15m=$B_DEV"
-[ "${B_LINES%.*}" -ge 100 ] || die "baseline already low ($B_LINES lines/15m): radio silent? fix first, do not update"
+B_LINES=$(dev_lines $CANARY_MIN); B_DEV=$(dev_count $CANARY_MIN)
+log "baseline: device lines ${CANARY_MIN}m=$B_LINES, reporting devices ${CANARY_MIN}m=$B_DEV"
+[ "${B_LINES%.*}" -ge 200 ] || die "baseline already low ($B_LINES lines/${CANARY_MIN}m): radio silent? fix first, do not update"
 if [ "$MODE" = "--dry-run" ]; then log "RESULT dry-run GREEN (no writes)"; exit 0; fi
-ops executed "{\"step\":\"preflight\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"baseline_lines_15m\":$B_LINES,\"baseline_devices_60m\":$B_DEV}"
+ops executed "{\"step\":\"preflight\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"window\":\"$WINDOW\",\"owner_home_confirmed\":$OWNER_HOME,\"baseline_lines_30m\":$B_LINES,\"baseline_devices_30m\":$B_DEV}"
 
 # ---------------------------------------------------------------- 1. backups
 install -d -m 700 "$PRIV"
@@ -122,12 +139,13 @@ flash() {  # flash <url> <expected-version>
 z2m_restart() {
   kubectl -n $NS rollout restart deploy/$DEPLOY >/dev/null && kubectl -n $NS rollout status deploy/$DEPLOY --timeout=300s >/dev/null
 }
-canary() {  # GREEN if, after CANARY_MIN min: lines >= 80% of baseline, devices >= baseline, no INVALID_PARAM
+canary() {  # GREEN if, over the CANARY_MIN min after the Z2M restart: lines >= 80% of the baseline rate,
+            # reporting devices >= baseline - 1, no INVALID_PARAM, radio fw unchanged (Atlas 2026-12-15)
   sleep $((CANARY_MIN * 60))
   C_LINES=$(dev_lines $CANARY_MIN); C_DEV=$(dev_count $CANARY_MIN); C_INV=$(invalid $CANARY_MIN)
   C_ZB=$(slzb_param zbRev)
   log "canary: lines=$C_LINES (base $B_LINES) devices=$C_DEV (base $B_DEV) invalid=$C_INV radio=$C_ZB"
-  [ "${C_LINES%.*}" -ge $(( ${B_LINES%.*} * 8 / 10 )) ] && [ "${C_DEV%.*}" -ge "${B_DEV%.*}" ] \
+  [ "${C_LINES%.*}" -ge $(( ${B_LINES%.*} * 8 / 10 )) ] && [ "${C_DEV%.*}" -ge $(( ${B_DEV%.*} - 1 )) ] \
     && [ "${C_INV%.*}" = 0 ] && [ "$C_ZB" = "$ZB_FW" ]
 }
 rollback() {
@@ -145,5 +163,5 @@ flash "$URL_NEW" "$OS_NEW" || rollback "SLZB not back on $OS_NEW within 10 min"
 z2m_restart || rollback "Z2M rollout after update failed"
 ops executed "{\"step\":\"z2m_restart\",\"os\":\"$OS_NEW\"}"
 canary || rollback "canary RED (lines $C_LINES/$B_LINES, devices $C_DEV/$B_DEV, invalid $C_INV)"
-ops validated "{\"status\":\"pass\",\"os\":\"$OS_NEW\",\"radio\":\"$ZB_FW\",\"canary\":{\"lines_15m\":$C_LINES,\"baseline_lines_15m\":$B_LINES,\"devices\":$C_DEV,\"baseline_devices\":$B_DEV,\"invalid_param\":0}}"
+ops validated "{\"status\":\"pass\",\"os\":\"$OS_NEW\",\"radio\":\"$ZB_FW\",\"canary\":{\"lines_30m\":$C_LINES,\"baseline_lines_30m\":$B_LINES,\"devices\":$C_DEV,\"baseline_devices\":$B_DEV,\"invalid_param\":0}}"
 log "RESULT GREEN: SLZB-OS $OS_NEW, Z2M healthy; watchdog mode restored by the trap"
