@@ -1,0 +1,35 @@
+# PromQL MIRROR of the Loki rule group `zigbee2mqtt` in
+# kubernetes/main/apps/observability/loki/app/loki-rules.yaml (wq-393,
+# chg-2026-12-15-006). Not deployed; kept outside kubernetes/.
+#
+# promtool cannot evaluate LogQL, so each LogQL line count is mirrored by a
+# per-minute counter series and count_over_time(<lines>[w]) by
+# sum_over_time(<series>[w]). Thresholds, windows, `for`, `or vector(0)` and
+# `unless` are copied 1:1. Mapping:
+#   z2m_device_lines              {app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+', payload`
+#   z2m_watchdog_restarted_lines  {container="z2m-watchdog"} |= "Z2M_WATCHDOG " |= " restarted=true "
+#   z2m_watchdog_failed2_lines    {container="z2m-watchdog"} |= "Z2M_WATCHDOG event=restart_failed " |~ ` streak=([2-9]|[1-9][0-9]+) `
+# The LogQL itself is checked separately against live Loki (parse + backtest,
+# see the change record). Keep this file in step with the Loki rules.
+groups:
+  - name: zigbee2mqtt
+    rules:
+      - alert: Zigbee2MQTTNoDeviceMessages
+        expr: (sum(sum_over_time(z2m_device_lines[15m])) or vector(0)) < 20
+        for: 4m
+        labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}
+      - alert: Zigbee2MQTTWatchdogRestarted
+        expr: sum(sum_over_time(z2m_watchdog_restarted_lines[30m])) > 0
+        for: 0s
+        labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}
+      - alert: Zigbee2MQTTWatchdogRestartFailedTwice
+        expr: sum(sum_over_time(z2m_watchdog_failed2_lines[2h])) > 0
+        for: 0s
+        labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}
+      - alert: Zigbee2MQTTSilenceDeadMan
+        expr: |
+          ((sum(sum_over_time(z2m_device_lines[2h])) or vector(0)) < 20)
+          unless
+          (sum(sum_over_time(z2m_watchdog_restarted_lines[2h])) > 0)
+        for: 5m
+        labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}

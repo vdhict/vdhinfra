@@ -1,0 +1,95 @@
+# promtool unit tests for the zigbee2mqtt Loki rules, via the PromQL mirror
+# zigbee-coordinator.rules.yaml (wq-393, chg-2026-12-15-006). Not deployed.
+#
+#   cd hack/promtool-tests && promtool test rules zigbee-coordinator.test.yaml
+#
+# Minute 0 = 04:00Z (T1, 10-12) / 05:00Z (T2, 15-12). The first 36 values are the
+# real per-minute device-line counts from Loki (new filter, availability
+# excluded); the last device line is in minute 35 (04:34Z / 05:35Z).
+rule_files:
+  - zigbee-coordinator.rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1  10-12: silent from minute 36, no watchdog. Base alert at 04:53Z
+  #     (19 min after the last line), dead man at 06:39Z (2 h 05 after).
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '15 22 16 19 16 15 19 17 17 16 20 22 22 17 22 19 18 20 18 16 22 15 18 16 15 17 18 18 18 20 17 15 20 17 22 7 0x200'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 30m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 52m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 53m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 158m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 159m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}}]}
+
+  # T2  15-12 (third occurrence, live during this change): base alert at 05:53Z
+  #     = 18 min after the last device line.
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '21 21 24 17 14 15 18 24 19 18 20 17 20 20 19 21 20 12 18 20 17 26 18 25 14 17 19 21 16 21 19 29 14 19 23 6 0x60'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 52m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 53m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+
+  # T3  HA restart during the outage: Z2M republishes 16 cached states in one
+  #     minute. Stays firing (16 < 20). Healthy floor (15/min) never fires.
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '15 22 16 19 16 15 19 17 17 16 20 22 22 17 22 19 18 20 18 16 22 15 18 16 15 17 18 18 18 20 17 15 20 17 22 7 0x20 16 0x40'
+      - series: 'z2m_device_lines_healthy'
+        values: '15x120'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 58m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 70m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+
+  # T4  healthy: 15 lines per minute (below the measured floor) never fires.
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '15x200'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 100m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 190m, exp_alerts: []}
+
+  # T5  watchdog restarts at minute 55 (04:55Z), the restart does not help,
+  #     second restart at minute 75 fails at minute 95 (streak 2).
+  #     Restarted card 55-84 and 75-104; FailedTwice 95-214; the dead man stays
+  #     quiet while a restart is inside the last 2 h and fires 2 h + 5 min
+  #     after the LAST restart (minute 200).
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '15 22 16 19 16 15 19 17 17 16 20 22 22 17 22 19 18 20 18 16 22 15 18 16 15 17 18 18 18 20 17 15 20 17 22 7 0x300'
+      - series: 'z2m_watchdog_restarted_lines'
+        values: '0x54 1 0x18 1 0x250'
+      - series: 'z2m_watchdog_failed2_lines'
+        values: '0x94 1 0x250'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTWatchdogRestarted, eval_time: 54m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTWatchdogRestarted, eval_time: 55m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+      - {alertname: Zigbee2MQTTWatchdogRestarted, eval_time: 104m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+      - {alertname: Zigbee2MQTTWatchdogRestarted, eval_time: 105m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTWatchdogRestartFailedTwice, eval_time: 94m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTWatchdogRestartFailedTwice, eval_time: 95m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}}]}
+      - {alertname: Zigbee2MQTTWatchdogRestartFailedTwice, eval_time: 214m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}}]}
+      - {alertname: Zigbee2MQTTWatchdogRestartFailedTwice, eval_time: 215m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 170m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 199m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 200m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator, escalation: ntfy-day}}]}
+
+  # T6  restart at minute 55 fixes it: device lines back from minute 57.
+  #     Base alert resolves; the dead man never fires.
+  - interval: 1m
+    input_series:
+      - series: 'z2m_device_lines'
+        values: '15 22 16 19 16 15 19 17 17 16 20 22 22 17 22 19 18 20 18 16 22 15 18 16 15 17 18 18 18 20 17 15 20 17 22 7 0x20 30 25x200'
+      - series: 'z2m_watchdog_restarted_lines'
+        values: '0x54 1 0x200'
+    alert_rule_test:
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 56m, exp_alerts: [{exp_labels: {severity: warning, component: zigbee2mqtt, cause: zigbee-coordinator}}]}
+      - {alertname: Zigbee2MQTTNoDeviceMessages, eval_time: 58m, exp_alerts: []}
+      - {alertname: Zigbee2MQTTSilenceDeadMan, eval_time: 250m, exp_alerts: []}

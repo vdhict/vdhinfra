@@ -307,10 +307,16 @@ spec:
                 name: cluster-health-scripts
                 defaultMode: 0755
 ---
-# z2m bridge auto-recovery — runs every 5 min, restarts the
-# zigbee2mqtt deployment when the HA bridge has been offline >=10 min
-# (clears stuck half-open TCP sessions to the SLZB-06 coordinator).
-# Cooldown 30m to prevent thrashing if the underlying device is dead.
+# Zigbee2MQTT silent-radio watchdog (wq-393, chg-2026-12-15-006; replaces the
+# HA-bridge-offline watchdog that sat in DRY_RUN since it was added). Every
+# 5 min: restart deploy/zigbee2mqtt when device messages are silent for 15 min
+# (Loki, same filter as rule Zigbee2MQTTNoDeviceMessages) WHILE the SLZB TCP
+# probe is green, Z2M still logs and the pod is Ready. Max 2 restarts per
+# rolling 24 h, verdict 20 min after each. Logic + guards: scripts/z2m_watchdog.py.
+# Least privilege: own SA z2m-watchdog (rbac.yaml) = get+patch on that ONE
+# Deployment and get on ConfigMap aiops-mode; no PVC, no secrets, no HA token.
+# Kill switch: kubectl -n observability patch cm aiops-mode --type merge \
+#   -p '{"data":{"runbook.z2m_watchdog":"alleen-melden"}}'   (or "uit")
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -325,54 +331,63 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
+      activeDeadlineSeconds: 240
       ttlSecondsAfterFinished: 3600
       template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: z2m-watchdog
         spec:
-          serviceAccountName: cluster-health
+          serviceAccountName: z2m-watchdog
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000
-            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
           containers:
-            - name: watchdog
+            # Container name is the Loki stream selector of the watchdog rules
+            # ({namespace="observability", container="z2m-watchdog"}).
+            - name: z2m-watchdog
               image: ghcr.io/vdhict/cluster-health:sha-de00b79
               imagePullPolicy: IfNotPresent
               command: ["python3", "/scripts/z2m_watchdog.py"]
               env:
                 - name: TZ
                   value: Europe/Amsterdam
-                - name: HA_URL
-                  value: http://home-assistant.home-automation.svc.cluster.local:8123
-                # Flip to "false" once the user has audited a few dry-run
-                # cycles and is ready to let the watchdog auto-restart.
+                # kubectl writes its discovery cache under $HOME; root fs is read-only.
+                - name: HOME
+                  value: /tmp
+                - name: LOKI_URL
+                  value: http://loki.observability.svc.cluster.local:3100
+                - name: PROM_URL
+                  value: http://prometheus-operated.observability.svc.cluster.local:9090
+                # "true" forces report-only (event=restart_dry) on top of aiops-mode.
                 - name: DRY_RUN
-                  value: "true"
-                - name: Z2M_OFFLINE_MIN_MINUTES
-                  value: "10"
-                - name: Z2M_RESTART_COOLDOWN_MINUTES
-                  value: "30"
-              envFrom:
-                - secretRef:
-                    name: cluster-health-secret
-                    optional: true
+                  value: "false"
+                - name: Z2M_MAX_RESTARTS_24H
+                  value: "2"
+                - name: Z2M_VERIFY_AFTER_MINUTES
+                  value: "20"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
               volumeMounts:
-                - name: data
-                  mountPath: /data
                 - name: scripts
                   mountPath: /scripts
+                - name: tmp
+                  mountPath: /tmp
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { cpu: 200m, memory: 128Mi }
           volumes:
-            - name: data
-              persistentVolumeClaim:
-                claimName: cluster-health-data
             - name: scripts
               configMap:
                 name: cluster-health-scripts
                 defaultMode: 0755
+            - name: tmp
+              emptyDir: { sizeLimit: 16Mi }
 ---
 # Renders the ops portal HTML into /data/web/ops.html every 10 minutes by
 # shallow-cloning the repo and running `ops/ops dashboard --html`. nginx

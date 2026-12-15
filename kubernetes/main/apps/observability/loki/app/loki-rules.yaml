@@ -171,37 +171,109 @@ data:
     groups:
       - name: zigbee2mqtt
         rules:
-          # inc-2026-12-05-001 (Heph). The coordinator radio stopped forwarding
-          # traffic behind a live TCP socket on 2026-11-24 22:34Z. Z2M stayed
-          # "online" for 10 days because no socket error happened and
-          # availability was off. This rule watches what the users actually
-          # lose: Z2M logs one `MQTT publish: topic 'zigbee2mqtt/0x...'` line
-          # per device message (log_level info).
-          # Measured norm (Loki, 19-11 to 24-11): min 138, p1 272, median 430
-          # device lines per 20 min. Threshold 20 sits far below that and just
-          # above the 16-line burst of cached states that Z2M republishes when
-          # HA restarts. `or vector(0)` makes "no lines at all" (pod down too)
-          # count as 0. Backtest (this expr): not yet at 22:50Z, 0 at 23:00Z on 24-11;
-          # with for 5m it fires at most ~31 min after the last message (22:34Z).
-          # Routing: component=zigbee2mqtt -> ntfy pka-team, p3 by day and p1
-          # (silent) by night (AGR-074). It shares the forge-monitoring route in
-          # alertmanager-secret.yaml.
+          # inc-2026-12-05-001 (Heph), sharpened by wq-393 (chg-2026-12-15-006, Hestia).
+          # The coordinator radio stops carrying Zigbee traffic behind a live TCP
+          # socket (24-11, 10-12, 15-12): AF dataRequest answers INVALID_PARAM, the
+          # SLZB socket never drops, so Z2M never reconnects. This rule watches what
+          # the users lose: one `MQTT publish: topic 'zigbee2mqtt/0x...', payload`
+          # line per device message (log_level info). The `', payload` right after
+          # the IEEE excludes `<ieee>/availability` publishes, which Z2M keeps
+          # sending while the radio is dead (10-12: 7 offline publishes in 6 h kept
+          # the old [20m] count above 0).
+          # Measured norm (Loki, 05-12 to 14-12, 15 min windows, healthy days):
+          # min 223, median ~280. Threshold 20 sits far below that and above the
+          # 16-line burst of cached states that Z2M republishes when HA restarts.
+          # `or vector(0)` makes "no lines at all" (pod down too) count as 0.
+          # Backtest 10-12 (last device line 04:34Z): count reaches 0 at 04:50Z,
+          # fires 04:54Z with for 4m = 20 min after the last message (was ~31 min).
+          # Routing (Alertmanager route on the cause label, see the alertmanager config):
+          # card only, no sound; the z2m watchdog (CronJob health-z2m-watchdog)
+          # restarts Z2M on the same signal. Escalation is the two rules below.
           - alert: Zigbee2MQTTNoDeviceMessages
             expr: |
-              (sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+.` [20m])) or vector(0)) < 20
+              (sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+', payload` [15m])) or vector(0)) < 20
+            for: 4m
+            labels:
+              severity: warning
+              component: zigbee2mqtt
+              cause: zigbee-coordinator
+            annotations:
+              summary: "Zigbee2MQTT: {{ $value }} device messages in 15 min (norm 223+)"
+              description: |
+                Zigbee devices stopped reporting while Z2M may still say
+                "connected". The watchdog (observability CronJob
+                health-z2m-watchdog) restarts Z2M itself when the SLZB TCP
+                probe is green, max 2 per 24 h; its runs:
+                {namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG"
+                Manual fix: `kubectl -n home-automation rollout restart
+                deploy/zigbee2mqtt`. Still silent: restart only the Zigbee chip
+                from the SLZB web page. Query:
+                sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+', payload` [15m]))
+          # One card per real watchdog restart (restarted=true in its run line).
+          # Card only, no sound (wq-393). Stays active for 30 min, then resolves.
+          - alert: Zigbee2MQTTWatchdogRestarted
+            expr: |
+              sum(count_over_time({namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG " |= " restarted=true " [30m])) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: zigbee2mqtt
+              cause: zigbee-coordinator
+            annotations:
+              summary: "Z2M watchdog restarted zigbee2mqtt (radio silent, coordinator TCP up)"
+              description: |
+                Automatic restart by CronJob observability/health-z2m-watchdog.
+                The verdict follows 20 min later as event=restart_ok or
+                event=restart_failed in:
+                {namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG"
+          # Escalation 1: the second restart in a row did not bring the devices
+          # back (streak >= 2; the watchdog then holds, rate limit 2 per 24 h).
+          # Card + ntfy pka-team by day (p3); at night card only, the day route
+          # sends it at 07:00 if still active (AGR-074, AGR-141).
+          - alert: Zigbee2MQTTWatchdogRestartFailedTwice
+            expr: |
+              sum(count_over_time({namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG event=restart_failed " |~ ` streak=([2-9]|[1-9][0-9]+) ` [2h])) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: zigbee2mqtt
+              cause: zigbee-coordinator
+              escalation: ntfy-day
+            annotations:
+              summary: "Zigbee radio still silent after 2 automatic Z2M restarts"
+              description: |
+                Two watchdog restarts in a row did not bring device messages
+                back, and it will not try again within 24 h. Next step by hand:
+                restart only the Zigbee chip from the SLZB web page (Z2M
+                reconnects), then check device messages; if still silent,
+                power-cycle the SLZB. Watchdog runs:
+                {namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG"
+          # Escalation 2, dead man: the radio has been silent for 2 h and nobody,
+          # watchdog included, attempted a restart in those 2 h (watchdog off,
+          # alleen-melden, CronJob broken, rate-limited, TCP down, ...).
+          # The left side is a 2 h window, so it holds only after ~2 h of silence;
+          # `unless` drops it while a restarted=true run line is in the last 2 h.
+          # Card + ntfy pka-team by day; card only at night (AGR-074).
+          - alert: Zigbee2MQTTSilenceDeadMan
+            expr: |
+              ((sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+', payload` [2h])) or vector(0)) < 20)
+              unless
+              (sum(count_over_time({namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG " |= " restarted=true " [2h])) > 0)
             for: 5m
             labels:
               severity: warning
               component: zigbee2mqtt
+              cause: zigbee-coordinator
+              escalation: ntfy-day
             annotations:
-              summary: "Zigbee2MQTT: {{ $value }} device messages in 20 min (norm 138+)"
+              summary: "Zigbee radio silent for 2 h+ without a restart attempt"
               description: |
-                Zigbee devices stopped reporting while Z2M may still say
-                "connected". First fix (inc-2026-12-05-001): VolSync backup of
-                the Z2M config, then `kubectl -n home-automation rollout restart
-                deploy/zigbee2mqtt`. If it is still silent, restart only the
-                Zigbee chip from the SLZB web page. Query:
-                sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} |~ `topic .zigbee2mqtt/0x[0-9a-f]+.` [20m]))
+                No device messages for 2 h and no Z2M restart in that time.
+                Check why the watchdog held (event= and the why field):
+                {namespace="observability", container="z2m-watchdog"} |= "Z2M_WATCHDOG"
+                Switch: ConfigMap observability/aiops-mode, keys mode and
+                runbook.z2m_watchdog. Manual fix: `kubectl -n home-automation
+                rollout restart deploy/zigbee2mqtt`.
   intent-queue.yaml: |
     groups:
       - name: intent-queue

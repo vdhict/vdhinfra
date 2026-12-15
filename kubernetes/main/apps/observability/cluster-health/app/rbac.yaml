@@ -154,3 +154,64 @@ subjects:
   - kind: ServiceAccount
     name: cluster-health
     namespace: observability
+---
+# Z2M silent-radio watchdog (wq-393, chg-2026-12-15-006): its own identity, so
+# the restart power is NOT the cluster-health ClusterRole (patch on every
+# Deployment). It can read and patch exactly one Deployment (the restartedAt
+# template annotation + its own z2m-watchdog/* state annotations) and read the
+# aiops-mode switch. No list/watch, no secrets, no exec, no other object.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: z2m-watchdog
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: z2m-watchdog-restart
+  namespace: home-automation
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [zigbee2mqtt]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: z2m-watchdog-restart
+  namespace: home-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: z2m-watchdog-restart
+subjects:
+  - kind: ServiceAccount
+    name: z2m-watchdog
+    namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: z2m-watchdog-mode
+  namespace: observability
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [aiops-mode]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: z2m-watchdog-mode
+  namespace: observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: z2m-watchdog-mode
+subjects:
+  - kind: ServiceAccount
+    name: z2m-watchdog
+    namespace: observability

@@ -17,6 +17,7 @@
 #                                           argus-posture-scan, ops-* (PROM_URL)
 #   * observability/aiops-morning-summary   07:00 summary (PROM_URL)
 #   * observability/teamregie-flows-writer  one query per run (CNP on egress side)
+#   * observability SA z2m-watchdog         one probe_success query per 5 min (wq-393)
 #   * observability/prometheus              self-scrape of 9090 and 8080
 #   * host                                  kubelet readiness/liveness probes;
 #                                           the active rook-ceph mgr when it is on
@@ -63,6 +64,11 @@ spec:
             k8s:io.kubernetes.pod.namespace: observability
             app.kubernetes.io/name: teamregie-flows-writer
             k8s:io.cilium.k8s.policy.serviceaccount: teamregie-flows-writer
+        # wq-393 (chg-2026-12-15-006): z2m watchdog, one probe_success query per run.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: z2m-watchdog
+            k8s:io.cilium.k8s.policy.serviceaccount: z2m-watchdog
       toPorts:
         - ports: [{port: "9090", protocol: TCP}]
     - fromEndpoints:

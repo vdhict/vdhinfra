@@ -26,3 +26,7 @@ data:
   runbook.flux_reconcile: aan
   runbook.ha_bridge_restart: aan
   runbook.crashloop_restart: aan
+  # wq-393: read by the z2m watchdog (CronJob health-z2m-watchdog), not by
+  # triage. IfNotPresent: the live ConfigMap does NOT get this key from Git;
+  # absent means "aan" (follows mode). Add it by hand to switch the watchdog.
+  runbook.z2m_watchdog: aan
