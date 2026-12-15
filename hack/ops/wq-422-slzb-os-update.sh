@@ -101,6 +101,13 @@ ESP=$(slzb_param espRev); ZB=$(slzb_param zbRev)
 log "preflight: SLZB-OS=$ESP radio=$ZB"
 [ "$ESP" = "$OS_OLD" ] || die "SLZB-OS is '$ESP', expected $OS_OLD"
 [ "$ZB" = "$ZB_FW" ] || die "radio fw is '$ZB', expected $ZB_FW"
+# Radio firmware auto-update must be OFF (Settings -> OTA -> "Zigbee automatic update enabled"), or the
+# new OS may flash new radio firmware on its own. Read-only: the OTA settings page carries the value in
+# respValuesArr response HEADER (JSON); only the "enabled" key is extracted, nothing else is printed or stored.
+ZB_AUTO=$(curl -s -m10 -o /dev/null -D - "$SLZB/api2?action=0&page=7" | tr -d '\r' \
+  | sed -n 's/^[Rr]esp[Vv]alues[Aa]rr: //p' | head -1 | jq -r 'if has("enabled") then (.enabled|tostring) else "missing" end' 2>/dev/null)
+log "radio auto-update enabled: ${ZB_AUTO:-unreadable}"
+[ "$ZB_AUTO" = "false" ] || die "SLZB 'Zigbee automatic update' is '${ZB_AUTO:-unreadable}', must be false (switch it off in the UI first)"
 for u in "$URL_NEW" "$URL_OLD"; do
   curl -sfI -m15 "$u" >/dev/null || die "OTA file not reachable: $u"
 done
