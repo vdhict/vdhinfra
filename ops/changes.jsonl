@@ -7960,3 +7960,5 @@
 {"actor":"infra-ops","chg":"chg-2026-10-24-002","event":"executed","payload":{"step":"team-trash vdhmini01","summary":"removed 1 ~/.team-trash/<date> folder(s) older than 7 days"},"ts":"2026-12-14T23:20:55Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:13); now 9% free"},"ts":"2026-12-14T23:20:59Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 5% < 15%: cleaned own temp data (brew,npm,scratch:0); now 5% free"},"ts":"2026-12-14T23:21:01Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-14T23:51:04Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 5% < 15%: cleaned own temp data (brew,npm,scratch:0); now 5% free"},"ts":"2026-12-14T23:51:06Z"}
