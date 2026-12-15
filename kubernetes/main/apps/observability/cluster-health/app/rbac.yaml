@@ -68,6 +68,10 @@ rules:
   - apiGroups: [gateway.networking.k8s.io]
     resources: [gateways, httproutes, grpcroutes]
     verbs: [get, list, watch]
+  # Envoy Gateway patch policies, read-only (chg-2026-12-15-011 A2: standing check of the session strip)
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [envoypatchpolicies]
+    verbs: [get, list, watch]
   # CNPG
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters, backups, scheduledbackups]

@@ -733,6 +733,87 @@ def check_teamregie_forged_header() -> list[dict]:
              "owner_agent": "k8s-engineer"}]
 
 
+# ── inc-2026-12-15-038 / chg-2026-12-15-011 (Argus A2): the session strip toward the tenant backend ─────────────
+STRIP_POLICY = ("network", "strip-session-tenant-internal")
+STRIP_ROUTE_CONFIG = "network/envoy-internal/https"
+STRIP_HOST_LABEL = "mypka-teamregie"
+
+
+def strip_policy_verdict(policy: dict | None, gateway: dict | None, route: dict | None) -> tuple[str, str]:
+    """Pure: (severity, evidence) for the standing check. Evidence names no domain.
+
+    Green only when: the policy exists, targets Gateway envoy-internal, patches RouteConfiguration
+    network/envoy-internal/https (the name Envoy Gateway derives from gateway + listener `https`, which must still
+    exist), adds request_headers_to_remove [cookie, authorization] on the vhost of the teamregie host, every
+    ancestor reports Accepted=True and Programmed=True for the current generation, and the teamregie route still
+    carries exactly that host. A rename of the route config (Envoy Gateway upgrade) or a vanished vhost turns the
+    patch un-programmed, so Programmed=True is the live signal that the strip is in the xDS.
+    """
+    if not policy:
+        return "high", "EnvoyPatchPolicy network/strip-session-tenant-internal is missing: the owner's session reaches the tenant backend"
+    spec = policy.get("spec") or {}
+    tr = spec.get("targetRef") or {}
+    if tr.get("kind") != "Gateway" or tr.get("name") != "envoy-internal":
+        return "high", f"policy targets {tr.get('kind')}/{tr.get('name')}, not Gateway/envoy-internal"
+    patches = spec.get("jsonPatches") or []
+    ok_patch = False
+    for jp in patches:
+        op = jp.get("operation") or {}
+        val = [str(v).lower() for v in (op.get("value") or [])] if isinstance(op.get("value"), list) else []
+        if (jp.get("name") == STRIP_ROUTE_CONFIG and op.get("op") == "add"
+                and op.get("path") == "/request_headers_to_remove" and sorted(val) == ["authorization", "cookie"]
+                and f"'{STRIP_HOST_LABEL}." in (op.get("jsonPath") or "")):
+            ok_patch = True
+    if not ok_patch:
+        return "high", "policy no longer removes [cookie, authorization] on the teamregie vhost of " + STRIP_ROUTE_CONFIG
+    listeners = [l.get("name") for l in ((gateway or {}).get("spec") or {}).get("listeners") or []]
+    if "https" not in listeners:
+        return "high", f"gateway envoy-internal has no listener https (listeners {listeners}): route config name changed"
+    gen = (policy.get("metadata") or {}).get("generation")
+    ancestors = ((policy.get("status") or {}).get("ancestors")) or []
+    if not ancestors:
+        return "high", "policy has no status: Envoy Gateway did not process it"
+    for a in ancestors:
+        conds = {c.get("type"): c for c in a.get("conditions") or []}
+        for t in ("Accepted", "Programmed"):
+            c = conds.get(t) or {}
+            if c.get("status") != "True":
+                return "high", f"{t}={c.get('status')} ({c.get('reason')}): the strip is not in the live config"
+            if gen is not None and c.get("observedGeneration") not in (None, gen):
+                return "medium", f"{t} is for generation {c.get('observedGeneration')}, policy is at {gen}"
+    hosts = [h for h in (((route or {}).get("spec") or {}).get("hostnames") or [])]
+    if not any(h.startswith(STRIP_HOST_LABEL + ".") for h in hosts):
+        return "medium", "route mypka/teamregie no longer carries the teamregie host; the patch selects nothing"
+    return "info", "Accepted+Programmed, removes [cookie, authorization] on the teamregie vhost, listener https present"
+
+
+def _get_json(args: list[str]):
+    res = run(["kubectl", *args, "-o", "json"], timeout=30)
+    if res.returncode != 0:
+        return None, (res.stderr or "")[:200]
+    try:
+        return json.loads(res.stdout), ""
+    except ValueError:
+        return None, "unparseable"
+
+
+def check_strip_session_policy() -> list[dict]:
+    target = "network/strip-session-tenant-internal"
+    pol, err = _get_json(["-n", STRIP_POLICY[0], "get", "envoypatchpolicy", STRIP_POLICY[1]])
+    if pol is None and "NotFound" not in err:
+        return [_sev_finding("session strip: policy could not be read", "high", target, err or "kubectl failed",
+                             "check cluster-health RBAC on envoypatchpolicies (chg-2026-12-15-011 A2)")]
+    gw, _ = _get_json(["-n", "network", "get", "gateway", "envoy-internal"])
+    rt, _ = _get_json(["-n", "mypka", "get", "httproute", "teamregie"])
+    sev, ev = strip_policy_verdict(pol, gw, rt)
+    log(f"argus: strip-session policy {sev}")
+    title = ("session strip toward the tenant backend is in place" if sev == "info"
+             else "session strip toward the tenant backend is NOT in the live config (inc-2026-12-15-038 regresses)")
+    return [_sev_finding(title, sev, target, ev, "none" if sev == "info" else
+                         "re-check the EnvoyPatchPolicy route config name / vhost after the Envoy Gateway change; "
+                         "hack/ops/chg-2026-12-15-011-strip-session-postcheck.sh shows the xds view")]
+
+
 # ── chg-2026-11-13-002 / wq-140: forge push deploy keys (L5) + pin guard (C3 G5/G6) ─────────────────
 
 PIN_GUARD = "hack/ops/pin-guard/cluster-wires-pin-guard.py"
@@ -1121,6 +1202,7 @@ def scan_checks(workdir: Path) -> list:
         ("cursus_gast_access", lambda: check_cursus_gast_access(workdir)),
         ("teamregie_authelia_rules", check_teamregie_authelia_rules),
         ("teamregie_forged_header", check_teamregie_forged_header),
+        ("strip_session_policy", check_strip_session_policy),
         ("pin_guard_live", lambda: check_pin_guard_live(workdir)),
         ("pin_guard_ci", check_pin_guard_ci),
         ("forge_push_audit", lambda: check_forge_push_audit(workdir)),
