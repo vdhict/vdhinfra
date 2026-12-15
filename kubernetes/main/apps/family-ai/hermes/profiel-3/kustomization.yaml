@@ -93,3 +93,23 @@ patches:
             - {name: cloud-spend-old, mountPath: /cloud-spend-old, readOnly: true}
             - {name: data, mountPath: /opt/data}
             - {name: cloud-spend-init, mountPath: /cloud-spend-init, readOnly: true}
+  # wq-403 (tsk-2026-12-11-204): same NO_PROXY bypass as the test child (wq-398, cf730996). Hermes' model metadata
+  # fetches (models.dev per agent init; hermes-agent.nousresearch.com, raw.githubusercontent.com, portal.nousresearch.com,
+  # openrouter.ai every 20 min) went to egress-proxy:3128 and were dropped by the CNP. The pod's DNS refuses those
+  # names, so they now fail in ~0 s with no SYN. HTTP(S)_PROXY and the CNP stay unchanged. Rollback: git revert.
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hermes-profiel
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: NO_PROXY
+                    value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com,portal.nousresearch.com,openrouter.ai"
+                  - name: no_proxy
+                    value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com,portal.nousresearch.com,openrouter.ai"
