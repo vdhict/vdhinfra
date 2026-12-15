@@ -1,0 +1,24 @@
+---
+# Authelia in front of the one route, same pattern as mypka/teamregie-authelia (boundary/app/teamregie-auth.yaml):
+# ext-authz for every request, failOpen false (Authelia down = no page). The Authelia rule for the host is
+# two_factor group:teamregie (owner only), then deny (security/authelia configuration.yaml). The existing
+# ReferenceGrant security/mypka-teamregie-to-authelia already admits SecurityPolicies from mypka.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: sander-overzicht-authelia
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: sander-overzicht
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [cookie, authorization, x-forwarded-proto, x-forwarded-host, accept, user-agent]
+    http:
+      backendRefs:
+        - name: authelia
+          namespace: security
+          port: 8888
+      path: /api/authz/ext-authz/

@@ -1,0 +1,40 @@
+---
+# In: envoy-internal on 8080 only. Out: DNS and forge SSH (vault-backup, the projection) only. Nothing else.
+# Numeric ports below 65535 (VAP mypka-tenant-cnp-ports); the forgejo rule names the pod and target port 2222,
+# the hole in the platform CCNP mypka-tenant-egress-boundary (same as teamregie and the wires).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sander-overzicht
+spec:
+  description: "sander-overzicht: in from envoy-internal :8080; out DNS and forge SSH. Nothing else."
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: sander-overzicht
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: devtools
+            k8s:app.kubernetes.io/name: forgejo
+            k8s:app.kubernetes.io/instance: forgejo
+      toPorts:
+        - ports:
+            - {port: "2222", protocol: TCP}

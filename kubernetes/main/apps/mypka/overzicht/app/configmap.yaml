@@ -1,0 +1,73 @@
+---
+# Generator loop and nginx config. Substitution is disabled on this ConfigMap: the shell variables must reach the
+# container as written (Flux postBuild would eat ${var}).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sander-overzicht
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  run.sh: |
+    #!/bin/sh
+    # Sparse, blobless, depth-1 checkout of the three projection folders; then overzicht.py WITHOUT --lokaal every
+    # OVERZICHT_INTERVAL seconds. A failed fetch keeps the last page (never an empty one); a failed generator run
+    # leaves the previous file in place (overzicht.py writes a .tmp and renames). Prints no page content.
+    set -eu
+    umask 077
+    W=/var/lib/overzicht/vault
+    OUT=/run/overzicht/www/overzicht.html
+    export HOME=/tmp
+    export GIT_SSH_COMMAND="ssh -F none -i /etc/overzicht-key/vault-key -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o UserKnownHostsFile=/etc/overzicht/known_hosts -o HostKeyAlias=$OVERZICHT_HOSTKEY_ALIAS -o StrictHostKeyChecking=yes"
+    if [ ! -d "$W/.git" ]; then
+      git clone --quiet --filter=blob:none --no-checkout --depth 1 --branch "$OVERZICHT_BRANCH" "$OVERZICHT_VAULT_URL" "$W"
+      git -C "$W" sparse-checkout set --no-cone "/Team Knowledge/tasks/" "/Team Knowledge/runs/" "/PKM/My Life/Projects/"
+      git -C "$W" checkout --quiet "$OVERZICHT_BRANCH"
+    fi
+    while :; do
+      if git -C "$W" fetch --quiet --depth 1 origin "$OVERZICHT_BRANCH" && git -C "$W" reset --quiet --hard FETCH_HEAD; then
+        if /usr/local/bin/python3 -I /opt/wires/pka-sander-open/bin/overzicht.py --vault "$W" --out "$OUT" \
+             --today "$(TZ=Europe/Amsterdam date +%F)" >/dev/null; then
+          echo "overzicht: page written $(date -u +%FT%TZ) vault $(git -C "$W" rev-parse --short HEAD)"
+        else
+          echo "overzicht: generator failed; previous page kept"
+        fi
+      else
+        echo "overzicht: vault fetch failed; previous page kept"
+      fi
+      sleep "$OVERZICHT_INTERVAL"
+    done
+  default.conf: |
+    # Serves ONE file. Everything else is 404. /healthz for the liveness probe; readiness probes / (503 until the
+    # first page exists, so a new pod takes traffic only once it has generated a page: the canary).
+    server {
+      listen 8080;
+      server_tokens off;
+      root /run/overzicht/www;
+      add_header Cache-Control "no-store" always;
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header Referrer-Policy "no-referrer" always;
+      add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+      location = / {
+        default_type text/html;
+        try_files /overzicht.html =503;
+      }
+      location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+      }
+      location / {
+        return 404;
+      }
+    }
+---
+# forge SSH host key (RSA 4096, SHA256:VRbRDnbepo8x5G5SnTmHBxvBqBvHxTKgQ6pJ4gct+pE; equal to the live
+# cluster-wires-known-hosts and to a keyscan on 2026-12-15). Own platform copy: the tenant cannot swap it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sander-overzicht-known-hosts
+data:
+  known_hosts: |
+    forge-ssh.${SECRET_DOMAIN} ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDKlI9YffVrug7mXsuUSviPDhfChusydjhvbu0hKrmH0L/fIuBaIOPHJNOPc+6ahHTQZrhb2Kc6uMDLTSref1bTzOyWALVZOXD6FR/WM4Ibu4gbNpCWGYhDuGlXmxhw83GiSiUFsWurji82Q8UxXMWHTXNh6yNqyUqCBnf2eVvRjMLLvbJms++emooW/EOPuZ1q6UoUvvIXwrk6QW8q3oiA2ZAeKP5JXlptYPYTKG36Gc0C1hFP60ZY/AchAUbPqTSHzGVX2vRu6au0iWx5Ii5T9GMqPyjcoxWN5yx9/Yerd6vEQEErzv9PQMgHl30ZPSgW0W6+/27dbet3ad7iVzbm+P3f0+lwSRNiLfL2EClPsPQ4TXVIZu1t+l2a04reDcF8+FXSN9MRutdjSPNzBhRlx1K3RPla4UW8oxXBpopuTMQQPwb4YQsMVYNCuZA0nqlq8cB5057w1MMbKOEAL5YzmbV8kysIOY4n64zQEoHsFqi5RVaufeb7VfoM0JszpFTVlnhjZv/Bq5JADjmz6hu+tlGHkPRk+TB0UOcpUu5sTBH+8ADSDur8QbbjaTcpz/rdBgxTFyHB2e+qva6HyoC8atTsUq3ru5muR1nPvMZYKKWoNRJxZ0OeXE07s3v2dRkFEVCmCReoimjPyD0q6l17fHUEuXwWLnP7LOEJzF0xWQ==

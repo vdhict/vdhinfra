@@ -24,3 +24,4 @@ resources:
   - ./namespace.yaml
   - ./boundary/install.yaml
   - ./wires/install.yaml
+  - ./overzicht/install.yaml

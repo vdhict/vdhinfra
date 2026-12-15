@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# chg-2026-12-15-008 (wq-395): post-check + automatic rollback for mypka/sander-overzicht (AGR-109: tests are the gate).
+#
+#   chg-2026-12-15-008-overzicht-postcheck.sh <landing-commit-sha> [--no-rollback]
+#
+# Checks (each prints PASS/FAIL and a count, never page content):
+#   1 flux      Kustomization flux-system/mypka-sander-overzicht Ready=True at the landing commit or later
+#   2 rollout   Deployment mypka/sander-overzicht available, 1/1 ready (readiness = a generated page exists)
+#   3 noauth    GET https://mypka-overzicht.<domain>/ without a session through envoy-internal -> 302 or 401
+#   4 counts    the served file through the generator container: client_filter hits 0 (keyed term list
+#               ~/.config/pka-chase/v2), family-term hits 0 (owner word 88a1092514 allowed); page bytes in a 0600
+#               scratch file only, never printed
+# Any FAIL -> `git revert --no-edit <sha>` on a clean main checkout + push (Flux prunes the objects), unless
+# --no-rollback. Exit 0 all pass, 1 fail (rolled back or not), 2 missing input. No rm (AGR-121).
+set -euo pipefail
+SHA="${1:?landing commit sha}"; ROLLBACK=1; [ "${2:-}" = "--no-rollback" ] && ROLLBACK=0
+REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+SCR="${TMPDIR:?set TMPDIR to the session scratchpad}/chg-2026-12-15-008-postcheck"; mkdir -p "$SCR"; chmod 700 "$SCR"
+FAM="${HOME}/.config/family-ai-eval/prompt-termen.txt"; TERMS="${HOME}/.config/pka-chase/v2/client-terms.sha256"
+[ -s "$FAM" ] && [ -s "$TERMS" ] || { echo "missing term lists" >&2; exit 2; }
+fail=0; ok() { echo "PASS $*"; }; bad() { echo "FAIL $*"; fail=1; }
+
+# 1 flux
+rev="$(kubectl -n flux-system get kustomization mypka-sander-overzicht -o jsonpath='{.status.lastAppliedRevision}' 2>/dev/null || true)"
+ready="$(kubectl -n flux-system get kustomization mypka-sander-overzicht -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
+if [ "$ready" = "True" ] && git -C "$REPO" merge-base --is-ancestor "$SHA" "${rev##*:}" 2>/dev/null; then ok "1 flux ready at ${rev##*:}"; else bad "1 flux ready=$ready rev=${rev##*:}"; fi
+
+# 2 rollout
+if kubectl -n mypka rollout status deploy/sander-overzicht --timeout=600s >/dev/null 2>&1; then ok "2 rollout"; else bad "2 rollout"; fi
+
+# 3 noauth
+dom="$(kubectl -n flux-system get secret cluster-secrets -o jsonpath='{.data.SECRET_DOMAIN}' | base64 -d)"
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://mypka-overzicht.${dom}/" || true)"
+case "$code" in 302|401) ok "3 noauth http=$code" ;; *) bad "3 noauth http=$code" ;; esac
+
+# 4 counts on the served file
+umask 077; page="$SCR/page-$(date -u +%Y%m%dT%H%M%SZ).html"
+if kubectl -n mypka exec deploy/sander-overzicht -c generator -- cat /run/overzicht/www/overzicht.html > "$page" 2>/dev/null && [ -s "$page" ]; then
+  if out="$(python3 -I "$REPO/hack/ops/chg-2026-12-15-008-page-gate.py" "$page" \
+        <(sed -E 's/^[[:space:]]*([Aa]chternaam|[Ss]chool)[[:space:]]*:[[:space:]]*//' "$FAM"))"; then ok "4 counts $out"; else bad "4 counts $out"; fi
+else bad "4 counts page unreadable"; fi
+
+[ "$fail" = 0 ] && { echo "post-check PASS"; exit 0; }
+if [ "$ROLLBACK" = 1 ]; then
+  wt="$SCR/revert-$(date -u +%s)"; git -C "$REPO" fetch -q origin main
+  git -C "$REPO" worktree add -q --detach "$wt" origin/main
+  git -C "$wt" revert --no-edit "$SHA" && git -C "$wt" push -q origin HEAD:main && echo "ROLLED BACK: reverted $SHA on main"
+fi
+exit 1

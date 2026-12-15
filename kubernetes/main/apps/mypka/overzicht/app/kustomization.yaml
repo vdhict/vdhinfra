@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Sander's overview page (wq-395, tsk-2026-12-12-202, chg-2026-12-15-008). One Deployment, two containers:
+#   generator  the cluster-wires image (pka-sander-open a306f4a); a read-only deploy key on mypka/vault-backup,
+#              a sparse blobless checkout of Team Knowledge/tasks, Team Knowledge/runs and PKM/My Life/Projects,
+#              and every 30 min overzicht.py WITHOUT --lokaal (tier-a/tier-b/untiered: counts only) into a
+#              shared in-memory emptyDir (own subfolder www/, dir 0700, file 0600, uid 10001)
+#   web        nginx-unprivileged, read-only root, same uid, no key; serves that one file and /healthz only
+# Reached only as https://mypka-overzicht.<domain> via envoy-internal, behind Authelia two_factor (group
+# teamregie, owner only). Host name: the VAP mypka-tenant-httproutes allows only mypka-<name> in this namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mypka
+labels:
+  - pairs:
+      vdhinfra.io/boundary: platform
+    includeSelectors: false
+    includeTemplates: false
+resources:
+  - ./externalsecret.yaml
+  - ./configmap.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+  - ./networkpolicy.yaml
+  - ./httproute.yaml
+  - ./securitypolicy.yaml
