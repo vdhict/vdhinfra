@@ -7991,3 +7991,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 5% < 15%: cleaned own temp data (brew,npm,scratch:0); now 5% free"},"ts":"2026-12-15T05:21:53Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-15T05:51:56Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 5% < 15%: cleaned own temp data (brew,npm,scratch:0); now 5% free"},"ts":"2026-12-15T05:51:58Z"}
+{"actor":"infra-ops","chg":"chg-2026-11-17-011","event":"executed","payload":{"action":"probe_called","job":"probe","loki_ns":1797314704762766426,"result":"not_off","ts":"2026-12-15T06:05:04Z","tsk":"tsk-2026-10-17-005"},"ts":"2026-12-15T06:07:23Z"}
