@@ -1,0 +1,4 @@
+# chg-2026-12-15-008 (wq-395): add to wires.conf in the alert repo (~/Code/pka-wires/alert) and deploy, in the same
+# change that loads net.vdhict.sander-overzicht. 7200 s = "page older than 2 h" (4 missed 30-min runs).
+# last_success is written only after the cluster readback of `generated` matched. NOT ADDED YET.
+Sanders-Mini|sander-overzicht|7200|jsonfield:$HOME/.local/state/pka-overzicht/health.json:last_success

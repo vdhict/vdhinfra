@@ -1,23 +1,21 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
-# Sander's overview page (wq-395, tsk-2026-12-12-202, chg-2026-12-15-008). One Deployment, two containers:
-#   generator  the cluster-wires image (pka-sander-open a306f4a); a read-only deploy key on mypka/vault-backup,
-#              a sparse blobless checkout of Team Knowledge/tasks, Team Knowledge/runs and PKM/My Life/Projects,
-#              and every 30 min overzicht.py WITHOUT --lokaal (tier-a/tier-b/untiered: counts only) into a
-#              shared in-memory emptyDir (own subfolder www/, dir 0700, file 0600, uid 10001)
-#   web        nginx-unprivileged, read-only root, same uid, no key; serves that one file and /healthz only
-# Reached only as https://mypka-overzicht.<domain> via envoy-internal, behind Authelia two_factor (group
-# teamregie, owner only). Host name: the VAP mypka-tenant-httproutes allows only mypka-<name> in this namespace.
+# Sander's overview page (wq-395, tsk-2026-12-12-202, chg-2026-12-15-008, route agreed Larry 095327).
+# The page is generated on the Mini (vault there; sander-open e5b59f9 with the client+family term filter), gated
+# locally, and written into ONE ConfigMap (mypka/sander-overzicht-page) by ServiceAccount pka-writers/overzicht-writer,
+# whose only right is get/patch/update on that ConfigMap. The cluster holds no vault key and runs no generator.
+# In mypka: nginx-unprivileged (read-only root, no egress) serves that one ConfigMap key at
+# https://mypka-overzicht.<domain> via envoy-internal behind Authelia two_factor (owner only).
+# NOT here on purpose: the writer's token Secret (the one credential; after Sander's yes).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: mypka
 labels:
   - pairs:
       vdhinfra.io/boundary: platform
     includeSelectors: false
     includeTemplates: false
 resources:
-  - ./externalsecret.yaml
+  - ./writer.yaml
   - ./configmap.yaml
   - ./deployment.yaml
   - ./service.yaml

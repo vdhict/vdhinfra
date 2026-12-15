@@ -1,18 +1,18 @@
 ---
-# Canary and automatic rollback (AGR-082/AGR-109): RollingUpdate maxSurge 1 / maxUnavailable 0; the web readiness
-# probe asks / and gets 503 until the generator has written a page, so a new ReplicaSet takes traffic only with a
-# page; a pod that never gets Ready leaves the old one serving, the rollout fails after progressDeadlineSeconds,
-# Flux (wait: true) reports it and hack/ops/chg-2026-12-15-008-overzicht-postcheck.sh reverts the commit.
+# Only nginx. The page arrives through the ConfigMap volume (kubelet refreshes it within about a minute of a patch;
+# no subPath, so updates propagate). Canary/rollback (AGR-109): RollingUpdate maxSurge 1 / maxUnavailable 0 with a
+# readiness probe on /, Flux wait: true, and hack/ops/chg-2026-12-15-008-overzicht-postcheck.sh reverts on a failure.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/apps/deployment_v1.json
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: sander-overzicht
+  namespace: mypka
   labels: {app.kubernetes.io/name: sander-overzicht}
 spec:
   replicas: 1
   revisionHistoryLimit: 3
-  progressDeadlineSeconds: 600
+  progressDeadlineSeconds: 300
   minReadySeconds: 10
   strategy:
     type: RollingUpdate
@@ -25,39 +25,13 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      imagePullSecrets: [{name: cluster-wires-pull-v8}]
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001          # the image's `wire` user; nginx runs as the same uid so it can read the 0600 file
-        runAsGroup: 10001
-        fsGroup: 10001
+        runAsUser: 101
+        runAsGroup: 101
         seccompProfile: {type: RuntimeDefault}
       containers:
-        - name: generator         # the only container with the vault key; serves nothing, listens on nothing
-          # PENDING: wires image with pka-sander-open (cluster-wires 08ee0d8 + v15 build via the v14 route, digest pin).
-          image: forge.bluejungle.net/wires-publisher/cluster-wires:v15-pending
-          command: ["/bin/sh", "/etc/overzicht-bin/run.sh"]
-          env:
-            - {name: OVERZICHT_VAULT_URL, value: "ssh://git@forgejo-ssh.devtools.svc.cluster.local/mypka/vault-backup.git"}
-            - {name: OVERZICHT_BRANCH, value: main}
-            - {name: OVERZICHT_INTERVAL, value: "1800"}
-            - {name: OVERZICHT_HOSTKEY_ALIAS, value: "forge-ssh.${SECRET_DOMAIN}"}
-            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
-          resources:
-            requests: {cpu: 25m, memory: 96Mi}
-            limits: {memory: 384Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
-          volumeMounts:
-            - {name: page, mountPath: /run/overzicht}
-            - {name: work, mountPath: /var/lib/overzicht}
-            - {name: tmp-gen, mountPath: /tmp}
-            - {name: bin, mountPath: /etc/overzicht-bin, readOnly: true}
-            - {name: known-hosts, mountPath: /etc/overzicht, readOnly: true}
-            - {name: vault-key, mountPath: /etc/overzicht-key, readOnly: true}
-        - name: web               # no key, no vault checkout; the page volume read-only
+        - name: web
           image: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
           command: ["nginx", "-g", "daemon off;"]   # skip the entrypoint: it edits conf.d, which is read-only here
           ports:
@@ -79,30 +53,18 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           volumeMounts:
-            - {name: page, mountPath: /run/overzicht, readOnly: true}
-            - {name: tmp-web, mountPath: /tmp}
+            - {name: page, mountPath: /run/overzicht/www, readOnly: true}
             - {name: nginx-conf, mountPath: /etc/nginx/conf.d, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: page
-          emptyDir: {medium: Memory, sizeLimit: 8Mi}
-        - name: work
-          emptyDir: {sizeLimit: 512Mi}
-        - name: tmp-gen
-          emptyDir: {sizeLimit: 64Mi}
-        - name: tmp-web
-          emptyDir: {sizeLimit: 16Mi}
-        - name: bin
           configMap:
-            name: sander-overzicht
-            items: [{key: run.sh, path: run.sh}]
+            name: sander-overzicht-page
+            items: [{key: overzicht.html, path: overzicht.html}]
+            defaultMode: 0444
         - name: nginx-conf
           configMap:
             name: sander-overzicht
             items: [{key: default.conf, path: default.conf}]
-        - name: known-hosts
-          configMap:
-            name: sander-overzicht-known-hosts
-        - name: vault-key
-          secret:
-            secretName: sander-overzicht-vault
-            defaultMode: 0400
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- chg-2026-12-15-008 (wq-395): Sander's overview page, every 30 min. NOT LOADED until the writer token exists
+     (Sander's yes) and Argus reviewed. Install: copy to ~/Library/LaunchAgents and load through
+     estate/bin/launchd-load-unless-off. Silent: no notification of its own; staleness via pka-heartbeat-check. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.vdhict.sander-overzicht</string>
+  <key>ProcessType</key><string>Background</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/overzicht/overzicht-publish.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/sheijden</string>
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>OVERZICHT_PYTHON</key><string>/Users/sheijden/.local/share/uv/python/cpython-3.14-macos-aarch64-none/bin/python3.14</string>
+    <key>OVERZICHT_KUBECTL</key><string>/Users/sheijden/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl/1.36.2/kubectl</string>
+  </dict>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/sander-overzicht.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/sander-overzicht.log</string>
+</dict>
+</plist>

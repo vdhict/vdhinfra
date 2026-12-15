@@ -9,11 +9,11 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.expanduser("~/Code/pka-wires/chase/bin"))
+sys.path.insert(0, os.environ.get("PKA_CLIENT_FILTER_DIR") or os.path.expanduser("~/Code/pka-wires/chase/bin"))
 import client_filter as cf  # noqa: E402
 
 OWNER = "88a1092514"
-terms = cf.load_terms(os.path.expanduser("~/.config/pka-chase/v2/client-terms.sha256"))
+terms = cf.load_terms(os.environ.get("PKA_CLIENT_TERMS") or os.path.expanduser("~/.config/pka-chase/v2/client-terms.sha256"))
 lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
 words = [w.strip().lower() for w in open(sys.argv[2], encoding="utf-8").read().splitlines() if w.strip()]
 client = sum(1 for line in lines if cf.hits(line, terms))

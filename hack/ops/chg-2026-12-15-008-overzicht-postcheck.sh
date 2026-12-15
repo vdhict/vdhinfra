@@ -5,9 +5,11 @@
 #
 # Checks (each prints PASS/FAIL and a count, never page content):
 #   1 flux      Kustomization flux-system/mypka-sander-overzicht Ready=True at the landing commit or later
-#   2 rollout   Deployment mypka/sander-overzicht available, 1/1 ready (readiness = a generated page exists)
+#   2 rollout   Deployment mypka/sander-overzicht available, 1/1 ready (nginx only)
+#   2b rbac     writer SA pka-writers/overzicht-writer: patch configmap/sander-overzicht-page yes; create configmaps,
+#               list configmaps, get secrets in mypka, get pods in kube-system: no
 #   3 noauth    GET https://mypka-overzicht.<domain>/ without a session through envoy-internal -> 302 or 401
-#   4 counts    the served file through the generator container: client_filter hits 0 (keyed term list
+#   4 counts    the page in ConfigMap mypka/sander-overzicht-page (placeholder or the Mini's): client_filter hits 0 (keyed term list
 #               ~/.config/pka-chase/v2), family-term hits 0 (owner word 88a1092514 allowed); page bytes in a 0600
 #               scratch file only, never printed
 # Any FAIL -> `git revert --no-edit <sha>` on a clean main checkout + push (Flux prunes the objects), unless
@@ -28,6 +30,14 @@ if [ "$ready" = "True" ] && git -C "$REPO" merge-base --is-ancestor "$SHA" "${re
 # 2 rollout
 if kubectl -n mypka rollout status deploy/sander-overzicht --timeout=600s >/dev/null 2>&1; then ok "2 rollout"; else bad "2 rollout"; fi
 
+# 2b rbac (impersonation by the admin running this check; no writer token needed)
+W=system:serviceaccount:pka-writers:overzicht-writer
+r="$(kubectl auth can-i patch configmap/sander-overzicht-page -n mypka --as=$W 2>/dev/null)"
+n=0; for q in "create configmaps -n mypka" "list configmaps -n mypka" "get secrets -n mypka" "get pods -n kube-system" "delete configmap/sander-overzicht-page -n mypka"; do
+  # shellcheck disable=SC2086
+  [ "$(kubectl auth can-i $q --as=$W 2>/dev/null)" = "no" ] || n=$((n+1)); done
+if [ "$r" = yes ] && [ "$n" = 0 ]; then ok "2b rbac patch=yes broader=0"; else bad "2b rbac patch=$r broader=$n"; fi
+
 # 3 noauth
 dom="$(kubectl -n flux-system get secret cluster-secrets -o jsonpath='{.data.SECRET_DOMAIN}' | base64 -d)"
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://mypka-overzicht.${dom}/" || true)"
@@ -35,7 +45,7 @@ case "$code" in 302|401) ok "3 noauth http=$code" ;; *) bad "3 noauth http=$code
 
 # 4 counts on the served file
 umask 077; page="$SCR/page-$(date -u +%Y%m%dT%H%M%SZ).html"
-if kubectl -n mypka exec deploy/sander-overzicht -c generator -- cat /run/overzicht/www/overzicht.html > "$page" 2>/dev/null && [ -s "$page" ]; then
+if kubectl -n mypka get configmap sander-overzicht-page -o jsonpath='{.data.overzicht\.html}' > "$page" 2>/dev/null && [ -s "$page" ]; then
   if out="$(python3 -I "$REPO/hack/ops/chg-2026-12-15-008-page-gate.py" "$page" \
         <(sed -E 's/^[[:space:]]*([Aa]chternaam|[Ss]chool)[[:space:]]*:[[:space:]]*//' "$FAM"))"; then ok "4 counts $out"; else bad "4 counts $out"; fi
 else bad "4 counts page unreadable"; fi

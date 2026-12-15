@@ -1,0 +1,64 @@
+---
+# The Mini's writer identity (Larry 095327). Its own namespace, outside the tenant's reach and outside mypka
+# (the mypka guardrail VAP refuses service-account-token Secrets there). Nothing runs here: pods quota 0.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/namespace_v1.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pka-writers
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/resourcequota_v1.json
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: no-workloads
+  namespace: pka-writers
+spec:
+  hard:
+    pods: "0"
+    services: "0"
+    persistentvolumeclaims: "0"
+    configmaps: "1"          # kube-root-ca.crt only
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/serviceaccount_v1.json
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: overzicht-writer
+  namespace: pka-writers
+automountServiceAccountToken: false
+# NO token Secret in this change. After Sander's yes, a separate change adds a kubernetes.io/service-account-token
+# Secret for this SA (or a bounded TokenRequest), records it in the token register (observability/aiops-token-expiry),
+# and the Mini kubeconfig ~/.config/pka-overzicht/kubeconfig (0600) is built from it.
+---
+# The writer's ONLY right: get, patch, update on the ONE ConfigMap sander-overzicht-page. No create (cannot be
+# name-restricted; Flux creates the object), no list/watch, no delete. Same shape as teamregie-flows-writer.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/rbac.authorization.k8s.io/role_v1.json
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: overzicht-writer
+  namespace: mypka
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["sander-overzicht-page"]
+    verbs: ["get", "patch", "update"]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/rbac.authorization.k8s.io/rolebinding_v1.json
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: overzicht-writer
+  namespace: mypka
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: overzicht-writer
+subjects:
+  - kind: ServiceAccount
+    name: overzicht-writer
+    namespace: pka-writers
