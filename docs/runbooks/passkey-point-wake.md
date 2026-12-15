@@ -16,6 +16,23 @@ images, Secrets, PVCs and the PostgreSQL data all stay.
 `passkey-point-portal` and `passkey-point-roster` in `lab-passkey` were already at `replicas: 0` before this; the
 revert leaves them at 0.
 
+## Precondition: owner session cookie (Argus, chg-2026-12-15-012, 2026-12-15)
+
+**Do not wake the lab routes on envoy-internal** (`lab-passkey`, `lab-passkey-dotnet`,
+`lab-passkey-dotnet-maxsession`) until one of these is live:
+
+- (c) the tenant and lab hosts are moved to their own domain, so the browser never sends the
+  `authelia_session` cookie to them; or
+- (a) an `authelia_session`-only strip on envoy-internal (Lua enabled in the Envoy Gateway controller,
+  the linear trim from the A3 branch, and a daily check that only the platform can create extension
+  policies).
+
+Reason: the Authelia session cookie is set on the parent domain, and the lab code (built outside the
+platform team) would receive the owner's two-factor session on every visit. teamregie is already
+covered by chg-2026-12-15-011. If a wake is needed before (a) or (c), ask Atlas; the answer is no
+unless the lab is served without the owner's session (e.g. only from a browser profile that never
+logged in to Authelia).
+
 ## Wake (one step)
 
 From a fresh worktree off `origin/main`, never the main checkout:
