@@ -11,3 +11,4 @@ resources:
   - ./podmonitor.yaml
   - ./service-aliases.yaml
   - ./status-keeper.yaml
+  - ./strip-session-tenant-policy.yaml

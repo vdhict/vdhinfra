@@ -1,0 +1,34 @@
+---
+# inc-2026-12-15-038 (sev3, Argus 2026-12-15, chg-2026-12-15-011): the Authelia session cookie has the parent
+# domain and remember_me 1 month, so every browser request to the tenant page mypka-teamregie carried the owner's
+# two_factor session to the tenant's own backend. Envoy forwards Cookie upstream; headersToExtAuth only decides
+# what goes to Authelia.
+#
+# Fix (platform side): strip Cookie and Authorization on the virtual host of the tenant route, on the way to the
+# backend. Envoy applies virtual-host request_headers_to_remove in the router, i.e. AFTER the ext_authz filter, so
+# Authelia still sees the cookie and decides; the backend no longer gets it. teamregie needs neither header: its web
+# reads Remote-User/Remote-Groups (SecurityPolicy headersToBackend) and has no cookie or Authorization code.
+#
+# Why a patch and not a RequestHeaderModifier on the HTTPRoute: the route is the tenant's (cluster-wires), and the
+# platform VAP mypka-tenant-httproutes refuses every filter on tenant routes (so the tenant cannot add header tricks).
+# Selected by the vhost's domain, not its generated name. Status Programmed=False if the vhost is missing.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.envoyproxy.io/envoypatchpolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyPatchPolicy
+metadata:
+  name: strip-session-tenant-internal
+  namespace: network
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: envoy-internal
+  type: JSONPatch
+  jsonPatches:
+    - type: type.googleapis.com/envoy.config.route.v3.RouteConfiguration
+      name: network/envoy-internal/https
+      operation:
+        op: add
+        jsonPath: "$.virtual_hosts[?(@.domains[0]=='mypka-teamregie.${SECRET_DOMAIN}')]"
+        path: /request_headers_to_remove
+        value: [cookie, authorization]
