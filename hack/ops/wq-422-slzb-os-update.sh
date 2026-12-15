@@ -104,6 +104,15 @@ flash() {  # flash <url> <expected-version>
   done
   return 1
 }
+radio_after_flash() {  # SAME | CHANGED | UNREADABLE; up to 3 reads, RETRY_WAIT s apart (Argus 43530bfb)
+  local zb
+  for i in 1 2 3; do
+    zb=$(slzb_param zbRev)
+    if [ -n "$zb" ]; then [ "$zb" = "$ZB_FW" ] && echo SAME || echo CHANGED; return; fi
+    [ "$i" -lt 3 ] && sleep "${RETRY_WAIT:-10}"
+  done
+  echo UNREADABLE
+}
 z2m_restart() {
   kubectl -n $NS rollout restart deploy/$DEPLOY >/dev/null && kubectl -n $NS rollout status deploy/$DEPLOY --timeout=300s >/dev/null
 }
@@ -233,7 +242,12 @@ ops executed "{\"step\":\"watchdog\",\"runbook.z2m_watchdog\":\"alleen-melden\",
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
 ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
 flash "$URL_NEW" "$OS_NEW" || rollback "SLZB not back on $OS_NEW within 10 min"
-[ "$(slzb_param zbRev)" = "$ZB_FW" ] || rollback "radio firmware changed during the OS update"
+case "$(radio_after_flash)" in
+  SAME)    ;;
+  CHANGED) rollback "radio firmware changed during the OS update" ;;
+  *)       ops executed "{\"step\":\"radio_check\",\"status\":\"unknown\",\"why\":\"radio firmware unreadable 3x after the OS update\",\"rollback\":\"none\"}"
+           die "radio firmware unreadable 3x after the OS update: state unknown, NO downgrade; check by hand with the owner" ;;
+esac
 z2m_restart || rollback "Z2M rollout after update failed"
 ops executed "{\"step\":\"z2m_restart\",\"os\":\"$OS_NEW\"}"
 canary

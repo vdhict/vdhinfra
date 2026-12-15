@@ -73,5 +73,16 @@ check "C4 update did not take (still v3.2.8) -> no flash, Z2M restart" '[ "$(c4 
 check "C4 SLZB unreachable -> no blind OTA, no Z2M restart, stop"   '[ "$(c4 "")" = "1 0 0" ]'
 check "C4 unexpected version -> no blind OTA, stop"               '[ "$(c4 v9.9.9)" = "1 0 0" ]'
 
+# ---------------------------------------------------------------- radio fw read after the flash: 3 tries
+rf() {  # rf <reads...>: the stub answers each read in turn; prints "<verdict> <reads used>"
+  ( load; RETRY_WAIT=0; : > "$WORK/rf"; printf '%s\n' "$@" > "$WORK/rf-answers"
+    slzb_param() { echo x >> "$WORK/rf"; sed -n "$(wc -l < "$WORK/rf" | tr -d ' ')p" "$WORK/rf-answers"; }
+    printf '%s %s' "$(radio_after_flash)" "$(wc -l < "$WORK/rf" | tr -d ' ')" )
+}
+check "R radio same on first read -> SAME, 1 read"            '[ "$(rf 20260311)" = "SAME 1" ]'
+check "R one glitch then same -> SAME, 2 reads"               '[ "$(rf "" 20260311)" = "SAME 2" ]'
+check "R two glitches then changed -> CHANGED, 3 reads"       '[ "$(rf "" "" 20261130)" = "CHANGED 3" ]'
+check "R unreadable 3x -> UNREADABLE (no downgrade), 3 reads" '[ "$(rf "" "" "" 20260311)" = "UNREADABLE 3" ]'
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
