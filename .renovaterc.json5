@@ -330,6 +330,20 @@
       matchDatasources: ["github-releases"],
       addLabels: ["renovate/github-release"],
     },
+    {
+      // chg-2026-12-15-015 (tsk-2026-12-08-103 point 8): Passkey Point is a client project. Its own forge images are
+      // already disabled (first rule), but third-party base images under these paths (ghcr.io/cloudnative-pg/postgresql
+      // in db/grants, docker.io/bitnamilegacy/kubectl in devtenant/e2e-dotnet) still matched the generic
+      // "auto-merge patch/digest" rule. Renovate still raises the PRs; merging is a deliberate, reviewed step. Must stay BELOW every
+      // automerge rule (later rules win); test: hack/ops/renovate/tests/test_renovate_policy.py (PassKeyPointPaths).
+      description: "Passkey Point paths (lab-passkey*, devtenant, pp-ci): never automerge (client project, reviewed bumps only)",
+      matchFileNames: [
+        "kubernetes/main/apps/lab-passkey*/**",
+        "kubernetes/main/apps/devtenant/**",
+        "kubernetes/main/apps/pp-ci/**",
+      ],
+      automerge: false,
+    },
     // automerge off until plan F4 (tsk-2026-12-06-301)
     // Core platform (Talos, Kubernetes, Rook-Ceph, Cilium, Flux incl. flux-operator/flux-instance) only moves by a
     // deliberate, reviewed upgrade (plan tracks F2-F5, etcd snapshot first). These two rules are LAST so they win

@@ -81,6 +81,31 @@ class C3OldScope(unittest.TestCase):
         self.assertNotIn(":automergeBranch", c)
 
 
+class PassKeyPointPaths(unittest.TestCase):
+    """chg-2026-12-15-015: third-party images under the Passkey Point paths never automerge."""
+
+    GLOBS = ('"kubernetes/main/apps/lab-passkey*/**"', '"kubernetes/main/apps/devtenant/**"',
+             '"kubernetes/main/apps/pp-ci/**"')
+
+    def test_pp_rule_after_every_automerge_rule_without_and_narrowing(self):
+        r = rules(code(RC.read_text()))
+        last_auto = max(i for i, b in enumerate(r) if "automerge: true" in b)
+        hits = [i for i, b in enumerate(r) if all(g in b for g in self.GLOBS) and "automerge: false" in b]
+        self.assertTrue(hits)
+        i = max(hits)
+        self.assertGreater(i, last_auto)
+        rest = r[i].split("matchFileNames", 1)
+        self.assertNotIn("match", rest[0] + rest[1].split("]", 1)[1])  # only matchFileNames: no AND-narrowing
+        self.assertNotIn("enabled: false", r[i])  # PRs still appear; only the merge is manual
+
+    def test_globs_cover_every_pp_directory(self):
+        apps = REPO_ROOT / "kubernetes/main/apps"
+        pp = [d.name for d in apps.iterdir() if d.is_dir() and re.match(r"^(lab-passkey.*|devtenant|pp-ci)$", d.name)]
+        self.assertTrue({"lab-passkey", "lab-passkey-dotnet", "devtenant", "pp-ci"} <= set(pp), pp)
+        for name in pp:
+            self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci"), name)
+
+
 class C2KeyOnlyInInit(unittest.TestCase):
     def test_key_mounted_only_by_init_container(self):
         y = CRONJOB.read_text()
