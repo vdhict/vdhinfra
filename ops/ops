@@ -1991,7 +1991,44 @@ def _resource_known(resource: str) -> bool:
 
 # ── argparse plumbing ───────────────────────────────────────────────────
 
+_LOG_WRITES = (["change", "new"], ["change", "event"], ["incident", "new"], ["incident", "event"])
+_HOME_REPO = Path.home() / "Code/homelab-migration/vdhinfra"
+_OPSLOG_SH = Path.home() / "Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
+
+
+def _opslog_redirect(argv: list) -> None:
+    """wq-396: a log write from any checkout/worktree of the workstation repo other than the opslog worktree
+    goes through opslog.sh (fetch, id on origin/main, gitleaks, push), never into the stale local log.
+    Other clones (posture-scan pod, test copies in temp dirs) and read commands are unchanged."""
+    if argv[:2] not in _LOG_WRITES:
+        return
+    repo = OPS_DIR.parent
+    wt = Path(os.environ.get("OPSLOG_WT") or Path.home() / "Code/homelab-migration/vdhinfra-opslog")
+    if repo == wt.resolve():
+        return                                     # opslog.py runs ops/ops here: write locally, no recursion
+    try:
+        common = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute",
+                                 "--git-common-dir"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        common = ""
+    if not common or Path(common).resolve() != (_HOME_REPO / ".git").resolve():
+        return                                     # not the workstation repo
+    if os.environ.get("OPS_OPSLOG_REDIRECTED") == "1":
+        sys.stderr.write(f"ops: refused: already redirected once but still outside the opslog worktree {wt}\n")
+        sys.exit(2)
+    if not os.access(_OPSLOG_SH, os.X_OK):
+        sys.stderr.write(f"ops: refused: log writes go only via {_OPSLOG_SH} (missing). "
+                         "Setup: git -C ~/Code/homelab-migration/vdhinfra worktree add --detach "
+                         "~/Code/homelab-migration/vdhinfra-opslog origin/main\n")
+        sys.exit(2)
+    sys.stderr.write(f"ops: redirected to opslog.sh ({_OPSLOG_SH})\n")
+    sys.stderr.flush()
+    os.environ["OPS_OPSLOG_REDIRECTED"] = "1"
+    os.execv(str(_OPSLOG_SH), [str(_OPSLOG_SH), *argv])
+
+
 def main():
+    _opslog_redirect(sys.argv[1:])
     p = argparse.ArgumentParser(prog="ops")
     sub = p.add_subparsers(dest="cmd", required=True)
 
