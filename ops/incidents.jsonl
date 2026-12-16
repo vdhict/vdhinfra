@@ -1432,3 +1432,4 @@
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-06-040","payload":{"duplicate_of":"inc-2026-12-06-004","finding_id":"b5a4458c4ab1","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:14:57Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-07-004","payload":{"duplicate_of":"inc-2026-12-06-004","finding_id":"b5a4458c4ab1","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:14:59Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-08-004","payload":{"duplicate_of":"inc-2026-12-06-004","finding_id":"b5a4458c4ab1","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:15:02Z"}
+{"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-09-004","payload":{"duplicate_of":"inc-2026-12-06-004","finding_id":"b5a4458c4ab1","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:15:05Z"}
