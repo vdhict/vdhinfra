@@ -209,6 +209,9 @@ spec:
             and on (hostname, radio) (unifi_ap_radio_vaps > 0)
             and on (hostname) (max by (hostname) (unifi_ap_uptime_seconds) > 0)
           for: 15m
+          # wq-390: 72 firing episodes in 7 days (flapping); hold the alert 15m
+          # after the condition clears so one fault stays one alert.
+          keep_firing_for: 15m
           labels:
             severity: warning
             component: unifi-ap-defect
