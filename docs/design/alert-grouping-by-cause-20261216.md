@@ -47,12 +47,18 @@ Where the labels come from:
 - **Unchanged:** the severity/receiver routes and the time intervals.
 - **Inhibit rules** (the source alert stays visible; muted symptoms that still fire after the source
   resolves are notified then):
-  1. `KubeNodeNotReady|KubeNodeUnreachable|KubeletDown` mute `cause=app|storage|monitoring` warning/info
-     across the whole cluster. Pod alerts carry no `node` label, so this rule has no `equal`.
-  2. `CephHealthError` mutes the other `cause=storage` warning/info alerts, and the app workload symptoms
-     (`KubePod*`, `KubeStatefulSet*`, `KubeDeployment*`, `KubeJobFailed`).
+  1. `KubeNodeNotReady|KubeNodeUnreachable|KubeletDown` mute `cause=app|storage` warning/info across the
+     whole cluster. Pod alerts carry no `node` label, so this rule has no `equal`. It never mutes
+     namespace `observability` or `cause=monitoring` (the alert pipeline must stay visible), and never
+     `KubePersistentVolume(Inodes)FillingUp`.
+  2. `CephHealthError` mutes the other `cause=storage` warning/info alerts, except PVC filling up. It also
+     mutes the app workload symptoms (`KubePod*`, `KubeStatefulSet*`, `KubeDeployment*`, `KubeJobFailed`)
+     outside namespace `observability`.
   3. `FluxKustomizeControllerDown` mutes `FluxKustomizationsNotReady`.
-  4. `UnifiApOffline` mutes the other `cause=network` alerts on the same `hostname`.
+  4. `UnifiApOffline` with a non-empty `hostname` mutes the other `cause=network` warning/info alerts on
+     the same `hostname`. Its `absent()` variant has no hostname, so it mutes nothing.
+
+These conditions come from the Argus review (chg-2026-12-16-009).
 
 ## Expected effect (real `ALERTS`, last 7 days, Watchdog/InfoInhibitor excluded)
 
