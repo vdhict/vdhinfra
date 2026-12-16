@@ -1,0 +1,65 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# NAS volume free-space floor (wq-323, chg-2026-12-16-014).
+#
+# Btrfs snapshots run daily 04:55 on 19 NAS shares (14 daily + 8 weekly,
+# immutable 7 days). Snapshots hold deleted/overwritten blocks, so free space
+# on Volume 1 shrinks with churn. There is no root guard on the NAS (Argus
+# dropped it); this alert plus the DSM low-capacity notification is the floor.
+# On critical follow docs/runbooks/nas-snapshots.md: pause the schedules,
+# delete nothing, measure Snap.Usage.
+#
+# Source: snmp-exporter (airmax-backup app), target vdhnas01, module synology
+# (SYNOLOGY-RAID-MIB raidFreeSize / raidTotalSize, bytes).
+# Baseline 2026-12-16: 31.4 % free (12.04 of 38.38 TB).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas-capacity-rules
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: nas.capacity
+      interval: 5m
+      rules:
+        - alert: NASVolumeFreeSpaceLow
+          expr: |
+            100 * raidFreeSize{device="vdhnas01",raidName="Volume 1"}
+              / raidTotalSize{device="vdhnas01",raidName="Volume 1"} < 20
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS Volume 1 below 20 % free"
+            description: >-
+              vdhnas01 Volume 1 has {{ $value | printf "%.1f" }} % free.
+              Measure snapshot usage (Snap.Usage) per share; see
+              docs/runbooks/nas-snapshots.md.
+        - alert: NASVolumeFreeSpaceCritical
+          expr: |
+            100 * raidFreeSize{device="vdhnas01",raidName="Volume 1"}
+              / raidTotalSize{device="vdhnas01",raidName="Volume 1"} < 15
+          for: 1h
+          labels:
+            severity: critical
+          annotations:
+            summary: "NAS Volume 1 below 15 % free"
+            description: >-
+              vdhnas01 Volume 1 has {{ $value | printf "%.1f" }} % free.
+              Pause the snapshot schedules and delete nothing; see
+              docs/runbooks/nas-snapshots.md (critical free space).
+        - alert: NASVolumeCapacityMetricAbsent
+          expr: |
+            absent(raidFreeSize{device="vdhnas01",raidName="Volume 1"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS Volume 1 free-space metric missing"
+            description: >-
+              No raidFreeSize for vdhnas01 Volume 1 for 1 h: the snapshot
+              free-space floor is blind. Check the snmp-exporter target
+              vdhnas01 (observability/airmax-backup).
