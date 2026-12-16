@@ -8097,3 +8097,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:5); now 12% free"},"ts":"2026-12-15T23:23:54Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-24-002","event":"executed","payload":{"step":"team-trash vdhllmsrv01","summary":"removed 1 ~/.team-trash/<date> folder(s) older than 7 days"},"ts":"2026-12-15T23:23:54Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-15T23:53:57Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-16T00:24:01Z"}
