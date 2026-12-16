@@ -37,7 +37,17 @@ case "$IAM_SET" in
     # family-ai/ reuses the scripts one level up, hence the load restrictor.
     KDIR="$DIR/family-ai"; KFLAGS=(--load-restrictor LoadRestrictionsNone)
     WANT=('"accessKey":"family-ai-volsync","policyName":"family-ai-volsync-rw","userStatus":"enabled"') ;;
-  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai)" >&2; exit 1 ;;
+  # Per-app sets (inc-2026-09-20-002, docs/design/minio-per-app-users-20261216.md),
+  # rendered by sets/gen.py. Order: volsync-canary -> volsync-apps -> backup-infra.
+  volsync-canary|volsync-apps|backup-infra)
+    KDIR="$DIR/sets/$IAM_SET"; KFLAGS=(--load-restrictor LoadRestrictionsNone)
+    WANT=()
+    for _ak in $(yq '.spec.template.spec.initContainers[0].env[] | select(.name == "IDENTITIES") | .value' "$KDIR/job.yaml"); do
+      IFS=: read -r _pol _b _p _a <<<"$_ak"
+      WANT+=("\"accessKey\":\"$_a\",\"policyName\":\"$_pol\",\"userStatus\":\"enabled\"")
+    done
+    WAIT_STEPS=360 ;;   # 360 x 5s = the set Jobs' 1800s activeDeadline
+  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai|volsync-canary|volsync-apps|backup-infra)" >&2; exit 1 ;;
 esac
 JOB="minio-iam-$IAM_SET"
 
@@ -122,7 +132,7 @@ echo "── Job ($MODE) ──"
 render | yq 'select(.kind != "ExternalSecret")' | kubectl apply -f -
 J="$JOB"; [ "$MODE" = remove ] && J="$JOB-remove"
 rc=1
-for _ in $(seq 1 180); do   # 180 x 5s = the Job's own 900s activeDeadline
+for _ in $(seq 1 "${WAIT_STEPS:-180}"); do   # default 180 x 5s = the forge/family-ai Jobs' 900s activeDeadline
   st=$(kubectl -n "$NS" get job "$J" -o jsonpath='{.status.conditions[?(@.status=="True")].type}' 2>/dev/null || true)
   case " $st " in *" Complete "*) rc=0; break;; *" Failed "*) rc=1; break;; esac
   sleep 5

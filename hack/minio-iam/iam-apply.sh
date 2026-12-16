@@ -47,7 +47,9 @@ A=root
 IDENTITIES="${IDENTITIES:-forge-backups-rw:forge-backups:FORGE_PG:forge-pg forge-volsync-rw:forge-volsync:FORGE_VOLSYNC:forge-volsync}"
 # Buckets `remove` may delete - ONLY if empty (mc rb without --force).
 # forge-backups pre-dates chg-2026-09-23-002 and is deliberately not listed.
-RB_IF_EMPTY="${RB_IF_EMPTY:-forge-volsync}"
+# `-` not `:-`: an explicitly EMPTY RB_IF_EMPTY (the per-app sets, whose buckets
+# hold every other app's data) must stay empty, not fall back to forge-volsync.
+RB_IF_EMPTY="${RB_IF_EMPTY-forge-volsync}"
 
 fail() { echo "FATAL: $*"; exit 2; }
 

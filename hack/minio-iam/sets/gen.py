@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Render the per-app MinIO identity sets (inc-2026-09-20-002, design
+docs/design/minio-per-app-users-20261216.md).
+
+Writes static, reviewable files; run it again after editing the tables below:
+    python3 -I hack/minio-iam/sets/gen.py
+
+Output (all committed, nothing applied by Flux - hack/ is outside kubernetes/main):
+    hack/minio-iam/policies/<policy>.json
+    hack/minio-iam/sets/<set>/{kustomization,externalsecret,job}.yaml
+
+No credential is generated here. Keys come from 1Password items that Sander
+creates with hack/minio-iam/keys-to-1password.sh (his yes, his Touch ID).
+"""
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent  # hack/minio-iam
+
+MC = "quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422"
+VOLSYNC = "quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4"
+
+# The 12 VolSync apps that still use MinIO root (measured 2026-12-16).
+VOLSYNC_APPS = [
+    "esphome",  # canary
+    "home-assistant", "mealie", "node-red", "zigbee2mqtt", "zwave-js-ui",
+    "plex", "radarr", "dispatcharr", "jellyfin", "ntfy", "vikunja",
+]
+ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
+               "forge-backups", "forge-volsync", "family-ai-volsync"]
+
+
+def pfx(name):
+    return name.upper().replace("-", "_")
+
+
+def prefix_rw(bucket, prefix):
+    """RW on bucket/prefix/* only. Delete is needed: restic removes its lock
+    objects every run and forget/prune (pruneIntervalDays 7) removes packs;
+    barman retention (7d) removes old base backups and WALs.
+    Not granted: versions, bucket config, policy, lifecycle, admin."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": ["s3:GetBucketLocation"],
+             "Resource": [f"arn:aws:s3:::{bucket}"]},
+            {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+             "Resource": [f"arn:aws:s3:::{bucket}"],
+             "Condition": {"StringLike": {"s3:prefix": [f"{prefix}/*"]}}},  # "esphome/*", never the bare name: no prefix bleed into e.g. "esphome-x/"
+            {"Effect": "Allow",
+             "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject",
+                        "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+             "Resource": [f"arn:aws:s3:::{bucket}/{prefix}/*"]},
+        ],
+    }
+
+
+def bucket_rw(bucket):
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow",
+             "Action": ["s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads"],
+             "Resource": [f"arn:aws:s3:::{bucket}"]},
+            {"Effect": "Allow",
+             "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject",
+                        "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+             "Resource": [f"arn:aws:s3:::{bucket}/*"]},
+        ],
+    }
+
+
+def buckets_ro(buckets):
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": ["s3:GetBucketLocation", "s3:ListBucket"],
+             "Resource": [f"arn:aws:s3:::{b}" for b in buckets]},
+            {"Effect": "Allow", "Action": ["s3:GetObject"],
+             "Resource": [f"arn:aws:s3:::{b}/*" for b in buckets]},
+        ],
+    }
+
+
+# identity: access key (== 1Password item name without "minio-"), policy,
+# bucket (pre-created by root; all exist today), env prefix, verify mode,
+# own target, foreign targets for the AccessDenied proof.
+def identities():
+    out = []
+    for app in VOLSYNC_APPS:
+        others = [a for a in VOLSYNC_APPS if a != app]
+        out.append(dict(
+            ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
+            bucket="volsync", pfx=f"VS_{pfx(app)}", mode="restic+rw",
+            own=f"volsync/{app}",
+            # another app's prefix (the Larry/Argus proof), the bucket root,
+            # and every other bucket.
+            foreign=[f"volsync/{o}" for o in others[:2]] + ["volsync"]
+            + [b for b in ALL_BUCKETS if b != "volsync"]))
+    out.append(dict(
+        ak="cnpg-postgres16", policy="cnpg-postgres16-rw", doc=prefix_rw("cnpg-backups", "postgres16"),
+        bucket="cnpg-backups", pfx="CNPG_PG16", mode="rw", own="cnpg-backups/postgres16",
+        foreign=["cnpg-backups"] + [b for b in ALL_BUCKETS if b != "cnpg-backups"]))
+    out.append(dict(
+        ak="offsite-mirror-ro", policy="offsite-mirror-ro", doc=buckets_ro(["cnpg-backups", "volsync"]),
+        bucket="volsync", pfx="MIRROR_RO", mode="ro", own="cnpg-backups,volsync",
+        foreign=[b for b in ALL_BUCKETS if b not in ("cnpg-backups", "volsync")]))
+    out.append(dict(
+        ak="mac-mini-backup", policy="mac-mini-backups-rw", doc=bucket_rw("mac-mini-backups"),
+        bucket="mac-mini-backups", pfx="MAC_MINI", mode="rw", own="mac-mini-backups",
+        foreign=[b for b in ALL_BUCKETS if b != "mac-mini-backups"]))
+    return {i["ak"]: i for i in out}
+
+
+SETS = {
+    "volsync-canary": ["volsync-esphome"],
+    "volsync-apps": [f"volsync-{a}" for a in VOLSYNC_APPS[1:]],
+    "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
+}
+
+
+def y(s):
+    return json.dumps(s)
+
+
+def render_set(name, ids):
+    d = ROOT / "sets" / name
+    d.mkdir(parents=True, exist_ok=True)
+    job = f"minio-iam-{name}"
+    # kustomization
+    files = ["../../iam-apply.sh", "../../iam-verify.sh", "../../iam-verify-ro.sh",
+             "../../restic-check.sh", "../../each.sh"] + [f"../../policies/{i['policy']}.json" for i in ids]
+    (d / "kustomization.yaml").write_text(
+        "# yaml-language-server: $schema=https://json.schemastore.org/kustomization\n"
+        f"# GENERATED by ../gen.py - do not edit. One-shot MinIO IAM set '{name}'.\n"
+        "# NOT under kubernetes/main: Flux never applies it. Run with\n"
+        f"#   IAM_SET={name} hack/minio-iam/run.sh apply <evidence-file>\n"
+        "# (needs kubectl kustomize --load-restrictor LoadRestrictionsNone; run.sh sets it).\n"
+        "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: storage\n"
+        f"labels:\n  - pairs:\n      app.kubernetes.io/name: {job}\n      app.kubernetes.io/part-of: minio-iam\n"
+        "    includeSelectors: false\n"
+        "resources:\n  - ./externalsecret.yaml\n  - ./job.yaml\n"
+        f"configMapGenerator:\n  - name: {job}-scripts\n    files:\n"
+        + "".join(f"      - {f}\n" for f in files)
+        + "generatorOptions:\n  disableNameSuffixHash: true\n")
+    # externalsecret
+    es = [
+        "---",
+        f"# GENERATED by ../gen.py. Scoped identities of set '{name}'. Values live ONLY in",
+        "# 1Password (vault home-infra), created by Sander with keys-to-1password.sh.",
+        "# Root is NOT pulled here: the Job reads it key by key from storage/minio-secret.",
+        "# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/external-secrets.io/externalsecret_v1.json",
+        "apiVersion: external-secrets.io/v1", "kind: ExternalSecret", f"metadata:\n  name: {job}",
+        "spec:", "  refreshInterval: 1h",
+        "  secretStoreRef:\n    kind: ClusterSecretStore\n    name: onepassword-connect",
+        f"  target:\n    name: {job}\n    creationPolicy: Owner\n    deletionPolicy: Delete",
+        "  data:",
+    ]
+    for i in ids:
+        for f in ("ACCESS_KEY", "SECRET_KEY"):
+            es.append(f"    - secretKey: {i['pfx']}_{f}\n      remoteRef: {{key: minio-{i['ak']}, property: {f}}}")
+    (d / "externalsecret.yaml").write_text("\n".join(es) + "\n")
+    # job
+    ident = " ".join(f"{i['policy']}:{i['bucket']}:{i['pfx']}:{i['ak']}" for i in ids)
+    restic_ids = " ".join(f"{i['pfx']}|{i['own']}" for i in ids if i["mode"].startswith("restic"))
+    verify_ids = " ".join(f"{i['pfx']}|{'ro' if i['mode']=='ro' else 'rw'}|{i['own']}|{','.join(i['foreign'])}" for i in ids)
+    env_ids = []
+    for i in ids:
+        for f in ("ACCESS_KEY", "SECRET_KEY"):
+            env_ids.append(f"            - name: {i['pfx']}_{f}\n"
+                           f"              valueFrom: {{secretKeyRef: {{name: {job}, key: {i['pfx']}_{f}}}}}")
+    env_ids = "\n".join(env_ids)
+    common_env = ("            - {name: HOME, value: /tmp}\n            - {name: TMPDIR, value: /tmp}\n"
+                  "            - {name: MINIO_ENDPOINT, value: \"http://minio.storage.svc.cluster.local:9000\"}")
+    restic_block = ""
+    if restic_ids:
+        restic_block = f"""
+        - name: restic-check
+          # Same image + digest as the VolSync mover. Scoped creds only.
+          image: {VOLSYNC}
+          command: ["/bin/bash", "/iam/each.sh", "restic"]
+          env:
+{common_env}
+            - {{name: IDS, value: {y(restic_ids)}}}
+{env_ids}
+          volumeMounts: &mounts
+            - {{name: iam, mountPath: /iam, readOnly: true}}
+            - {{name: tmp, mountPath: /tmp}}
+          securityContext: *csc
+          resources:
+            requests: {{cpu: 100m, memory: 128Mi}}
+            limits: {{memory: 512Mi}}
+"""
+    mounts = " *mounts" if restic_ids else "\n            - {name: iam, mountPath: /iam, readOnly: true}\n            - {name: tmp, mountPath: /tmp}"
+    job_yaml = f"""---
+# GENERATED by ../gen.py - do not edit. One-shot: set '{name}'.
+#   init 1  iam-apply     ROOT. policies, users, attach, post-check. The ONLY
+#                         container with root (key by key, never envFrom).
+#   init 2  restic-check  scoped creds only; VolSync's own restic replays the
+#                         mover sequence in <own>/_iam-verify/ (volsync sets only).
+#   main    verify        scoped creds only; positive on own target, 403 on
+#                         another app's prefix, the bucket root, every other
+#                         bucket, the admin API and mb.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/batch/job_v1.json
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {job}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {job}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {{type: RuntimeDefault}}
+      volumes:
+        - name: iam
+          configMap:
+            name: {job}-scripts
+            defaultMode: 0555
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp-root
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+      initContainers:
+        - name: iam-apply
+          image: {MC}
+          command: ["/bin/bash", "/iam/iam-apply.sh", "apply"]
+          env:
+{common_env}
+            - {{name: POLICY_DIR, value: /iam}}
+            - {{name: MC_CONFIG_DIR, value: /tmp/mc-apply}}
+            - {{name: IDENTITIES, value: {y(ident)}}}
+            - {{name: RB_IF_EMPTY, value: ""}}
+            - name: MINIO_ROOT_USER
+              valueFrom: {{secretKeyRef: {{name: minio-secret, key: MINIO_ROOT_USER}}}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {{secretKeyRef: {{name: minio-secret, key: MINIO_ROOT_PASSWORD}}}}
+{env_ids}
+          volumeMounts:
+            - {{name: iam, mountPath: /iam, readOnly: true}}
+            - {{name: tmp-root, mountPath: /tmp}}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {{drop: ["ALL"]}}
+          resources:
+            requests: {{cpu: 50m, memory: 64Mi}}
+            limits: {{memory: 256Mi}}
+{restic_block}
+      containers:
+        - name: verify
+          image: {MC}
+          command: ["/bin/bash", "/iam/each.sh", "verify"]
+          env:
+{common_env}
+            - {{name: IDS, value: {y(verify_ids)}}}
+{env_ids}
+          volumeMounts:{mounts}
+          securityContext: *csc
+          resources:
+            requests: {{cpu: 50m, memory: 64Mi}}
+            limits: {{memory: 256Mi}}
+"""
+    (d / "job.yaml").write_text(job_yaml)
+
+
+def main():
+    ids = identities()
+    for i in ids.values():
+        (ROOT / "policies" / f"{i['policy']}.json").write_text(json.dumps(i["doc"], indent=2) + "\n")
+    for name, aks in SETS.items():
+        render_set(name, [ids[a] for a in aks])
+    print("items Sander creates (keys-to-1password.sh):")
+    for name, aks in SETS.items():
+        print(f"  {name}: " + " ".join(f"minio-{a}" for a in aks))
+
+
+if __name__ == "__main__":
+    main()
