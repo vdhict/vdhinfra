@@ -288,34 +288,34 @@ AV_SUFFIXES = {'.mp3', '.m4a', '.wav', '.ogg', '.oga', '.opus', '.flac', '.aac',
 
 
 def zip_einde(staart):
-    """True when the end of the file is a zip's end-of-archive record (signature, 18 more bytes, a comment that runs exactly to the end)."""
-    staart = bytes(staart[-ZIP_STAART:])
-    plek = staart.rfind(EOCD)
-    while plek >= 0:
-        if len(staart) - plek >= 22 and len(staart) - plek == 22 + int.from_bytes(staart[plek + 20:plek + 22], 'little'):
-            return True
-        plek = staart.rfind(EOCD, 0, plek)
-    return False
+    """True when the tail of a file holds the end-of-archive signature anywhere in the last 64 KB (what zipfile searches). Only a cheap hint for
+    files over the 5 MB cap (they are refused as Office when it is there); being wider than zipfile only costs a refusal of a file no reader could
+    open. N6-1b (16-12): no plausibility filter on the offsets, zipfile compensates for shifted ones; the verdict on a file up to the cap is zipfile's."""
+    return EOCD in bytes(staart[-ZIP_STAART:])
 
 
 def uitgepakt_te_groot(data):
-    """A zip (also behind other first bytes) whose parts add up to more than MAX_UNPACKED_BYTES or number more than MAX_ZIP_ENTRIES, by its own
-    directory. Nothing is unpacked. Not a readable zip: False, the reader refuses that itself."""
-    if not zip_einde(data[-ZIP_STAART:]):
-        return False
+    """What the readers would unpack: every upload up to the cap is opened by zipfile itself (cheap: only the directory is read, nothing is
+    unpacked) and its parts and summed unpacked sizes are counted from what zipfile reports, against MAX_UNPACKED_BYTES and MAX_ZIP_ENTRIES.
+    BadZipFile: not a zip for this check, no reader opens it either (False). Any other exception on something that looks like an Office file
+    (zip start, OLE, or an end record signature in the tail) fails closed (True); on other bytes it is not a zip (False)."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             delen = z.infolist()
-    except Exception:
+        return len(delen) > MAX_ZIP_ENTRIES or sum(d.file_size for d in delen) > MAX_UNPACKED_BYTES
+    except zipfile.BadZipFile:
         return False
-    return len(delen) > MAX_ZIP_ENTRIES or sum(d.file_size for d in delen) > MAX_UNPACKED_BYTES
+    except BaseException as fout:
+        if isinstance(fout, (KeyboardInterrupt, SystemExit)):
+            raise
+        return data[:4] == b'PK\x03\x04' or is_ole(data) or zip_einde(data[-ZIP_STAART:])
 
 
 # Open WebUI picks its reader by the content type the upload names (and by the extension); these are its own readers.
 OFFICE_TYPES = ('application/vnd.', 'application/msword', 'application/zip', 'application/x-zip', 'application/epub', 'application/rtf', 'text/')
 
 
-def eigen_lezer(data, filename='', content_type='', staart=None):
+def eigen_lezer(data, filename='', content_type='', staart=None, totaal=None):
     """True when Open WebUI's own document reader would parse this file. Zip and old Office containers count under any name, a document
     extension counts whatever the upload claims to be (the reader is chosen by name), a claimed content type alone never exempts."""
     if data[:4] == b'PK\x03\x04' or is_ole(data) or zip_einde(data[-ZIP_STAART:] if staart is None else staart):
@@ -359,7 +359,7 @@ async def prepare_upload(file, user, metadata):
             totaal += len(blok)
             staart = (staart + blok)[-ZIP_STAART:]
         await file.seek(0)
-        if totaal > MAX_OFFICE_BYTES and eigen_lezer(head, file.filename, getattr(file, 'content_type', ''), staart):
+        if totaal > MAX_OFFICE_BYTES and eigen_lezer(head, file.filename, getattr(file, 'content_type', ''), staart, totaal):
             raise http_fout(Weigering('office_size'))
         if totaal <= MAX_OFFICE_BYTES and uitgepakt_te_groot(head):
             raise http_fout(Weigering('office_unpacked'))
