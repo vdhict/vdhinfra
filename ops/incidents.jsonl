@@ -1596,3 +1596,4 @@
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-06-018","payload":{"baseline":"hack/ops/posture-baseline.json","finding_id":"1893b9e5480d","reason":"wq-341 reviewed known finding (baseline)"},"ts":"2026-12-16T09:22:42Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-06-053","payload":{"duplicate_of":"inc-2026-12-06-019","finding_id":"00a81ae385cc","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:22:45Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-07-020","payload":{"duplicate_of":"inc-2026-12-06-019","finding_id":"00a81ae385cc","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:22:48Z"}
+{"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-08-021","payload":{"duplicate_of":"inc-2026-12-06-019","finding_id":"00a81ae385cc","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:22:51Z"}
