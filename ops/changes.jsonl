@@ -8106,3 +8106,4 @@
 {"actor":"security-engineer","chg":"chg-2026-12-16-001","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-16T03:00:36Z"}
 {"actor":"security-engineer","chg":"chg-2026-12-16-002","event":"requested","payload":{"reason":"daily scheduled posture scan","requested_by":"security-engineer","summary":"daily posture scan"},"resource":"sec.posture_scan","risk":"low","ts":"2026-12-16T03:01:27Z"}
 {"actor":"security-engineer","chg":"chg-2026-12-16-002","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-16T03:01:54Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-15-013","event":"closed","payload":{"duplicate_of":"chg-2026-12-15-014","note":"same SLZB auto-update switch-off; executed, validated and closed under 014; 013 had only requested","outcome":"duplicate"},"ts":"2026-12-16T04:31:31Z"}
