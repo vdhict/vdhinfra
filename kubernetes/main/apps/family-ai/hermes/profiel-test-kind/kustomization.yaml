@@ -12,6 +12,8 @@
 #   gezinsdienst has NO subject for this token (no [TEST] row, not in Mack's bundle) -> its POSTs get refused.
 # ./bundle.sops.yaml: SOUL 140b2e29 (bin/test-prompts), B1 exit 0 (ev chg-2026-11-28-114/01); wired by
 #   ../../teamtest/hermes, never by ../kustomization.yaml.
+# tsk-2026-12-15-107 R2 (chg-2026-12-16-007, family-ai-cluster e8f9820, Argus GO 628253c): live round-6 bundle with ONE
+#   file swapped, plugins/model-providers/family-cloud/__init__.py (router niveau1/te_lang + count line). Cloud stays OFF.
 # tsk-2026-12-11-204 round 6 (family-ai-cluster f98d53e, Argus GO test child): webeerlijk from render-bundle --modus live
 #   --webzoek profiel-3 (check-bundle rc 0 on that output); gezin/lesstof f98d53e; rest as round 4.
 # tsk-2026-12-11-204 round 4 (family-ai-cluster 4363691, Codex GO): SOUL ab8d4b81 + cloud-SOUL pins (workspace_id EMPTY),
