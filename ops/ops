@@ -13,7 +13,7 @@ Usage:
   ops change show <chg>                               # render full lifecycle
   ops change list [--open|--closed|--today]
   ops incident new <severity> --summary "..." \
-      --actor <agent>
+      --actor <agent> [--finding-id <12hex>]           # finding_id: posture-scan dedup key (wq-341)
   ops incident event <inc> <event> [--actor X] [--payload-json '{...}']
   ops incident show <inc>
   ops incident list [--open|--today]
@@ -197,7 +197,8 @@ _PS_CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
 _PS_INC = re.compile(r"inc-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
 _PS_FID = re.compile(r"[0-9a-f]{12}\Z", re.ASCII)
 _PS_AR = re.compile(r"ar-\d{3}\Z", re.ASCII)
-_PS_INC_SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding [0-9a-f]{12}\Z", re.ASCII)
+_PS_INC_SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding ([0-9a-f]{12})\Z", re.ASCII)
+_PS_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z", re.ASCII)
 POSTURE_REQUESTED_PAYLOAD = {
     "summary": "daily posture scan",
     "reason": "daily scheduled posture scan",
@@ -265,14 +266,25 @@ def posture_fixed_fields(evt: dict) -> bool:
                         and all(_ps_finding(f) for f in fs))
             return False
         if "inc" in evt:
+            if not _ps_str(evt["inc"], _PS_INC) or type(p) is not dict:
+                return False
+            if kind == "investigated":
+                # wq-341 dedup: a finding seen again on an open incident, at most once a day per incident
+                return (set(evt) == {"inc", "ts", "event", "actor", "payload"}
+                        and set(p) == {"seen_again", "finding_id", "scan"}
+                        and _ps_str(p["seen_again"], _PS_DATE) and _ps_str(p["finding_id"], _PS_FID)
+                        and _ps_str(p["scan"], _PS_CHG))
             if kind != "opened" or set(evt) != {"inc", "ts", "event", "actor", "severity", "payload"}:
                 return False
-            if not _ps_str(evt["inc"], _PS_INC) or evt["severity"] not in ("sev2", "sev3"):
+            if evt["severity"] not in ("sev2", "sev3"):
                 return False
-            if type(p) is not dict or set(p) != {"summary"} or type(p["summary"]) is not str:
+            if set(p) not in ({"summary"}, {"summary", "finding_id"}) or type(p["summary"]) is not str:
                 return False
             m = _PS_INC_SUMMARY.match(p["summary"])
-            return m is not None and m.group(2) in POSTURE_CHECKS
+            if m is None or m.group(2) not in POSTURE_CHECKS:
+                return False
+            # wq-341: the finding_id key (dedup lookup) must be the fid the summary names, nothing else
+            return "finding_id" not in p or (_ps_str(p["finding_id"], _PS_FID) and p["finding_id"] == m.group(4))
         return False
     except Exception:  # noqa: BLE001 - any surprise = not exempt = normal (fail-closed) fence
         return False
@@ -616,6 +628,10 @@ def cmd_incident_new(args):
         "severity": args.severity,
         "payload": {"summary": args.summary or ""},
     }
+    if args.finding_id:   # wq-341: stable finding id, the posture scan's dedup key
+        if not _ps_str(args.finding_id, _PS_FID):
+            sys.exit("--finding-id must be 12 lowercase hex")
+        evt["payload"]["finding_id"] = args.finding_id
     lint_event(evt)
     append_event(INCIDENTS, evt)
     print(inc)
@@ -2065,6 +2081,7 @@ def main():
     ni.add_argument("severity")
     ni.add_argument("--summary", default="")
     ni.add_argument("--actor")
+    ni.add_argument("--finding-id", default="")
     ni.set_defaults(fn=cmd_incident_new)
     ie = inc_sub.add_parser("event")
     ie.add_argument("inc")

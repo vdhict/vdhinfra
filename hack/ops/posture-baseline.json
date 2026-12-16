@@ -1,0 +1,334 @@
+{
+ "about": "wq-341 known-finding baseline for the argus-posture-scan. A gitleaks finding whose finding_id (sha256('gitleaks|key|<rule>|<repo-relative file>|<line>')[:12]) is listed here opens no incident; it still appears in the scan record and the pod log. Only reviewed false positives / historic evidence; never a secret value. A moved line gets a new id and opens an incident again (fail-safe). Other checks: ops/accepted_risks.yaml.",
+ "reviewed": "2026-12-16 k8s-engineer (masked-line review, values never printed); Argus review before push",
+ "findings": [
+  {
+   "finding_id": "5a9a1b8f5528",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/forgejo-runner/vdhwslin01/mint-waker-forge-token.py",
+   "line": 32,
+   "reason": "1Password item name, not a value"
+  },
+  {
+   "finding_id": "d5ccda7c1a19",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/forgejo-runner/vdhwslin01/provision.in.sh",
+   "line": 84,
+   "reason": "SSH key comment label (KEY_COMMENT), not a key"
+  },
+  {
+   "finding_id": "9e0dc8e28d5e",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/forgejo-runner/vdhwslin01/provision.sh",
+   "line": 84,
+   "reason": "SSH key comment label (KEY_COMMENT), not a key"
+  },
+  {
+   "finding_id": "952a2202ddbd",
+   "check": "gitleaks",
+   "rule": "private-key",
+   "file": "hack/ops/chg-2026-10-21-012-dotnet-desk-7e090d0-build-sign.sh",
+   "line": 141,
+   "reason": "literal PEM header string in a refuse-guard self-test; no key material"
+  },
+  {
+   "finding_id": "b393993fdbca",
+   "check": "gitleaks",
+   "rule": "private-key",
+   "file": "hack/ops/chg-2026-10-21-012-e2e-aee4e84-build-sign.sh",
+   "line": 168,
+   "reason": "literal PEM header string in a refuse-guard self-test; no key material"
+  },
+  {
+   "finding_id": "fe23b0f8c189",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/chg-2026-11-18-001-ar011-k4-regrant.test.mjs",
+   "line": 24,
+   "reason": "Microsoft Graph permission-name to app-role-id map (public ids) in a test"
+  },
+  {
+   "finding_id": "d87b26a45df3",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/chg-2026-11-18-001-ar011-k4-regrant.test.mjs",
+   "line": 25,
+   "reason": "Microsoft Graph permission-name to app-role-id map (public ids) in a test"
+  },
+  {
+   "finding_id": "c7a3a22523cf",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/chg-2026-11-18-001-ar011-k4-regrant.test.mjs",
+   "line": 26,
+   "reason": "Microsoft Graph permission-name to app-role-id map (public ids) in a test"
+  },
+  {
+   "finding_id": "7b261abba845",
+   "check": "gitleaks",
+   "rule": "private-key",
+   "file": "hack/ops/chg-2026-11-18-001-pilot-app.mjs",
+   "line": 155,
+   "reason": "regex on PEM header/footer that parses openssl output at run time; no key material"
+  },
+  {
+   "finding_id": "75d70c07c455",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/chg-2026-11-24-003-s05-keyout-check.sh",
+   "line": 36,
+   "reason": "SHA-256 digest of an expected capture (KEYOUT_SHA256), not a secret"
+  },
+  {
+   "finding_id": "dc27d1857037",
+   "check": "gitleaks",
+   "rule": "kubernetes-secret-yaml",
+   "file": "kubernetes/main/apps/devtenant/base/app/e2e-secrets.yaml",
+   "line": 33,
+   "reason": "ExternalSecret manifest (1Password reference); no secret value in the repo"
+  },
+  {
+   "finding_id": "8a26ff797f93",
+   "check": "gitleaks",
+   "rule": "private-key",
+   "file": "kubernetes/main/apps/family/courseware/app/externalsecret.yaml",
+   "line": 49,
+   "reason": "ExternalSecret template guard on PEM header/footer strings; value comes from 1Password at run time"
+  },
+  {
+   "finding_id": "58c377d7c635",
+   "check": "gitleaks",
+   "rule": "kubernetes-secret-yaml",
+   "file": "kubernetes/main/apps/lab-passkey-dotnet-maxsession/base/app/secretstore-devapp.yaml",
+   "line": 18,
+   "reason": "ExternalSecret manifest (1Password reference); no secret value in the repo"
+  },
+  {
+   "finding_id": "3226aa0d351e",
+   "check": "gitleaks",
+   "rule": "kubernetes-secret-yaml",
+   "file": "kubernetes/main/apps/lab-passkey-dotnet/base/app/secretstore-devapp.yaml",
+   "line": 18,
+   "reason": "ExternalSecret manifest (1Password reference); no secret value in the repo"
+  },
+  {
+   "finding_id": "658b77bc6d33",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "kubernetes/main/apps/lab-passkey/passkey-point/app/env-api.yaml",
+   "line": 13,
+   "reason": "Entra app client id / audience (public identifier) in env config, not a credential"
+  },
+  {
+   "finding_id": "a0c5def8f18d",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "kubernetes/main/apps/lab-passkey/passkey-point/app/env-portal.yaml",
+   "line": 11,
+   "reason": "Entra app client id / audience (public identifier) in env config, not a credential"
+  },
+  {
+   "finding_id": "572717c333f1",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "kubernetes/main/apps/lab-passkey/passkey-point/app/env-roster.yaml",
+   "line": 10,
+   "reason": "Entra app client id / audience (public identifier) in env config, not a credential"
+  },
+  {
+   "finding_id": "e7f54540b9a0",
+   "check": "gitleaks",
+   "rule": "kubernetes-secret-yaml",
+   "file": "kubernetes/main/apps/lab-passkey/passkey-point/app/secretstore-devapp.yaml",
+   "line": 21,
+   "reason": "ExternalSecret manifest (1Password reference); no secret value in the repo"
+  },
+  {
+   "finding_id": "505fecc70fdf",
+   "check": "gitleaks",
+   "rule": "kubernetes-secret-yaml",
+   "file": "kubernetes/main/apps/lab-passkey/passkey-point/app/secretstore.yaml",
+   "line": 42,
+   "reason": "ExternalSecret manifest (1Password reference); no secret value in the repo"
+  },
+  {
+   "finding_id": "ab122bfe1fa0",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/17-golden-boot-repro-tcg-20261124T0811Z/tcg-haswell-smmoff-console.log",
+   "line": 337,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "ceb42e27d263",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/25-golden-build-console-run3-20261124T082656Z-redacted.log",
+   "line": 362,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "0281716c884e",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/35-golden-build-console-run4-20261124T083743Z.log",
+   "line": 359,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "44f06d9b3d7d",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/55-golden-build-console-run5-20261124T085630Z.log",
+   "line": 359,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "0378998b1a32",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/55-golden-verify-console-run5-20261124T085630Z.log",
+   "line": 354,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "7189b9adaa4e",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-06-005/56-job-vm-console-run5-20261124T085630Z.log",
+   "line": 354,
+   "reason": "historic evidence: kernel boot console line (clocksource / build-key id), no secret"
+  },
+  {
+   "finding_id": "b8cba8423be1",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/103-wake-commits-20261126T094723Z.patch",
+   "line": 10,
+   "reason": "historic evidence: job names in a commit message, no secret"
+  },
+  {
+   "finding_id": "501d7e908734",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/106-desk-c3b9b59-20261126T114644Z-build.log",
+   "line": 155,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "085d54aa051b",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/106-desk-c3b9b59-20261126T114644Z-build.log",
+   "line": 157,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "3cbb58ff62f0",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/106-desk-c3b9b59-20261126T114644Z-build.log",
+   "line": 306,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "fbc7f32558af",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/106-desk-c3b9b59-20261126T114644Z-build.log",
+   "line": 308,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "a24c4b9d2085",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/108-reachability-cve-2026-107494-20261126T144100Z.md",
+   "line": 39,
+   "reason": "historic evidence: prose naming crypto APIs, no secret"
+  },
+  {
+   "finding_id": "be6d5343e24f",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/120-wake-commits-v2-20261127T072809Z-redacted.patch",
+   "line": 10,
+   "reason": "historic evidence: job names in a commit message, no secret"
+  },
+  {
+   "finding_id": "fa07f72200e7",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/90-desk-557e3a6-20261126T062215Z-build.log",
+   "line": 152,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "4288794ce2e4",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/90-desk-557e3a6-20261126T062215Z-build.log",
+   "line": 154,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "ec019d9409d2",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/90-desk-557e3a6-20261126T062215Z-build.log",
+   "line": 303,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "e9fd10fd3bdd",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/chg-2026-11-24-003/90-desk-557e3a6-20261126T062215Z-build.log",
+   "line": 305,
+   "reason": "historic evidence: container build log line (image tag / id), no secret"
+  },
+  {
+   "finding_id": "8e106726916b",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt",
+   "line": 38,
+   "reason": "historic evidence: Home Assistant API error capture with a registry id, no secret"
+  },
+  {
+   "finding_id": "c585ec158b43",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt",
+   "line": 39,
+   "reason": "historic evidence: Home Assistant API error capture with a registry id, no secret"
+  },
+  {
+   "finding_id": "b5cdd593532b",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt",
+   "line": 40,
+   "reason": "historic evidence: Home Assistant API error capture with a registry id, no secret"
+  },
+  {
+   "finding_id": "b22e1a8f9229",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt",
+   "line": 41,
+   "reason": "historic evidence: Home Assistant API error capture with a registry id, no secret"
+  },
+  {
+   "finding_id": "0c686a50e2b4",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "ops/incidents.jsonl",
+   "line": 222,
+   "reason": "prose in an incident event (append-only log, line stable), no secret"
+  }
+ ]
+}

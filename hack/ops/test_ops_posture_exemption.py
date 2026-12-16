@@ -294,6 +294,7 @@ class CommitAndPush(unittest.TestCase):
 
     def test_main_exits_nonzero_on_commit_failure(self):
         with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "posture_checks_drift", return_value=""), \
              mock.patch.object(scan, "ops_change_new", return_value=CHG), \
              mock.patch.object(scan, "run_checks", return_value=[]), \
              mock.patch.object(scan, "ops_event", return_value=True), \
@@ -302,6 +303,7 @@ class CommitAndPush(unittest.TestCase):
              mock.patch.object(scan, "run", side_effect=self.fake_run("commit")):
             self.assertEqual(scan.main(), 1)
         with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "posture_checks_drift", return_value=""), \
              mock.patch.object(scan, "ops_change_new", return_value=CHG), \
              mock.patch.object(scan, "run_checks", return_value=[]), \
              mock.patch.object(scan, "ops_event", return_value=True), \

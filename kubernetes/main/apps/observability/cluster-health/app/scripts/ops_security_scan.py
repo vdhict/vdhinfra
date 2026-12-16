@@ -3,7 +3,10 @@
 
 Read-only checks across the cluster + repo. Findings are recorded as
 events on a single posture-scan change record. High-severity findings
-also open an incident so they can't be ignored.
+also open an incident so they can't be ignored: one open incident per
+stable finding id; a finding seen again adds at most one `investigated`
+event a day; reviewed known findings in hack/ops/posture-baseline.json
+open none (wq-341).
 
 F5 (Argus wq-140 G6, chg-2026-11-13-002): the record is FIXED-FIELD ONLY (check name, severity, counts, a 12-hex
 finding id). Titles, targets, evidence and exception text stay in the pod log (Loki, local). ops/ops exempts exactly
@@ -155,8 +158,14 @@ def ops_event(chg: str, event: str, payload: dict, repo: Path | None = None) -> 
 
 
 def finding_id(f: dict) -> str:
-    """Stable 12-hex id of a finding; the free text it is derived from stays in the pod log only."""
-    raw = "|".join(str(f.get(k, "")) for k in ("check", "title", "target"))
+    """Stable 12-hex id of a finding; the free text it is derived from stays in the pod log only.
+    wq-341: a check that knows a stable identity sets f["key"] (gitleaks: rule|repo-relative file|line; certs:
+    kind|namespace/name), so the id survives the per-run temp clone path and day counters in titles. Without a key
+    the id is check|title|target as before."""
+    if f.get("key"):
+        raw = f"{f.get('check', '')}|key|{f['key']}"
+    else:
+        raw = "|".join(str(f.get(k, "")) for k in ("check", "title", "target"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
@@ -214,6 +223,34 @@ def ops_change_new(resource: str, risk: str, repo: Path, summary: str) -> str | 
 
 # ── individual checks ───────────────────────────────────────────────────
 
+def gitleaks_relpath(path: str, repo: Path) -> str:
+    """Repo-relative path of a gitleaks hit (the scan clones into a fresh temp dir every run)."""
+    for base in {str(repo), str(Path(repo).resolve())}:
+        if path.startswith(base.rstrip("/") + "/"):
+            return path[len(base.rstrip("/")) + 1:]
+    return path
+
+
+def gitleaks_findings(data, repo: Path) -> list[dict]:
+    """Pure: gitleaks JSON report -> findings (no Match/Secret text ever)."""
+    findings = []
+    for leak in data or []:
+        rel = gitleaks_relpath(leak.get("File", "?"), repo)
+        rule, line = leak.get("RuleID", "?"), leak.get("StartLine", "?")
+        findings.append({
+            "title": f"gitleaks: {leak.get('Description','potential secret')}",
+            "severity": "high",
+            "target": rel,
+            # wq-341: stable identity, independent of the per-run temp clone dir (the old id changed every run)
+            "key": f"{rule}|{rel}|{line}",
+            # Never the Match/Secret text: findings are pushed to the PUBLIC repo (Argus 2026-11-27, chg-2026-11-27-004).
+            "evidence": f"rule {rule} line {line} fingerprint {rel}:{rule}:{line}",
+            "remediation": "rotate secret + remove from history; if false positive, a reviewed entry in " + BASELINE,
+            "owner_agent": "infra-ops",
+        })
+    return findings
+
+
 def check_gitleaks(repo: Path) -> list[dict]:
     """Run gitleaks against the working tree; flag any leaks."""
     findings = []
@@ -229,17 +266,7 @@ def check_gitleaks(repo: Path) -> list[dict]:
     except Exception as e:  # noqa: BLE001
         log(f"argus: gitleaks report unreadable: {e}")
         return findings
-    for leak in data or []:
-        findings.append({
-            "title": f"gitleaks: {leak.get('Description','potential secret')}",
-            "severity": "high",
-            "target": leak.get("File", "?"),
-            # Never the Match/Secret text: findings are pushed to the PUBLIC repo (Argus 2026-11-27, chg-2026-11-27-004).
-            "evidence": f"rule {leak.get('RuleID','?')} line {leak.get('StartLine','?')} fingerprint {leak.get('Fingerprint','?')}",
-            "remediation": "rotate secret + remove from history; if false positive, add to .gitleaksignore",
-            "owner_agent": "infra-ops",
-        })
-    return findings
+    return gitleaks_findings(data, repo)
 
 
 def check_admin_rbac() -> list[dict]:
@@ -361,6 +388,7 @@ def check_certs() -> list[dict]:
                 days = (not_after - now).days
                 if days < 14:
                     findings.append({
+                        "key": f'expiry|{meta.get("namespace")}/{meta.get("name")}',   # wq-341: not the day count
                         "title": f"Certificate expires in {days}d",
                         "severity": "high" if days < 7 else "medium",
                         "target": f'{meta.get("namespace")}/{meta.get("name")}',
@@ -1329,6 +1357,164 @@ def commit_and_push(workdir: Path, chg: str) -> int:
     return 0
 
 
+# ── wq-341: incident dedup, known-finding baseline, POSTURE_CHECKS drift ────────────────────────────
+
+BASELINE = "hack/ops/posture-baseline.json"
+_FID_RE = re.compile(r"[0-9a-f]{12}\Z", re.ASCII)
+_SUMMARY_FID_RE = re.compile(r"posture scan chg-\d{4}-\d{2}-\d{2}-\d{3}: [a-z_]+ (?:high|critical) finding ([0-9a-f]{12})\Z",
+                             re.ASCII)
+_CLOSED_STATES = ("resolved", "closed")
+_SEV_RANK = {"sev1": 3, "sev2": 2, "sev3": 1}
+
+
+def load_baseline(workdir: Path) -> dict[str, dict]:
+    """finding_id -> entry from the reviewed baseline. Fail-safe: an unreadable file or a bad entry suppresses
+    nothing (more incidents, never fewer). Only check gitleaks may be baselined; other checks go via
+    ops/accepted_risks.yaml (ar-NNN, an ADR)."""
+    p = workdir / BASELINE
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        entries = data["findings"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        log(f"argus: baseline {BASELINE} unreadable ({type(e).__name__}); nothing suppressed")
+        return {}
+    out = {}
+    for e in entries if isinstance(entries, list) else []:
+        if (isinstance(e, dict) and e.get("check") == "gitleaks" and isinstance(e.get("finding_id"), str)
+                and _FID_RE.match(e["finding_id"]) and isinstance(e.get("reason"), str) and e["reason"].strip()):
+            out[e["finding_id"]] = e
+        else:
+            log(f"argus: baseline entry ignored (needs check=gitleaks, 12-hex finding_id, reason): {str(e)[:80]}")
+    return out
+
+
+def open_incident_index(incidents_text: str) -> dict[str, list[dict]]:
+    """finding_id -> open incidents (oldest first). The id comes from the opened payload's finding_id, else from
+    the fixed summary (pre-wq-341 incidents), and from any later event that carries a finding_id (a cleanup link).
+    Open = last event is not resolved/closed."""
+    incs: dict[str, dict] = {}
+    for line in incidents_text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        inc = e.get("inc")
+        if not isinstance(inc, str):
+            continue
+        cur = incs.setdefault(inc, {"inc": inc, "severity": None, "fids": set(), "status": None, "seen": set()})
+        p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        if e.get("event") == "opened":
+            cur["severity"] = e.get("severity")
+            cur["seen"].add(str(e.get("ts", ""))[:10])
+            m = _SUMMARY_FID_RE.match(str(p.get("summary", "")))
+            if m:
+                cur["fids"].add(m.group(1))
+        if isinstance(p.get("finding_id"), str) and _FID_RE.match(p["finding_id"]):
+            cur["fids"].add(p["finding_id"])
+        if isinstance(p.get("seen_again"), str):
+            cur["seen"].add(p["seen_again"])
+        cur["status"] = e.get("event")
+    index: dict[str, list[dict]] = {}
+    for cur in incs.values():   # dict order = first appearance = oldest first
+        if cur["status"] in _CLOSED_STATES or not cur["fids"]:
+            continue
+        for fid in cur["fids"]:
+            index.setdefault(fid, []).append(cur)
+    return index
+
+
+def incident_action(f: dict, index: dict, baseline: dict, today_s: str, done: set) -> tuple[str, str | None]:
+    """Pure dedup decision for one high/critical finding:
+    ("baseline", None) reviewed known finding, no incident; ("dup_run", None) same id already handled this run;
+    ("seen", inc) open incident exists, add today's seen-again; ("quiet", inc) open incident already seen today;
+    ("new", None) open a new incident. An open incident of a LOWER severity does not absorb an escalation."""
+    fid = finding_id(f)
+    if fid in baseline:
+        return "baseline", None
+    if fid in done:
+        return "dup_run", None
+    need = 2 if f["severity"] == "critical" else 1
+    for cur in index.get(fid, []):
+        if _SEV_RANK.get(cur["severity"], 0) >= need:
+            return ("quiet" if today_s in cur["seen"] else "seen"), cur["inc"]
+    return "new", None
+
+
+def record_incidents(workdir: Path, chg: str, findings: list[dict], today_s: str | None = None) -> tuple[int, dict]:
+    """Open/refresh incidents for high/critical findings with dedup (wq-341). Returns (failed writes, counts)."""
+    today_s = today_s or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    cli = workdir / "ops" / "ops"
+    inc_log = workdir / "ops" / "incidents.jsonl"
+    index = open_incident_index(inc_log.read_text(encoding="utf-8") if inc_log.exists() else "")
+    baseline = load_baseline(workdir)
+    counts = {"new": 0, "seen": 0, "quiet": 0, "baseline": 0, "dup_run": 0}
+    failed = 0
+    done: set = set()
+    for f in findings:
+        if f["severity"] not in ("critical", "high"):
+            continue
+        fid = finding_id(f)
+        act, inc = incident_action(f, index, baseline, today_s, done)
+        done.add(fid)
+        counts[act] += 1
+        if act == "baseline":
+            log(f"argus: finding {fid} in {BASELINE} ({baseline[fid].get('reason', '')[:60]}); no incident")
+        elif act == "quiet":
+            log(f"argus: finding {fid} already on open {inc}, seen today; nothing written")
+        elif act == "seen":
+            res = run(["python3", str(cli), "incident", "event", inc, "investigated", "--actor", "security-engineer",
+                       "--payload-json", json.dumps({"seen_again": today_s, "finding_id": fid, "scan": chg})],
+                      cwd=str(workdir), timeout=NEW_ID_TIMEOUT)
+            if res.returncode == 0:
+                log(f"argus: finding {fid} seen again on open {inc}")
+                for cur in index.get(fid, []):
+                    if cur["inc"] == inc:
+                        cur["seen"].add(today_s)
+            else:
+                failed += 1
+                log(f"argus: UNRECORDED seen-again on {inc} for finding {fid}: {res.stderr[:200]}")
+        elif act == "new":
+            res = run(["python3", str(cli), "incident", "new", "sev3" if f["severity"] == "high" else "sev2",
+                       "--actor", "security-engineer", "--summary", incident_summary(chg, f), "--finding-id", fid],
+                      cwd=str(workdir), timeout=NEW_ID_TIMEOUT)
+            if res.returncode == 0:
+                new_inc = res.stdout.strip()
+                log(f"argus: opened incident {new_inc} for finding {fid}: {f['title']}")
+                index.setdefault(fid, []).append({"inc": new_inc, "severity": "sev3" if f["severity"] == "high"
+                                                  else "sev2", "fids": {fid}, "status": "opened", "seen": {today_s}})
+            else:
+                failed += 1
+                log(f"argus: UNRECORDED incident for finding {fid}: {res.stderr[:200]}")
+    log(f"argus: incidents new={counts['new']} seen_again={counts['seen']} already_seen_today={counts['quiet']} "
+        f"baseline={counts['baseline']} same_id_this_run={counts['dup_run']}")
+    return failed, counts
+
+
+def posture_checks_drift(workdir: Path) -> str:
+    """"" when every scan check is in the clone's ops/ops POSTURE_CHECKS, else the reason. A check missing there makes
+    every validated record fail closed in the pod (2026-12-15: strip_session_policy, tsk-2026-12-16-904); the
+    unit test hack/ops/test_ops_posture_exemption.py catches it offline, this catches it where it bites."""
+    import importlib.machinery
+    import importlib.util
+    try:
+        loader = importlib.machinery.SourceFileLoader("ops_cli_drift", str(workdir / "ops" / "ops"))
+        spec = importlib.util.spec_from_loader("ops_cli_drift", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        allowed = set(mod.POSTURE_CHECKS)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - ops/ops may sys.exit at import; that is drift too
+        return f"cannot read POSTURE_CHECKS from ops/ops ({type(e).__name__})"
+    missing = sorted({n for n, _ in scan_checks(workdir)} - allowed)
+    if missing:
+        return (f"scan check(s) {', '.join(missing)} missing from ops/ops POSTURE_CHECKS; add them there "
+                "(and run python3 -I hack/ops/test_ops_posture_exemption.py)")
+    return ""
+
+
 def main() -> int:
     """Exit 1 (Job Failed -> KubeJobFailed) when the scan could not run or could not record its result.
     Before 2026-12-03 both paths returned 0: from 2026-12-01 every run stopped at `change new` (ops/ops term lint,
@@ -1337,6 +1523,10 @@ def main() -> int:
     try:
         if not clone(workdir):
             log("argus: SCAN NOT RUN: clone failed")
+            return 1
+        drift = posture_checks_drift(workdir)
+        if drift:   # wq-341 (b): fail fast and loud instead of a run whose records are all refused
+            log(f"argus: SCAN NOT RUN: POSTURE_CHECKS drift: {drift}; exit 1")
             return 1
         chg = ops_change_new("sec.posture_scan", "low", workdir, "daily posture scan")
         if not chg:
@@ -1368,19 +1558,9 @@ def main() -> int:
             unrecorded += 1
         log(f"argus: closed {chg} with {len(all_findings)} finding(s)")
 
-        # high/critical findings open incidents
-        for f in all_findings:
-            if f["severity"] in ("critical", "high"):
-                inc_res = run(["python3", str(workdir / "ops" / "ops"), "incident", "new",
-                               "sev3" if f["severity"] == "high" else "sev2",
-                               "--actor", "security-engineer",
-                               "--summary", incident_summary(chg, f)],
-                              cwd=str(workdir), timeout=NEW_ID_TIMEOUT)
-                if inc_res.returncode == 0:
-                    log(f"argus: opened incident {inc_res.stdout.strip()} for finding {finding_id(f)}: {f['title']}")
-                else:
-                    unrecorded += 1
-                    log(f"argus: UNRECORDED incident for finding {finding_id(f)}: {inc_res.stderr[:200]}")
+        # high/critical findings: one open incident per finding id (wq-341 dedup + baseline)
+        failed, _ = record_incidents(workdir, chg, all_findings)
+        unrecorded += failed
 
         unrecorded += commit_and_push(workdir, chg)
 

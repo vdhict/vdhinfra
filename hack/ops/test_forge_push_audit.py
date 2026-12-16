@@ -162,6 +162,7 @@ class PinGuardRoute(unittest.TestCase):
             return live
         checks = [("pin_guard_live", live_check), ("other", lambda: [])]
         with mock.patch.object(scan, "clone", return_value=True), \
+             mock.patch.object(scan, "posture_checks_drift", return_value=""), \
              mock.patch.object(scan, "ops_change_new", return_value=chg), \
              mock.patch.object(scan, "scan_checks", return_value=checks, create=True), \
              mock.patch.object(scan, "load_accepted_risks", return_value=[]), \
