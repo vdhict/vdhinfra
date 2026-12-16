@@ -202,6 +202,33 @@
       automerge: false,
     },
     {
+      // wq-335 (chg-2026-12-16-019): CNPG operand tags are `<pg>.<minor>-<build>` (legacy, ended at 16.9-22) and
+      // `<pg>.<minor>-<timestamp>-system-bookworm` (its successor: barman-cloud still in the image). Default docker
+      // versioning reads the `-22` as a compatibility suffix, so it proposed 16.9-22 -> 17.x-22 and never a 16.x.
+      // Only these two shapes match (no minimal/standard/trixie, no floating tags). The PG major never moves by a
+      // bot: a major is a CNPG major-upgrade change, not a tag bump.
+      description: "CNPG postgresql operand: PG-aware versioning, majors disabled (wq-335)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)-(?<patch>\\d+)(-system-bookworm)?$",
+    },
+    {
+      description: "CNPG postgresql operand: no PG major updates (wq-335)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+    {
+      // wq-335: the Studio Caddy (custom xcaddy build with the deSEC DNS module, launchd on vdhllmsrv01) is outside
+      // brew, so brew-upkeep does not see it. infrastructure/studio/caddy.env mirrors the running version; a PR on
+      // it is the signal, the rebuild is build/build-caddy.sh in studio-family-ai (owner team), never this repo.
+      description: "Studio Caddy version watch: never automerge (signal only)",
+      matchFileNames: ["infrastructure/studio/**"],
+      automerge: false,
+      prBodyNotes: ["Version watch only. Merging changes nothing on the Studio: rebuild with studio-family-ai build/build-caddy.sh (CADDY_VERSION), ship, then merge this PR so the file matches what runs."],
+    },
+    {
       // chg-2026-11-28-106 Argus A2/A5: any forge-pg operand image that brings
       // barman >= 3.16 makes retention work again and would prune the backlog.
       // Only safe once the 120d no-prune guard is live AND its dry run (A3)
@@ -408,6 +435,19 @@
         "datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n.+/(?<currentValue>(v|\\d)[^/]+)",
       ],
       datasourceTemplate: "{{#if datasource}}{{{datasource}}}{{else}}github-releases{{/if}}",
+    },
+    {
+      // wq-335: the kubernetes manager only reads `image:`; CNPG Cluster (and recovery templates) use `imageName:`.
+      customType: "regex",
+      description: "Process CNPG imageName",
+      managerFilePatterns: [
+        "/(^|/)kubernetes/.+\\.ya?ml$/",
+        "/(^|/)hack/disaster-recovery/.+\\.ya?ml$/",
+      ],
+      matchStrings: [
+        "imageName:\\s*[\"']?(?<depName>[^\\s:\"'@]+):(?<currentValue>[^\\s@\"']+)(@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+      ],
+      datasourceTemplate: "docker",
     },
     {
       customType: "regex",
