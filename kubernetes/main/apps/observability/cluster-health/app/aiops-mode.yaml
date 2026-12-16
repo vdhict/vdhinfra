@@ -30,4 +30,6 @@ data:
   # triage. IfNotPresent: the live ConfigMap does NOT get this key from Git;
   # it was set live by kubectl patch (chg-2026-12-15-006, Argus C1). Default
   # report-only; "aan" only after 24 h of runs without a false restart_dry.
+  # wq-419: live key set to "aan" 2026-12-16T06:11Z after 273/273 runs (07:30Z-06:10Z), 0 restart_dry,
+  # 0 query errors. Git stays "alleen-melden" ON PURPOSE (Argus C1): a recreated ConfigMap fails safe.
   runbook.z2m_watchdog: alleen-melden
