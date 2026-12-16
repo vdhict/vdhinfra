@@ -29,3 +29,4 @@ resources:
   - ./mypka-wires-alerts/install.yaml
   - ./teamregie-flows/install.yaml
   - ./externalsecret-alerts/install.yaml
+  - ./nas-capacity-rules/install.yaml
