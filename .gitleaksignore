@@ -47,3 +47,5 @@ ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt:generic-ap
 ops/evidence/tsk-2026-11-23-105/03-remove-result-20261123T061152Z.txt:generic-api-key:41
 # incidents log line already on main (inc-2026-10-07-001): "exchange-key SHA256:<43>" is an OpenSSH public-key fingerprint.
 ops/incidents.jsonl:generic-api-key:222
+# inc-2026-09-20-002 (Heph 2026-12-16): 1Password item NAME minio-cnpg-postgres16 in an ExternalSecret remoteRef; not key material
+5115c0fd211fc89e96ab83dd14ddea823c067973:hack/minio-iam/sets/backup-infra/externalsecret.yaml:generic-api-key:22
