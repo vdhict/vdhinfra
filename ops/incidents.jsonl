@@ -1703,3 +1703,4 @@
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-13-029","payload":{"duplicate_of":"inc-2026-12-06-028","finding_id":"db1f830e607f","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:27:55Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-14-029","payload":{"duplicate_of":"inc-2026-12-06-028","finding_id":"db1f830e607f","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:27:57Z"}
 {"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-15-029","payload":{"duplicate_of":"inc-2026-12-06-028","finding_id":"db1f830e607f","reason":"wq-341 duplicate posture-scan incident"},"ts":"2026-12-16T09:28:00Z"}
+{"actor":"k8s-engineer","event":"resolved","inc":"inc-2026-12-06-028","payload":{"baseline":"hack/ops/posture-baseline.json","finding_id":"db1f830e607f","reason":"wq-341 reviewed known finding (baseline)"},"ts":"2026-12-16T09:28:03Z"}
