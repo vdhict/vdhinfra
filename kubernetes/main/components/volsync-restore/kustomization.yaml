@@ -7,8 +7,10 @@ kind: Component
 #
 # 1. Scale the app workload to 0 (so the live PVC is unbound).
 # 2. Delete the live PVC.
-# 3. Add `components: [../../../../components/volsync-restore]` to the
-#    app's app/kustomization.yaml temporarily.
+# 3. Add `../../../../components/volsync-restore` to the app's
+#    app/kustomization.yaml `components:` list temporarily, NEXT TO
+#    ../volsync (that one creates the ${APP}-volsync-secret restic repo
+#    Secret this component's ReplicationDestination reads).
 # 4. Set postBuild.substitute.APP / VOLSYNC_CLAIM in the install.yaml
 #    to match what you want to restore into.
 # 5. Reconcile — the new PVC is created with dataSourceRef pointing at

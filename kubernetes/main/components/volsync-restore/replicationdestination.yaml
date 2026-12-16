@@ -9,7 +9,14 @@ metadata:
 spec:
   trigger:
     manual: restore-once
-  kopia:
+  # restic, matching ../volsync/replicationsource.yaml exactly: same
+  # repository Secret (${APP}-volsync-secret from ../volsync/secrets.yaml,
+  # RESTIC_REPOSITORY = s3:http://minio.storage.svc.cluster.local:9000/volsync/${APP},
+  # RESTIC_PASSWORD = 1Password minio/VOLSYNC_REPO_PASSWORD), same storage and
+  # snapshot classes, same mover UID/GID defaults. VolSync 0.13 has no kopia
+  # mover (chg-2026-12-16-017, wq-352). The Secret only exists when the app
+  # also includes ../volsync, so add this component NEXT TO it, never alone.
+  restic:
     accessModes:
       - ${VOLSYNC_ACCESSMODES:=ReadWriteOnce}
     cacheAccessModes:
@@ -26,7 +33,5 @@ spec:
       runAsGroup: ${VOLSYNC_PGID:=2000}
       fsGroup: ${VOLSYNC_PGID:=2000}
     repository: ${APP}-volsync-secret
-    sourceIdentity:
-      sourceName: ${APP}
     storageClassName: ${VOLSYNC_STORAGECLASS:=rook-ceph-block}
     volumeSnapshotClassName: ${VOLSYNC_SNAPSHOTCLASS:=csi-ceph-blockpool}
