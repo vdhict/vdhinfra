@@ -37,6 +37,8 @@ ACTOR = "k8s-engineer"
 SUMMARY = re.compile(r"posture scan (chg-\d{4}-\d{2}-\d{2}-\d{3}): ([a-z_]+) (high|critical) finding ([0-9a-f]{12})\Z")
 FIND = re.compile(r"argus: finding ([0-9a-f]{12}) check=(\w+) severity=(\w+) ")
 GL_EVID = re.compile(r"evidence='rule (\S+) line (\d+) fingerprint (?:/tmp/argus-[^/\s]+/)?(\S+)'")
+BASELINE_BY_LOC = {(e["rule"], e["file"], e["line"]): e["finding_id"]
+                   for e in json.loads(BASELINE.read_text())["findings"]}
 OPENED = re.compile(r"argus: opened incident (inc-\d{4}-\d{2}-\d{2}-\d{3}) for finding ([0-9a-f]{12})")
 
 
@@ -49,7 +51,10 @@ def stable_id(check: str, old_fid: str, line: str) -> str:
         sys.exit(f"gitleaks finding {old_fid}: no rule/line/fingerprint in the log line")
     rule, lno, fp = m.groups()
     rel = fp[: fp.rfind(f":{rule}:")]
-    return hashlib.sha256(f"gitleaks|key|{rule}|{rel}|{lno}".encode()).hexdigest()[:12]
+    # C1: the scan id includes a hash of the flagged lines, which the log does not carry. A baselined
+    # rule|file|line maps to its reviewed (content-bound) id; anything else groups on rule|file|line only.
+    hit = BASELINE_BY_LOC.get((rule, rel, int(lno)))
+    return hit or hashlib.sha256(f"gitleaks|loc|{rule}|{rel}|{lno}".encode()).hexdigest()[:12]
 
 
 def inc_to_fid(loki: dict) -> dict:
@@ -92,7 +97,8 @@ def incident_state(text: str) -> "OrderedDict[str, dict]":
 def plan(day: str, loki: dict, inc_text: str, baseline: set, resolve_baselined: bool):
     st = incident_state(inc_text)
     mapping = inc_to_fid(loki)
-    day_incs = [i for i, c in st.items() if i.startswith(f"inc-{day}-") and c["actor"] == "security-engineer"
+    days = day.split(",")
+    day_incs = [i for i, c in st.items() if any(i.startswith(f"inc-{d}-") for d in days) and c["actor"] == "security-engineer"
                 and SUMMARY.match(c["summary"] or "")]
     unmapped = [i for i in day_incs if i not in mapping]
     groups: "OrderedDict[str, list]" = OrderedDict()
@@ -115,10 +121,17 @@ def plan(day: str, loki: dict, inc_text: str, baseline: set, resolve_baselined: 
     return day_incs, unmapped, groups, mapping, actions
 
 
+def merge_exports(paths: list) -> dict:
+    res = []
+    for p in paths:
+        res += json.loads(Path(p).read_text())["data"]["result"]
+    return {"data": {"result": res}}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--loki-export", required=True)
-    ap.add_argument("--day", required=True)
+    ap.add_argument("--loki-export", required=True, action="append", help="repeatable (one per day)")
+    ap.add_argument("--day", required=True, help="YYYY-MM-DD or a comma list; groups span all given days")
     ap.add_argument("--incidents", help="incidents.jsonl (default: origin/main)")
     ap.add_argument("--resolve-baselined", action="store_true")
     ap.add_argument("--apply", action="store_true")
@@ -130,7 +143,7 @@ def main():
         text = subprocess.run(["git", "-C", str(ROOT), "show", "origin/main:ops/incidents.jsonl"],
                               capture_output=True, text=True, check=True).stdout
     baseline = {e["finding_id"] for e in json.loads(BASELINE.read_text())["findings"]}
-    day_incs, unmapped, groups, mapping, actions = plan(a.day, json.loads(Path(a.loki_export).read_text()), text,
+    day_incs, unmapped, groups, mapping, actions = plan(a.day, merge_exports(a.loki_export), text,
                                                         baseline, a.resolve_baselined)
     print(f"posture incidents {a.day}: {len(day_incs)}; mapped via scan log: {len(day_incs) - len(unmapped)}; "
           f"unmapped (left alone): {len(unmapped)} {' '.join(unmapped)}")

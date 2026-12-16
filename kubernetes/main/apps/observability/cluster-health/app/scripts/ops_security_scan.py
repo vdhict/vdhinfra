@@ -159,7 +159,7 @@ def ops_event(chg: str, event: str, payload: dict, repo: Path | None = None) -> 
 
 def finding_id(f: dict) -> str:
     """Stable 12-hex id of a finding; the free text it is derived from stays in the pod log only.
-    wq-341: a check that knows a stable identity sets f["key"] (gitleaks: rule|repo-relative file|line; certs:
+    wq-341: a check that knows a stable identity sets f["key"] (gitleaks: rule|repo-relative file|line|span hash; certs:
     kind|namespace/name), so the id survives the per-run temp clone path and day counters in titles. Without a key
     the id is check|title|target as before."""
     if f.get("key"):
@@ -228,7 +228,23 @@ def gitleaks_relpath(path: str, repo: Path) -> str:
     for base in {str(repo), str(Path(repo).resolve())}:
         if path.startswith(base.rstrip("/") + "/"):
             return path[len(base.rstrip("/")) + 1:]
+    while path.startswith("./"):
+        path = path[2:]
     return path
+
+
+def gitleaks_span_hash(repo: Path, rel: str, start, end) -> str:
+    """wq-341 C1 (Argus F1): sha256[:16] of the flagged source lines StartLine..EndLine (1-based, inclusive) read
+    from the clone, so new content on a baselined line is a NEW finding. Never logged; the repo is public, so the
+    hash discloses nothing that is not already there. Unreadable -> a fixed marker (still a stable id)."""
+    try:
+        s, e = int(start), int(end if end not in (None, "", 0) else start)
+        lines = (Path(repo) / rel).read_bytes().split(b"\n")
+        if s < 1 or e < s or s > len(lines):
+            return "unreadable"
+        return hashlib.sha256(b"\n".join(lines[s - 1:e])).hexdigest()[:16]
+    except (OSError, ValueError, TypeError):
+        return "unreadable"
 
 
 def gitleaks_findings(data, repo: Path) -> list[dict]:
@@ -237,12 +253,14 @@ def gitleaks_findings(data, repo: Path) -> list[dict]:
     for leak in data or []:
         rel = gitleaks_relpath(leak.get("File", "?"), repo)
         rule, line = leak.get("RuleID", "?"), leak.get("StartLine", "?")
+        span = gitleaks_span_hash(repo, rel, line, leak.get("EndLine"))
         findings.append({
             "title": f"gitleaks: {leak.get('Description','potential secret')}",
             "severity": "high",
             "target": rel,
-            # wq-341: stable identity, independent of the per-run temp clone dir (the old id changed every run)
-            "key": f"{rule}|{rel}|{line}",
+            # wq-341: stable identity, independent of the per-run temp clone dir (the old id changed every run),
+            # bound to the flagged content (C1): a new value pasted on a baselined line gets a new id
+            "key": f"{rule}|{rel}|{line}|{span}",
             # Never the Match/Secret text: findings are pushed to the PUBLIC repo (Argus 2026-11-27, chg-2026-11-27-004).
             "evidence": f"rule {rule} line {line} fingerprint {rel}:{rule}:{line}",
             "remediation": "rotate secret + remove from history; if false positive, a reviewed entry in " + BASELINE,
@@ -254,9 +272,11 @@ def gitleaks_findings(data, repo: Path) -> list[dict]:
 def check_gitleaks(repo: Path) -> list[dict]:
     """Run gitleaks against the working tree; flag any leaks."""
     findings = []
-    res = run(["gitleaks", "detect", "--source", str(repo), "--no-banner",
+    # wq-341 A1: from inside the clone with --source . so paths are repo-relative and the fingerprints in the
+    # repo's .gitleaksignore (file:rule:line) match again; with an absolute temp path none of them ever matched.
+    res = run(["gitleaks", "detect", "--source", ".", "--no-banner",
                "--no-git", "--redact", "--report-format=json", "--report-path=/tmp/gitleaks.json",
-               "--exit-code=0"], timeout=120)
+               "--exit-code=0"], cwd=str(repo), timeout=120)
     if res.returncode not in (0, 1):
         log(f"argus: gitleaks unavailable or errored ({res.returncode}): {res.stderr[:200]}")
         return findings

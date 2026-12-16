@@ -27,9 +27,18 @@ CHG1, CHG2, CHG3 = "chg-2026-12-16-001", "chg-2026-12-16-002", "chg-2026-12-17-0
 D1, D2 = "2026-12-16", "2026-12-17"
 
 
-def leak(file="hack/x.sh", rule="generic-api-key", line=7, clone="/tmp/argus-aaaa"):
-    return {"Description": "Detected a Generic API Key", "RuleID": rule, "StartLine": line,
+def leak(file="hack/x.sh", rule="generic-api-key", line=7, clone="/tmp/argus-aaaa", end=None):
+    return {"Description": "Detected a Generic API Key", "RuleID": rule, "StartLine": line, "EndLine": end or line,
             "File": f"{clone}/{file}", "Fingerprint": f"{clone}/{file}:{rule}:{line}", "Secret": "REDACTED"}
+
+
+def clone_with(root: Path, name: str, files: dict) -> Path:
+    """A fake temp clone holding synthetic files (no real content)."""
+    c = root / name
+    for rel, text in files.items():
+        (c / rel).parent.mkdir(parents=True, exist_ok=True)
+        (c / rel).write_text(text)
+    return c
 
 
 def gl(clone="/tmp/argus-aaaa", **kw):
@@ -104,6 +113,60 @@ class StableId(unittest.TestCase):
         self.assertEqual(scan.finding_id(f), "3355c05b9376")   # the id on today's open incidents
 
 
+class ContentBound(unittest.TestCase):
+    """C1 (Argus F1 on 22d071fd): the gitleaks id is bound to the flagged lines, not only rule|file|line."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="posture-c1."))
+
+    def tearDown(self):
+        shutil.move(str(self.root), str(self.root) + ".done")   # no rm (AGR-121)
+
+    def fid(self, clone, **kw):
+        f = scan.gitleaks_findings([leak(clone=str(clone), **kw)], clone)[0]
+        f["check"] = "gitleaks"
+        return scan.finding_id(f), f
+
+    def test_same_content_other_clone_same_id(self):
+        body = {"hack/x.sh": "a\n" * 6 + "TOKEN=synthvalueone\n"}
+        a = self.fid(clone_with(self.root, "argus-aaaa", body))[0]
+        b = self.fid(clone_with(self.root, "argus-bbbb", body))[0]
+        self.assertEqual(a, b)
+
+    def test_changed_content_same_line_new_id(self):
+        a = self.fid(clone_with(self.root, "c1", {"hack/x.sh": "a\n" * 6 + "TOKEN=synthvalueone\n"}))[0]
+        b = self.fid(clone_with(self.root, "c2", {"hack/x.sh": "a\n" * 6 + "TOKEN=synthvaluetwo\n"}))[0]
+        self.assertNotEqual(a, b)
+
+    def test_span_covers_end_line(self):
+        base = "a\n" * 6 + "kind: Secret\ndata:\n  k: v1\n"
+        a = self.fid(clone_with(self.root, "m1", {"k.yaml": base}), file="k.yaml", end=9)[0]
+        b = self.fid(clone_with(self.root, "m2", {"k.yaml": base.replace("v1", "v2")}), file="k.yaml", end=9)[0]
+        self.assertNotEqual(a, b, "a change inside StartLine..EndLine must re-key")
+
+    def test_no_span_text_in_finding(self):
+        _, f = self.fid(clone_with(self.root, "n1", {"hack/x.sh": "a\n" * 6 + "TOKEN=synthsecretvalue\n"}))
+        self.assertNotIn("synthsecretvalue", json.dumps(f))
+
+    def test_relative_paths_from_source_dot(self):
+        c = clone_with(self.root, "rel", {"hack/x.sh": "a\n" * 7})
+        for path in ("hack/x.sh", "./hack/x.sh", f"{c}/hack/x.sh"):
+            f = scan.gitleaks_findings([dict(leak(), File=path)], c)[0]
+            self.assertEqual(f["target"], "hack/x.sh", path)
+            self.assertNotEqual(f["key"].rsplit("|", 1)[1], "unreadable", path)
+
+    def test_check_gitleaks_runs_inside_clone(self):
+        seen = {}
+        def fake_run(cmd, **kw):
+            seen.update(cmd=cmd, cwd=kw.get("cwd"))
+            return mock.Mock(returncode=1, stdout="", stderr="")
+        with mock.patch.object(scan, "run", side_effect=fake_run), mock.patch("builtins.open", side_effect=OSError), \
+             mock.patch.object(scan, "log"):
+            scan.check_gitleaks(Path("/tmp/argus-zzzz"))
+        self.assertEqual(seen["cwd"], "/tmp/argus-zzzz")
+        self.assertEqual(seen["cmd"][seen["cmd"].index("--source") + 1], ".")
+
+
 class Dedup(Workdir):
     def test_same_finding_twice_one_incident(self):
         f = gl()
@@ -133,6 +196,19 @@ class Dedup(Workdir):
     def test_same_id_twice_in_one_run(self):
         c = self.run_scan([gl(), gl()])   # gitleaks reports two matches on one line
         self.assertEqual((c["new"], c["dup_run"]), (1, 1))
+        self.assertEqual(len(self.opened()), 1)
+
+    def test_baseline_bound_to_content(self):
+        """Argus F1 demo: a new value on a baselined line must open an incident, not be suppressed."""
+        c1 = clone_with(self.t, "clone1", {"hack/x.sh": "a\n" * 6 + "TOKEN=synthvalueone\n"})
+        c2 = clone_with(self.t, "clone2", {"hack/x.sh": "a\n" * 6 + "TOKEN=synthvaluetwo\n"})
+        old = scan.gitleaks_findings([leak(clone=str(c1))], c1)[0]
+        new = scan.gitleaks_findings([leak(clone=str(c2))], c2)[0]
+        old["check"] = new["check"] = "gitleaks"
+        self.baseline(old)
+        self.assertEqual(self.run_scan([old])["baseline"], 1)
+        c = self.run_scan([new], chg=CHG2)
+        self.assertEqual((c["baseline"], c["new"]), (0, 1))
         self.assertEqual(len(self.opened()), 1)
 
     def test_baseline_suppresses(self):
@@ -246,9 +322,11 @@ class BaselineFile(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(scan.load_baseline(ROOT)), set(ids), "an entry would be ignored")
         for e in doc["findings"]:
-            self.assertEqual(set(e), {"finding_id", "check", "rule", "file", "line", "reason"})
-            key = {"check": "gitleaks", "key": f"{e['rule']}|{e['file']}|{e['line']}"}
+            self.assertEqual(set(e), {"finding_id", "check", "rule", "file", "line", "end_line", "span", "reason"})
+            key = {"check": "gitleaks", "key": f"{e['rule']}|{e['file']}|{e['line']}|{e['span']}"}
             self.assertEqual(scan.finding_id(key), e["finding_id"], e["file"])
+            # bound to the content on this branch: the span hash still matches the file as committed
+            self.assertEqual(scan.gitleaks_span_hash(ROOT, e["file"], e["line"], e["end_line"]), e["span"], e["file"])
 
 
 if __name__ == "__main__":
