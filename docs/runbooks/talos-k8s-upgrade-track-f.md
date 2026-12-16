@@ -111,7 +111,7 @@ version 3.6.0, mode 600.
 after the readback (`etcdutl snapshot status` runs on the plaintext) the wrapper writes
 `etcd-track-f-<tag>-<UTC>.db.age` with `age -r <recipient>`. The recipient is the one public key in
 `config/talos-backups/RECIPIENT.age-pub`; the private key lives only in 1Password (item `talos-backup-age-key`,
-vault `home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
+vault `Private` of Sander, not `home-infra`: the agent service account can read all of `home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
 - Recipient file missing or invalid: **F2 runs with a WARN** (plaintext only); **F3 and F4 refuse** at
   pre-check (exit 3, before lock, snapshot or change).
 - The wrapper never deletes. The plaintext `.db` stays until `hack/ops/track-f-backup-retention.sh --apply`
@@ -183,7 +183,7 @@ decryption only there or in a session scratchpad; over ssh `$TMPDIR` can be unse
 ```bash
 # on the MacBook (vdhmbp01); field name to confirm once Larry's team has created the item
 SNAP=/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-<tag>-<UTC>.db.age
-op read "op://home-infra/talos-backup-age-key/<private-key-field>" | ssh vdhmini01 "
+op read "op://Private/talos-backup-age-key/<private-key-field>" | ssh vdhmini01 "
   eval \"\$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash)\"
   D=\$(mktemp -d \"\$(getconf DARWIN_USER_TEMP_DIR)track-f-restore.XXXXXX\"); chmod 700 \"\$D\"
   age -d -i - -o \"\$D/etcd.db\" '$SNAP' && etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
