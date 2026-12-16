@@ -266,6 +266,56 @@ The script:
 6. Removes the temporary manifest
 7. Scales the workload back, resumes the KS
 
+### §B.1a. Tested restic restore procedure (drill 2026-12-16, chg-2026-12-16-017)
+
+All VolSync backups are **restic** (`components/volsync`, VolSync 0.13.1) to
+`s3:http://minio.storage.svc.cluster.local:9000/volsync/<APP>`, password
+`VOLSYNC_REPO_PASSWORD` from 1Password item `minio`. `components/volsync-restore`
+was kopia until 2026-12-16 (VolSync 0.13 rejects `spec.kopia`); it is restic now
+(8edc7427). It needs the `${APP}-volsync-secret` that `components/volsync`
+creates, so add it NEXT TO `../volsync`. forgejo and the family-ai apps use their
+own Secrets/buckets and are NOT covered by this component.
+
+Tested sequence (non-destructive drill into a scratch namespace; for a real
+restore use the app namespace and the app's PVC name after suspend + scale 0 +
+PVC delete, see the component header):
+
+```bash
+# 1. Render ExternalSecret + RD + PVC from the components for one app
+export APP=esphome VOLSYNC_CLAIM=esphome-config-drill   # real restore: the app's claim
+for f in kubernetes/main/components/volsync/secrets.yaml \
+         kubernetes/main/components/volsync-restore/replicationdestination.yaml \
+         kubernetes/main/components/volsync-restore/pvc.yaml; do
+  flux envsubst < "$f" | yq '.metadata.namespace = "volsync-drill"'; echo '---'
+done > restore.yaml
+kubectl create ns volsync-drill && kubectl apply -f restore.yaml
+# 2. Wait for the restore (trigger manual: restore-once runs on create)
+kubectl -n volsync-drill get replicationdestination esphome-dst \
+  -o jsonpath='{.status.lastManualSync} {.status.latestImage.name} {.status.latestMoverStatus.result}'
+# 3. PVC (dataSourceRef -> RD) goes Bound; mount it read-only in a busybox pod and
+#    count only: files, dirs, du -sk, newest mtime. Compare with the source PVC.
+# 4. Drill only: kubectl delete ns volsync-drill, then read back NotFound for the
+#    ns, its Secret, the VolumeSnapshotContent and the PV (class deletionPolicy Delete).
+```
+
+> **WARNING (Argus M1):** the restic mover runs `restic init` when the repo does
+> not exist. A wrong `APP` or repository URL therefore creates a NEW empty repo
+> and reports a **Successful** empty restore. Before a restore, check the
+> ReplicationSource for that app has a recent `Successful` sync; after it, the
+> mover log must name a snapshot ID (`restoring snapshot <id>`) and the restored
+> PVC must have **file count > 0** matching the source. 0 files = failed restore.
+
+Drill result 2026-12-16 10:17Z: esphome snapshot 708bc6ba (backup 10:00:20Z)
+restored in 18 s; restored PVC files=34, newest mtime equal to the source PVC
+(34 files on the PVC; `/config/.esphome` is an emptyDir cache, not backed up).
+Namespace, Secret, snapshot content and PV read back NotFound afterwards.
+
+Known gaps in `hack/disaster-recovery/30-restore-volsync-app.sh` (wq-434): it
+reads the PVC size after deleting the PVC (always 5Gi), hardcodes UID/GID 2000
+(plex/jellyfin/vikunja/dispatcharr run 1000), and `lib.sh` lists 7 of 17 apps.
+Until fixed, prefer the component sequence above with the app's
+`VOLSYNC_CAPACITY`/`VOLSYNC_PUID`/`VOLSYNC_PGID`.
+
 ### §B.2. Postgres point-in-time recovery (PITR)
 
 Scenario: a bad migration corrupted the `home_assistant` database 2 hours ago.
@@ -347,7 +397,8 @@ The Talos boot ISO URL is in memory (`https://factory.talos.dev/image/4b3cd373..
 
 ### C.4. DR procedure not yet tested
 
-This runbook is unverified by drill. Recommended cadence:
+Single-app VolSync restore drilled 2026-12-16 (§B.1a, esphome, OK). The full
+cluster DR path is still unverified by drill. Recommended cadence:
 - Quarterly: full DR drill into a test cluster (or Talos-in-Docker if hardware unavailable)
 - Verifies the runbook still matches reality + your familiarity with the steps
 
