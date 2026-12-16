@@ -38,4 +38,7 @@ resources:
   - ./kennis-prive-vullen.yaml   # land-12q seed pod: no ingress, no egress
   # chg-2026-11-17-011 go (commit B, Argus Q4 5): api.anthropic.com:443 for hermes-profiel-3 ONLY. Rollback = git revert
   # of this commit (also re-suspends the probe). The profiel-2 cloud file stays OUT until its own change (condition 4).
-  - ./hermes-profiel-3-cloud.yaml
+  # inc-2026-12-15-039 / tsk-2026-12-15-107 (owner choice (a) via Larry 15-12 22:08): cloud OFF for every child
+  # profile until Mack's router fix + Argus GO. Taken out, so Flux prunes the allow CNP: hermes-profiel-3 cannot reach
+  # api.anthropic.com and every cloud-routed turn falls back to the Studio. Switching on again = git revert.
+  # - ./hermes-profiel-3-cloud.yaml
