@@ -33,6 +33,7 @@ data:
             labels:
               severity: warning
               component: unifi-network
+              cause: network # wq-390 grouping by cause
               source: unifi-alarm
             annotations:
               summary: "UniFi reported a device offline/disconnected event"
@@ -53,6 +54,7 @@ data:
             labels:
               severity: warning
               component: unifi-network
+              cause: network # wq-390 grouping by cause
               source: unifi-alarm
             annotations:
               summary: "High rate of UniFi Alarm Manager events ({{ $value }} in 5m)"
@@ -102,6 +104,7 @@ data:
               severity: warning
               component: observability
               source: monitoring-orphan-scan
+              cause: monitoring # wq-390
             annotations:
               summary: "{{ $value }} orphan monitoring resource(s) detected in observability"
               description: |
@@ -130,6 +133,7 @@ data:
               severity: warning
               component: headscale
               source: loki
+              cause: network # wq-390
             annotations:
               summary: "Headscale: a node was registered via the CLI"
               description: |
@@ -160,6 +164,8 @@ data:
             labels:
               severity: warning
               component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
               profile: p3
             annotations:
               summary: "p3 cloud route fell back {{ $value }} times in 24h (norm: max 2/day)"
@@ -296,6 +302,8 @@ data:
             labels:
               severity: warning
               component: intent-queue
+              cause: app # wq-390
+              cause_scope: vikunja
             annotations:
               summary: "intent-drain: {{ $value }} intent(s) dead-lettered in the last run"
               description: |
@@ -315,6 +323,8 @@ data:
             labels:
               severity: warning
               component: intent-queue
+              cause: app # wq-390
+              cause_scope: vikunja
             annotations:
               summary: "intent queue: oldest pending intent is older than 26 h"
               description: |

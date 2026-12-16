@@ -34,6 +34,29 @@ spec:
       # CronJob run suffix so repeated failures stay one alert (wq-243 retro #3).
       disabled:
         KubeJobFailed: true
+      # wq-390: cause label per upstream ALERTING group, so Alertmanager can
+      # group one root cause into one notification/card
+      # (docs/design/alert-grouping-by-cause-20261216.md). Only groups that hold
+      # alerting rules and no recording rules (checked for chart 78.5.0), so no
+      # recording series changes. kubernetesSystem is left out on purpose: it
+      # spans kubelet (node) and apiserver (control-plane); the alert relabel
+      # rules in prometheusSpec split it by alertname.
+      additionalRuleGroupLabels:
+        alertmanager: {cause: monitoring}
+        configReloaders: {cause: monitoring}
+        general: {cause: monitoring}
+        kubeStateMetrics: {cause: monitoring}
+        prometheus: {cause: monitoring}
+        prometheusOperator: {cause: monitoring}
+        etcd: {cause: control-plane}
+        kubeApiserverSlos: {cause: control-plane}
+        kubeControllerManager: {cause: control-plane}
+        kubeSchedulerAlerting: {cause: control-plane}
+        nodeExporterAlerting: {cause: node}
+        network: {cause: node}
+        kubernetesApps: {cause: app}
+        kubernetesResources: {cause: app}
+        kubernetesStorage: {cause: storage}
     crds:
       enabled: false
     cleanPrometheusOperatorObjectNames: true
@@ -148,6 +171,43 @@ spec:
           - new-service-discovery-manager
         externalLabels:
           cluster: ${CLUSTER_NAME}
+        # wq-390 (docs/design/alert-grouping-by-cause-20261216.md): give every
+        # alert sent to Alertmanager a `cause` (if its rule did not set one) and
+        # a `cause_scope`, derived from labels the alerts already carry
+        # (alertname, component, type, target_friendly; raw Prometheus
+        # alert_relabel_configs, so snake_case keys). Alertmanager groups on
+        # [cause, cause_scope]. Relabeling touches only the alerts sent out: the
+        # ALERTS series and recording rules stay as they are. First match wins,
+        # because every rule only fires while cause is still empty.
+        additionalAlertRelabelConfigs:
+          # kubernetes-system group spans kubelet and apiserver: split by name.
+          - {source_labels: [cause, alertname], regex: ";(KubeNode.*|Kubelet.*)", target_label: cause, replacement: node}
+          - {source_labels: [cause, alertname], regex: ";(KubeVersionMismatch|KubeClient.*|KubeAggregatedAPI.*|KubeAPI.*)", target_label: cause, replacement: control-plane}
+          # The two Macs (blackbox probes carry target_friendly, not host).
+          - {source_labels: [cause, target_friendly], regex: ";(vdhmini01|vdhllmsrv01)", target_label: cause, replacement: host}
+          # Same cause value as the Loki zigbee2mqtt rules (wq-393).
+          - {source_labels: [cause, alertname], regex: ";ZigbeeCoordinatorTcpDown", target_label: cause, replacement: zigbee-coordinator}
+          # Own rules without a component label.
+          - {source_labels: [cause, alertname], regex: ";ExternalSecretSyncError", target_label: cause, replacement: secrets}
+          - {source_labels: [cause, alertname], regex: ";HAConfigEntry.*", target_label: cause, replacement: ha}
+          - {source_labels: [cause, alertname], regex: ";(KubeJobFailed|CronJobNoRecentSuccess|CNPGRetention.*|LongRunningTransaction|BackendsWaiting|PGDatabase|PGReplication|LastFailedArchiveTime|DatabaseDeadlockConflicts)", target_label: cause, replacement: app}
+          # Own rules by component.
+          - {source_labels: [cause, component], regex: ";flux-gitops", target_label: cause, replacement: flux}
+          - {source_labels: [cause, component], regex: ";(unifi-.*|cilium|blackbox-exporter|headscale)", target_label: cause, replacement: network}
+          - {source_labels: [cause, component], regex: ";ceph-osd", target_label: cause, replacement: storage}
+          - {source_labels: [cause, component], regex: ";aiops-hosts", target_label: cause, replacement: host}
+          - {source_labels: [cause, component], regex: ";aiops-(certs|tokens|renovate)", target_label: cause, replacement: hygiene}
+          - {source_labels: [cause, component], regex: ";(afvalkalender|presence-guard|ha-zones)", target_label: cause, replacement: ha}
+          - {source_labels: [cause, component], regex: ";.+", target_label: cause, replacement: app}
+          # rook-ceph chart rules (not reachable via additionalRuleGroupLabels).
+          - {source_labels: [cause, type], regex: ";ceph_default", target_label: cause, replacement: storage}
+          # Anything left keeps today's behaviour: one group per alertname.
+          - {source_labels: [cause], regex: "", target_label: cause, replacement: unclassified}
+          # cause_scope: what splits one cause into separate incidents.
+          - {source_labels: [cause, namespace], regex: "app;(.*)", target_label: cause_scope, replacement: "$1"}
+          - {source_labels: [cause, hostname], regex: "network;(.*)", target_label: cause_scope, replacement: "$1"}
+          - {source_labels: [cause, host, target_friendly], regex: "host;(.*);(.*)", target_label: cause_scope, replacement: "$1$2"}
+          - {source_labels: [cause, alertname], regex: "unclassified;(.*)", target_label: cause_scope, replacement: "$1"}
         resources:
           requests:
             cpu: 100m
