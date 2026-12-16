@@ -81,6 +81,29 @@ spec:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
 
+        - name: barman-check
+          # barman-cloud from the CNPG operand image, scoped key only, read-only
+          # (Argus B3: HeadBucket vs the prefix-conditioned ListBucket).
+          image: ghcr.io/cloudnative-pg/postgresql:16.6-3@sha256:4c63c316568d673545818b606175b34c763508098112665318de6f4bc4794dfc
+          command: ["/bin/bash", "/iam/barman-check.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: TMPDIR, value: /tmp}
+            - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: BARMAN_DEST, value: "s3://cnpg-backups/postgres16"}
+            - {name: BARMAN_SERVER, value: "postgres16"}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: minio-iam-backup-infra, key: CNPG_PG16_ACCESS_KEY}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-backup-infra, key: CNPG_PG16_SECRET_KEY}}
+          volumeMounts:
+            - {name: iam, mountPath: /iam, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          securityContext: *csc
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+
       containers:
         - name: verify
           image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422

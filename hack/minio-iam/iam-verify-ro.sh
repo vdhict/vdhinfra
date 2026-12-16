@@ -78,6 +78,15 @@ for b in "$@"; do
   expect_denied "N-$b-list" "list $b"            ls "$A/$b/"
   expect_denied "N-$b-get"  "stat/get key in $b" stat "$A/$b/_iam-verify-absent-$TS"
 done
+# VERSIONED=1 (Argus B2, after design step 10): no history or bucket config.
+if [ "${VERSIONED:-0}" = 1 ]; then
+  for b in "${OWN[@]}"; do
+    expect_denied "V-$b-listversions" "ListBucketVersions on $b"     ls --versions "$A/$b/esphome/"
+    expect_denied "V-$b-versioning"   "PutBucketVersioning on $b"   version suspend "$A/$b"
+    expect_denied "V-$b-ilm"          "PutBucketLifecycle on $b"    ilm rule add --expire-days 1 "$A/$b"
+    expect_denied "V-$b-policy"       "PutBucketPolicy on $b"       anonymous set download "$A/$b/_iam-verify-ro/"
+  done
+fi
 expect_denied "N-admin-info"  "mc admin info"      admin info "$A"
 expect_denied "N-admin-users" "mc admin user list" admin user list "$A"
 MB="iam-verify-must-not-exist-$(date +%s)"

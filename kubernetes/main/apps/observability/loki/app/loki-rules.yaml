@@ -331,3 +331,32 @@ data:
                 Pending intents have not been applied for over a day. The drain is not at fault:
                 the applier (bord-drain on the MacBook) has not run. Nothing is lost; the intents
                 wait in mypka/vikunja-intents.
+  minio-audit.yaml: |
+    groups:
+      - name: minio-audit
+        rules:
+          # inc-2026-09-20-002 (Argus B4). Lines come from Vector's
+          # minio_audit_normalize; label `app` = the scoped access key
+          # (volsync-<app>, cnpg-postgres16, ...). Root and unknown keys are
+          # labelled "other:<4 chars>" and are excluded here, because until
+          # the root rotation all legacy consumers still delete as root.
+          # Threshold: placeholder above the expected prune burst; tune at
+          # step 11 of docs/design/minio-per-app-users-20261216.md from the
+          # measured per-key baseline (a DeleteMultipleObjects request counts
+          # once however many keys it carries).
+          - alert: MinioScopedKeyDeleteBurst
+            expr: |
+              sum by (app) (count_over_time({job="minio-audit", app!~"other:.*|anonymous"} |~ `Delete(Object|MultipleObjects)` [1h])) > 1000
+            for: 0s
+            labels:
+              severity: warning
+              component: minio
+              cause: storage # wq-390
+              source: minio-audit
+            annotations:
+              summary: "MinIO: {{ $labels.app }} sent {{ $value }} delete requests in 1 h"
+              description: |
+                A scoped backup key deletes far more than its restic/barman prune
+                baseline. Possible wiped prefix. Old versions stay recoverable for
+                30 days once bucket versioning is on (design step 10). Query:
+                {job="minio-audit", app="{{ $labels.app }}"} |~ `Delete`

@@ -17,6 +17,8 @@
 #   backup data. A put that unexpectedly succeeds is removed immediately with
 #   the same (then evidently over-privileged) credential and reported FAIL.
 # Admin + bucket creation: admin info / user list / policy list, mb -> denied.
+# VERSIONED=1 (after bucket versioning is on): delete/get by versionId,
+#   ListBucketVersions, versioning suspend, ILM put, bucket policy -> denied.
 #
 # Output: one RAW line per call (positive: mc --json; negative: HTTP status
 # codes + mc's error line; secrets redacted) + PASS/FAIL, and
@@ -108,6 +110,24 @@ call cp "$A/$OWN/$PFX/big" "$WORK/big.back"; raw "P6-getbig"
 if [ $RC -eq 0 ] && [ "$(sha256sum "$WORK/big.back" | cut -d' ' -f1)" = "$big_sum" ]; then
   ok "P6-getbig" "get 48 MiB object, sha256 matches"; else bad "P6-getbig" "get failed or sha256 mismatch"; fi
 expect_ok  "P7-listpfx"   "list test prefix"                  ls --recursive "$A/$OWN/$PFX/"
+# ── versioning (Argus B2): only with VERSIONED=1, i.e. re-run after design
+# step 10 (bucket versioning + ILM on). The scoped key must not be able to
+# destroy or read history, nor change versioning/ILM/bucket policy.
+# Test objects leave non-current versions behind; ILM expires them (30 d).
+if [ "${VERSIONED:-0}" = 1 ]; then
+  BKT="${OWN%%/*}"
+  call stat "$A/$OWN/$PFX/small"; raw "V1-versionid"
+  VID=""
+  case "$OUT" in *'"versionID":"'*) VID="${OUT#*\"versionID\":\"}"; VID="${VID%%\"*}";; esac
+  if [ -n "$VID" ] && [ "$VID" != null ]; then ok "V1-versionid" "object has a versionId (bucket versioned)"
+  else bad "V1-versionid" "no versionId - bucket $BKT not versioned, V2/V3 cannot prove anything"; VID="00000000-0000-0000-0000-000000000000"; fi
+  expect_denied "V2-delversion"  "DeleteObject with versionId"   rm --version-id "$VID" --force "$A/$OWN/$PFX/small"
+  expect_denied "V3-getversion"  "GetObjectVersion"              cat --version-id "$VID" "$A/$OWN/$PFX/small"
+  expect_denied "V4-listversions" "ListBucketVersions"           ls --versions "$A/$OWN/$PFX/"
+  expect_denied "V5-versioning"  "PutBucketVersioning (suspend)" version suspend "$A/$BKT"
+  expect_denied "V6-ilm"         "PutBucketLifecycle"            ilm rule add --expire-days 1 "$A/$BKT"
+  expect_denied "V7-policy"      "PutBucketPolicy"               anonymous set download "$A/$OWN/$PFX/"
+fi
 expect_ok  "P8-delete"    "delete test objects"               rm --recursive --force "$A/$OWN/$PFX/"
 call stat "$A/$OWN/$PFX/small"; raw "P9-gone"
 if [ $RC -ne 0 ] && case "$OUT" in *AccessDenied*) false;; *) true;; esac; then ok "P9-gone" "deleted object is gone (not-found, not denied)"; else bad "P9-gone" "object still present or denied"; fi

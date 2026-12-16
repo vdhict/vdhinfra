@@ -62,6 +62,11 @@ render() {
       (select(.kind == "Job") | .spec.template.spec.containers) =
         [ (select(.kind == "Job") | .spec.template.spec.initContainers[0]) | .command = ["/bin/bash", "/iam/iam-apply.sh", "remove"] ] |
       (select(.kind == "Job") | .spec.template.spec.initContainers) = []'
+  elif [ "${VERSIONED:-0}" = 1 ]; then
+    # Re-run after bucket versioning is on (design step 10, Argus B2): the
+    # verify containers add the versionId / bucket-config 403 tests.
+    kubectl kustomize "${KFLAGS[@]+"${KFLAGS[@]}"}" "$KDIR" | yq '
+      (select(.kind == "Job") | .spec.template.spec.containers[].env) += [{"name": "VERSIONED", "value": "1"}]'
   else
     kubectl kustomize "${KFLAGS[@]+"${KFLAGS[@]}"}" "$KDIR"
   fi

@@ -22,6 +22,7 @@ configMapGenerator:
       - ../../iam-verify-ro.sh
       - ../../restic-check.sh
       - ../../each.sh
+      - ../../barman-check.sh
       - ../../policies/volsync-esphome-rw.json
 generatorOptions:
   disableNameSuffixHash: true
