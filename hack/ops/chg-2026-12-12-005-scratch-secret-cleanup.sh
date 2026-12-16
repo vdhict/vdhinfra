@@ -2,15 +2,16 @@
 # chg-2026-12-12-005 (track F, Argus C4): remove plaintext secret material from Atlas's session scratchpad.
 #   agetest        decrypted etcd snapshot copy (all cluster Secrets) + restored member dir + throwaway test identity (C4 self-test)
 #   talrender-now  Talos render with a plaintext talosconfig (admin client certificate)
+#   cloudoff-1612  decrypted family-ai bundles + a test-profile API key header (chg-2026-12-16-004)
 #   tok            a used (expired) one-repo token file from 12-12 04:55 + helper
 #   r6/real        Argus test render of the family-ai bundle with the real private term list (13-12, tsk-2026-12-11-204)
 # Literal paths only (AGR-121). Dry run by default; --apply deletes.
 set -euo pipefail
 B="/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad"
-TARGETS=("${B:?}/agetest" "${B:?}/talrender-now" "${B:?}/r6/real" "${B:?}/r6/repo/data/kennis-prive-real7" "${B:?}/r6/repo/data/kennis-prive-real8" "${B:?}/tok")
+TARGETS=("${B:?}/agetest" "${B:?}/talrender-now" "${B:?}/r6/real" "${B:?}/r6/repo/data/kennis-prive-real7" "${B:?}/r6/repo/data/kennis-prive-real8" "${B:?}/tok" "${B:?}/cloudoff-1612")
 mode="${1:-dry}"
 for t in "${TARGETS[@]}"; do
-  case "$t" in "$B"/agetest|"$B"/talrender-now|"$B"/r6/real|"$B"/r6/repo/data/kennis-prive-real7|"$B"/r6/repo/data/kennis-prive-real8|"$B"/tok) ;; *) echo "REFUSED: unexpected target $t" >&2; exit 2 ;; esac
+  case "$t" in "$B"/agetest|"$B"/talrender-now|"$B"/r6/real|"$B"/r6/repo/data/kennis-prive-real7|"$B"/r6/repo/data/kennis-prive-real8|"$B"/tok|"$B"/cloudoff-1612) ;; *) echo "REFUSED: unexpected target $t" >&2; exit 2 ;; esac
   [ -L "$t" ] && { echo "REFUSED: symlink $t" >&2; exit 2; }
   [ -e "$t" ] || { echo "absent: ${t#$B/}"; continue; }
   sz=$(du -sk "$t" | cut -f1)
