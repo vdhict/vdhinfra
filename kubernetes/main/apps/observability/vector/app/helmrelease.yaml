@@ -120,6 +120,17 @@ spec:
             codec: bytes
           # Capture the original sender IP so we can confirm it's the UDM.
           host_key: source_ip
+        # MinIO audit webhook (inc-2026-09-20-002): which access key touches
+        # which bucket/prefix, so "0 root users left" is MEASURED before the
+        # root rotation. Cluster-internal only: reached through the ClusterIP
+        # Service vector-minio-audit; the LoadBalancer above does NOT list 8687.
+        minio_audit:
+          type: http_server
+          address: 0.0.0.0:8687
+          path: /minio-audit
+          method: POST
+          decoding:
+            codec: bytes
       transforms:
         airmax_normalize:
           type: remap
@@ -217,6 +228,38 @@ spec:
             # yet known; receive time is always valid UTC and avoids Loki
             # "timestamp too new/old" rejections (same pattern as syslog).
             .timestamp = now()
+        minio_audit_normalize:
+          type: remap
+          inputs:
+            - minio_audit
+          source: |-
+            # Keep a minimal allow-list of fields. Everything else is dropped,
+            # in particular requestHeader (Authorization: signature + access
+            # key) and object names beyond the first path segment.
+            raw = string!(.message)
+            obj = object(parse_json(raw) ?? {}) ?? {}
+            api = object(obj.api) ?? {}
+            ak = string(obj.accessKey) ?? ""
+            oname = string(api.object) ?? ""
+            top = string(split(oname, "/", limit: 2)[0]) ?? ""
+            # Scoped identities are plain names and are logged in full. Any
+            # other key (MinIO root, or something unexpected) is logged as
+            # "other:" + its first 4 characters only - never the whole id.
+            known = match(ak, r'^(volsync|cnpg|offsite-mirror|mac-mini|forge|family-ai)-[a-z0-9-]+$')
+            who = if known { ak } else if ak == "" { "anonymous" } else { "other:" + truncate(ak, 4) }
+            . = {}
+            .message = encode_json({
+              "api": api.name, "bucket": api.bucket, "prefix": top,
+              "status": api.statusCode, "remotehost": obj.remotehost,
+              "ua": obj.userAgent, "ak": who
+            })
+            .job = "minio-audit"
+            .source = "minio-audit"
+            .app = who
+            .level = "info"
+            .hostname = "minio"
+            .device = ""
+            .timestamp = now()
       sinks:
         loki:
           type: loki
@@ -224,6 +267,7 @@ spec:
             - udm_normalize
             - airmax_normalize
             - unifi_alarm_normalize
+            - minio_audit_normalize
           endpoint: http://loki-headless.observability.svc.cluster.local:3100
           encoding:
             codec: json

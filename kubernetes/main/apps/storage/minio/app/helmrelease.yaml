@@ -30,6 +30,12 @@ spec:
               MINIO_PROMETHEUS_AUTH_TYPE: public
               MINIO_SERVER_URL: https://s3.${SECRET_DOMAIN}
               MINIO_UPDATE: "off"
+              # Audit log -> Vector -> Loki {job="minio-audit"} (inc-2026-09-20-002):
+              # per-access-key usage, so the root rotation waits on a MEASURED
+              # "0 root requests", not on a manifest grep. Non-blocking: if
+              # Vector is down MinIO drops audit entries, requests still succeed.
+              MINIO_AUDIT_WEBHOOK_ENABLE_vector: "on"
+              MINIO_AUDIT_WEBHOOK_ENDPOINT_vector: http://vector-minio-audit.observability.svc.cluster.local:8687/minio-audit
             envFrom:
               - secretRef:
                   name: minio-secret

@@ -1,0 +1,24 @@
+---
+# ClusterIP-only receiver for the MinIO audit webhook (inc-2026-09-20-002).
+# Deliberately a separate Service: the chart's Service is a LoadBalancer on
+# the LAN, and the audit endpoint must not be reachable (or spoofable) from
+# the LAN. MinIO posts to
+#   http://vector-minio-audit.observability.svc.cluster.local:8687/minio-audit
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/v1/service_v1.json
+apiVersion: v1
+kind: Service
+metadata:
+  name: vector-minio-audit
+  labels:
+    app.kubernetes.io/name: vector
+    app.kubernetes.io/component: minio-audit
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: vector
+    app.kubernetes.io/instance: vector
+  ports:
+    - name: http-minio-audit
+      port: 8687
+      targetPort: 8687
+      protocol: TCP
