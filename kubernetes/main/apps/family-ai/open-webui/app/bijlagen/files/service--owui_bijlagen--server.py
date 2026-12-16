@@ -4,6 +4,7 @@ Bind address is an explicit deployment setting; Ollama itself stays on loopback.
 No request/image logs, no upload persistence. Reader uses the shared vision lock.
 """
 import hmac
+import sys
 import subprocess
 import tempfile
 import threading
@@ -128,6 +129,13 @@ def join_pages(pages, limit=MAX_TEXT - TEXT_RESERVE):
     return '\n\n'.join(out)
 
 
+def telregel(reader):
+    """One line of counts for a described photo (T4, 16-12): how much text Vision found, whether the picture was read a second time larger and
+    whether the check on that text fired. Never the text itself, never a name or a path."""
+    st = getattr(reader, 'stats', None) or {}
+    return 'beschrijf: ocr_tekens=%d ocr_woorden=%d opgeschaald=%d ocr_raak=%d' % tuple(int(st.get(k, 0)) for k in ('ocr_tekens', 'ocr_woorden', 'opgeschaald', 'ocr_raak'))
+
+
 def ocr_tekst(reader, fout):
     """The OCR text of the gate (or of the photo-like exit) that the description must not repeat; a stand-in reader has none."""
     if len(fout.args) > 1 and isinstance(fout.args[1], str):
@@ -201,6 +209,7 @@ def handler(reader, token, inflight=1, waiters=3, wait_s=240):
                     # the OCR read cut out of it (Codex 1 and 2).
                     try:
                         text = reader.describe(clean, deadline=deadline, ocr=ocr_tekst(reader, nothing))
+                        print(telregel(reader), file=sys.stderr, flush=True)
                     except (ValueError, AttributeError, TypeError):
                         raise ValueError('ocr_incomplete')   # no description possible: the old answer (not readable) stands
                 if not text.strip() or len(text) > MAX_TEXT:
