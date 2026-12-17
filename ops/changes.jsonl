@@ -8317,3 +8317,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-17-023","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"automation 1734761531071 description only (drop old plug ref, name current plugs); woonkamer_2 area audited, no change"},"resource":"ha.automations","risk":"low","ts":"2026-12-17T20:36:28Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-023","event":"executed","payload":{"external_actions":["automation config API description-only write + automation.reload; rollback copy in scratchpad auto-before.json"]},"ts":"2026-12-17T20:36:34Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-023","event":"validated","payload":{"evidence":"config readback diff: only description changed; automation state on; woonkamer_2 not changed","status":"pass"},"ts":"2026-12-17T20:36:38Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-17-023","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-17T20:36:42Z"}
