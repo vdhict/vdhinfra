@@ -16,7 +16,7 @@ spec:
     remediation:
       retries: 3
   values:
-    providerRegex: ^(vdhclu01node01|vdhclu01node02|vdhclu01node03)$
+    providerRegex: ^vdhclu01(master|node)0[1-3]$
     bypassDnsResolution: true
     metrics:
       enable: true
