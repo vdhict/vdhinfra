@@ -63,7 +63,11 @@ spec:
           local:
             directory: /etc/loki/rules
         rule_path: /var/loki/ruler-wal
-        alertmanager_url: http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093
+        # wq-449: DNS SRV discovery so the ruler sends every alert to ALL Alertmanager
+        # replicas (alerts are not gossiped, only silences/nflog are); a ClusterIP VIP hit one.
+        alertmanager_url: dnssrv+http://_http-web._tcp.alertmanager-operated.observability.svc.cluster.local
+        enable_alertmanager_discovery: true
+        alertmanager_refresh_interval: 1m
         enable_alertmanager_v2: true
         enable_api: true
     # ── Rules sidecar ───────────────────────────────────────────────────
