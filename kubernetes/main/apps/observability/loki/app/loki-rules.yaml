@@ -400,17 +400,3 @@ data:
                 baseline. Possible wiped prefix. Old versions stay recoverable for
                 30 days once bucket versioning is on (design step 10). Query:
                 {job="minio-audit", app="{{ $labels.app }}"} |~ `Delete`
-  wq449-probe.yaml: |
-    groups:
-      - name: wq449-probe
-        rules:
-          # TEMPORARY wq-449 probe: always fires, routed to the null receiver
-          # (alertname=InfoInhibitor). Removed again in the same work item.
-          - alert: InfoInhibitor
-            expr: vector(1)
-            for: 0m
-            labels:
-              severity: none
-              wq449: loki-ruler-probe
-            annotations:
-              summary: wq-449 Loki ruler fan-out probe
