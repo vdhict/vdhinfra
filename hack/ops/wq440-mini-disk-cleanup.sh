@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# wq-440 (chg-2026-12-17-011): free disk on the Mini (vdhmini01) before the macOS 27 update. Caches only.
+# wq-440 (chg-2026-12-17-014): free disk on the Mini (vdhmini01) before the macOS 27 update. Caches only.
 # Literal paths only (AGR-121). Dry run by default; `--apply` removes group A; `--apply --with-ask` also group B.
 #   A  npx cache, podman machine image download caches (re-downloaded on `machine init`), old playwright browsers, electron + node-gyp caches
-#   B  owner decides: codex-runtimes cache, passkey-point-compliance tools, scratchpad dl + r11
+#   B  owner decides: codex-runtimes cache, passkey-point-compliance tools, scratchpad dl (r11 kept: Argus working sets)
 set -euo pipefail
 H="${HOME:?}"
 S="/private/tmp/claude-501/-Users-sheijden-Code-homelab-migration-vdhinfra/ee591319-eebc-404d-a6ee-14e79ef61e04/scratchpad"
@@ -20,7 +20,6 @@ B=(
 "${H}/.cache/codex-runtimes"
 "${H}/.cache/passkey-point-compliance/tools"
 "${S:?}/dl"
-"${S:?}/r11"
 )
 mode="${1:-dry}"; T=("${A[@]}"); [ "${2:-}" = "--with-ask" ] && T+=("${B[@]}")
 tot=0
