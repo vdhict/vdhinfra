@@ -411,6 +411,16 @@
    "end_line": 222,
    "span": "7fe855c091eddd2b",
    "reason": "prose in an incident event (append-only log, line stable), no secret"
+  },
+  {
+   "finding_id": "760e1c86f5f9",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/minio-iam/sets/backup-infra/externalsecret.yaml",
+   "line": 22,
+   "end_line": 22,
+   "span": "ce4f62551cbdfe5e",
+   "reason": "ExternalSecret target env-var name (secretKey), value comes from 1Password via remoteRef; no literal value in file (Argus, inc-2026-12-17-001)"
   }
  ]
 }
