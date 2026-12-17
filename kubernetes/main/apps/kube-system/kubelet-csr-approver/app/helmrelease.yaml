@@ -17,6 +17,16 @@ spec:
       retries: 3
   values:
     providerRegex: ^vdhclu01(master|node)0[1-3]$
+    # Node InternalIPs only (node01-03 .81-.83, master01-03 .84-.86); the API VIP .240 is excluded.
+    providerIpPrefixes:
+      - 172.16.2.81/32
+      - 172.16.2.82/32
+      - 172.16.2.83/32
+      - 172.16.2.84/32
+      - 172.16.2.85/32
+      - 172.16.2.86/32
+    # 367d. The kubelet sends no expirationSeconds; kube-controller-manager signs 1y (default 8760h).
+    maxExpirationSeconds: "31708800"
     bypassDnsResolution: true
     metrics:
       enable: true
