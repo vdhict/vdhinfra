@@ -57,6 +57,16 @@ spec:
           annotations:
             summary: "Token {{ $labels.token }} ({{ $labels.kind }}, owner {{ $labels.owner }}) expires in {{ $value | humanizeDuration }}"
             description: Rotate it, then update the date in kubernetes/main/apps/observability/aiops/app/token-expiry-configmap.yaml.
+        - alert: TokenExpiresIn30d
+          # chg-2026-12-17-017: yearly cloud API keys (kind anthropic) warn 30 days ahead, not 14.
+          expr: aiops_token_expiry_timestamp_seconds{kind="anthropic"} - time() < 30 * 86400
+          for: 10m
+          labels:
+            severity: warning
+            component: aiops-tokens
+          annotations:
+            summary: "Token {{ $labels.token }} ({{ $labels.kind }}, owner {{ $labels.owner }}) expires in {{ $value | humanizeDuration }}"
+            description: Ask Sander for a new key in 1Password, force-sync the ExternalSecrets, then update the date in token-expiry-configmap.yaml.
         - alert: TokenExpiresIn3d
           expr: aiops_token_expiry_timestamp_seconds - time() < 3 * 86400
           for: 10m

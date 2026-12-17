@@ -30,6 +30,9 @@
 # forge/pka-mini-read ssh user key (chg-2026-10-30-001): forge-read_ed25519 on vdhmini01, READ on 7 VDHICT repos,
 # created 2026-10-30, rotate-by 90 days (ssh keys carry no expiry). SHARED WITH myPKA (uid 501, ar-018). The
 # fingerprint is in ops/cmdb.yaml cred.forge.pka-mini-read, not here. Heph rotates (new key, add, fetch-test, drop old).
+# anthropic/hermes-antrophic-api-key (chg-2026-12-17-017, inc-2026-12-02-002): the family-ai cloud key, 1Password vault
+# home-infra, read by ExternalSecrets family-ai/family-ai-hermes-profiel-{2,3}. Expiry set by Sander at creation:
+# 2027-12-31. kind "anthropic" also gets the 30-day rule TokenExpiresIn30d (prometheusrule.yaml). Heph rotates.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -47,6 +50,8 @@ data:
          "owner": "k8s-engineer", "expires": "2027-01-20T12:00:00Z"},
         {"name": "forge/pka-mini-read forge-read_ed25519 vdhmini01 read 7 repos, shared with myPKA (rotate-by, created 2026-10-30)", "kind": "forge",
          "owner": "k8s-engineer", "expires": "2027-01-28T07:37:15Z"},
+        {"name": "anthropic/hermes-antrophic-api-key family-ai cloud route p3 + cloud probe (1P home-infra, rotated 2026-12-17)", "kind": "anthropic",
+         "owner": "k8s-engineer", "expires": "2027-12-31T00:00:00Z"},
         {"name": "cloudflare/cert-manager-dns01", "kind": "cloudflare", "owner": "k8s-engineer",
          "expires": "2028-01-31T23:59:59Z"},
         {"name": "cloudflare/external-dns", "kind": "cloudflare", "owner": "udm-engineer",
