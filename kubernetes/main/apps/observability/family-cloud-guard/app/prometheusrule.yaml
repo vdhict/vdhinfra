@@ -1,0 +1,321 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Family cloud guard, always on (chg-2026-12-16-008, inc-2026-12-15-039, Argus R3).
+#
+# Story: "did hermes-profiel-3 open a connection to the cloud model API that the
+# family-cloud router did not account for with a count line?" Replaces the manual
+# 1-2 h watch windows (p3 is used rarely, both watches saw 0 traffic).
+#
+# Two signals, both counts only (no line text, no chat content, no ids):
+#  - connections: hubble_flows_to_world_total (Cilium Hubble, flows-to-world with
+#    sourceContext=workload, destinationContext=dns, syn-only; see the Cilium
+#    HelmRelease). One non-reply SYN to the internet = TWO events (policy-verdict
+#    + trace to-network; the handler does not dedupe; measured 7/7 pod
+#    connections 2026-12-16). destination is the DNS-proxy name, so
+#    api.anthropic.com is named; the Studio (172.16.2.200, hostAlias, no DNS) is
+#    destination="" and is the only other world target the p3 CNPs allow.
+#  - count lines: promtail_custom_family_p3_* (promtail metrics stage on
+#    {namespace=family-ai, pod=~hermes-profiel-3-.*, container=app}; see the
+#    promtail HelmRelease). The router writes ONE line `count=<category>
+#    profile=p3` per route() call (= per model call), plus `route=cloud_failed
+#    profile=p3` on a cloud_failed turn.
+#
+# Which count lines can follow a cloud call (router family-cloud COUNT_CATEGORY):
+#   cloud          <- cloud_ok
+#   local:private  <- refusal (the cloud refused the content), or a pre-call privacy rule
+#   local:other    <- cloud_failed, cloud_refused, guard_* after the call, or a pre-call
+#                     not_interactive/runtime_not_pinned/config
+# So the matched set is cloud + local:private + local:other. route=cloud_failed is
+# the same turn as its local:other line and is NOT added (no double count).
+# Never a cloud call: local:crisis|niveau1|te_lang|cloud_off|sticky.
+#
+# KNOWN LIMITS (Argus C2, chg-2026-12-16-008), so the critical alert is a heuristic:
+#  - local:private / local:other are ALSO written by pre-call rules (privacy rules,
+#    not_interactive, runtime_not_pinned, config): N local turns in 15 min can mask
+#    N unaccounted cloud connections.
+#  - keepalive: an unaccounted call over an already-open connection makes no SYN,
+#    so this connection-level guard cannot see it.
+#  - stdout lines are forgeable by anything running in the app container.
+#  Follow-up (Mack's team): the router writes one fixed line per request actually
+#  SENT, `cloud_attempt=<ok|refusal|failed|refused|guard> profile=p3`; then match
+#  connections against that line only and drop local:private/local:other here.
+#
+# Connections per cloud call (router code, live plugin): one long-lived
+# httpx.Client per provider (HTTP/1.1, keepalive, retries=0, no retry loop in
+# the plugin) -> at most ONE new TCP connection per call. Slack = 1 event (a
+# retransmitted SYN adds at most one trace event; it gets no new policy verdict),
+# so a single unaccounted connection (2 events) already fires.
+#
+# Timing: the count line is written after the cloud answer (timeout 30 s) or,
+# on failure, after the Studio fallback (<= 120 s); promtail is scraped every
+# 1m. Connections are therefore taken over (now-15m, now-5m] and lines over
+# (now-15m, now]: every connection has 5 min for its line to land.
+#
+# Window delta without increase(): both counters are born on their first event
+# (Hubble series on the first SYN, promtail series on the first line; p3 is
+# rare), and increase() drops a new series' first value. Per series:
+#   (x - x offset W) >= 0      normal case
+#   or x                       new series (no sample W ago) / counter reset
+# (both sides lose __name__, so `or` matches them up per label set).
+#
+# Routing: severity=critical takes the existing critical path (HA webhook +
+# ntfy "alerts" 07-23 with sound, 23-07 priority 1 = silent, AGR-074; the 07:00
+# morning summary re-posts the night). No family route changes needed.
+#
+# wq-438 (Argus cloud_attempt review): the router (3afc99c3) now writes ONE
+# `cloud_attempt=<ok|failed|refused|guard> profile=pN` line per request actually
+# sent; that closes the C2 local:private/local:other masking. K3 ORDER, in PromQL:
+# family:p3_attempt_line_seen:14d is 0 until a real attempt line from the p3 pod
+# is counted; while 0 the count-line critical (FamilyCloudCallWithoutCountLine)
+# guards, from 1 on FamilyCloudCallWithoutAttemptLine replaces it (gates are
+# complementary, so exactly one critical rule is active). Remaining known limits:
+#  - one `failed` line can hide at most 2 SYN events (1 unaccounted connection), and
+#    only while egress already fails (FamilyCloudAttemptsFailedWithoutConnection
+#    bounds that window);
+#  - keepalive reuse and forgeable stdout (above) still apply.
+#
+# Tests: hack/promtool-tests/family-cloud-guard.test.yaml (synthetic series) and
+# hack/promtool-tests/family-cloud-guard-promtail.sh (promtail stage: probe-pod,
+# guard and profile=unknown lines do not count).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: family-cloud-guard
+  labels:
+    app.kubernetes.io/name: family-cloud-guard
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  groups:
+    - name: family-cloud-guard
+      interval: 1m
+      rules:
+        # p3 -> api.anthropic.com SYN events in (now-15m, now-5m]. 2 per connection.
+        - record: family:p3_cloud_syn_events:lag5m_10m
+          expr: |
+            sum(
+              (
+                (
+                  hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 5m
+                  - hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 15m
+                ) >= 0
+              )
+              or
+              hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 5m * 1
+            ) or vector(0)
+        # p3 -> any allowed world target (cloud + Studio) SYN events in (now-20m, now-5m].
+        - record: family:p3_world_syn_events:lag5m_15m
+          expr: |
+            sum(
+              (
+                (
+                  hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", protocol="TCP", verdict="FORWARDED"} offset 5m
+                  - hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", protocol="TCP", verdict="FORWARDED"} offset 20m
+                ) >= 0
+              )
+              or
+              hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", protocol="TCP", verdict="FORWARDED"} offset 5m * 1
+            ) or vector(0)
+        # p3 count lines that can follow a cloud call, (now-15m, now]. One sum per
+        # counter: arithmetic drops __name__, so the three must not meet in one vector op.
+        - record: family:p3_cover_count_lines:15m
+          expr: |
+            (
+                sum(
+                  (((promtail_custom_family_p3_count_cloud_total - promtail_custom_family_p3_count_cloud_total offset 15m)) >= 0)
+                  or promtail_custom_family_p3_count_cloud_total * 1
+                ) or vector(0)
+              )
+            + (
+                sum(
+                  (((promtail_custom_family_p3_count_local_private_total - promtail_custom_family_p3_count_local_private_total offset 15m)) >= 0)
+                  or promtail_custom_family_p3_count_local_private_total * 1
+                ) or vector(0)
+              )
+            + (
+                sum(
+                  (((promtail_custom_family_p3_count_local_other_total - promtail_custom_family_p3_count_local_other_total offset 15m)) >= 0)
+                  or promtail_custom_family_p3_count_local_other_total * 1
+                ) or vector(0)
+              )
+        # p3 count lines of any category, (now-20m, now].
+        - record: family:p3_count_lines:20m
+          expr: |
+            sum(
+              (
+                (
+                  promtail_custom_family_p3_count_lines_total
+                  - promtail_custom_family_p3_count_lines_total offset 20m
+                ) >= 0
+              )
+              or
+              promtail_custom_family_p3_count_lines_total * 1
+            ) or vector(0)
+
+        # ---- wq-438: router cloud_attempt lines (Argus cloud_attempt review, rule 3) ----
+        # One `cloud_attempt=<ok|failed|refused> profile=p3` line per cloud request
+        # actually SENT (promtail counts only pod hermes-profiel-3-*, container app;
+        # guard/unknown/probe-pod lines never count, see family-cloud-guard-promtail.sh).
+        # p3 cloud_attempt lines (ok|failed|refused), (now-15m, now].
+        - record: family:p3_attempt_lines:15m
+          expr: |
+            sum(
+              ((promtail_custom_family_p3_attempt_total - promtail_custom_family_p3_attempt_total offset 15m) >= 0)
+              or promtail_custom_family_p3_attempt_total * 1
+            ) or vector(0)
+        # p3 cloud_attempt=failed lines, (now-60m, now].
+        - record: family:p3_attempt_failed_lines:1h
+          expr: |
+            sum(
+              ((promtail_custom_family_p3_attempt_failed_total - promtail_custom_family_p3_attempt_failed_total offset 60m) >= 0)
+              or promtail_custom_family_p3_attempt_failed_total * 1
+            ) or vector(0)
+        # p3 -> api.anthropic.com SYN events in (now-65m, now-5m].
+        - record: family:p3_cloud_syn_events:lag5m_1h
+          expr: |
+            sum(
+              (
+                (
+                  hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 5m
+                  - hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 65m
+                ) >= 0
+              )
+              or
+              hubble_flows_to_world_total{source="family-ai/hermes-profiel-3", destination=~"(.*,)?api\\.anthropic\\.com(,.*)?", protocol="TCP", verdict="FORWARDED"} offset 5m * 1
+            ) or vector(0)
+        # K3 gate: 1 once ANY real cloud_attempt line from the p3 pod has been counted in
+        # the last 14 d (= Prometheus retention; last_over_time keeps it after the counter
+        # goes idle), else 0. Until then the count-line rule stays the critical guard.
+        - record: family:p3_attempt_line_seen:14d
+          expr: |
+            (count(last_over_time(promtail_custom_family_p3_attempt_total[14d])) > bool 0)
+            or vector(0)
+
+        - alert: FamilyCloudCallWithoutCountLine
+          # Pre-K3 guard: active ONLY while no cloud_attempt line was ever seen (gate 0).
+          # 2 events per connection, 1 per allowed line; +1 event slack (SYN retransmit).
+          expr: |
+            (
+              family:p3_cloud_syn_events:lag5m_10m
+                > on() 2 * family:p3_cover_count_lines:15m + 1
+            )
+            unless on() (family:p3_attempt_line_seen:14d == 1)
+          for: 1m
+          labels:
+            severity: critical
+            component: family-cloud
+            cause: app # wq-390
+            cause_scope: family-ai
+            profile: p3
+          annotations:
+            summary: "p3 opened cloud connections without matching router count lines"
+            description: |
+              Counts only, no content. In the last 10 min (lagged 5 min) hermes-profiel-3 sent
+              {{ $value }} SYN events (2 per connection) to api.anthropic.com, more than
+              2 x (count=cloud + count=local:private + count=local:other lines in 15 min) + 1.
+              Every cloud connection must have its router count line (Argus R3).
+              Queries: family:p3_cloud_syn_events:lag5m_10m, family:p3_cover_count_lines:15m;
+              raw: hubble_flows_to_world_total{source="family-ai/hermes-profiel-3"},
+              promtail_custom_family_p3_count_lines_total.
+              First step: switch the p3 cloud CNP off (revert hermes-profiel-3-cloud), then look.
+
+        - alert: FamilyCloudCallWithoutAttemptLine
+          # Argus rule 3 (exact): SYN delta (now-15m, now-5m] > 2 x attempt lines (now-15m, now] + 1.
+          # `failed` counts as cover (timeouts/TLS/5xx do open a connection). Active only
+          # once the K3 gate is 1 (a real cloud_attempt line from the p3 pod was seen).
+          expr: |
+            (
+              family:p3_cloud_syn_events:lag5m_10m
+                > on() 2 * family:p3_attempt_lines:15m + 1
+            )
+            and on() (family:p3_attempt_line_seen:14d == 1)
+          for: 1m
+          labels:
+            severity: critical
+            component: family-cloud
+            cause: app # wq-390
+            cause_scope: family-ai
+            profile: p3
+          annotations:
+            summary: "p3 opened cloud connections without matching cloud_attempt lines"
+            description: |
+              Counts only, no content. In the last 10 min (lagged 5 min) hermes-profiel-3 sent
+              {{ $value }} SYN events (2 per connection) to api.anthropic.com, more than
+              2 x (cloud_attempt=ok|failed|refused lines in 15 min) + 1. Every request the
+              router sends writes one cloud_attempt line (Argus R3).
+              Queries: family:p3_cloud_syn_events:lag5m_10m, family:p3_attempt_lines:15m;
+              raw: hubble_flows_to_world_total{source="family-ai/hermes-profiel-3"},
+              promtail_custom_family_p3_attempt_total.
+              First step: switch the p3 cloud CNP off (revert hermes-profiel-3-cloud), then look.
+
+        - alert: FamilyCloudAttemptsFailedWithoutConnection
+          # Bounds the masking window of `failed` (a DNS failure writes failed without a
+          # connection): >= 3 failed lines in the hour and fewer connections (SYN events / 2)
+          # than failed lines. Keepalive reuse (a 5xx over an open connection) can also make
+          # fewer connections than failed lines, hence warning, not critical.
+          expr: |
+            (family:p3_attempt_failed_lines:1h >= 3)
+            and on() ((family:p3_cloud_syn_events:lag5m_1h / 2) < on() family:p3_attempt_failed_lines:1h)
+          for: 1m
+          labels:
+            severity: warning
+            component: family-cloud
+            cause: app # wq-390
+            cause_scope: family-ai
+            profile: p3
+          annotations:
+            summary: "p3 logged {{ $value }} failed cloud attempts in 1h with fewer cloud connections"
+            description: |
+              Counts only. More cloud_attempt=failed lines than connections to api.anthropic.com
+              in the last hour: cloud egress fails before the connection (DNS/CNP), and while it
+              does, one failed line could hide at most 2 SYN events of an unaccounted call.
+              Queries: family:p3_attempt_failed_lines:1h, family:p3_cloud_syn_events:lag5m_1h.
+
+        - alert: FamilyRouterCountLinesMissing
+          # The guard's other half is blind: p3 reaches the Studio or the cloud, but no
+          # count line of any category arrives.
+          expr: |
+            family:p3_world_syn_events:lag5m_15m > 0
+              and on() family:p3_count_lines:20m == 0
+          for: 5m
+          labels:
+            severity: warning
+            component: family-cloud
+            cause: app # wq-390
+            cause_scope: family-ai
+            profile: p3
+          annotations:
+            summary: "p3 model traffic but no router count lines in 20 min"
+            description: |
+              Counts only. hermes-profiel-3 opened {{ $value }} SYN events to the Studio/cloud
+              (15 min window, lagged 5 min) while no count=* line arrived in 20 min. Either
+              the router stopped writing count lines or promtail stopped counting them; the
+              FamilyCloudCallWithoutCountLine guard is blind until fixed.
+              Queries: family:p3_world_syn_events:lag5m_15m, family:p3_count_lines:20m.
+
+        - alert: FamilyCloudGuardNoHubbleMetric
+          # Argus K5: with the p3-only filter the series exists only after a p3 internet
+          # SYN, and every Cilium agent restart clears it, so absent() alone is normal
+          # while p3 is idle. Fire only when p3 IS active (a count line in the last
+          # 20 min: every routed turn reaches the Studio or the cloud, so a SYN and the
+          # series must exist) and the series is still absent 10 min later.
+          expr: |
+            absent(hubble_flows_to_world_total{source="family-ai/hermes-profiel-3"})
+              and on() (family:p3_count_lines:20m > 0)
+          for: 10m
+          labels:
+            severity: warning
+            component: family-cloud
+            cause: app # wq-390
+            cause_scope: family-ai
+          annotations:
+            summary: "p3 is active but hubble_flows_to_world_total has no p3 series: the cloud guard cannot see connections"
+            description: |
+              hermes-profiel-3 wrote router count lines in the last 20 min, so it reached the
+              Studio or the cloud, yet Hubble exported no flows-to-world series for it for 10 min.
+              Check the Cilium HelmRelease hubble.metrics.dynamic entry `flows-to-world`
+              (includeFilters source_pod family-ai/hermes-profiel-3-), ConfigMap
+              cilium-dynamic-metrics-config, the agent log line "Configured metrics plugin
+              name=flows-to-world", and the hubble-metrics ServiceMonitor.
+              Queries: hubble_flows_to_world_total, family:p3_count_lines:20m.
