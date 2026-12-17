@@ -8310,3 +8310,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-17-021","event":"requested","payload":{"reason":"tsk-2026-12-14-111 rename OSRAM plug","requested_by":"ha-engineer","summary":"device 0x7cb03eaa0a0ad830 name_by_user Kerstverlichting kast, area woonkamer"},"resource":"ha.device.zigbee","risk":"low","ts":"2026-12-17T20:21:34Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-021","event":"executed","payload":{"external_actions":["device_registry/update name_by_user+area"]},"ts":"2026-12-17T20:21:49Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-021","event":"validated","payload":{"evidence":"registry list re-read: Kerstverlichting kast/woonkamer; entity ids unchanged; switch on; automation 1734761531071 references switch","status":"pass"},"ts":"2026-12-17T20:21:54Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-17-021","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-17T20:21:58Z"}
