@@ -2,6 +2,7 @@
 # chg-2026-12-12-005 (track F, Argus C4): remove plaintext secret material from Atlas's session scratchpad.
 #   agetest        decrypted etcd snapshot copy (all cluster Secrets) + restored member dir + throwaway test identity (C4 self-test)
 #   talrender-now  Talos render with a plaintext talosconfig (admin client certificate)
+#   r13k  decrypted test-child bundle copies incl. private family terms (chg-2026-12-17-010)
 #   tess  unread copy of a vault text file with a possible family name hit (Argus 6f25c46 review); never opened
 #   r6b-canary  file-limits r6b canary scratch (chg-2026-12-16-027)
 #   r6-canary  file-limits r6 canary scratch (chg-2026-12-16-025)
