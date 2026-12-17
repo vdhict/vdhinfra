@@ -29,10 +29,16 @@ spec:
             - {port: "3133", protocol: TCP}
             - {port: "3134", protocol: TCP}   # profiel-4 (chg-2026-11-13-004)
             - {port: "3135", protocol: TCP}   # profiel-test (chg-2026-11-28-112)
+            - {port: "3136", protocol: TCP}   # profiel-test-kind (tsk-2026-12-11-204 K2)
     - fromEndpoints:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-1}
       toPorts:
         - ports: [{port: "3131", protocol: TCP}]
+    # tsk-2026-12-11-204 K2 (Argus C3a): NO child sandbox pod (sandbox-profiel-2/-3 or any other child)
+    # may be created while these rules admit it to a child squid port, unless squid first gets an SNI
+    # check (ssl_bump peek + ssl::server_name) on the child ports. A client that controls its own TLS
+    # bytes can CONNECT nl.wikipedia.org and send SNI/Host of another site on the same edge (domain
+    # fronting); the dstdomain allowlist alone only binds the CONNECT name. web-extract cannot do this.
     - fromEndpoints:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-2}
       toPorts:
@@ -96,6 +102,7 @@ spec:
             - {port: "3133", protocol: TCP}
             - {port: "3134", protocol: TCP}   # profiel-4 (chg-2026-11-13-004)
             - {port: "3135", protocol: TCP}   # profiel-test (chg-2026-11-28-112)
+            - {port: "3136", protocol: TCP}   # profiel-test-kind (tsk-2026-12-11-204 K2)
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
@@ -135,9 +142,18 @@ metadata:
 spec:
   endpointSelector:
     matchLabels: {app.kubernetes.io/name: web-extract}
+  # tsk-2026-12-11-204 K2: web-extract picks the squid port from the caller's (non-secret) bearer.
+  # For the CHILD instances the bearer is pinned here to their own profile, so a child pod cannot
+  # claim an adult port (3131/3134/3135) and escape the child allowlist in squid. Cilium rules are
+  # a union, so the general (any-bearer) rule lists the ADULT instances by name (Argus K2 C1, fail
+  # closed): a new or unlabelled hermes pod gets no web-extract until it is added here on purpose.
   ingress:
     - fromEndpoints:
         - matchLabels: {app.kubernetes.io/name: hermes}
+          matchExpressions:
+            - key: app.kubernetes.io/instance
+              operator: In
+              values: [hermes-profiel-1, hermes-profiel-4, hermes-profiel-test]
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
           rules:
@@ -145,6 +161,33 @@ spec:
               - {method: GET, path: "/health"}
               - {method: POST, path: "/v2/scrape"}
               - {method: POST, path: "/v1/scrape"}
+    - fromEndpoints:
+        - matchLabels: {app.kubernetes.io/name: hermes, app.kubernetes.io/instance: hermes-profiel-2}
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+          rules:
+            http:
+              - {method: GET, path: "/health"}
+              - {method: POST, path: "/v2/scrape", headers: ["Authorization: Bearer profiel-2"]}
+              - {method: POST, path: "/v1/scrape", headers: ["Authorization: Bearer profiel-2"]}
+    - fromEndpoints:
+        - matchLabels: {app.kubernetes.io/name: hermes, app.kubernetes.io/instance: hermes-profiel-3}
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+          rules:
+            http:
+              - {method: GET, path: "/health"}
+              - {method: POST, path: "/v2/scrape", headers: ["Authorization: Bearer profiel-3"]}
+              - {method: POST, path: "/v1/scrape", headers: ["Authorization: Bearer profiel-3"]}
+    - fromEndpoints:
+        - matchLabels: {app.kubernetes.io/name: hermes, app.kubernetes.io/instance: hermes-profiel-test-kind}
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+          rules:
+            http:
+              - {method: GET, path: "/health"}
+              - {method: POST, path: "/v2/scrape", headers: ["Authorization: Bearer profiel-test-kind"]}
+              - {method: POST, path: "/v1/scrape", headers: ["Authorization: Bearer profiel-test-kind"]}
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: hermes
