@@ -39,6 +39,10 @@ Inside the envelope, a shared planner script picks the cheapest start on a 15-mi
 - Owes: the owner's answers to the six questions; separate changes for the FGWP-102 Always-On lock and a leak sensor (Argus), and for cleaning up the dead `*_programma` template sensors; the SOMRIG button and Goedkoopste mode later.
 - Revisit: if the HA integrations expose duration before start or a native Samsung delay-end; if the end beep is disabled on the machines; when salderen ends (2027) and the value of solar changes.
 
+## Amendment 2026-12 (LocalThings)
+
+Since chg-2026-12-14-004 the washing machine and dryer are controlled locally through the LocalThings custom integration (start button, Smart Control, machine status). The cloud SmartThings integration froze on 2026-12-15 and is being removed from HA (chg-2026-12-16-024, chg-2026-12-17-003). Read "SmartThings" in the context above as the historical platform; the planner, kiosk cards and notices now read LocalThings only.
+
 ## Related
 
 - Changes: chg-2026-10-06-001 (build), chg-2026-10-06-003 (this design), chg-2026-10-05-029 (EV package: price parsing, `recorder.get_statistics`), chg-2026-10-05-020 (hass on envoy-internal), chg-2026-08-30-005 (old notify automations disabled)
