@@ -50,46 +50,14 @@ spec:
     hubble:
       enabled: true
       metrics:
-        # chg-2026-12-16-008 / wq-438 (Sibyl, Argus C1): all Hubble metrics are
-        # DYNAMIC. Cilium refuses static + dynamic together
-        # (pkg/hubble/metrics/cell/cell.go Validate, v1.19.8), so the 7 former
-        # static entries moved here 1:1 with the same names and options
-        # (static "dns:query" == name dns + option query; the agent parses the
-        # static list into this same MetricConfig, api.ParseStaticMetricsConfig).
-        # No include/exclude filters on those 7 -> identical series.
-        enabled: []
-        dynamic:
-          enabled: true
-          config:
-            content:
-              - name: dns
-                contextOptions:
-                  - name: query
-              - name: drop
-              - name: tcp
-              - name: flow
-              - name: port-distribution
-              - name: icmp
-              - name: http
-              # R3 guard: new TCP connections from hermes-profiel-3 ONLY
-              # (includeFilters source_pod prefix; Argus C1: no other workload,
-              # in particular not the family-ai egress-proxy, gets per-site
-              # series). syn-only = non-reply SYNs (connection attempts).
-              # destinationContext=dns (no ip fallback): api.anthropic.com is
-              # named via the DNS proxy, the Studio (hostAlias IP) is "".
-              # Each connection counts twice (policy-verdict + trace to-network;
-              # flows-to-world does not dedupe; measured 7/7, 2026-12-16).
-              # Metric: hubble_flows_to_world_total{source, destination, protocol, verdict}
-              # Used by PrometheusRule family-cloud-guard.
-              - name: flows-to-world
-                contextOptions:
-                  - name: sourceContext
-                    values: [workload, reserved-identity]
-                  - name: destinationContext
-                    values: [dns]
-                  - name: syn-only
-                includeFilters:
-                  - source_pod: ["family-ai/hermes-profiel-3-"]
+        enabled:
+          - dns:query
+          - drop
+          - tcp
+          - flow
+          - port-distribution
+          - icmp
+          - http
         serviceMonitor:
           enabled: true
         dashboards:
