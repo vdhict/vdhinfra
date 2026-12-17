@@ -47,6 +47,18 @@ The same commit drops `renovate[bot]` from `RENOVATE_BOT_LOGINS`/`RENOVATE_AUTHO
 
 Rollback at any point: set `suspend: true` on the CronJob (git), or put `dryRun` back.
 
+## family-ai image PRs: test gate and rollback after merge (wq-377)
+
+Renovate never automerges `kubernetes/main/apps/family-ai/**` (label `family-ai/test-gate-required`; open-webui,
+chat-retention and kennisdienst move in one PR, label `family-ai/same-image-group`). It posts no commit status
+(token has no status write, main has no branch protection), so the gate is the PR-body checklist: T1 toolset green,
+same tag@digest everywhere, pr-checks green, fresh VolSync snapshot just before the merge.
+
+Rollback after merge (read back within 15 minutes: pods Ready and one real chat):
+1. `git revert <merge sha>`, push to main, `just main sync-ks flux-system <app>`; read back the image on the pod.
+2. If the new version migrated the SQLite DB (Open WebUI schema change), the revert alone is not enough: stop the
+   app, restore the PVC from the VolSync snapshot taken in step 4 of the checklist, then start it.
+
 ## Not in this runbook
 
 Widening automerge to minor and all apps waits for the post-merge guard (Argus C3/C4):

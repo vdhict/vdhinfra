@@ -248,6 +248,9 @@
       group: {
         commitMessageTopic: "{{{groupName}}} (app + chat-retention job)",
       },
+      // wq-377: one PR = every open-webui occurrence under family-ai (deployment, chat-retention CronJob, bijlagen
+      // patch, kennisdienst). The group name is the guarantee that they never move apart.
+      addLabels: ["family-ai/same-image-group"],
       automerge: false,
     },
     {
@@ -370,6 +373,19 @@
         "kubernetes/main/apps/pp-ci/**",
       ],
       automerge: false,
+    },
+    {
+      // wq-377 (tsk-2026-12-08-103 point 2, test gate): family-ai holds the household's conversations. Every image PR
+      // here stays open until a human has run the gate below; Renovate has no commit-status write (statusCheckWhen
+      // above) and main has no branch protection, so the gate is a label + PR checklist, not a required status check.
+      // Must stay BELOW every automerge rule (later rules win). Test: hack/ops/renovate/tests/test_renovate_policy.py.
+      description: "family-ai: never automerge; PR needs the T1 toolset gate and a rollback plan before merge (wq-377)",
+      matchFileNames: ["kubernetes/main/apps/family-ai/**"],
+      automerge: false,
+      addLabels: ["family-ai/test-gate-required"],
+      prBodyNotes: [
+        "**family-ai test gate (wq-377), required before merge:** (1) T1 toolset test green on THIS image (Hermes toolset; for Open WebUI also login + one chat on the dev profile); (2) open-webui, the chat-retention CronJob and every other open-webui occurrence show the SAME tag@digest in this PR (one group, never split); (3) pr-checks green; (4) fresh VolSync snapshot of open-webui and the Hermes profiles taken just before the merge. After merge: read back pods Ready and one real chat. Red or no answer: rollback = `git revert <merge sha>` on main, `just main sync-ks flux-system <app>`; if the new version already migrated the SQLite DB, restore the PVC from the VolSync snapshot from step 4 (docs/runbooks/renovate-selfhost-cutover.md, section family-ai).",
+      ],
     },
     // automerge off until plan F4 (tsk-2026-12-06-301)
     // Core platform (Talos, Kubernetes, Rook-Ceph, Cilium, Flux incl. flux-operator/flux-instance) only moves by a

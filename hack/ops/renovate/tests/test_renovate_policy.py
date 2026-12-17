@@ -106,6 +106,30 @@ class PassKeyPointPaths(unittest.TestCase):
             self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci"), name)
 
 
+class FamilyAiTestGate(unittest.TestCase):
+    """wq-377: family-ai image PRs never automerge, carry the gate label + checklist, open-webui moves as one group."""
+
+    def test_gate_rule_after_every_automerge_rule(self):
+        r = rules(code(RC.read_text()))
+        last_auto = max(i for i, b in enumerate(r) if "automerge: true" in b)
+        hits = [i for i, b in enumerate(r) if "family-ai/test-gate-required" in b]
+        self.assertEqual(len(hits), 1)
+        i = hits[0]
+        self.assertGreater(i, last_auto)
+        self.assertIn("automerge: false", r[i])
+        self.assertIn("T1 toolset", r[i])
+        self.assertNotIn("enabled: false", r[i])
+        rest = r[i].split("matchFileNames", 1)
+        self.assertNotIn("match", rest[0] + rest[1].split("]", 1)[1])
+
+    def test_open_webui_is_one_group(self):
+        r = rules(code(RC.read_text()))
+        hits = [b for b in r if 'groupName: "family-ai open-webui"' in b]
+        self.assertEqual(len(hits), 1)
+        self.assertIn('matchPackageNames: ["ghcr.io/open-webui/open-webui"]', hits[0])
+        self.assertIn("automerge: false", hits[0])
+
+
 class C2KeyOnlyInInit(unittest.TestCase):
     def test_key_mounted_only_by_init_container(self):
         y = CRONJOB.read_text()
