@@ -3,6 +3,7 @@
 # See files/cloud_alert.py. Mounts the shared ledger READ-ONLY. MONEY_TO_OWNER "true" since chg-2026-11-26-006
 # (tsk-2026-11-26-907, team choice AGR-120, money is the owner's AGR-128): a money item goes to the owner route, held
 # 23:00-07:00 by the script (AGR-074). The AGR-129 credit ceiling stays the hard brake. Revert = set "false".
+# wq-451: + budget warnings at 50 % and 80 % of BUDGET_USD (team warning, once per ledger month, silent at night).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
 apiVersion: batch/v1
 kind: CronJob
@@ -51,6 +52,8 @@ spec:
                   valueFrom:
                     fieldRef: {fieldPath: metadata.namespace}
                 - {name: MONEY_TO_OWNER, value: "true"}
+                # wq-451: 50/80 % budget warnings (files/cloud_alert.py); = the plugin's budget_usd, never raised without the owner
+                - {name: BUDGET_USD, value: "99"}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
