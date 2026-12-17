@@ -8307,3 +8307,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-17-020","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"Kerstboom plug 0x7cb03eaa0a0c064d: device name + area woonkamer (tsk-2026-12-14-111)"},"resource":"ha.zigbee2mqtt","risk":"low","ts":"2026-12-17T20:19:24Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-020","event":"executed","payload":{"external_actions":["device_registry/update name_by_user=Kerstboom area=woonkamer"]},"ts":"2026-12-17T20:19:38Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-17-020","event":"closed","payload":{"outcome":"success"},"ts":"2026-12-17T20:19:42Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-17-021","event":"requested","payload":{"reason":"tsk-2026-12-14-111 rename OSRAM plug","requested_by":"ha-engineer","summary":"device 0x7cb03eaa0a0ad830 name_by_user Kerstverlichting kast, area woonkamer"},"resource":"ha.device.zigbee","risk":"low","ts":"2026-12-17T20:21:34Z"}
