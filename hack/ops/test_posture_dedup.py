@@ -7,6 +7,7 @@ Hermetic: synthetic findings only, a temp COPY of ops/ops run the way the scan p
 HOME and the filter dir are empty temp dirs), so every write must pass the ops/ops fixed-field exemption. No real
 incident log, no gitleaks, no network.
 """
+import datetime as dt
 import json
 import os
 import shutil
@@ -24,7 +25,10 @@ sys.path.insert(0, str(SCRIPTS))
 import ops_security_scan as scan  # noqa: E402
 
 CHG1, CHG2, CHG3 = "chg-2026-12-16-001", "chg-2026-12-16-002", "chg-2026-12-17-001"
-D1, D2 = "2026-12-16", "2026-12-17"
+# The ops CLI stamps events with the real clock, so D1 must be the real UTC today (the opened event counts as
+# "seen" on its own day) and D2 the next day. Hard-coded dates made 3 tests fail from 2026-12-17 on.
+_TODAY = dt.datetime.now(dt.timezone.utc).date()
+D1, D2 = _TODAY.isoformat(), (_TODAY + dt.timedelta(days=1)).isoformat()
 
 
 def leak(file="hack/x.sh", rule="generic-api-key", line=7, clone="/tmp/argus-aaaa", end=None):
