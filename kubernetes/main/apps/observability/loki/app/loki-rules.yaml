@@ -173,6 +173,46 @@ data:
                 Count only, no content. Query:
                 sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "route=cloud_failed profile=p3" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
+      - name: family-gezin-offender-gate
+        rules:
+          # tsk-2026-11-20-124 Argus C6/K4 (Sibyl). The gezin plugin's offender gate
+          # (docs/dadergate.md, mack/2026-12-17-melding-modelpoort-l 05e4394) writes fixed
+          # WARNING lines, logger `gezin`, no profile/chat/text in them:
+          #   gezin: offender gate failed; gave up after the last retry; count: <N>
+          #   gezin: offender gate failed; queue full, check dropped; count: <N>
+          #   gezin: offender gate restart; pending checks lost: <N>; oldest age s: <S>
+          # Each one means a parent alert may not have gone out. Fires on ANY of the
+          # three (restart only when N >= 1) from any family-ai hermes pod. NOT on
+          # `check kept pending` (a normal retry) nor `pending checks lost: 0`.
+          # Labels: pod + kind only (kind = gave up | queue full | lost); the pod
+          # name carries the profile (hermes-profiel-<N>-...). Counts, never text.
+          # Routing: severity=warning -> card for Atlas, no sound, so nothing reaches a
+          # phone 23:00-07:00 (AGR-074), same as FamilyCloudRouteFailing.
+          # [15m] window: a single line keeps it firing ~15 min, then it resolves.
+          - alert: FamilyOffenderGateFailed
+            expr: |
+              sum by (pod, kind) (
+                count_over_time(
+                  {namespace="family-ai", app="hermes"}
+                    |~ "gezin: offender gate (failed; gave up after the last retry; count: [0-9]+|failed; queue full, check dropped; count: [0-9]+|restart; pending checks lost: [1-9][0-9]*; oldest age s: [0-9]+)"
+                    | regexp "gezin: offender gate (?:failed; |restart; pending checks )(?P<kind>gave up|queue full|lost)"
+                  [15m]
+                )
+              ) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
+            annotations:
+              summary: "Offender gate: {{ $labels.kind }} in {{ $labels.pod }} ({{ $value }} line(s) in 15 min)"
+              description: |
+                Count only, no content. A parent alert from the gezin offender gate may not
+                have gone out (gave up after the last retry / queue full / pending checks lost
+                at restart). Query:
+                {namespace="family-ai", app="hermes"} |= "gezin: offender gate"
+                Follow-up: Mack's team (docs/dadergate.md C5/C6).
   zigbee2mqtt.yaml: |
     groups:
       - name: zigbee2mqtt
