@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- inc-2026-12-18-001: daily post-lock of NAS scheduled snapshots (hack/ops/nas-snapshot-lock.py). NOT installed until Argus review. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-nas-snapshot-lock</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/nas-snapshot-lock.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/sheijden</string>
+    <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>15</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-nas-snapshot-lock.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-nas-snapshot-lock.log</string>
+</dict>
+</plist>
