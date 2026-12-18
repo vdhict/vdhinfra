@@ -145,14 +145,29 @@ if fake_slzb; then
   check "S HTTP 500 -> exit 3, 1 POST, no wait, no Z2M restart, watchdog restored" '[ "$(u 500)" = "3 1 0 0 1" ]'
   check "S HTTP 404 -> exit 3, same"                                                '[ "$(u 404)" = "3 1 0 0 1" ]'
   check "S HTTP 200 -> continues (exit 0), waits on espRev, no Z2M restart here"    '[ "$(u 200)" = "0 1 1 0 1" ]'
+  # a real 500 still logs status refused + "nothing flashed" (C7 only changes 000)
+  echo 500 > "$WORK/fake-code"
+  R5=$( ( load; SLZB="$FAKE"; sleep() { :; }; ops() { printf '%s\n' "$2"; }; update_step ) 2>/dev/null )
+  check "C7 HTTP 500 log line: refused, nothing flashed"  'printf "%s" "$R5" | jq -e "select(.status==\"refused\") | .rollback | test(\"nothing flashed\")" >/dev/null'
   kill "$FAKE_PID" 2>/dev/null; wait "$FAKE_PID" 2>/dev/null
 else
   bad "P fake SLZB did not start"
 fi
-# no listener at all (HTTP 000) -> also exit 3, no wait
-NOL=$( ( load; SLZB="http://127.0.0.1:1"; sleep() { :; }; slzb_param() { echo x >> "$WORK/esp0"; }
-         z2m_restart() { echo x >> "$WORK/z2m0"; }; update_step ) >/dev/null 2>&1; echo $? )
-check "S no reply (HTTP 000) -> exit 3, no espRev wait, no Z2M restart" '[ "$NOL" = 3 ] && [ ! -s "$WORK/esp0" ] && [ ! -s "$WORK/z2m0" ]'
+# no reply (HTTP 000, Argus C6/C7): poll espRev read-only for 10 min, then decide on what the SLZB runs
+nr() {  # nr <espRev answer>: prints "<exit> <espRev reads> <ota_reply statuses>"; z2m restart never in update_step
+  : > "$WORK/esp0"; : > "$WORK/ops0"
+  ( load; SLZB="http://127.0.0.1:1"; sleep() { :; }; NR_ANS="$1"
+    slzb_param() { echo x >> "$WORK/esp0"; printf '%s' "$NR_ANS"; }
+    ops() { printf '%s\n' "$2" >> "$WORK/ops0"; }
+    z2m_restart() { echo x >> "$WORK/z2m0"; }; update_step ) >/dev/null 2>&1
+  echo "$? $(wc -l < "$WORK/esp0" | tr -d ' ') $(jq -r .status "$WORK/ops0" | paste -sd, -)"
+}
+: > "$WORK/z2m0"
+check "C6 000 + device on v3.4.7 -> continue (exit 0) after 1 read"        '[ "$(nr v3.4.7)" = "0 1 unknown" ]'
+check "C6 000 + still v3.2.8 after 10 min -> exit 3, 54 reads"             '[ "$(nr v3.2.8)" = "3 54 unknown,not_started" ]'
+check "C6 000 + unreadable 10 min -> stop exit 1 hands-on, 54 reads"       '[ "$(nr "")" = "1 54 unknown,unknown" ]'
+check "C6 000 never restarts Z2M inside update_step"                        '[ ! -s "$WORK/z2m0" ]'
+check "C7 000 log line says unknown, never 'nothing flashed'"               '! grep -q "nothing flashed" "$WORK/ops0"'
 # downgrade refused inside rollback -> RB says refused, Z2M still restarted, exit 1 (rollback path)
 RBR=$( ( load; slzb_param() { printf 'v3.4.7'; }; flash() { OTA_CODE=500; return 3; }
          z2m_restart() { return 0; }; log() { printf '%s\n' "$*"; }; rollback test ) 2>&1; echo "rc=$?" )

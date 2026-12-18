@@ -14,7 +14,9 @@
 #   -> watchdog runbook.z2m_watchdog = alleen-melden (old value restored by the EXIT trap)
 #   -> SLZB-OS OTA: POST /api2, form body action=8&fwUrl=... (as pysmlight web.py fw_update, ESP mode;
 #      checked at pysmlight f90e495006). HTTP code + first 200 chars of the reply go to the run log.
-#      Reply not 200 -> stop, exit 3: no wait, no reflash, Z2M untouched, watchdog restored by the trap.
+#      Reply 4xx/5xx -> stop, exit 3: no wait, no reflash, Z2M untouched, watchdog restored by the trap.
+#      No reply (HTTP 000, Argus C6) -> poll espRev read-only for the same 10 min: v3.4.7 = continue the
+#      normal path; still v3.2.8 = stop exit 3; unreadable/other = stop (exit 1) for a hands-on check.
 #   -> wait espRev == v3.4.7 -> check radio fw unchanged
 #   -> Z2M rollout restart -> 30 min canary
 #   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
@@ -118,9 +120,13 @@ ota_post() {
 flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused
   log "OTA -> $2"
   ota_post "$1" || return $EXIT_OTA_REFUSED
+  wait_version "$2"
+}
+wait_version() {  # wait_version <version>: read-only espRev poll, up to ~10 min; sets LAST_ESP (last read)
   sleep 60
-  for _ in $(seq 1 54); do                      # up to ~10 min
-    [ "$(slzb_param espRev)" = "$2" ] && return 0; sleep 10
+  for _ in $(seq 1 54); do
+    LAST_ESP=$(slzb_param espRev)
+    [ "$LAST_ESP" = "$1" ] && return 0; sleep 10
   done
   return 1
 }
@@ -154,18 +160,29 @@ rollback() {  # C4: read the running version first; only a device that really ru
   ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
   die "$1 -> $RB (check by hand with the owner; the watchdog mode is restored by the trap)"
 }
-# update_step: the OS update. A refused OTA (not HTTP 200) stops with EXIT_OTA_REFUSED: no wait, no
-# reflash, no Z2M restart; the EXIT trap restores the watchdog. HTTP 000 = no reply: the device MAY have
-# started, so the message says to read espRev by hand.
+# update_step: the OS update. A refused OTA (HTTP 4xx/5xx) stops with EXIT_OTA_REFUSED: no wait, no
+# reflash, no Z2M restart; the EXIT trap restores the watchdog. HTTP 000 = no reply (Argus C6/C7): the
+# device MAY have started, so poll espRev read-only for the same 10 min and decide on what it runs.
 update_step() {
   flash "$URL_NEW" "$OS_NEW"; local rc=$?
   case "$rc" in
     0) return 0 ;;
     "$EXIT_OTA_REFUSED")
-       ops executed "{\"step\":\"ota_reply\",\"status\":\"refused\",\"http\":\"${OTA_CODE:-none}\",\"rollback\":\"none needed, nothing flashed\"}"
        if [ "${OTA_CODE:-000}" = 000 ]; then
-         stop $EXIT_OTA_REFUSED "OTA command got no HTTP reply: no wait, no reflash, Z2M untouched; read espRev by hand (the device may have started)"
+         ops executed "{\"step\":\"ota_reply\",\"status\":\"unknown\",\"http\":\"000\",\"why\":\"no HTTP reply; the device may have started\",\"next\":\"poll espRev 10 min\"}"
+         LAST_ESP=""
+         if wait_version "$OS_NEW"; then
+           log "no HTTP reply, but SLZB-OS is now $OS_NEW: continuing the normal path"
+           return 0
+         fi
+         case "$LAST_ESP" in
+           "$OS_OLD") ops executed "{\"step\":\"ota_reply\",\"status\":\"not_started\",\"http\":\"000\",\"os\":\"$OS_OLD\",\"rollback\":\"none needed, still $OS_OLD\"}"
+                      stop $EXIT_OTA_REFUSED "OTA got no HTTP reply and SLZB-OS is still $OS_OLD after 10 min: no reflash, Z2M untouched" ;;
+           *)         ops executed "{\"step\":\"ota_reply\",\"status\":\"unknown\",\"http\":\"000\",\"rollback\":\"none, hands-on check\"}"
+                      die "OTA got no HTTP reply and SLZB-OS is '${LAST_ESP:-unreadable}' after 10 min: state unknown, NO reflash; check by hand with the owner" ;;
+         esac
        fi
+       ops executed "{\"step\":\"ota_reply\",\"status\":\"refused\",\"http\":\"${OTA_CODE}\",\"rollback\":\"none needed, nothing flashed\"}"
        stop $EXIT_OTA_REFUSED "SLZB refused the OTA command (HTTP $OTA_CODE): no wait, no reflash, Z2M untouched" ;;
     *) rollback "SLZB not back on $OS_NEW within 10 min" ;;
   esac
