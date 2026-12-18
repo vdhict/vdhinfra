@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
-# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run                    preflight + baseline only, no writes
+# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--window day|night] [--confirm-owner-home]
+#                                                 preflight + baseline only, no writes (no chg id)
 #         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--window day|night] [--confirm-owner-home]
+#         Options may come in any order; only --go takes a value (the chg id).
 #           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home AND the owner's
 #                          HA person entity = home (entity id from a private local file, never in
 #                          this repo), because a rollback without hands on the SLZB is not certain
@@ -10,12 +12,15 @@
 #   SHA-256 + size, probe) -> baseline (device lines + reporting devices, 30 min)
 #   -> copy Z2M coordinator backup to the private backup dir -> VolSync zigbee2mqtt manual sync
 #   -> watchdog runbook.z2m_watchdog = alleen-melden (old value restored by the EXIT trap)
-#   -> SLZB-OS OTA (GET /api2?action=8&fwUrl=...) -> wait espRev == v3.4.7 -> check radio fw unchanged
+#   -> SLZB-OS OTA: POST /api2, form body action=8&fwUrl=... (as pysmlight web.py fw_update, ESP mode;
+#      checked at pysmlight f90e495006). HTTP code + first 200 chars of the reply go to the run log.
+#      Reply not 200 -> stop, exit 3: no wait, no reflash, Z2M untouched, watchdog restored by the trap.
+#   -> wait espRev == v3.4.7 -> check radio fw unchanged
 #   -> Z2M rollout restart -> 30 min canary
 #   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
 #   -> canary UNREADABLE (Loki/SLZB unreachable): stop, state unknown, NO downgrade (hands-on with the owner).
 # Logging: one opslog line per step (actor ha-engineer). No ntfy, no HA notification: no sound.
-# The ONLY device writes are the OTA GETs (update, and on a measured RED the downgrade). Never the "Zigbee
+# The ONLY device writes are the OTA POSTs (update, and on a measured RED the downgrade). Never the "Zigbee
 # restart" button (CMD_ZB_RST): it reproduces the silent-radio fault (wq-420 research).
 # The rollback (downgrade to the unlisted v3.2.8 by URL) is NOT confirmed by SMLIGHT: see the chg record.
 # Argus review chg-2026-12-15-010: C1 pinned firmware, C2 baseline fail-closed, C3 unreadable != RED,
@@ -43,6 +48,9 @@ PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""
 # ================================================================ functions
 log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 die() { log "RED: $*"; exit 1; }
+stop() { local rc="$1"; shift; log "RED: $*"; exit "$rc"; }   # stop <exit code> <message>
+EXIT_OTA_REFUSED=3                                # SLZB did not accept the OTA command: nothing changed
+USAGE="usage: $0 --dry-run [--window day|night] [--confirm-owner-home] | --go <chg-id> [--window day|night] [--confirm-owner-home]"
 isnum() { [[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 int() { printf '%s' "${1%%.*}"; }
 ops() {  # ops <event> <json>
@@ -95,9 +103,21 @@ canary() {  # lines >= 80% of baseline, devices >= baseline - 1, no INVALID_PARA
   VERDICT=$(canary_verdict)
 }
 
-flash() {  # flash <url> <expected-version>
+# ota_post <url>: the OTA command exactly as pysmlight fw_update (ESP): POST /api2, form-encoded body
+# action=8&fwUrl=<url>, no other fields. Logs HTTP code + first 200 chars of the reply (printable only).
+# Sets OTA_CODE. Returns 0 only on HTTP 200.
+ota_post() {
+  local out body
+  out=$(curl -s -m20 -X POST -H "Content-Type: application/x-www-form-urlencoded" \
+          --data-urlencode "action=8" --data-urlencode "fwUrl=$1" -w '\n%{http_code}' "$SLZB/api2" 2>/dev/null)
+  OTA_CODE="${out##*$'\n'}"; body="${out%$'\n'*}"; [ "$body" = "$out" ] && body=""
+  body=$(printf '%s' "$body" | tr '\r\n\t' '   ' | LC_ALL=C tr -cd '[:print:]' | cut -c1-200)
+  log "OTA reply: HTTP ${OTA_CODE:-none} body: '${body}'"
+  [ "$OTA_CODE" = 200 ]
+}
+flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused
   log "OTA -> $2"
-  curl -s -m20 -G "$SLZB/api2" --data-urlencode "action=8" --data-urlencode "fwUrl=$1" >/dev/null
+  ota_post "$1" || return $EXIT_OTA_REFUSED
   sleep 60
   for _ in $(seq 1 54); do                      # up to ~10 min
     [ "$(slzb_param espRev)" = "$2" ] && return 0; sleep 10
@@ -120,7 +140,11 @@ rollback() {  # C4: read the running version first; only a device that really ru
   local cur; cur=$(slzb_param espRev)
   log "== rollback ($1); SLZB-OS now '${cur:-unreachable}'"
   case "$cur" in
-    "$OS_NEW") if flash "$URL_OLD" "$OS_OLD"; then RB="os $OS_OLD"; else RB="downgrade FAILED, SLZB not back on $OS_OLD"; fi ;;
+    "$OS_NEW") flash "$URL_OLD" "$OS_OLD"; case $? in
+                 0) RB="os $OS_OLD" ;;
+                 "$EXIT_OTA_REFUSED") RB="downgrade OTA refused (HTTP ${OTA_CODE:-none}), SLZB still on $OS_NEW" ;;
+                 *) RB="downgrade FAILED, SLZB not back on $OS_OLD" ;;
+               esac ;;
     "$OS_OLD") RB="update did not take, still $OS_OLD: no reflash" ;;
     *)         RB="SLZB-OS unreadable ('${cur}'): NO blind OTA, hands-on check with the owner"
                ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
@@ -129,6 +153,42 @@ rollback() {  # C4: read the running version first; only a device that really ru
   z2m_restart && RB="$RB, z2m restarted" || RB="$RB, z2m restart FAILED"
   ops rolled_back "{\"why\":\"$1\",\"rollback\":\"$RB\"}"
   die "$1 -> $RB (check by hand with the owner; the watchdog mode is restored by the trap)"
+}
+# update_step: the OS update. A refused OTA (not HTTP 200) stops with EXIT_OTA_REFUSED: no wait, no
+# reflash, no Z2M restart; the EXIT trap restores the watchdog. HTTP 000 = no reply: the device MAY have
+# started, so the message says to read espRev by hand.
+update_step() {
+  flash "$URL_NEW" "$OS_NEW"; local rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    "$EXIT_OTA_REFUSED")
+       ops executed "{\"step\":\"ota_reply\",\"status\":\"refused\",\"http\":\"${OTA_CODE:-none}\",\"rollback\":\"none needed, nothing flashed\"}"
+       if [ "${OTA_CODE:-000}" = 000 ]; then
+         stop $EXIT_OTA_REFUSED "OTA command got no HTTP reply: no wait, no reflash, Z2M untouched; read espRev by hand (the device may have started)"
+       fi
+       stop $EXIT_OTA_REFUSED "SLZB refused the OTA command (HTTP $OTA_CODE): no wait, no reflash, Z2M untouched" ;;
+    *) rollback "SLZB not back on $OS_NEW within 10 min" ;;
+  esac
+}
+# parse_args "$@": sets MODE CHG WINDOW OWNER_HOME; prints usage and returns 2 on any error.
+parse_args() {
+  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) [ -z "$MODE" ] || { echo "$USAGE"; return 2; }; MODE=--dry-run; shift ;;
+      --go)      [ -z "$MODE" ] && [ $# -ge 2 ] || { echo "$USAGE"; return 2; }; MODE=--go; CHG="$2"; shift 2 ;;
+      --window)  [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
+                 case "$2" in day|night) WINDOW="$2" ;; *) echo "--window must be day or night"; echo "$USAGE"; return 2 ;; esac
+                 shift 2 ;;
+      --confirm-owner-home) OWNER_HOME=1; shift ;;
+      *) echo "unknown option $1"; echo "$USAGE"; return 2 ;;
+    esac
+  done
+  [ -n "$MODE" ] || { echo "$USAGE"; return 2; }
+  if [ "$MODE" = --go ] && ! [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]]; then
+    echo "--go needs a chg id (chg-YYYY-MM-DD-NNN)"; echo "$USAGE"; return 2
+  fi
+  return 0
 }
 cleanup() {
   if [ "$WD_SET" = 1 ]; then
@@ -145,20 +205,7 @@ cleanup() {
 [ "${WQ422_LIB:-0}" = 1 ] && return 0
 
 # ================================================================ main
-MODE="${1:-}"; CHG="${2:-}"; WINDOW=day; OWNER_HOME=0
-shift $(( $# < 2 ? $# : 2 ))
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --window) WINDOW="${2:-}"; shift 2 ;;
-    --confirm-owner-home) OWNER_HOME=1; shift ;;
-    *) echo "unknown option $1"; exit 2 ;;
-  esac
-done
-case "$MODE" in
-  --dry-run) ;;
-  --go) [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]] || die "--go needs a chg id" ;;
-  *) echo "usage: $0 --dry-run | --go <chg-id> [--window day|night] [--confirm-owner-home]"; exit 2 ;;
-esac
+parse_args "$@" || exit 2
 eval "$(mise env -s bash 2>/dev/null)" 2>/dev/null || true
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 trap cleanup EXIT
@@ -241,7 +288,7 @@ ops executed "{\"step\":\"watchdog\",\"runbook.z2m_watchdog\":\"alleen-melden\",
 
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
 ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
-flash "$URL_NEW" "$OS_NEW" || rollback "SLZB not back on $OS_NEW within 10 min"
+update_step
 case "$(radio_after_flash)" in
   SAME)    ;;
   CHANGED) rollback "radio firmware changed during the OS update" ;;

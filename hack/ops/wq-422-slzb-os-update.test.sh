@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for hack/ops/wq-422-slzb-os-update.sh (Argus C1-C4, chg-2026-12-15-010). No cluster, no SLZB, no writes:
+# Tests for hack/ops/wq-422-slzb-os-update.sh (Argus C1-C4, chg-2026-12-15-010; wq-423 OTA POST + args). No cluster, no SLZB, no writes:
 # the script is sourced with WQ422_LIB=1 (functions only) and every device/cluster call is stubbed.
 #   bash hack/ops/wq-422-slzb-os-update.test.sh
 set -u
@@ -83,6 +83,100 @@ check "R radio same on first read -> SAME, 1 read"            '[ "$(rf 20260311)
 check "R one glitch then same -> SAME, 2 reads"               '[ "$(rf "" 20260311)" = "SAME 2" ]'
 check "R two glitches then changed -> CHANGED, 3 reads"       '[ "$(rf "" "" 20261130)" = "CHANGED 3" ]'
 check "R unreadable 3x -> UNREADABLE (no downgrade), 3 reads" '[ "$(rf "" "" "" 20260311)" = "UNREADABLE 3" ]'
+
+# ---------------------------------------------------------------- OTA POST form (wq-423), fake SLZB
+# A local HTTP server plays the SLZB: it records method, path, content type and body of each request and
+# answers with the status code in $WORK/fake-code. Binds 127.0.0.1 on a free port; killed at the end.
+fake_slzb() {
+  python3 -I -c '
+import http.server, json, sys
+work = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def _answer(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n).decode() if n else ""
+        with open(work + "/fake-req", "a") as f:
+            f.write(json.dumps({"method": self.command, "path": self.path,
+                                "ctype": self.headers.get("Content-Type"), "body": body}) + "\n")
+        code = int(open(work + "/fake-code").read().strip())
+        reply = open(work + "/fake-reply").read().encode()
+        self.send_response(code); self.send_header("Content-Length", str(len(reply))); self.end_headers()
+        self.wfile.write(reply)
+    do_GET = do_POST = _answer
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(work + "/fake-port", "w").write(str(s.server_address[1]))
+s.serve_forever()
+' "$WORK" &
+  FAKE_PID=$!
+  for _ in $(seq 1 50); do [ -s "$WORK/fake-port" ] && return 0; sleep 0.1; done
+  return 1
+}
+: > "$WORK/fake-req"; echo 200 > "$WORK/fake-code"; printf 'ok' > "$WORK/fake-reply"
+if fake_slzb; then
+  FAKE="http://127.0.0.1:$(cat "$WORK/fake-port")"
+  req() { jq -r "$1" < "$WORK/fake-req" | tail -1; }
+  # 200: one POST /api2, form-encoded, body exactly action=8&fwUrl=<encoded url>, nothing else
+  ( load; SLZB="$FAKE"; ota_post "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin" ); RC=$?
+  check "P 200 reply -> ota_post returns 0"                 '[ "$RC" = 0 ]'
+  check "P one request sent"                                '[ "$(wc -l < "$WORK/fake-req" | tr -d " ")" = 1 ]'
+  check "P method is POST (not GET)"                        '[ "$(req .method)" = POST ]'
+  check "P path is /api2 without a query string"            '[ "$(req .path)" = /api2 ]'
+  check "P content type is form-urlencoded"                 '[ "$(req .ctype)" = application/x-www-form-urlencoded ]'
+  check "P body is action=8&fwUrl=<url> (pysmlight ESP form)" \
+    '[ "$(req .body)" = "action=8&fwUrl=https%3A%2F%2Fupdates.smlight.tech%2Ffirmware%2Fslzb06x%2Fcore%2Fslzb-os-v3.4.7-ota.bin" ]'
+  # the reply goes into the run log: HTTP code + first 200 chars, printable only
+  printf 'x%.0s' $(seq 1 300) > "$WORK/fake-reply"
+  LOGL=$( ( load; log() { printf '%s\n' "$*"; }; SLZB="$FAKE"; ota_post "https://x/y.bin" ) )
+  check "P run log has HTTP code + body cut at 200 chars"   '[ "$LOGL" = "OTA reply: HTTP 200 body: '"'"'$(printf "x%.0s" $(seq 1 200))'"'"'" ]'
+  printf 'ok' > "$WORK/fake-reply"
+
+  # non-200 -> update_step stops with exit 3: no espRev wait, no reflash, no Z2M restart, watchdog trap restores
+  u() {  # u <http code>: prints "<exit> <requests> <espRev reads> <z2m restarts> <watchdog restores>"
+    echo "$1" > "$WORK/fake-code"; : > "$WORK/fake-req"; : > "$WORK/esp"; : > "$WORK/z2m"; : > "$WORK/kc"
+    ( load; SLZB="$FAKE"; sleep() { :; }
+      slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.7'; }
+      z2m_restart() { echo x >> "$WORK/z2m"; return 0; }
+      kubectl() { echo "$*" >> "$WORK/kc"; }
+      OLD_WD=aan; WD_SET=1; trap cleanup EXIT
+      update_step ) >/dev/null 2>&1
+    echo "$? $(wc -l < "$WORK/fake-req" | tr -d ' ') $(wc -l < "$WORK/esp" | tr -d ' ') $(wc -l < "$WORK/z2m" | tr -d ' ') $(grep -c 'runbook.z2m_watchdog\":\"aan' "$WORK/kc")"
+  }
+  check "S HTTP 500 -> exit 3, 1 POST, no wait, no Z2M restart, watchdog restored" '[ "$(u 500)" = "3 1 0 0 1" ]'
+  check "S HTTP 404 -> exit 3, same"                                                '[ "$(u 404)" = "3 1 0 0 1" ]'
+  check "S HTTP 200 -> continues (exit 0), waits on espRev, no Z2M restart here"    '[ "$(u 200)" = "0 1 1 0 1" ]'
+  kill "$FAKE_PID" 2>/dev/null; wait "$FAKE_PID" 2>/dev/null
+else
+  bad "P fake SLZB did not start"
+fi
+# no listener at all (HTTP 000) -> also exit 3, no wait
+NOL=$( ( load; SLZB="http://127.0.0.1:1"; sleep() { :; }; slzb_param() { echo x >> "$WORK/esp0"; }
+         z2m_restart() { echo x >> "$WORK/z2m0"; }; update_step ) >/dev/null 2>&1; echo $? )
+check "S no reply (HTTP 000) -> exit 3, no espRev wait, no Z2M restart" '[ "$NOL" = 3 ] && [ ! -s "$WORK/esp0" ] && [ ! -s "$WORK/z2m0" ]'
+# downgrade refused inside rollback -> RB says refused, Z2M still restarted, exit 1 (rollback path)
+RBR=$( ( load; slzb_param() { printf 'v3.4.7'; }; flash() { OTA_CODE=500; return 3; }
+         z2m_restart() { return 0; }; log() { printf '%s\n' "$*"; }; rollback test ) 2>&1; echo "rc=$?" )
+check "S refused downgrade -> 'downgrade OTA refused (HTTP 500)', exit 1" \
+  'printf "%s" "$RBR" | grep -q "downgrade OTA refused (HTTP 500)" && printf "%s" "$RBR" | grep -q "rc=1"'
+
+# ---------------------------------------------------------------- argument parsing (wq-423)
+pa() {  # pa <args...>: prints "<rc> <MODE> <CHG> <WINDOW> <OWNER_HOME>"
+  ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc ${MODE:--} ${CHG:--} $WINDOW $OWNER_HOME" )
+}
+check "A --dry-run alone"                                      '[ "$(pa --dry-run)" = "0 --dry-run - day 0" ]'
+check "A --dry-run --window day --confirm-owner-home (no chg)" '[ "$(pa --dry-run --window day --confirm-owner-home)" = "0 --dry-run - day 1" ]'
+check "A --dry-run --window night"                             '[ "$(pa --dry-run --window night)" = "0 --dry-run - night 0" ]'
+check "A --go chg --window day --confirm-owner-home"           '[ "$(pa --go chg-2026-12-18-001 --window day --confirm-owner-home)" = "0 --go chg-2026-12-18-001 day 1" ]'
+check "A options before --go"                                  '[ "$(pa --confirm-owner-home --window day --go chg-2026-12-18-001)" = "0 --go chg-2026-12-18-001 day 1" ]'
+check "A --go without chg id -> 2"                             '[ "$(pa --go | cut -d" " -f1)" = 2 ]'
+check "A --go --window day (option as chg id) -> 2"            '[ "$(pa --go --window day | cut -d" " -f1)" = 2 ]'
+check "A --go with a malformed chg id -> 2"                    '[ "$(pa --go wq-423 | cut -d" " -f1)" = 2 ]'
+check "A --window bogus -> 2"                                  '[ "$(pa --dry-run --window evening | cut -d" " -f1)" = 2 ]'
+check "A --window without a value -> 2"                        '[ "$(pa --dry-run --window | cut -d" " -f1)" = 2 ]'
+check "A unknown option -> 2"                                  '[ "$(pa --dry-run --yes | cut -d" " -f1)" = 2 ]'
+check "A no mode -> 2"                                         '[ "$(pa --window day | cut -d" " -f1)" = 2 ]'
+check "A both modes -> 2"                                      '[ "$(pa --dry-run --go chg-2026-12-18-001 | cut -d" " -f1)" = 2 ]'
+check "A script exits 2 on bad args before any work"           '"$HERE/wq-422-slzb-os-update.sh" --go >/dev/null 2>&1; [ $? = 2 ]'
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
