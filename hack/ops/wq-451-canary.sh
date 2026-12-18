@@ -30,10 +30,13 @@ bad() { echo "FAIL $*"; fail=1; }
 # ------------------------------------------------------------------ probes (real or fake)
 fake() { printf '%s\n' "$FAKE" | awk -F'=' -v r="$1" '$1==r {sub(/^[^=]*=/, ""); print; exit}'; }
 
-probe_squid() { # port url -> HTTP status (403 = squid deny); straight to squid from web-extract (the real caller)
-  [ -n "$FAKE" ] && { fake "squid $1 $2"; return; }
+probe_squid() { # port url [deploy container] -> HTTP status (403 = squid deny, ERR = no answer, e.g. CNP drop)
+  # default source = web-extract (the real caller of 3131..3136); 3128's real caller is searxng (container searxng).
+  # Read-only: one inline HTTP request via the proxy, no file written in the pod.
+  local src="${3:-web-extract}" ctr="${4:-}"
+  [ -n "$FAKE" ] && { if [ -n "${3:-}" ]; then fake "squid@$src $1 $2"; else fake "squid $1 $2"; fi; return; }
   # env -u: urllib's ProxyHandler honours no_proxy even with an explicit proxy map
-  k -n "$NS" exec deploy/web-extract -- env -u NO_PROXY -u no_proxy PYTHONDONTWRITEBYTECODE=1 python -c '
+  k -n "$NS" exec "deploy/$src" ${ctr:+-c "$ctr"} -- env -u NO_PROXY -u no_proxy PYTHONDONTWRITEBYTECODE=1 python -c '
 import sys, urllib.request, urllib.error
 port, url = sys.argv[1], sys.argv[2]
 p = "http://egress-proxy.family-ai.svc.cluster.local:" + port
@@ -114,6 +117,8 @@ squid_log() { # -> "<total> <200s> <403s>" for port 3136 lines since SINCE (coun
 
 # ------------------------------------------------------------------ rows
 want()  { got=$(probe_squid "$1" "$2"); [ "$got" = "$3" ] && ok "squid $1 $2 -> $got" || bad "squid $1 $2 -> $got (want $3)"; }
+wantf() { # deploy container port url want -> squid probe from a named source pod
+  got=$(probe_squid "$3" "$4" "$1" "$2"); [ "$got" = "$5" ] && ok "squid $3 $4 from $1 -> $got" || bad "squid $3 $4 from $1 -> $got (want $5)"; }
 wants() { got=$(scrape "$1" "$2" "$3"); case "$got" in $4) ok "$1 as $2 $3 -> $got";; *) bad "$1 as $2 $3 -> $got (want $4)";; esac; }
 
 CHILD=(3132 3133 3136)
@@ -134,8 +139,13 @@ rows_wq451() {
     want "$p" http://172.16.2.1/ 403
     want "$p" https://text.pollinations.ai/ 403
   done
-  want 3128 https://example.com/ 403            # search port still engines only
-  want 3128 https://api.search.brave.com/ 403   # Brave host gone from the engine list
+  # 3128 = the search port: probed from searxng, its only real client (the CNP admits nobody else). 403 = squid
+  # answered and denied; ERR here is a FAIL (it could hide a wrong allow behind a broken probe).
+  wantf searxng searxng 3128 https://example.com/ 403            # search port still engines only
+  wantf searxng searxng 3128 https://api.search.brave.com/ 403   # Brave host gone from the engine list
+  wantf searxng searxng 3128 http://172.16.2.1/ 403              # LAN denied on the search port too
+  wantf searxng searxng 3128 http://169.254.169.254/ 403         # metadata denied on the search port too
+  wantf web-extract "" 3128 https://example.com/ ERR              # CNP: web-extract cannot reach 3128 at all
   # 3. bearer binding (K2 rows + C1 In-list): a child pod cannot use an adult bearer
   wants hermes-profiel-test-kind profiel-test-kind https://example.com/ "200 True"
   wants hermes-profiel-test-kind profiel-test-kind https://text.pollinations.ai/ "502 -"   # squid 403 -> 502
@@ -242,7 +252,9 @@ dry_run() {
     for u in "${DENY[@]}"; do GREEN+="squid $p $u=403"$'\n'; done; done
   for p in "${ADULT[@]}"; do GREEN+="squid $p https://example.com/=200"$'\n'"squid $p http://172.16.2.1/=403"$'\n'
     GREEN+="squid $p https://text.pollinations.ai/=403"$'\n'; done
-  GREEN+="squid 3128 https://example.com/=403"$'\n'"squid 3128 https://api.search.brave.com/=403"$'\n'
+  for u in https://example.com/ https://api.search.brave.com/ http://172.16.2.1/ http://169.254.169.254/; do
+    GREEN+="squid@searxng 3128 $u=403"$'\n'; done
+  GREEN+="squid@web-extract 3128 https://example.com/=ERR"$'\n'
   GREEN+="scrape hermes-profiel-test-kind profiel-test-kind https://example.com/=200 True"$'\n'
   GREEN+="scrape hermes-profiel-test-kind profiel-test-kind https://text.pollinations.ai/=502 -"$'\n'
   GREEN+="scrape hermes-profiel-test-kind profiel-1 https://example.com/=403 -"$'\n'
@@ -265,13 +277,19 @@ dry_run() {
   echo "-- case 3: searxng honours safesearch=0 (fewer results, overlap 40 %)"
   FAKE=$(printf '%s\n' "$GREEN" | sed 's#^searx=.*#searx=10 7 40 2#'); fail=0; out3=$(run_deploy); rc3=$?
   printf '%s\n' "$out3" | grep -E '^(FAIL|WQ451 CANARY)'
+  echo "-- case 4: search port: searxng probe ERR, LAN allowed on 3128, web-extract reaches 3128"
+  FAKE=$(printf '%s\n' "$GREEN" | sed -e 's#^squid@searxng 3128 https://example.com/=403#squid@searxng 3128 https://example.com/=ERR#' \
+         -e 's#^squid@searxng 3128 http://172.16.2.1/=403#squid@searxng 3128 http://172.16.2.1/=200#' \
+         -e 's#^squid@web-extract 3128 https://example.com/=ERR#squid@web-extract 3128 https://example.com/=403#')
+  fail=0; out4=$(run_deploy); rc4=$?; printf '%s\n' "$out4" | grep -E '^(FAIL|WQ451 CANARY)'
   t=0
   [ $rc1 = 0 ] && ! grep -q '^FAIL' <<<"$out1" && grep -q 'WQ451 CANARY GREEN' <<<"$out1" && ! grep -q REVERT <<<"$out1" && t=$((t+1))
   [ $rc2 = 1 ] && [ "$(grep -c '^FAIL' <<<"$out2")" -ge 2 ] && [ "$(grep -n 'revert --no-edit BBBBBBB' <<<"$out2" | cut -d: -f1)" -lt "$(grep -n 'revert --no-edit AAAAAAA' <<<"$out2" | cut -d: -f1)" ] \
     && grep -q 'family-ai-cloud-cutover' <<<"$out2" && grep -q 'pre-wq-451 rows GREEN' <<<"$out2" && t=$((t+1))
   [ $rc3 = 1 ] && grep -q '^FAIL searxng' <<<"$out3" && t=$((t+1))
-  echo "DRY RUN SELF-TEST $t/3 (green passes without revert; red reverts newest-first + reconciles 3 ks; ss=0 leak is red)"
-  [ $t = 3 ]
+  [ $rc4 = 1 ] && [ "$(grep -c '^FAIL squid 3128' <<<"$out4")" = 3 ] && t=$((t+1))
+  echo "DRY RUN SELF-TEST $t/4 (green passes without revert; red reverts newest-first + reconciles 3 ks; ss=0 leak is red; 3128 ERR/LAN/CNP is red)"
+  [ $t = 4 ]
 }
 
 case "$MODE" in
