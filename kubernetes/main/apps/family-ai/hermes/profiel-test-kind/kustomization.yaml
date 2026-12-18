@@ -19,6 +19,9 @@
 # tsk-2026-12-11-204 search tuning r16b (chg-2026-12-18-011, family-ai-cluster 4e25b58, Argus GO): live 4dfa4521 with ONE
 #   file swapped, plugins/webeerlijk/__init__.py 61d7a145 (render --modus live --webzoek profiel-3, check-bundle rc 0).
 #   gz 158122 B, sha 5a569d2f. Rollback: git revert -> 4dfa4521.
+# tsk-2026-12-11-204 search conditions r17b (chg-2026-12-18-012, family-ai-cluster 2a0bc7c, Argus GO canary): live 5a569d2f
+#   with ONE file swapped, plugins/webeerlijk/__init__.py ad7c2985 (postcode/area-code fix + adult-intent stop; render
+#   --modus live --webzoek profiel-3, check-bundle rc 0). gz 159258 B, sha 3e983e69. Rollback: git revert -> 5a569d2f.
 # tsk-2026-12-15-107 R2 (chg-2026-12-16-007, family-ai-cluster e8f9820, Argus GO 628253c): live round-6 bundle with ONE
 #   file swapped, plugins/model-providers/family-cloud/__init__.py (router niveau1/te_lang + count line). Cloud stays OFF.
 # tsk-2026-12-11-204 round 6 (family-ai-cluster f98d53e, Argus GO test child): webeerlijk from render-bundle --modus live
