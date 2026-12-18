@@ -20,9 +20,16 @@ Usage: chg-2026-12-08-006-f7-protect.py plan     <scratch-dir> <push-user>   pri
        chg-2026-12-08-006-f7-protect.py test     <scratch-dir> <push-user>   throwaway VDHICT repo, same rules, T1-T12
        chg-2026-12-08-006-f7-protect.py apply    <scratch-dir> <push-user>   pre-state check, F7-1 + F7-3, SQL readback,
                                                                              automatic rollback on mismatch
-       chg-2026-12-08-006-f7-protect.py verify   <scratch-dir> <result-json> read-only post-check of the next wire push;
-                                                                             rolls back if the forge refused it
-       chg-2026-12-08-006-f7-protect.py rollback <scratch-dir> <result-json> SQL restore of the recorded pre-state
+       chg-2026-12-08-006-f7-protect.py verify   <scratch-dir> <result-json> post-check on the next wire run (exit 0 pass,
+                                                                             2 pending, 5 unconfirmed, 1/4 rolled back)
+       chg-2026-12-08-006-f7-protect.py rollback <scratch-dir> <result-json> full SQL restore of the recorded pre-state
+
+verify (Argus C1) rolls back ONLY when a wire's own run report (mypka Job log, svc=wire-run, event
+exchange_publish_failed, reason RuntimeError = its push of HEAD:main refused three times) AND the forge's refusal line
+(hook_pre_receive.go:410, branch main, exchange repo, the deploy-key identity) both show. It then deletes only the
+exchange main + ** rules; the tag rule and the vault rule stay. Other refusals (force push, delete, mypka-bot, branch
+create) are the protection working: logged, no action. Every rollback writes an opslog line (opslog.sh) and a
+pka-alert (silent 23:00-07:00 by pka-alert itself). Exit 4 = rollback not restored, passed through (C2).
 
 Admin token: minted with the Forgejo CLI for admforgejo (site admin), one per run, value held only in this process
 (never printed, never written to disk; passed to git through the child environment only). Scopes:
@@ -36,10 +43,12 @@ the script stops with exit 3 (STOP rule).
 Stop rules (apply): refuse unless the live pre-state equals the recorded one exactly: exchange repo id 21 with 0
 protected_branch + 0 protected_tag rows and deploy keys {6 exchange-rw rw, 7 ro, 17 ro}; vault repo id 22 with exactly
 one rule (id 4, full row below) and 0 tag rules; admforgejo = id 1 site admin; <push-user> = sheijden id 10.
-Any API error or readback mismatch -> automatic rollback (below) -> exit 1. Token survives -> exit 3.
+Any API error, readback mismatch or readback exception -> automatic full rollback (below) -> exit 1 (4 if not restored).
+The result json with the new ids is written in a finally (C4). Token survives -> exit 3; token DELETEs are
+limited to uid=1 and a SQL error still reaches the 401 check (C3).
 
-Rollback (SQL on the CNPG primary, ids from the result json written by apply; pre-state ids: exchange had none,
-vault rule id 4):
+Full rollback (SQL on the CNPG primary, ids from the result json written by apply; ids None = every row on repo 21,
+all new since the pre-state was 0/0; vault rule id 4):
   DELETE FROM protected_branch WHERE repo_id=21 AND id IN (<new main id>, <new ** id>);
   DELETE FROM protected_tag    WHERE repo_id=21 AND id IN (<new * id>);
   UPDATE protected_branch SET enable_whitelist=false, whitelist_user_i_ds='null', whitelist_deploy_keys=false,
@@ -49,6 +58,7 @@ followed by a readback that must equal the recorded pre-state.
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -56,6 +66,11 @@ import time
 FORGE = "https://forge.bluejungle.net"
 SSH_HOST = "forge-ssh.bluejungle.net"
 NS = "devtools"
+WIRE_NS = "mypka"           # cluster-wires CronJobs (runner/wire_run.py) that publish to the exchange
+CHG = "chg-2026-12-08-006"
+OPSLOG = os.path.expanduser(os.environ.get("F7_OPSLOG", "~/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"))
+PKA_ALERT = os.path.expanduser(os.environ.get("F7_PKA_ALERT", "~/pka-alert/bin/pka-alert"))
+ALERT_WIRE = "forge-protect"
 PG_CLUSTER = "forge-pg"
 ORG = "VDHICT"
 ADMIN = "admforgejo"
@@ -104,8 +119,12 @@ def log(*a):
     print(now(), *a, flush=True)
 
 
+def kube(ns, *args):
+    return subprocess.run(["kubectl", "-n", ns, *args], capture_output=True, check=True).stdout.decode()
+
+
 def kc(*args):
-    return subprocess.run(["kubectl", "-n", NS, *args], capture_output=True, check=True).stdout.decode()
+    return kube(NS, *args)
 
 
 _PRIMARY = []
@@ -181,11 +200,23 @@ def mint(name, scopes):
 
 
 def revoke(name, tok):
-    """Delete the token by SQL and prove it dead. Exit 3 (STOP) if it survives."""
-    sql("DELETE FROM access_token_resource_repo WHERE token_id IN (SELECT id FROM access_token WHERE name=%s)" % lit(name), write=True)
-    sql("DELETE FROM access_token WHERE name=%s" % lit(name), write=True)
-    left = sql("SELECT count(*) FROM access_token WHERE name=%s" % lit(name))
-    code = Api(tok)("GET", "/user")[0] if tok else 401
+    """Delete the token by SQL (admforgejo's rows only) and prove it dead. Exit 3 (STOP) if it survives.
+    Argus C3: a SQL error on any statement still reaches the 401 check and the exit 3."""
+    owned = "name=%s AND uid=%s" % (lit(name), ADMIN_ID)
+    for stmt in ("DELETE FROM access_token_resource_repo WHERE token_id IN (SELECT id FROM access_token WHERE %s)" % owned,
+                 "DELETE FROM access_token WHERE %s" % owned):
+        try:
+            sql(stmt, write=True)
+        except Exception as e:   # noqa: BLE001
+            log("token delete step raised %s; continuing to the 401 check" % type(e).__name__)
+    try:
+        left = sql("SELECT count(*) FROM access_token WHERE %s" % owned)
+    except Exception as e:   # noqa: BLE001
+        left = "unknown (%s)" % type(e).__name__
+    try:
+        code = Api(tok)("GET", "/user")[0] if tok else 401
+    except Exception as e:   # noqa: BLE001
+        code = "unknown (%s)" % type(e).__name__
     log("token %s rows left: %s; GET /user with the deleted token -> HTTP %s" % (name, left, code))
     if left != "0" or code != 401:
         log("STOP: TOKEN SURVIVED (%s rows, HTTP %s). Delete it by name in the forge DB and re-check before anything else." % (left, code))
@@ -438,65 +469,150 @@ def apply(scratch, push_user):
     ts = stamp()
     write_once(os.path.join(scratch, "f7-apply-pre-%s.json" % ts), {"chg": "chg-2026-12-08-006", "ts": now(), "vault_rule_pre": VAULT_RULE_PRE,
                                                                     "exchange_rules_pre": 0, "max_ids_pre": pre_max})
+    rpath = os.path.join(scratch, "f7-apply-result-%s.json" % ts)
     t0 = int(time.time())
+    # ids None = "not read"; rollback then takes every row on repo 21 (all new: the pre-state was 0/0)
+    result = {"chg": "chg-2026-12-08-006", "ts": None, "applied_unix": t0, "exchange_branch_ids": None,
+              "exchange_tag_ids": None, "vault_rule_id": VAULT_RULE_ID}
+    api_ok = ok1 = ok3 = False
+
     def writes(api, tok):
         try:
             return f7_1_rules(api, EXCHANGE, push_user) and f7_3_patch(api, VAULT, "main")
-        except Exception as e:   # any failure falls through to readback + automatic rollback
+        except Exception as e:   # noqa: BLE001  any failure falls through to readback + automatic rollback
             log("API step raised %s" % type(e).__name__)
             return False
-    api_ok = with_token("write:repository", writes)
-    log("readback")
-    ok1, bids, tids = check_f7_1(EXCHANGE_ID, PUSH_USER_ID)
-    vpost = pb_rows("id=%s" % VAULT_RULE_ID)
-    log("  readback vault %s" % ("|".join(vpost[0][c] for c in PB_COLS) if vpost else "MISSING"))
-    ok3 = bool(vpost) and check_f7_3(vault_pre, vpost[0])
-    # every row on the exchange is new (pre-state 0); record them all so a partial apply is rolled back too
-    result = {"chg": "chg-2026-12-08-006", "ts": now(), "applied_unix": t0,
-              "exchange_branch_ids": [r["id"] for r in pb_rows("repo_id=%s" % EXCHANGE_ID)],
-              "exchange_tag_ids": [t["id"] for t in pt_rows("repo_id=%s" % EXCHANGE_ID)], "vault_rule_id": VAULT_RULE_ID}
-    rpath = os.path.join(scratch, "f7-apply-result-%s.json" % ts)
-    write_once(rpath, result)
+    try:
+        api_ok = with_token("write:repository", writes)
+        log("readback")
+        try:
+            ok1, _, _ = check_f7_1(EXCHANGE_ID, PUSH_USER_ID)
+            vpost = pb_rows("id=%s" % VAULT_RULE_ID)
+            log("  readback vault %s" % ("|".join(vpost[0][c] for c in PB_COLS) if vpost else "MISSING"))
+            ok3 = bool(vpost) and check_f7_3(vault_pre, vpost[0])
+        except Exception as e:   # noqa: BLE001
+            log("readback raised %s: treated as FAIL" % type(e).__name__)
+    finally:
+        # Argus C4: the result json (the ids rollback needs) is written whatever happened above
+        result["ts"] = now()
+        try:
+            result["exchange_branch_ids"] = [r["id"] for r in pb_rows("repo_id=%s" % EXCHANGE_ID)]
+            result["exchange_tag_ids"] = [t["id"] for t in pt_rows("repo_id=%s" % EXCHANGE_ID)]
+        except Exception as e:   # noqa: BLE001
+            log("id readback raised %s; result json keeps ids=None (rollback takes all repo %s rows)" % (type(e).__name__, EXCHANGE_ID))
+        write_once(rpath, result)
     if api_ok and ok1 and ok3:
-        log("APPLY PASS. Post-check of the live wire: run 'verify %s %s' after the next exchange-rw push "
-            "(a fast-forward to main must land; rollback is automatic if the forge refused it)." % (scratch, rpath))
+        log("APPLY PASS. Post-check of the live wire: run 'verify %s %s' after the next wire run that publishes "
+            "to the exchange (rolls back the exchange branch rules only if that run's push to main was refused)." % (scratch, rpath))
         return 0
-    log("APPLY FAIL (api=%s F7-1=%s F7-3=%s): automatic rollback" % (api_ok, ok1, ok3))
-    rollback(scratch, rpath)
-    return 1
+    log("APPLY FAIL (api=%s F7-1=%s F7-3=%s): automatic full rollback" % (api_ok, ok1, ok3))
+    rc = rollback(scratch, rpath)
+    notify("rolled_back", "apply readback failed; full rollback %s" % ("restored" if rc == 0 else "NOT RESTORED"), rpath)
+    return rc or 1    # Argus C2: 4 = not restored is passed through
 
 
-# ---------------------------------------------------------------- verify (read-only unless the forge refused the wire)
-def verify(scratch, rpath):
-    res = json.load(open(rpath))
-    t0 = res["applied_unix"]
-    pushes = sql("SELECT count(*) FROM action WHERE repo_id=%s AND op_type=5 AND ref_name='refs/heads/main' AND created_unix>%d" % (EXCHANGE_ID, t0))
-    keyused = sql("SELECT to_timestamp(p.updated_unix) FROM deploy_key d JOIN public_key p ON p.id=d.key_id WHERE d.id=6 AND p.updated_unix>%d" % t0)
+# ---------------------------------------------------------------- post-check signals (read-only)
+def org_uid():
+    return sql("SELECT id FROM \"user\" WHERE lower_name=%s" % lit(ORG.lower()))
+
+
+def wire_events(t0):
+    """The wires' OWN run reports since t0: JSON lines svc=wire-run, event exchange_published / exchange_publish_failed
+    (cluster-wires runner/wire_run.py). Exchange.publish pushes only HEAD:main with the exchange key; reason
+    RuntimeError = 'exchange push failed three times' (the push was refused while fetch/rebase worked)."""
+    jobs = json.loads(kube(WIRE_NS, "get", "jobs", "-o", "json"))["items"]
+    out = []
+    for j in jobs:
+        created = datetime.datetime.strptime(j["metadata"]["creationTimestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+        env = [e.get("value", "") for c in j["spec"]["template"]["spec"].get("containers", []) for e in c.get("env", [])]
+        if created.timestamp() < t0 or not any("cluster-wires-exchange" in v for v in env):
+            continue
+        try:
+            text = kube(WIRE_NS, "logs", "job/%s" % j["metadata"]["name"], "-c", "wire")
+        except subprocess.CalledProcessError:
+            continue
+        for line in text.splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict) and ev.get("svc") == "wire-run" and ev.get("event") in ("exchange_published", "exchange_publish_failed"):
+                out.append((j["metadata"]["name"], ev["event"], ev.get("reason", "")))
+    return out
+
+
+def forge_main_refusals(t0, uid):
+    """Forgejo 15.0.9 hook_pre_receive.go:410 'Forbidden: User %d is not allowed to push to protected branch: %s in %-v',
+    narrowed to branch main on the exchange and to the identity a deploy-key push runs as (the repo owner org)."""
     since = datetime.datetime.fromtimestamp(t0, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    logs = subprocess.run(["kubectl", "-n", NS, "logs", "deploy/forgejo", "-c", "forgejo", "--since-time", since],
-                          capture_output=True, text=True).stdout.splitlines()
-    refused = [l for l in logs if "cluster-wires-exchange" in l.lower() and any(w in l.lower() for w in ("protected", "not allowed", "forbidden"))]
-    log("since %s: main pushes %s, exchange-rw key last used %s, forge refusals on the exchange %d%s" % (
-        since, pushes, keyused or "not since apply", len(refused), (" | " + refused[0][:200]) if refused else ""))
-    if refused:
-        log("VERIFY FAIL: the forge refused a push on the exchange; automatic rollback")
-        rollback(scratch, rpath)
-        return 1
-    if pushes != "0":
-        log("VERIFY PASS: the wire fast-forwarded main under the new rules")
+    text = kc("logs", "deploy/forgejo", "-c", "forgejo", "--since-time", since)
+    pat = re.compile(r"Forbidden: User %s is not allowed to push to protected branch: main in \S*%s\b" % (re.escape(uid), re.escape(EXCHANGE)), re.I)
+    return [l for l in text.splitlines() if pat.search(l)]
+
+
+# ---------------------------------------------------------------- verify (read-only unless the wire's own push to main was refused)
+def verify(scratch, rpath):
+    """PASS (0)    a wire run published to the exchange after apply.
+    PENDING (2) no wire run published yet.
+    ROLLBACK    a wire run reports exchange_publish_failed/RuntimeError AND the forge logged the line-410 refusal for
+                main by the deploy-key identity: delete ONLY the exchange main + ** rules (the tag rule and the vault rule
+                stay), opslog + pka-alert; exit 1, or 4 if not restored.
+    UNCONFIRMED (5) a wire publish failure without the forge refusal (or the reverse): alert + opslog, no rollback.
+    Any other refusal (force push, delete, mypka-bot, branch create) is the protection working: logged, not acted on."""
+    res = json.load(open(rpath))
+    t0 = int(res["applied_unix"])
+    events = wire_events(t0)
+    refusals = forge_main_refusals(t0, org_uid())
+    published = [e for e in events if e[1] == "exchange_published"]
+    rejected = [e for e in events if e[1] == "exchange_publish_failed" and e[2] == "RuntimeError"]
+    log("since apply: wire runs published %d, wire push-to-main failures %d, forge main refusals for the key identity %d" % (
+        len(published), len(rejected), len(refusals)))
+    for e in events:
+        log("  wire %s %s %s" % e)
+    if rejected and refusals:
+        log("VERIFY FAIL: the wire's push to main was refused by the new rule; rolling back the exchange main + ** rules only")
+        rc = rollback_exchange_branch_rules(rpath)
+        notify("rolled_back", "verify: wire push to main refused (%s); exchange main/** rules removed, tag + vault rules kept, %s" % (
+            rejected[0][0], "restored" if rc == 0 else "NOT RESTORED"), rpath)
+        return rc or 1
+    if rejected or (refusals and not published):
+        log("VERIFY UNCONFIRMED: wire failure and forge refusal do not both show; no rollback")
+        notify("requested", "verify unconfirmed: wire failures %d, forge main refusals %d; check by hand, no rollback" % (len(rejected), len(refusals)), rpath)
+        return 5
+    if published:
+        log("VERIFY PASS: the wire published to the exchange main under the new rules")
         return 0
-    log("VERIFY PENDING: no exchange push since apply yet; run again after the next wire run")
+    log("VERIFY PENDING: no wire run has published since apply; run again after the next one")
     return 2
 
 
 # ---------------------------------------------------------------- rollback (SQL, no token)
-def rollback(scratch, rpath):
+def _ids(res, key, table):
+    xs = res.get(key)
+    if xs is None:   # C4: ids not read at apply time; every row on the exchange is new (pre-state 0/0)
+        xs = [l for l in sql("SELECT id FROM %s WHERE repo_id=%s" % (table, EXCHANGE_ID)).splitlines() if l]
+    return ",".join(str(int(x)) for x in xs)
+
+
+def rollback_exchange_branch_rules(rpath):
+    """verify's rollback: only the exchange main + ** branch rules; the tag rule and the vault rule are kept."""
     res = json.load(open(rpath))
-    ids = lambda xs: ",".join(str(int(x)) for x in xs)
-    if res["exchange_branch_ids"]:
-        sql("DELETE FROM protected_branch WHERE repo_id=%s AND id IN (%s)" % (EXCHANGE_ID, ids(res["exchange_branch_ids"])), write=True)
-    if res["exchange_tag_ids"]:
-        sql("DELETE FROM protected_tag WHERE repo_id=%s AND id IN (%s)" % (EXCHANGE_ID, ids(res["exchange_tag_ids"])), write=True)
+    ids = _ids(res, "exchange_branch_ids", "protected_branch")
+    if ids:
+        sql("DELETE FROM protected_branch WHERE repo_id=%s AND branch_name IN ('main','**') AND id IN (%s)" % (EXCHANGE_ID, ids), write=True)
+    left = sql("SELECT count(*) FROM protected_branch WHERE repo_id=%s AND branch_name IN ('main','**')" % EXCHANGE_ID)
+    log("rollback (exchange branch rules) readback: main/** rows left %s -> %s" % (left, "RESTORED" if left == "0" else "NOT RESTORED"))
+    return 0 if left == "0" else 4
+
+
+def rollback(scratch, rpath):
+    """Full rollback to the recorded pre-state (apply failure, or the operator's own call)."""
+    res = json.load(open(rpath))
+    bids, tids = _ids(res, "exchange_branch_ids", "protected_branch"), _ids(res, "exchange_tag_ids", "protected_tag")
+    if bids:
+        sql("DELETE FROM protected_branch WHERE repo_id=%s AND id IN (%s)" % (EXCHANGE_ID, bids), write=True)
+    if tids:
+        sql("DELETE FROM protected_tag WHERE repo_id=%s AND id IN (%s)" % (EXCHANGE_ID, tids), write=True)
     sql("UPDATE protected_branch SET enable_whitelist=false, whitelist_user_i_ds='null', whitelist_deploy_keys=false, "
         "updated_unix=1791728597 WHERE id=%s AND repo_id=%s" % (VAULT_RULE_ID, VAULT_ID), write=True)
     n = (sql("SELECT count(*) FROM protected_branch WHERE repo_id=%s" % EXCHANGE_ID), sql("SELECT count(*) FROM protected_tag WHERE repo_id=%s" % EXCHANGE_ID))
@@ -507,8 +623,26 @@ def rollback(scratch, rpath):
     return 0 if good else 4
 
 
+def rollback_cli(scratch, rpath):
+    rc = rollback(scratch, rpath)
+    notify("rolled_back", "operator rollback %s" % ("restored" if rc == 0 else "NOT RESTORED"), rpath)
+    return rc
+
+
+# ---------------------------------------------------------------- opslog line + pka-alert (silent 23-07 by pka-alert itself)
+def notify(event, summary, rpath):
+    payload = json.dumps({"summary": "F7 " + summary, "result_json": os.path.basename(rpath), "regime": "AGR-109: tests are the gate"})
+    for name, cmd in (("opslog", [OPSLOG, "change", "event", CHG, event, "--actor", "k8s-engineer", "--payload-json", payload]),
+                      ("pka-alert", [PKA_ALERT, ALERT_WIRE, "%s F7 %s" % (CHG, event), summary])):
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            log("%s -> exit %s" % (name, p.returncode))
+        except Exception as e:   # noqa: BLE001
+            log("%s raised %s: report this rollback by hand" % (name, type(e).__name__))
+
+
 if __name__ == "__main__":
-    modes = {"plan": plan, "test": test, "apply": apply, "verify": verify, "rollback": rollback}
+    modes = {"plan": plan, "test": test, "apply": apply, "verify": verify, "rollback": rollback_cli}
     if len(sys.argv) != 4 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     if not os.path.isdir(sys.argv[2]):
