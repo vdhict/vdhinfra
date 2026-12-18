@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- ar-024 C1 (chg-2026-11-18-001): daily read-only drift check of headscale policy hash + route/tag list + Mini/Studio
      tailscale prefs against hack/ops/ar024-tailscale-drift-baseline.json. Drift -> pka-alert (silent at night);
-     clean -> stamp `ar024-tailscale-drift` (wire in ~/pka-alert/wires.conf). WorkingDirectory = repo so the mise
-     kubectl shim resolves. -->
+     clean -> stamp `ar024-tailscale-drift` (wire in ~/pka-alert/wires.conf). kubectl runs via `ssh mini-host` (macOS Local Network Privacy blocks the mise
+     kubectl under launchd). -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>

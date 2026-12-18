@@ -11,7 +11,8 @@ enforcement sits in headscale. Its condition is a daily check of exactly these i
      RunSSH, RouteAll, CorpDNS, ExitNodeID, ExitNodeIP from `tailscale debug prefs`.
 
 Read-only: kubectl exec runs only `headscale policy get` and `headscale nodes list`; no new credential (existing
-kubeconfig + existing Studio SSH key). A value that cannot be measured counts as drift (fail closed).
+kubeconfig, reached through the existing `mini-host` self-SSH alias because of macOS Local Network Privacy under
+launchd, + existing Studio SSH key). A value that cannot be measured counts as drift (fail closed).
 Exit 0 = all match -> `pka-alert --ok ar024-tailscale-drift`; exit 1 = drift or unmeasurable -> one line per finding
 on stdout + a pka-alert alert (pka-alert clamps to silent 23:00-07:00, AGR-074). No secret is read or printed.
 
@@ -36,7 +37,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 WIRE = "ar024-tailscale-drift"
 BASELINE = os.environ.get("AR024_BASELINE") or os.path.join(HERE, "ar024-tailscale-drift-baseline.json")
-KUBECTL = os.environ.get("AR024_KUBECTL") or "kubectl"          # overrides: tests only
+KUBECTL = os.environ.get("AR024_KUBECTL")                       # overrides: tests only
+KUBECTL_INSTALLS = os.path.expanduser("~/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl")
+SELF_SSH = "mini-host"  # existing self alias (BatchMode, own key); see kubectl_cmd()
 TAILSCALE = os.environ.get("AR024_TAILSCALE") or "tailscale"
 SSH = os.environ.get("AR024_SSH") or "ssh"
 NS, DEPLOY, CONTAINER = "network", "deploy/headscale", "app"
@@ -45,30 +48,54 @@ PREF_KEYS = ["AdvertiseRoutes", "AdvertiseTags", "RunSSH", "RouteAll", "CorpDNS"
 REF = "ar-024 C1, chg-2026-11-18-001"
 
 
+LAST_ERR = {}
+
+
 def run(cmd, timeout=60):
-    """Never raises; returns (rc, stdout bytes). stderr is dropped (it can carry version warnings, never data we use)."""
+    """Never raises; returns (rc, stdout bytes). The last stderr line (error text only, e.g. a dial error) is kept
+    for the UNMEASURED finding, cut to 160 chars."""
     try:
         p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=REPO)
+        lines = [l for l in p.stderr.decode(errors="replace").splitlines() if l.strip() and "mise WARN" not in l]
+        LAST_ERR["tail"] = lines[-1][:160] if lines else ""
         return p.returncode, p.stdout
     except Exception as e:  # noqa: BLE001 - timeout, missing binary
+        LAST_ERR["tail"] = type(e).__name__
         return 127, f"{type(e).__name__}".encode()
 
 
+def kubectl_cmd():
+    """Under launchd, macOS Local Network Privacy blocks the mise kubectl from the on-link API VIP (EHOSTUNREACH,
+    measured 2026-12-18 for 1.36.2 and 1.37.1). /usr/bin/ssh is exempt, and a process started by sshd is too, so the
+    job runs the newest installed kubectl through the existing self-SSH alias. No new key or token."""
+    if KUBECTL:
+        return [KUBECTL]
+    vers = []
+    for v in os.listdir(KUBECTL_INSTALLS):
+        parts = v.split(".")
+        if len(parts) == 3 and all(x.isdigit() for x in parts) and os.access(os.path.join(KUBECTL_INSTALLS, v, "kubectl"), os.X_OK):
+            vers.append(tuple(int(x) for x in parts))
+    if not vers:
+        raise RuntimeError("no kubectl under mise installs")
+    exe = os.path.join(KUBECTL_INSTALLS, ".".join(map(str, max(vers))), "kubectl")
+    return ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", SELF_SSH, exe]
+
+
 def headscale(*args):
-    return run([KUBECTL, "-n", NS, "exec", DEPLOY, "-c", CONTAINER, "--", "headscale", *args])
+    return run([*kubectl_cmd(), "-n", NS, "exec", DEPLOY, "-c", CONTAINER, "--", "headscale", *args])
 
 
 def measure_policy():
     rc, out = headscale("policy", "get")
     if rc != 0 or not out.strip():
-        raise RuntimeError(f"headscale policy get rc={rc}")
+        raise RuntimeError(f"headscale policy get rc={rc} {LAST_ERR.get('tail', '')}")
     return hashlib.sha256(out).hexdigest()
 
 
 def measure_nodes():
     rc, out = headscale("nodes", "list", "-o", "json")
     if rc != 0:
-        raise RuntimeError(f"headscale nodes list rc={rc}")
+        raise RuntimeError(f"headscale nodes list rc={rc} {LAST_ERR.get('tail', '')}")
     nodes = json.loads(out)
     if not isinstance(nodes, list) or not nodes:
         raise RuntimeError("headscale nodes list: empty or not a list")
