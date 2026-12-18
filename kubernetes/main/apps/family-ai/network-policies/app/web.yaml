@@ -34,9 +34,11 @@ spec:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-1}
       toPorts:
         - ports: [{port: "3131", protocol: TCP}]
-    # tsk-2026-12-11-204 K2 (Argus C3a) made child sandboxes wait for an SNI check because of the
-    # two-host allowlist. wq-451 removed that allowlist (child ports = adult rule), so domain fronting
-    # gains nothing; creating child sandbox pods is still a separate decision, not part of wq-451.
+    # tsk-2026-12-11-204 K2 (Argus C3a): NO child sandbox pod (sandbox-profiel-2/-3 or any other child)
+    # may be created while these rules admit it to a child squid port, unless squid first gets an SNI
+    # check (ssl_bump peek + ssl::server_name) on the child ports. A client that controls its own TLS
+    # bytes can CONNECT nl.wikipedia.org and send SNI/Host of another site on the same edge (domain
+    # fronting); the dstdomain allowlist alone only binds the CONNECT name. web-extract cannot do this.
     - fromEndpoints:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-2}
       toPorts:
@@ -142,8 +144,7 @@ spec:
     matchLabels: {app.kubernetes.io/name: web-extract}
   # tsk-2026-12-11-204 K2: web-extract picks the squid port from the caller's (non-secret) bearer.
   # For the CHILD instances the bearer is pinned here to their own profile, so a child pod cannot
-  # claim an adult port (3131/3134/3135) and be logged as an adult (wq-451: the squid rule is now the
-  # same, the per-port log and the /v2/raw split are why this stays). Cilium rules are
+  # claim an adult port (3131/3134/3135) and escape the child allowlist in squid. Cilium rules are
   # a union, so the general (any-bearer) rule lists the ADULT instances by name (Argus K2 C1, fail
   # closed): a new or unlabelled hermes pod gets no web-extract until it is added here on purpose.
   ingress:

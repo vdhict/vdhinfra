@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PROXY_BASE = os.environ["EGRESS_PROXY_BASE"].rstrip("/")
 PROFILE_PORTS = {"profiel-1": 3131, "profiel-2": 3132, "profiel-3": 3133, "profiel-4": 3134,
                  "profiel-test": 3135,   # chg-2026-11-28-112
-                 "profiel-test-kind": 3136}   # tsk-2026-12-11-204 K2 child port; wq-451: same squid rule as adults
+                 "profiel-test-kind": 3136}   # tsk-2026-12-11-204 K2: child port, squid allowlist
 MAX_URL = int(os.environ.get("MAX_URL_CHARS", "512"))       # caps data smuggling in URLs
 MAX_BYTES = int(os.environ.get("MAX_BYTES", str(2 * 1024 * 1024)))
 MAX_CHARS = int(os.environ.get("MAX_CHARS", "60000"))

@@ -21,12 +21,6 @@ Fail closed on the inputs (Argus F-B/F3, 21-11): a transitions or probe-results 
 error but "absent") posts ONE team warning FamilyCloudStateUnreadable per UTC day and file (deduped in the state
 ConfigMap), keeps the cursor where it is (nothing is skipped; the lines are alerted once the file is readable again) and
 exits 1, so the job shows red. It never exits silently.
-Budget warnings (wq-451, owner via Larry 17-12): month.json usd at >= 50 % and >= 80 % of BUDGET_USD (the plugin's
-budget_usd, 99, pinned here like probe_run.py's MAX_BUDGET_USD) -> ONE team warning FamilyCloudBudget50 / FamilyCloudBudget80
-per ledger month (deduped in the state ConfigMap, recorded only after Alertmanager accepted). A jump past both posts only
-the 80 one and marks 50 done. Severity warning only: the team route is silent at night (AGR-074) and the morning summary
-carries it; the hard brake at 100 % stays the plugin's (it falls back to the Studio). month.json absent = no spend yet;
-unreadable or invalid = one note in the run log, no alert (the lock job fails closed on the same file).
 DRILL mode (ALERT_MODE=drill): synthetic state dir from DRILL_SEED, drill state ConfigMap, every alert is forced to
 severity=warning with alertname Drill*, label drill=true and would_severity, so a drill never reaches the owner.
 A seed value "__UNREADABLE__" writes that file with mode 000 (the job runs as uid 10000): the drill for the above.
@@ -53,8 +47,6 @@ AM_HOST = os.environ.get('AM_HOST', 'alertmanager-operated.observability.svc.clu
 AM_PORT = int(os.environ.get('AM_PORT', '9093'))
 ALERT_HOURS = float(os.environ.get('ALERT_HOURS', '11'))   # < repeat_interval 12h: one firing push per item
 LOCAL = ZoneInfo('Europe/Amsterdam')
-BUDGET_USD = float(os.environ.get('BUDGET_USD', '99'))
-BUDGET_STEPS = (50, 80)   # percent of BUDGET_USD, ascending
 OK_PROBE = ('not_off', 'cleared', 'refused', 'no_budget', 'same_month_200')
 LINE_FIELDS = ('ts', 'to', 'kind', 'status', 'type', 'month', 'calls_while_off')
 SA = Path('/var/run/secrets/kubernetes.io/serviceaccount')
@@ -187,46 +179,6 @@ def episode_off(transitions, ts, upto=None):
         elif line.get('to') == 'off' and line.get('kind') != 'same_month_200':
             best = {'ts': line.get('ts'), **{k: line[k] for k in ('kind', 'status', 'type') if k in line}}
     return best
-
-
-def budget_ledger():
-    """(month, usd) of month.json; (None, None) when absent; raises ValueError when present but unreadable/invalid."""
-    try:
-        data = json.loads((STATE_DIR / 'month.json').read_text())
-    except FileNotFoundError:
-        return None, None
-    except Exception as error:
-        raise ValueError(type(error).__name__) from None
-    month, usd = data.get('month') if isinstance(data, dict) else None, data.get('usd') if isinstance(data, dict) else None
-    if (not isinstance(month, str) or len(month) != 7 or month[4] != '-' or isinstance(usd, bool)
-            or not isinstance(usd, (int, float)) or usd != usd or usd < 0 or usd == float('inf')):
-        raise ValueError('invalid')
-    return month, float(usd)
-
-
-def budget_alerts(state, now, log):
-    """wq-451: 50/80 % warnings, once per ledger month. Returns (alerts, keys to record after a successful post)."""
-    if not 0 < BUDGET_USD < float('inf'):
-        log.append({'budget': 'BUDGET_USD invalid'})
-        return [], []
-    try:
-        month, usd = budget_ledger()
-    except ValueError as error:
-        log.append({'budget': 'ledger_unreadable', 'class': str(error)})
-        return [], []
-    if month is None:
-        return [], []
-    done = state.get('budget_warned') or []
-    crossed = [p for p in BUDGET_STEPS if usd >= BUDGET_USD * p / 100 and f'{month}|{p}' not in done]
-    if not crossed:
-        return [], []
-    top = crossed[-1]
-    pct_now = int(usd * 100 // BUDGET_USD)
-    item = alert(f'FamilyCloudBudget{top}', 'warning',
-                 f'family-cloud {month}: ledger at {pct_now} % of the {BUDGET_USD:g} USD month budget (warning at {top} %). '
-                 'Nothing to do now; at 100 % the plugin falls back to the Studio by itself.',
-                 {'pct': top, 'month': month}, now)
-    return [item], [f'{month}|{p}' for p in crossed]
 
 
 def daytime(now):
@@ -382,9 +334,6 @@ def main():
             out.append(alert('FamilyCloudProbeError2d', 'warning', 'family-cloud probe failed two days running.',
                              {'probe_class': per_day[days[-1]].get('class', per_day[days[-1]].get('result'))}, now))
 
-    budget_items, budget_keys = budget_alerts(state, now, log)
-    out.extend(budget_items)
-
     if pending and (daytime(now) or DRILL):
         out.extend(pending)
         state['pending_money'] = pending = []
@@ -393,15 +342,13 @@ def main():
         raise RuntimeError('no Alertmanager replica accepted the alerts')
     state['cursor_ts'] = newest
     state['dedupe'] = keys[-50:]
-    if budget_keys:
-        state['budget_warned'] = ((state.get('budget_warned') or []) + budget_keys)[-24:]
     save_state(state)
     for item in out:
         print(json.dumps({'changelog': {'chg': 'chg-2026-11-17-011', 'alert': item['labels']['alertname'],
                                         'severity': item['labels']['severity'],
                                         'labels': {k: v for k, v in item['labels'].items()
                                                    if k in ('kind', 'status', 'type', 'off_kind', 'off_status',
-                                                            'off_type', 'would_severity', 'drill', 'pct', 'month')}}},
+                                                            'off_type', 'would_severity', 'drill')}}},
                          sort_keys=True))
     print(json.dumps({'family_cloud_alert': {'mode': MODE, 'posted': len(out), 'pending_money': len(pending),
                                              'notes': log, 'money_to_owner': MONEY_TO_OWNER}}, sort_keys=True))
