@@ -1,0 +1,64 @@
+{
+  "_comment": "ar-024 C1 baseline (chg-2026-11-18-001). Matches Argus wq-319 measurement 2026-12-18T06:28-06:34Z (argus-wq319-ar-review-20261218T063426Z.txt): policy sha256 38dd497bbffd4f86, one approved route gezin-router 172.16.2.253/32, both Macs AdvertiseRoutes/Tags none, RunSSH/RouteAll/CorpDNS false, no exit node. Change only with a new ar-024 review.",
+  "recorded_at": "2026-12-18T06:38:04Z",
+  "recorded_by": "k8s-engineer",
+  "mac_prefs": {
+    "vdhllmsrv01": {
+      "AdvertiseRoutes": null,
+      "AdvertiseTags": null,
+      "CorpDNS": false,
+      "ExitNodeID": "",
+      "ExitNodeIP": "",
+      "RouteAll": false,
+      "RunSSH": false
+    },
+    "vdhmini01": {
+      "AdvertiseRoutes": null,
+      "AdvertiseTags": null,
+      "CorpDNS": false,
+      "ExitNodeID": "",
+      "ExitNodeIP": "",
+      "RouteAll": false,
+      "RunSSH": false
+    }
+  },
+  "nodes": [
+    {
+      "approved_routes": [
+        "172.16.2.253/32"
+      ],
+      "available_routes": [
+        "172.16.2.253/32"
+      ],
+      "node": "gezin-router",
+      "tags": [
+        "tag:gezinrouter"
+      ]
+    },
+    {
+      "approved_routes": [],
+      "available_routes": [],
+      "node": "hs-canary",
+      "tags": [
+        "tag:canary"
+      ]
+    },
+    {
+      "approved_routes": [],
+      "available_routes": [],
+      "node": "vdhllmsrv01",
+      "tags": [
+        "tag:rekenkracht"
+      ]
+    },
+    {
+      "approved_routes": [],
+      "available_routes": [],
+      "node": "vdhmini01",
+      "tags": [
+        "tag:agenthost"
+      ]
+    }
+  ],
+  "policy_sha256": "38dd497bbffd4f86dd168d4a74f4f16fc426256e0a1ecf9b81bcc4150476afbe"
+}

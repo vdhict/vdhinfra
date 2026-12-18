@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ar-024 C1 (chg-2026-11-18-001): daily read-only drift check of headscale policy hash + route/tag list + Mini/Studio
+     tailscale prefs against hack/ops/ar024-tailscale-drift-baseline.json. Drift -> pka-alert (silent at night);
+     clean -> stamp `ar024-tailscale-drift` (wire in ~/pka-alert/wires.conf). WorkingDirectory = repo so the mise
+     kubectl shim resolves. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-ar024-tailscale-drift</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/ar024-tailscale-drift.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/sheijden/Code/homelab-migration/vdhinfra</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/sheijden</string>
+    <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>40</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-ar024-tailscale-drift.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-ar024-tailscale-drift.log</string>
+</dict>
+</plist>
