@@ -34,12 +34,9 @@ spec:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-1}
       toPorts:
         - ports: [{port: "3131", protocol: TCP}]
-    # tsk-2026-12-11-204 K2 (Argus C3a) / wq-451 (Argus C3): squid's name-based denies (saas_backends,
-    # to_localnames) only bind the CONNECT name. A client that controls its own TLS bytes (a sandbox, not
-    # web-extract) can CONNECT an allowed host and send SNI/Host of a blocked one on the same edge (domain
-    # fronting) and so get around them. Therefore any child sandbox pod (sandbox-profiel-2/-3 or another
-    # child) needs its own review, with an SNI check (ssl_bump peek + ssl::server_name) first, before it
-    # is created. web-extract cannot do this.
+    # tsk-2026-12-11-204 K2 (Argus C3a) made child sandboxes wait for an SNI check because of the
+    # two-host allowlist. wq-451 removed that allowlist (child ports = adult rule), so domain fronting
+    # gains nothing; creating child sandbox pods is still a separate decision, not part of wq-451.
     - fromEndpoints:
         - matchLabels: {app.kubernetes.io/name: sandbox, app.kubernetes.io/instance: sandbox-profiel-2}
       toPorts:
