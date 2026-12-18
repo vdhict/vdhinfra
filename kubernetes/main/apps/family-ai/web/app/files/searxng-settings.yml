@@ -10,18 +10,18 @@
 #   wikipedia   API 200 via the proxy -> kept (SearXNG's own requests got
 #               429 earlier; re-measure after landing)
 # land-12g: + braveapi = Brave's OFFICIAL Search API (api.search.brave.com,
-#   key in X-Subscription-Token), not the scraped `brave` engine above. Any
-#   safe_search > 0 is sent as safesearch=strict (engine source at d8ae3abd5).
-#   The key is NOT here: api_key below is a placeholder that the render-settings
-#   init container (files/searxng_render.py) fills from Secret
-#   family-ai-searxng-brave into a memory-only emptyDir. No key -> the engine
-#   is rendered inactive and bing + wikipedia keep working.
+#   key in X-Subscription-Token), not the scraped `brave` engine above.
+# wq-451 (17-12): braveapi REMOVED for everyone. Its key/plan sits outside the
+#   family 99 USD budget and the children now search too; one instance, so it
+#   goes globally. Measured before removal: 10 braveapi calls in the 7 squid
+#   log days, each alongside bing + wikipedia (fan-out), so no profile depended
+#   on it. files/searxng_render.py now REFUSES to start if any brave engine is
+#   back in this file. Rollback = git revert of the wq-451 commit.
 use_default_settings:
   engines:
     keep_only:
       - bing
       - wikipedia
-      - braveapi
 engines:
   - name: bing
     disabled: false     # disabled in SearXNG's defaults
@@ -29,14 +29,6 @@ engines:
     weight: 1.0
   - name: wikipedia
     timeout: 4.0
-  - name: braveapi
-    inactive: false      # inactive in SearXNG's defaults (needs a key)
-    api_key: "@@BRAVE_SEARCH_API_KEY@@"   # filled by searxng_render.py
-    timeout: 5.0
-    # core engine; ranked above bing. NB braveapi sends no country/search_lang
-    # at d8ae3abd5 (upstream PR #6763 closed unmerged) - Dutch quality is a
-    # test item, default_lang below does not reach it
-    weight: 1.5
 general:
   instance_name: family-ai
   # never debug: debug mode logs every engine request with its query
