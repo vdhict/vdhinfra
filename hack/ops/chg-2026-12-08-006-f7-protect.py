@@ -524,8 +524,10 @@ def wire_events(t0):
     out = []
     for j in jobs:
         created = datetime.datetime.strptime(j["metadata"]["creationTimestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-        env = [e.get("value", "") for c in j["spec"]["template"]["spec"].get("containers", []) for e in c.get("env", [])]
-        if created.timestamp() < t0 or not any("cluster-wires-exchange" in v for v in env):
+        # Argus C6: the live Jobs get WIRE_EXCHANGE via envFrom (ConfigMap), so the env is not visible here. A Job is
+        # selected by its own exchange_* events below; Jobs without them (no exchange, sync-only) contribute nothing.
+        names = [c.get("name") for c in j["spec"]["template"]["spec"].get("containers", [])]
+        if created.timestamp() < t0 or "wire" not in names:
             continue
         try:
             text = kube(WIRE_NS, "logs", "job/%s" % j["metadata"]["name"], "-c", "wire")

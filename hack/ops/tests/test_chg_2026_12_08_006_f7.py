@@ -125,24 +125,37 @@ class C1Verify(unittest.TestCase):
         self.assertEqual(self.run_verify([], []), 2)
         self.assertEqual(self.fsql.writes, [])
 
-    def test_wire_events_reads_only_exchange_jobs_after_apply(self):
-        def job(name, ts, url):
-            return {"metadata": {"name": name, "creationTimestamp": ts},
-                    "spec": {"template": {"spec": {"containers": [{"name": "wire", "env": [{"name": "WIRE_EXCHANGE", "value": url}]}]}}}}
-        jobs = {"items": [job("old", "2026-12-01T06:35:00Z", "ssh://x/VDHICT/cluster-wires-exchange.git"),
-                          job("noexch", "2027-12-01T06:35:00Z", "ssh://x/other.git"),
-                          job("new", "2027-12-01T06:35:00Z", "ssh://x/VDHICT/cluster-wires-exchange.git")]}
-        log_new = "\n".join([json.dumps({"svc": "wire-run", "event": "step_end", "exit": 0}), "not json",
-                             json.dumps({"svc": "wire-run", "event": "exchange_publish_failed", "reason": "RuntimeError"})])
+    def test_wire_events_real_job_shape_envfrom_configmap(self):
+        """Argus C6: shape of a live mypka wire Job (read 2026-12-18, shape only, no values): container "wire", no
+        env, WIRE_EXCHANGE via envFrom configMapRef, ownerReferences CronJob. Selected by its exchange_* events."""
+        def job(name, ts):
+            return {"metadata": {"name": name, "creationTimestamp": ts,
+                                 "ownerReferences": [{"apiVersion": "batch/v1", "kind": "CronJob", "name": name.rsplit("-", 1)[0],
+                                                      "controller": True, "blockOwnerDeletion": True, "uid": "u"}]},
+                    "spec": {"template": {"spec": {"containers": [{"name": "wire", "envFrom": [{"configMapRef": {"name": "cm"}}]}]}}}}
+        jobs = {"items": [job("wire-a-old", "2026-12-01T06:35:00Z"),        # before apply: not read
+                          job("wire-b-29001", "2027-12-01T06:15:00Z"),      # after apply, published
+                          job("wire-c-29002", "2027-12-01T06:35:00Z"),      # after apply, push refused
+                          job("wire-d-29003", "2027-12-01T07:00:00Z")]}     # after apply, no exchange (sync-only)
+        logs = {"job/wire-b-29001": [{"svc": "wire-run", "event": "step_end", "exit": 0},
+                                     {"svc": "wire-run", "event": "exchange_published", "files": 2, "markers": 0}],
+                "job/wire-c-29002": [{"svc": "wire-run", "event": "exchange_publish_failed", "reason": "RuntimeError", "markers": 0}],
+                "job/wire-d-29003": [{"svc": "wire-run", "event": "seed_skipped", "reason": "no exchange"}]}
         calls = []
 
         def kube(ns, *a):
             calls.append((ns,) + a)
-            return json.dumps(jobs) if a[0] == "get" else log_new
+            if a[0] == "get":
+                return json.dumps(jobs)
+            return "\n".join(["not json"] + [json.dumps(x) for x in logs[a[1]]])
         with um.patch.object(f7, "kube", kube):
             ev = f7.wire_events(T0)
-        self.assertEqual(ev, [("new", "exchange_publish_failed", "RuntimeError")])
-        self.assertEqual([c for c in calls if c[1] == "logs"], [("mypka", "logs", "job/new", "-c", "wire")])
+        self.assertEqual(ev, [("wire-b-29001", "exchange_published", ""), ("wire-c-29002", "exchange_publish_failed", "RuntimeError")])
+        self.assertNotIn(("mypka", "logs", "job/wire-a-old", "-c", "wire"), calls)
+        # and verify on top of that shape: one published + one refused without forge corroboration = unconfirmed
+        with um.patch.object(f7, "kube", kube), um.patch.object(f7, "kc", return_value=""):
+            self.assertEqual(f7.verify(self.d, write_result(self.d)), 5)
+        self.assertEqual(self.fsql.writes, [])
 
 
 class C2ExitCodes(unittest.TestCase):
