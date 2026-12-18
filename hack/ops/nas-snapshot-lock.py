@@ -5,7 +5,7 @@ Why: Snapshot Replication 7.4.7 silently takes NO scheduled snapshot when the sh
 (worm_lock) switched on (proven on share `cluster`, 2026-12-18). The share-level lock is therefore off, and this job
 locks each scheduled snapshot shortly after it is taken (manual post-lock via SYNO.Core.Share.Snapshot `set` works).
 
-What it does, once a day at ~05:15 local (the schedule runs at 04:55):
+What it does, daily at 05:00 with a second idempotent pass at 05:20 (the schedule runs at 04:55):
   - logs in to DSM as atlas-ops through hack/ops/chg-2026-10-21-001-dsm.sh (password/OTP/sid never printed);
   - per share: lists snapshots, picks those taken by the scheduler in the last 24 h that are not yet locked,
     locks them for 7 days, reads back worm_lock + worm_lock_end per snapshot;
@@ -44,11 +44,16 @@ NAME_RE = re.compile(r"^GMT([+-])(\d{2})(?::?(\d{2}))?-(\d{4})\.(\d{2})\.(\d{2})
 
 
 def _dsm(*args):
-    p = subprocess.run([DSM, *args], capture_output=True, text=True, timeout=180)
+    """Never raises: a timeout, a non-JSON reply (HTML 502) or a non-object becomes success=false (Argus C1)."""
     try:
-        return json.loads(p.stdout.strip().splitlines()[-1])
+        p = subprocess.run([DSM, *args], capture_output=True, text=True, timeout=180)
+    except Exception as e:  # noqa: BLE001 - timeout, missing helper
+        return {"success": False, "error": f"dsm.sh {type(e).__name__}"}
+    try:
+        r = json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
         return {"success": False, "error": f"no json (rc={p.returncode})"}
+    return r if isinstance(r, dict) else {"success": False, "error": "reply is not an object"}
 
 
 def login():
@@ -64,7 +69,8 @@ def dsm(*args):
     """Run dsm.sh; return parsed JSON (stdout only carries the API reply, never a secret).
     A lost session (119, seen once on 2026-12-18) gets one re-login and one retry."""
     r = _dsm(*args)
-    if args and args[0] == "call" and not r.get("success") and (r.get("error") or {}).get("code") in (106, 107, 119):
+    err = r.get("error")
+    if args and args[0] == "call" and not r.get("success") and isinstance(err, dict) and err.get("code") in (106, 107, 119):
         if login().get("login") == "success":
             r = _dsm(*args)
     return r
@@ -85,15 +91,33 @@ def list_snaps(share):
             'additional=["desc","worm_lock","worm_lock_end","schedule_snapshot"]')
     if not r.get("success"):
         return None, f"list failed {r.get('error')}"
-    return r["data"].get("snapshots", []), None
+    data = r.get("data")
+    snaps = data.get("snapshots") if isinstance(data, dict) else None
+    if not isinstance(snaps, list):
+        return None, "list reply has no snapshot list"
+    # Argus C2: without the worm_lock field we cannot tell locked from unlocked -> fail, never send `set` blind.
+    for s in snaps:
+        if not isinstance(s, dict) or "time" not in s or "worm_lock" not in s or "schedule_snapshot" not in s:
+            return None, "list reply lacks worm_lock/schedule_snapshot/time; nothing written"
+    return snaps, None
 
 
 def utc(epoch):
+    """Raises on a missing/odd value; do_share turns that into a FAIL line (Argus C1)."""
+    if epoch in (None, ""):
+        raise ValueError("worm_lock_end missing")
     return dt.datetime.fromtimestamp(int(epoch), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def do_share(share, now, dry):
-    """Return (ok, lines)."""
+    """Return (ok, lines); any exception is a FAIL for this share (Argus C1)."""
+    try:
+        return _do_share(share, now, dry)
+    except Exception as e:  # noqa: BLE001
+        return False, [f"{share}: FAIL {type(e).__name__}: {e}"]
+
+
+def _do_share(share, now, dry):
     snaps, err = list_snaps(share)
     if err:
         return False, [f"{share}: FAIL {err}"]
@@ -108,7 +132,7 @@ def do_share(share, now, dry):
     for s in recent:
         name = s["time"]
         if s.get("worm_lock"):
-            lines.append(f"{share}: {name} already locked until {utc(s['worm_lock_end'])}")
+            lines.append(f"{share}: {name} already locked until {utc(s.get('worm_lock_end'))}")
             continue
         if dry:
             lines.append(f"{share}: {name} WOULD lock {LOCK_DAYS} d")
@@ -188,5 +212,21 @@ def main():
     return 0
 
 
+def guarded_main():
+    """Argus C1: whatever goes wrong outside a share (argparse aside) -> exit 1 with the alert."""
+    try:
+        return main()
+    except SystemExit:
+        raise
+    except BaseException as e:  # noqa: BLE001
+        print(f"FAIL unexpected {type(e).__name__}: {e}")
+        if "--dry-run" not in sys.argv and "--no-alert" not in sys.argv:
+            try:
+                alert("NAS snapshot lock crashed", f"{type(e).__name__} (see log; inc-2026-12-18-001)")
+            except Exception:  # noqa: BLE001
+                print("ALERT-ROUTE-FAILED")
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded_main())

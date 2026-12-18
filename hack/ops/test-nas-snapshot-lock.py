@@ -30,6 +30,13 @@ api, ver, method = a[1], a[2], a[3]
 kv = dict(x.split("=", 1) for x in a[4:])
 snaps = st["shares"].setdefault(kv["name"], [])
 if method == "list":
+    mode = st.get("list_mode")
+    if mode == "html":
+        print("<html><body>502 Bad Gateway</body></html>"); sys.exit(0)
+    if mode == "no_worm_field":
+        snaps = [{k: v for k, v in x.items() if k != "worm_lock"} for x in snaps]
+    if mode == "data_null":
+        out({"success": True, "data": None}); sys.exit(0)
     out({"success": True, "data": {"snapshots": snaps, "total": len(snaps)}})
 elif method == "set":
     info = json.loads(kv["snapinfo"])
@@ -112,6 +119,28 @@ def main():
         ign = json.loads(json.dumps(base)); ign["lock_ignored"] = True
         rc, out, st = run(tmp, ign, *args)
         check("lock not sticking -> readback FAIL exit 1", rc == 1 and "FAIL readback" in out)
+
+        # Argus C1: non-JSON (HTML 502) list reply -> exit 1 + alert, no writes
+        for mode in ("html", "data_null"):
+            m = json.loads(json.dumps(base)); m["list_mode"] = mode
+            n0 = len(alerts(tmp))
+            rc, out, st = run(tmp, m, *args)
+            check(f"C1 {mode} list -> exit 1, 0 writes", rc == 1 and st.get("writes", 0) == 0)
+            check(f"C1 {mode} list -> one failure alert", len(alerts(tmp)) == n0 + 1
+                  and alerts(tmp)[-1].startswith("nas-snapshot-lock NAS snapshot lock failed"))
+        # Argus C1: already locked but worm_lock_end missing (KeyError before the fix) -> FAIL, alert, no crash
+        k = json.loads(json.dumps(base)); k["shares"]["AITeam"][0]["worm_lock"] = True
+        n0 = len(alerts(tmp))
+        rc, out, st = run(tmp, k, *args)
+        check("C1 missing worm_lock_end -> exit 1 + alert, no traceback",
+              rc == 1 and "AITeam: FAIL" in out and "Traceback" not in out and len(alerts(tmp)) == n0 + 1)
+        # Argus C2: list without the worm_lock field -> FAIL, never a blind set
+        w = json.loads(json.dumps(base)); w["list_mode"] = "no_worm_field"
+        rc, out, st = run(tmp, w, *args)
+        check("C2 no worm_lock field -> exit 1, 0 writes", rc == 1 and st.get("writes", 0) == 0
+              and "lacks worm_lock" in out)
+        rc, out, st = run(tmp, w, "--dry-run", *args)
+        check("C2 dry-run also fails on missing field", rc == 1 and st.get("writes", 0) == 0)
 
         nl = json.loads(json.dumps(base)); nl["login_ok"] = False
         rc, out, st = run(tmp, nl, *args)

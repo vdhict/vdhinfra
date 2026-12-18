@@ -14,10 +14,17 @@
   <dict>
     <key>HOME</key><string>/Users/sheijden</string>
     <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    <!-- Argus C3: own session folder and own Connect port-forward port, never shared with interactive dsm.sh -->
+    <key>DSM_STATE_DIR</key><string>/Users/sheijden/.cache/vdhnas01-dsm-snaplock</string>
+    <key>DSM_CONNECT_PORT</key><string>18093</string>
     <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>15</integer></dict>
+  <!-- Argus C5: 05:00 first pass (schedule fires 04:55), 05:20 second pass; idempotent -->
+  <array>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict>
+  </array>
   <key>RunAtLoad</key><false/>
   <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-nas-snapshot-lock.log</string>
