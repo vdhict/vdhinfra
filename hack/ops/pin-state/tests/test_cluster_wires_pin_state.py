@@ -94,5 +94,49 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(os.path.dirname(out))), ["cluster-wires-pin.json"])
 
 
+class Inc20261218002(unittest.TestCase):
+    """LNP ssh route, explicit context, stderr in the error line, alert after consecutive failures."""
+
+    def test_kubectl_cmd_ssh_and_context(self):
+        self.assertEqual(ps.kubectl_cmd("/k"), ["/k"])
+        self.assertEqual(ps.kubectl_cmd("/k", context="admin@vdhinfra"), ["/k", "--context", "admin@vdhinfra"])
+        c = ps.kubectl_cmd("/k k", "mini-host", "admin@vdhinfra")
+        self.assertEqual(c[:6], ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "mini-host"])
+        self.assertEqual(c[6], "'/k k' --context admin@vdhinfra")
+
+    def _setup(self, d, kubectl_body):
+        k = pathlib.Path(d, "kubectl")
+        k.write_text("#!/bin/sh\n" + kubectl_body)
+        k.chmod(0o755)
+        al = pathlib.Path(d, "pka-alert")
+        al.write_text(f'#!/bin/sh\nprintf "%s|" "$@" >> "{d}/alerts"; echo >> "{d}/alerts"\n')
+        al.chmod(0o755)
+        script = str(HERE.parent / "cluster-wires-pin-state.py")
+        return ["/usr/bin/python3", "-I", script, "--kubectl", str(k), "--vdhinfra", str(REPO_ROOT), "--ref", "HEAD",
+                "--out", os.path.join(d, "out", "pin.json"), "--alert-after", "2",
+                "--fail-state", os.path.join(d, "st", "failures.json"), "--pka-alert", str(al)]
+
+    def test_stderr_logged_and_alert_after_two_failures_then_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._setup(d, 'echo "dial tcp 1.2.3.4:6443: connect: no route to host" >&2; exit 1\n')
+            r = subprocess.run(args, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("no route to host", r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(d, "alerts")))  # one failure: no alert yet
+            subprocess.run(args, capture_output=True, text=True)
+            alerts = pathlib.Path(d, "alerts").read_text().splitlines()
+            self.assertEqual(len(alerts), 1)
+            self.assertTrue(alerts[0].startswith("cluster-wires-pin|cluster-wires pin state failing (2 runs)|"))
+            self.assertIn("no route to host", alerts[0])
+            st = json.loads(pathlib.Path(d, "st", "failures.json").read_text())
+            self.assertEqual(st["consecutive"], 2)
+            fake_kubectl(d, REV, REV, "ssh://git@h:22/VDHICT/cluster-wires.git")  # now a working kubectl
+            r = subprocess.run(args, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(pathlib.Path(d, "alerts").read_text().splitlines()[-1], "--ok|cluster-wires-pin|")
+            self.assertEqual(json.loads(pathlib.Path(d, "st", "failures.json").read_text())["consecutive"], 0)
+            self.assertEqual(os.listdir(os.path.join(d, "st")), ["failures.json"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

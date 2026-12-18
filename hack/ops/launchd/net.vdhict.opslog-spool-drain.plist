@@ -11,7 +11,9 @@
      vdhinfra-opslog/ops/changes.jsonl (chase-c1, blocker-check) see new lines within 15 min without a manual pull.
      chg-2026-12-15-015 (tsk-2026-12-08-103): after that, hack/ops/pin-state/cluster-wires-pin-state.py (installed copy
      in ~/.local/libexec/cluster-wires-pin-state/) writes ~/mypka-handoff/state/cluster-wires-pin.json for myPKA:
-     read-only kubectl get (existing kubeconfig) + git blame on origin/main. Its failure never changes the job's rc. -->
+     read-only kubectl get (existing kubeconfig) + git blame on origin/main. Its failure never changes the job's rc.
+     inc-2026-12-18-002: kubectl via ssh mini-host (Local Network Privacy), --context admin@vdhinfra, pka-alert
+     wire cluster-wires-pin after 2 consecutive failures (silent at night by pka-alert). -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>net.vdhict.opslog-spool-drain</string>
@@ -23,7 +25,7 @@
 if [ -z "$(git -C "$W" status --porcelain -- ops/changes.jsonl ops/incidents.jsonl)" ] &amp;&amp; git -C "$W" fetch -q origin +refs/heads/main:refs/remotes/origin/main; then
   git -C "$W" merge -q --ff-only refs/remotes/origin/main || echo "opslog-ff: $(date -u +%FT%TZ) not fast-forwardable (queued local commits); left for the next opslog run"
 fi
-/usr/bin/python3 -I /Users/sheijden/.local/libexec/cluster-wires-pin-state/cluster-wires-pin-state.py --kubectl /Users/sheijden/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl/1.36.2/kubectl --vdhinfra "$W" --out /Users/sheijden/mypka-handoff/state/cluster-wires-pin.json || echo "cluster-wires-pin: $(date -u +%FT%TZ) failed; previous file kept"
+/usr/bin/python3 -I /Users/sheijden/.local/libexec/cluster-wires-pin-state/cluster-wires-pin-state.py --kubectl /Users/sheijden/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl/1.36.2/kubectl --ssh-host mini-host --context admin@vdhinfra --alert-after 2 --vdhinfra "$W" --out /Users/sheijden/mypka-handoff/state/cluster-wires-pin.json || echo "cluster-wires-pin: $(date -u +%FT%TZ) failed; previous file kept"
 exit $rc</string>
   </array>
   <key>EnvironmentVariables</key><dict>

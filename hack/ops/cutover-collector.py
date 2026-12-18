@@ -18,6 +18,7 @@ import datetime as dt
 import glob
 import json
 import os
+import shlex
 import subprocess
 import sys
 import urllib.parse
@@ -50,9 +51,20 @@ def kubectl():
     return found[-1] if found else 'kubectl'
 
 
+def kubectl_argv(args):
+    """inc-2026-12-18-002: under launchd macOS Local Network Privacy blocks the mise kubectl from the API VIP
+    (EHOSTUNREACH since 2026-12-17T06:32Z). Run it through the existing self-SSH alias mini-host (sshd children are
+    exempt; no new key), with an explicit context. CUTOVER_SSH_HOST='' runs kubectl locally (interactive/tests)."""
+    cmd = [kubectl(), '--context', os.environ.get('CUTOVER_KUBE_CONTEXT', 'admin@vdhinfra'), *args]
+    host = os.environ.get('CUTOVER_SSH_HOST', 'mini-host')
+    if not host:
+        return cmd
+    return ['/usr/bin/ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, shlex.join(cmd)]
+
+
 def loki(start_ns):
     q = urllib.parse.urlencode({'query': QUERY, 'limit': LIMIT, 'direction': 'forward', 'start': start_ns})
-    out = subprocess.run([kubectl(), 'get', '--raw', f'{LOKI}?{q}'], capture_output=True, text=True, timeout=60)
+    out = subprocess.run(kubectl_argv(['get', '--raw', f'{LOKI}?{q}']), capture_output=True, text=True, timeout=60)
     if out.returncode:
         raise RuntimeError('loki query failed: ' + out.stderr.strip()[:200])
     entries = []
