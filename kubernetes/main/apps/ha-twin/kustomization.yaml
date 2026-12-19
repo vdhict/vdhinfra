@@ -1,0 +1,21 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# Namespace-level resource list for `ha-twin`: the Home Assistant digital
+# twin (design docs/design/ha-digital-twin.md, card tsk-2026-12-19-109,
+# step 2, chg-2026-12-19-004). Picked up by cluster-apps through the
+# directory scan of ./kubernetes/main/apps, like every other namespace.
+#
+# Step 2 lands the boundary only: namespace + PSA, the default ServiceAccount
+# without a token, default-deny + per-pod CNPs, and the twin mosquitto.
+# NO Home Assistant instance, NO credentials, NO seed: steps 3+ wait on the
+# owner's credential decision (design C1).
+#
+# Rollback: git revert; Flux prunes everything (all disposable, no PVC).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./serviceaccount.yaml
+  - ./network-policies/install.yaml
+  - ./mosquitto/install.yaml

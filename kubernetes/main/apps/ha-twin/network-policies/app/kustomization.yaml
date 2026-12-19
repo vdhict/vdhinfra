@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# ha-twin network policy (design docs/design/ha-digital-twin.md, section 1,
+# Argus C3). Cilium selects pods, not containers, so each rule is per pod:
+#   default-deny  every pod: nothing in, nothing out
+#   mosquitto     in:  ha-twin pods + host identity, TCP 1883
+#                 out: nothing (not even DNS)
+#   ha-twin       in:  ha-twin pods + host identity, TCP 8123
+#                 out: DNS (*.ha-twin.svc + minio.storage.svc only),
+#                      twin mosquitto 1883, MinIO pod 9000
+# Never: live HA, home-automation, the LAN, the nodes, the API server or
+# the internet.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./default-deny.yaml
+  - ./mosquitto.yaml
+  - ./ha-twin.yaml

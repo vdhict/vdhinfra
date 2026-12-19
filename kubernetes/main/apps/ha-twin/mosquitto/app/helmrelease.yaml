@@ -1,0 +1,96 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# Twin MQTT broker for the HA digital twin (design section 1). In-namespace
+# only: ClusterIP, no LoadBalancer, no DNS name, no ServiceMonitor. State
+# is an emptyDir (disposable). No credentials (see config/mosquitto.conf).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app mosquitto
+spec:
+  interval: 30m
+  maxHistory: 2
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    controllers:
+      mosquitto:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              # Vendor image, multi-arch index digest (crane: Docker Hub and
+              # public.ecr.aws agree, 2026-12-19). Same version as the live
+              # broker. Docker Hub path on purpose: a different depName than
+              # the live public.ecr.aws occurrence, so Renovate keeps the two
+              # in separate branches (no tag-vs-tag@digest trap).
+              repository: docker.io/library/eclipse-mosquitto
+              tag: 2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
+            probes:
+              # kubelet TCP checks arrive as the host identity, which the
+              # mosquitto CNP admits on 1883; Ready also proves that rule.
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 1883
+                  periodSeconds: 10
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probes
+            resources:
+              requests:
+                cpu: 5m
+              limits:
+                memory: 16Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+    service:
+      app:
+        controller: *app
+        # ClusterIP only: mosquitto.ha-twin.svc.cluster.local:1883.
+        ports:
+          mqtt:
+            port: 1883
+    persistence:
+      config-file:
+        type: configMap
+        name: mosquitto-configmap
+        advancedMounts:
+          mosquitto:
+            app:
+              - path: /mosquitto/config/mosquitto.conf
+                subPath: mosquitto.conf
+      data:
+        type: emptyDir
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /data

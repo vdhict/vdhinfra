@@ -1,0 +1,63 @@
+---
+# Twin Home Assistant pod (step 5; inert until a pod carries the label).
+# Pod-wide, so it also covers the future reseed init container.
+#
+# Egress, and nothing else:
+#   1. kube-dns, for *.ha-twin.svc.cluster.local and
+#      minio.storage.svc.cluster.local only. Any other name gets REFUSED
+#      (live HA, home-automation, external names).
+#   2. the twin mosquitto pod, TCP 1883.
+#   3. the MinIO pod in storage, TCP 9000 (S3) only, NOT 9001 (console).
+#      Selected by pod label: Cilium translates the ClusterIP to the backend
+#      pod BEFORE egress policy. The rule is pod-wide, so the seed reader
+#      key lives ONLY in the init container's env (design 1, C3); the HA
+#      container has no MinIO credential.
+# No toEntities, no toCIDR, no toFQDNs: live HA is hostNetwork (node
+# identity) and is never selected; LAN and internet are `world`, never
+# selected.
+#
+# Ingress: only ha-twin pods and the host identity (kubelet probes,
+# port-forward), TCP 8123. Never world or cluster-wide.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ha-twin
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-twin
+  ingress:
+    - fromEndpoints:
+        - {}
+      toPorts:
+        - ports: [{port: "8123", protocol: TCP}]
+    - fromEntities:
+        - host
+      toPorts:
+        - ports: [{port: "8123", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "*.ha-twin.svc.cluster.local"
+              - matchName: minio.storage.svc.cluster.local
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mosquitto
+      toPorts:
+        - ports: [{port: "1883", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            app.kubernetes.io/name: minio
+            app.kubernetes.io/instance: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

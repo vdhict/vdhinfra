@@ -1,0 +1,25 @@
+---
+# Twin MQTT broker. In: only pods in ha-twin and the host identity (kubelet
+# probes on the pod's own node, port-forward), TCP 1883. Out: NOTHING, not
+# even DNS: the broker never connects anywhere (no bridge to live; design
+# C5b's future mirror pushes INTO this broker from outside and needs its
+# own review and its own ingress rule).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mosquitto
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+  ingress:
+    - fromEndpoints:
+        # Empty selector in a namespaced CNP = every pod in ha-twin only.
+        - {}
+      toPorts:
+        - ports: [{port: "1883", protocol: TCP}]
+    - fromEntities:
+        - host
+      toPorts:
+        - ports: [{port: "1883", protocol: TCP}]

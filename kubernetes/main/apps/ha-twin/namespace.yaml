@@ -1,0 +1,19 @@
+---
+# ha-twin: a second Home Assistant that every HA change runs on first
+# (design docs/design/ha-digital-twin.md). It must never reach a device, a
+# cloud account or a household member, by construction (network).
+#
+# Pod Security Admission: `restricted` ENFORCED. It forbids hostNetwork
+# (Cilium cannot police a hostNetwork pod) and Talos has no default PSA, so
+# this label is the guard. The design's fallback is `baseline` should the
+# HA image (step 5) not fit restricted; that is a change of its own.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/namespace.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ha-twin
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
