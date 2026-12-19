@@ -86,7 +86,8 @@ if [ -f "$RECIPIENT_FILE" ] && [ ! -L "$RECIPIENT_FILE" ]; then
     RCPT="$(grep -vE '^[[:space:]]*(#|$)' "$RECIPIENT_FILE" | tr -d ' \r\t')"
   fi
 fi
-printf '%s' "$RCPT" | grep -qE '^age1[02-9ac-hj-np-z]{58}$' || { red "recipient file missing, not exactly one key, or not an age1 key: $RECIPIENT_FILE"; RCPT=""; }
+{ printf '%s' "$RCPT" | grep -qE '^age1[02-9ac-hj-np-z]{58}$' \
+  || { [ "${#RCPT}" -eq 1959 ] && printf '%s' "$RCPT" | grep -qE '^age1pq1[02-9ac-hj-np-z]+$'; }; } || { red "recipient file missing, not exactly one key, or not an age1 key: $RECIPIENT_FILE"; RCPT=""; }
 FREE_KB="$(df -k "$OUT" 2>/dev/null | awk 'NR==2{print $4}')"
 [ "${FREE_KB:-0}" -gt 2097152 ] || red "less than 2 GB free in $OUT"
 command -v talosctl >/dev/null && { talosctl -e "$CPS" -n "$SNAP_NODE" etcd status >/dev/null 2>&1 || red "talosctl etcd status on $SNAP_NODE failed"; }
