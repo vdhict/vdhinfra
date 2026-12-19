@@ -19,12 +19,18 @@
 #     --dry-run     print the lines it would write, write nothing
 #     --input FILE  read alerts from FILE (Alertmanager /api/v2/alerts JSON)
 #                   instead of the cluster; for synthetic tests
-#   HANDOFF_DIR overrides ~/mypka-handoff (tests).
+#   HANDOFF_DIR overrides ~/mypka-handoff (tests). PKA_ALERT_BIN overrides ~/pka-alert/bin/pka-alert (tests).
+#
+# Team channel (tsk-2026-12-19-136, condition 5): every new line is ALSO written to
+#   <date>-infra-to-larry-host-alert-<host>.md (read by the Larry wires) and sent with
+#   pka-alert --info host-alert-<host> (team topic pka-team; pka-alert clamps it silent 23:00-07:00, AGR-074).
+#   The atlas-to-larry file stays while Atlas runs (dual path).
 set -uo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 HOSTS='^(vdhmini01|vdhllmsrv01)$'
 ENV_FILE="${AIOPS_ENV:-$HOME/.config/aiops/ntfy.env}"
 OUT="${HANDOFF_DIR:-$HOME/mypka-handoff}"
+ALERT="${PKA_ALERT_BIN:-$HOME/pka-alert/bin/pka-alert}"
 DRY=0; INPUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -93,5 +99,9 @@ while IFS=$'\t' read -r name host since summary; do
   mkdir -p "$OUT/$d" || { log "cannot create $OUT/$d"; exit 1; }
   [ -e "$f" ] || printf '# Atlas -> Larry: critical host alerts on %s, %s\n\n' "$host" "$d" > "$f"
   printf '%s\n' "$line" >> "$f" && n_new=$((n_new+1))
+  f2="$OUT/$d/$d-infra-to-larry-host-alert-$host.md"
+  [ -e "$f2" ] || printf '# Infra -> Larry: critical host alerts on %s, %s\n\n' "$host" "$d" > "$f2"
+  printf '%s\n' "${line% — Atlas}" >> "$f2"
+  [ -x "$ALERT" ] && "$ALERT" --info "host-alert-$host" "Critical alert on $host: $name" "$summary" >/dev/null 2>&1
 done <<< "$alerts"
 log "source=$src new=$n_new already-told=$n_seen dry=$DRY"

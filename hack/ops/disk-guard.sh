@@ -11,9 +11,15 @@
 #   was moved there (mv keeps mtimes, so mtime would be wrong). Anything else in ~/.team-trash is left alone.
 # Every cleanup writes one change event on chg-2026-10-23-003 (into the ops-log spool, see spool_event).
 # Prometheus keeps MacDiskSpaceLow/Critical as the alerts.
-#   disk-guard.sh [--dry-run]
+#   Team channel (tsk-2026-12-19-136, condition 5): the same event also goes out through pka-alert --info (team topic
+#   pka-team, class info: clamped silent 23:00-07:00 by pka-alert itself, AGR-074) and as a second handoff file
+#   <date>-infra-to-larry-disk-<host>.md that the Larry wires read, so monitoring survives the end of the atlas-say channel.
+#   disk-guard.sh [--dry-run | --test-tell HOST]   (--test-tell: only the tell step, with fake numbers; HANDOFF_DIR and
+#   PKA_ALERT_BIN override the targets)
 set -uo pipefail
 CLEAN_BELOW=15; TELL_BELOW=10; DRY=${1:-}
+ALERT="${PKA_ALERT_BIN:-$HOME/pka-alert/bin/pka-alert}"
+HANDOFF="${HANDOFF_DIR:-$HOME/mypka-handoff}"
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 # The cleanup itself; runs on the target host (bash -s over ssh for the Studio). Prints "freed-from:<step>" lines.
@@ -79,6 +85,20 @@ log_event() { spool_event chg-2026-10-23-003 "$1"; }
 
 run_trash() { if [ "$1" = vdhmini01 ]; then bash -s <<<"$TRASH"; else ssh -o ConnectTimeout=10 -o BatchMode=yes studio-host 'bash -s' <<<"$TRASH"; fi; }
 
+# One line to Larry, once per host per day: old handoff file (while Atlas runs), new team handoff file, pka-alert --info.
+tell_larry() { # <host> <free%> <steps>
+  local host=$1 after=$2 steps=$3 d f f2 msg
+  d=$(date +%F); f="$HANDOFF/$d/$d-atlas-to-larry-disk-$host.md"; f2="$HANDOFF/$d/$d-infra-to-larry-disk-$host.md"
+  [ -e "$f" ] && return 0
+  mkdir -p "$(dirname "$f")"
+  msg="$host still has only ${after}% free after cleaning own temp data ($steps), $(date +%H:%M). Rest needs a person: large non-team data. (chg-2026-10-23-003)"
+  printf '# Atlas -> Larry: %s disk\n\n%s\n— Atlas\n' "$host" "$msg" > "$f"
+  printf '# Infra -> Larry: %s disk\n\n%s\n' "$host" "$msg" > "$f2"
+  [ -x "$ALERT" ] && "$ALERT" --info "disk-guard-$host" "Disk low: $host ${after}% free" "$msg" >/dev/null 2>&1
+  return 0
+}
+if [ "$DRY" = --test-tell ]; then tell_larry "${2:-vdhmini01}" 7 "test"; exit 0; fi
+
 for host in vdhmini01 vdhllmsrv01; do
   before=$(free_pct "$host") || { echo "$host: unreachable"; continue; }
   if [ "$DRY" != --dry-run ]; then
@@ -92,8 +112,5 @@ for host in vdhmini01 vdhllmsrv01; do
   after=$(free_pct "$host" || echo "?")
   log_event "{\"step\":\"disk-guard $host\",\"summary\":\"free ${before}% < ${CLEAN_BELOW}%: cleaned own temp data (${steps}); now ${after}% free\"}"
   echo "$host: cleaned ($steps), now ${after}% free"
-  if [ "$after" != "?" ] && [ "$after" -lt "$TELL_BELOW" ]; then
-    d=$(date +%F); f="$HOME/mypka-handoff/$d/$d-atlas-to-larry-disk-$host.md"
-    [ -e "$f" ] || { mkdir -p "$(dirname "$f")"; printf '# Atlas -> Larry: %s disk\n\n%s still has only %s%% free after cleaning own temp data (%s), %s. Rest needs a person: large non-team data. (chg-2026-10-23-003)\n— Atlas\n' "$host" "$host" "$after" "$steps" "$(date +%H:%M)" > "$f"; }
-  fi
+  if [ "$after" != "?" ] && [ "$after" -lt "$TELL_BELOW" ]; then tell_larry "$host" "$after" "$steps"; fi
 done
