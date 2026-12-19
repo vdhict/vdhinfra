@@ -1,23 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- inc-2026-12-18-001: daily post-lock of NAS scheduled snapshots (hack/ops/nas-snapshot-lock.py). NOT installed until Argus review. -->
+<!-- inc-2026-12-18-001: daily post-lock of NAS scheduled snapshots (hack/ops/nas-snapshot-lock.py). Installed in ~/Library/LaunchAgents/ (rollback: launchctl bootout + mv to ~/Library/LaunchAgents.retired/). -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.sander.pka-nas-snapshot-lock</string>
+  <!-- inc-2026-12-18-001 (19-12): first launchd runs failed at login. Under launchd the cwd is / so the mise kubectl
+       shim has no version ("No version is set for shim: kubectl"), and a pinned mise kubectl is blocked by macOS
+       Local Network Privacy (inc-2026-12-18-002). The job now runs through the self-SSH alias mini-host (sshd
+       children are LNP-exempt, no new key) from the repo checkout, i.e. the same context as an interactive run.
+       ssh itself failing leaves no stamp -> the 26 h stale-stamp probe (wires.conf) raises it. -->
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>-I</string>
-    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/ops/nas-snapshot-lock.py</string>
+    <string>/usr/bin/ssh</string>
+    <string>-T</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ConnectTimeout=15</string>
+    <string>mini-host</string>
+    <!-- Argus C3 kept: own session folder and own Connect port-forward port, never shared with interactive dsm.sh -->
+    <string>cd /Users/sheijden/Code/homelab-migration/vdhinfra &amp;&amp; exec /usr/bin/env HOME=/Users/sheijden PYTHONDONTWRITEBYTECODE=1 DSM_STATE_DIR=/Users/sheijden/.cache/vdhnas01-dsm-snaplock DSM_CONNECT_PORT=18093 PATH=/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin /usr/bin/python3 -I hack/ops/nas-snapshot-lock.py</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key><string>/Users/sheijden</string>
-    <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
-    <!-- Argus C3: own session folder and own Connect port-forward port, never shared with interactive dsm.sh -->
-    <key>DSM_STATE_DIR</key><string>/Users/sheijden/.cache/vdhnas01-dsm-snaplock</string>
-    <key>DSM_CONNECT_PORT</key><string>18093</string>
-    <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StartCalendarInterval</key>
   <!-- Argus C5: 05:00 first pass (schedule fires 04:55), 05:20 second pass; idempotent -->

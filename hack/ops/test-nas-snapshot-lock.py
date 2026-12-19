@@ -4,7 +4,7 @@
 A fake dsm.sh (Python, state in a JSON file under a temp dir) stands in for DSM; a fake pka-alert records calls.
 Cases: dry-run writes nothing; run locks only recent unlocked scheduled snapshots; second run is idempotent;
 a share without a recent scheduled snapshot fails with exit 1 + one alert; a lock that does not stick fails readback;
-login failure exits 2. Run: python3 -I hack/ops/test-nas-snapshot-lock.py
+login failure exits 2 and logs the underlying (allowlisted) error. Run: python3 -I hack/ops/test-nas-snapshot-lock.py
 """
 import datetime as dt
 import json
@@ -23,6 +23,8 @@ st = json.load(open(st_path))
 a = sys.argv[1:]
 def out(x): print(json.dumps(x))
 if a[0] == "login":
+    if st.get("login_stderr"):  # like dsm.sh: tool errors on stderr, a code-less failure on stdout, exit 1
+        sys.stderr.write(st["login_stderr"]); out({"login": "failed", "error": "1password connect"}); sys.exit(1)
     out({"login": "success" if st.get("login_ok", True) else "failed"}); sys.exit(0)
 if a[0] == "logout":
     st["logouts"] = st.get("logouts", 0) + 1; json.dump(st, open(st_path, "w")); out({"logout": True}); sys.exit(0)
@@ -145,6 +147,14 @@ def main():
         nl = json.loads(json.dumps(base)); nl["login_ok"] = False
         rc, out, st = run(tmp, nl, *args)
         check("login failure -> exit 2", rc == 2)
+        # inc-2026-12-18-001 (19-12): the underlying error reaches the log; a curl config warning (may echo a value) not
+        le = json.loads(json.dumps(base)); le["login_ok"] = False
+        le["login_stderr"] = ("mise ERROR No version is set for shim: kubectl.\n"
+                              "Warning: <stdin>:7: warning: 'FAKE-SECRET-VALUE' had unsupported trailing garbage\n")
+        rc, out, st = run(tmp, le, *args)
+        check("login failure logs underlying error, never a config warning",
+              rc == 2 and "error=1password connect" in out and "No version is set for shim: kubectl" in out
+              and "FAKE-SECRET-VALUE" not in out)
     print("ALL GREEN" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 

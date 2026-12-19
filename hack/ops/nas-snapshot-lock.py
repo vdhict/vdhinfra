@@ -43,6 +43,18 @@ SHARES = ["DATA", "VDHICT", "homes", "photo", "minio", "applications", "BACKUP",
 NAME_RE = re.compile(r"^GMT([+-])(\d{2})(?::?(\d{2}))?-(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2})$")
 
 
+# inc-2026-12-18-001 (19-12): dsm.sh stderr was dropped, so a login failure only said `code=None`. Keep the last
+# stderr lines that have a known tool-error shape. Allowlist, never everything: a curl -K config warning can echo a
+# config value (password/OTP/sid), so `Warning:` lines and anything unrecognised stay out.
+ERR_RE = re.compile(r"^(mise ERROR |error: |Error from server|Unable to connect|E\d{4} |curl: \(\d+\)|ssh: |"
+                    r"[A-Za-z_.]*(Error|Exception|StopIteration)\b)")
+
+
+def err_tail(text, n=3):
+    keep = [ln.strip()[:200] for ln in (text or "").splitlines() if ERR_RE.match(ln.strip())]
+    return " | ".join(keep[-n:])
+
+
 def _dsm(*args):
     """Never raises: a timeout, a non-JSON reply (HTML 502) or a non-object becomes success=false (Argus C1)."""
     try:
@@ -52,8 +64,11 @@ def _dsm(*args):
     try:
         r = json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        return {"success": False, "error": f"no json (rc={p.returncode})"}
-    return r if isinstance(r, dict) else {"success": False, "error": "reply is not an object"}
+        r = {"success": False, "error": f"no json (rc={p.returncode})"}
+    r = r if isinstance(r, dict) else {"success": False, "error": "reply is not an object"}
+    if p.returncode != 0 and err_tail(p.stderr):
+        r["stderr"] = err_tail(p.stderr)
+    return r
 
 
 def login():
@@ -188,7 +203,7 @@ def main():
     print(f"{now:%Y-%m-%dT%H:%M:%SZ} {WIRE} {'DRY-RUN' if a.dry_run else 'RUN'} shares={len(shares)}")
     r = login()
     if r.get("login") != "success":
-        print(f"FAIL login code={r.get('code')}")
+        print(f"FAIL login code={r.get('code')} error={r.get('error')} stderr={r.get('stderr') or '-'}")
         if not (a.dry_run or a.no_alert):
             alert("NAS snapshot lock: DSM login failed", "no snapshots locked today (inc-2026-12-18-001)")
         return 2
