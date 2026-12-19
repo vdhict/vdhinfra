@@ -45,7 +45,11 @@ Installed (Argus B4) by mini/install-waker.sh from a commit on origin/main to
 
   --expect-sha256  self-check at start: a mismatch (or a missing pin) refuses to
                    act and writes ONE wake_failed line (reason self_check_failed).
-  --kubectl        absolute path; every call also pins --context admin@vdhinfra-local (C6).
+  --kubectl        absolute path; every call also pins --context admin@vdhinfra (C6) and runs
+                   through the self-SSH alias mini-host (inc-2026-12-18-002, tsk-2026-12-18-108):
+                   under launchd macOS Local Network Privacy blocks the mise kubectl from the
+                   API VIP; sshd children are exempt. The old loopback relay 127.0.0.1:16443
+                   (context admin@vdhinfra-local) died with the 18-12 reboot and is not used.
   --changes-log    absolute path of ops/changes.jsonl. The waker appends its lines
                    itself in the exact ops/ops format (sorted keys, compact JSON):
                    no code from a working tree is executed.
@@ -63,6 +67,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -97,7 +102,10 @@ WEBHOOK_FILE = os.path.join(CONF, "ha-webhook-id")
 PASS_FILE = os.path.join(CONF, "team-luks.key")   # team keyslot only (B5 = a)
 KNOWN_HOSTS = os.environ.get("WAKER_KNOWN_HOSTS", os.path.join(HOME, ".ssh", "known_hosts_vdhwslin01"))
 NTFY_ENV = os.environ.get("AIOPS_ENV", os.path.join(HOME, ".config", "aiops", "ntfy.env"))
-KUBE_CONTEXT = "admin@vdhinfra-local"
+KUBE_CONTEXT = "admin@vdhinfra"
+# inc-2026-12-18-002: kubectl runs through the existing self-SSH alias (no new key or token).
+KUBE_SSH = ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "LogLevel=ERROR", "mini-host"]
+SAFE_DETAIL = re.compile(r"[^A-Za-z0-9 .,:;=_/@()<>+-]")
 CURL = os.environ.get("WAKER_TEST_CURL", "/usr/bin/curl")   # tests only: a stub that records calls
 HA_URL = "http://172.16.2.237:8123"
 UNLOCK_ALIAS = "vdhwslin01-unlock"
@@ -230,6 +238,18 @@ def _run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, timeout=kw.pop("timeout", 60), **kw)
 
 
+def err_detail(e):
+    """Type plus a short, charset-limited message (the last line, e.g. kubectl's error), never more."""
+    lines = str(e).strip().splitlines()
+    msg = SAFE_DETAIL.sub("?", lines[-1] if lines else "")[:160]
+    return "%s: %s" % (type(e).__name__, msg) if msg else type(e).__name__
+
+
+def last_line(raw):
+    lines = raw.decode(errors="replace").strip().splitlines()
+    return lines[-1] if lines else ""
+
+
 def file_sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -307,19 +327,22 @@ class RealIO:
         except OSError:
             return False
 
-    def query_jobs(self):
+    def kube(self, args, timeout):
         k = [self.kubectl, "--context", KUBE_CONTEXT]
-        pod = _run(k + ["-n", "devtools", "get", "pod", "-l",
-                    "cnpg.io/cluster=forge-pg,cnpg.io/instanceRole=primary",
-                    "-o", "jsonpath={.items[0].metadata.name}"], timeout=30)
+        return _run(KUBE_SSH + [shlex.join(k + args)], stdin=subprocess.DEVNULL, timeout=timeout)
+
+    def query_jobs(self):
+        pod = self.kube(["-n", "devtools", "get", "pod", "-l",
+                         "cnpg.io/cluster=forge-pg,cnpg.io/instanceRole=primary",
+                         "-o", "jsonpath={.items[0].metadata.name}"], timeout=30)
         name = pod.stdout.decode().strip()
         if pod.returncode != 0 or not name:
-            raise RuntimeError("forge-pg primary not found")
-        p = _run(k + ["-n", "devtools", "exec", name, "-c", "postgres", "--",
-                  "psql", "-X", "-q", "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "forgejo",
-                  "-c", "SET default_transaction_read_only = on", "-c", QUERY_SQL], timeout=45)
+            raise RuntimeError("forge-pg primary not found (rc=%d) %s" % (pod.returncode, last_line(pod.stderr)))
+        p = self.kube(["-n", "devtools", "exec", name, "-c", "postgres", "--",
+                       "psql", "-X", "-q", "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "forgejo",
+                       "-c", "SET default_transaction_read_only = on", "-c", QUERY_SQL], timeout=45)
         if p.returncode != 0:
-            raise RuntimeError("psql rc=%d" % p.returncode)
+            raise RuntimeError("psql rc=%d %s" % (p.returncode, last_line(p.stderr)))
         return parse_rows(p.stdout.decode())
 
     def report_queue(self, cmd):
@@ -443,7 +466,7 @@ def tick(io, state, dry=False):
     except Exception as e:  # noqa: BLE001 - any failure means "unknown queue"
         query_ok = False
         state.setdefault("query_fail_since", now)
-        log("queue query failed (%s)" % type(e).__name__)
+        log("queue query failed (%s)" % err_detail(e))
     n = len(jobs)
     oldest = (now - min(jobs)) if jobs else 0
 
@@ -585,7 +608,7 @@ def queue_json_main(args, path, io=None):
     try:
         out = queue_summary(io.query_jobs(), io.now())
     except Exception as e:  # noqa: BLE001 - any failure means "unknown queue"
-        print(json.dumps({"ok": False, "error": "query failed (%s)" % type(e).__name__}, sort_keys=True))
+        print(json.dumps({"ok": False, "error": "query failed (%s)" % err_detail(e)}, sort_keys=True))
         return 2
     print(json.dumps(out, sort_keys=True))
     return 0

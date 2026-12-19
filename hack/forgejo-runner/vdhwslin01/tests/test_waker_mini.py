@@ -410,11 +410,63 @@ class QueueGuard(unittest.TestCase):
         rc, out = self._qj(FakeIO(query_error=True), self._pins())
         self.assertEqual((rc, out["ok"]), (2, False))
 
+    def test_queue_json_failure_names_the_cause(self):
+        rc, out = self._qj(FakeIO(query_error=True), self._pins())
+        self.assertEqual(out["error"], "query failed (RuntimeError: psql rc=2)")
+
     def test_queue_json_bad_pin_is_rc2_and_never_queries(self):
         io = FakeIO(query_error=True)
         rc, out = self._qj(io, ["--expect-sha256", "0" * 64, "--kubectl", "/bin/sh", "--changes-log", self._changes()])
         self.assertEqual(rc, 2)
         self.assertIn("self-check", out["error"])
+
+
+class KubeRoute(unittest.TestCase):
+    """tsk-2026-12-18-108: kubectl goes through ssh mini-host with a pinned context (inc-2026-12-18-002)."""
+    def test_kube_runs_through_mini_host_with_pinned_context(self):
+        calls = []
+
+        class P:
+            returncode, stdout, stderr = 0, b"forge-pg-2", b""
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw))
+            return P()
+        orig = w._run
+        w._run = fake_run
+        try:
+            w.RealIO(True, "/abs/kubectl", None).kube(["-n", "devtools", "get", "pod"], timeout=30)
+        finally:
+            w._run = orig
+        cmd, kw = calls[0]
+        self.assertEqual(cmd[:-1], w.KUBE_SSH)
+        self.assertEqual(cmd[-2], "mini-host")
+        self.assertEqual(cmd[-1], "/abs/kubectl --context admin@vdhinfra -n devtools get pod")
+        self.assertIs(kw["stdin"], w.subprocess.DEVNULL)
+
+    def test_sql_survives_the_remote_shell_quoting(self):
+        import shlex
+        argv = ["k", "-c", w.QUERY_SQL, "-F", "\t"]
+        self.assertEqual(shlex.split(shlex.join(argv)), argv)
+
+    def test_query_failure_carries_kubectl_stderr(self):
+        class P:
+            returncode, stdout, stderr = 1, b"", b"E1219 x\ndial tcp 172.16.2.240:6443: connect: no route to host\n"
+        orig = w._run
+        w._run = lambda cmd, **kw: P()
+        try:
+            with self.assertRaises(RuntimeError) as cm:
+                w.RealIO(True, "/abs/kubectl", None).query_jobs()
+        finally:
+            w._run = orig
+        self.assertEqual(w.err_detail(cm.exception),
+                         "RuntimeError: forge-pg primary not found (rc=1) dial tcp 172.16.2.240:6443: connect: no route to host")
+
+    def test_err_detail_is_charset_limited_and_short(self):
+        d = w.err_detail(RuntimeError("a\nb\"$`{}" + "x" * 300))
+        self.assertTrue(d.startswith("RuntimeError: b????"))
+        self.assertLessEqual(len(d), len("RuntimeError: ") + 160)
+        self.assertEqual(w.err_detail(ValueError()), "ValueError")
 
 
 class ScriptedRealIO(w.RealIO):
@@ -574,8 +626,9 @@ class RealIOStatic(unittest.TestCase):
 
     def test_no_working_tree_code_and_pinned_context(self):
         self.assertNotIn('"ops", "ops"', self.src)            # never executes ops/ops from a checkout
-        self.assertIn('KUBE_CONTEXT = "admin@vdhinfra-local"', self.src)
+        self.assertIn('KUBE_CONTEXT = "admin@vdhinfra"\n', self.src)
         self.assertIn('[self.kubectl, "--context", KUBE_CONTEXT]', self.src)
+        self.assertNotIn("16443", self.src.split('"""', 2)[2])  # the dead loopback relay is never used
         self.assertNotIn("glob", self.src)                    # no kubectl discovery at run time
 
     def test_read_only_transaction(self):
