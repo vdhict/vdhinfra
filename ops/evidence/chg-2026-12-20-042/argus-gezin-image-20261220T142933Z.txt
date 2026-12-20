@@ -1,0 +1,22 @@
+# Argus C3 evidence, chg-2026-12-20-042 (tsk-2026-10-23-010), 20261220T142933Z
+scanner: ghcr.io/aquasecurity/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c (image --input <oci layout>, --scanners vuln, --severity HIGH,CRITICAL, db fetched at scan time)
+base: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f (index; amd64 315dfd26)
+
+## BEFORE (image 75d9593) manifest sha256:1481d6dafd733db26d4f13a53ce9f1e13719d2420bf26591207fdc91bcac9551
+target /img (alpine 3.25.1) (os-pkgs): 3 findings
+  busybox 1.38.0-r9 HIGH fixed 1.38.0-r12 x1
+  busybox-binsh 1.38.0-r9 HIGH fixed 1.38.0-r12 x1
+  ssl_client 1.38.0-r9 HIGH fixed 1.38.0-r12 x1
+target Node.js (lang-pkgs): 22 findings
+  tar 7.5.22 HIGH fixed 7.5.24 x1
+  tar 7.5.22 HIGH fixed 8.0.0 x20
+  tar 7.5.22 HIGH fixed 8.0.2 x1
+TOTAL HIGH+CRITICAL: 25
+
+## AFTER (image deca79d) manifest sha256:e46fa5de9b9a4d8a79da4ee9c7597ffdb93781196fd25d351e49ca9853fdeaf0
+target /img (alpine 3.25.1) (os-pkgs): 0 findings
+TOTAL HIGH+CRITICAL: 0
+
+accepted_risks: none needed (0 after).
+fixes: Dockerfile removes npm, corepack, yarn (bundled tar 7.5.22, 22 findings) and runs apk upgrade for busybox, busybox-binsh, ssl_client (1.38.0-r12).
+smoke (podman, --read-only, cap-drop ALL): /keuken.html 200, /api/mij 401, user node uid 1000, node v24.24.0.

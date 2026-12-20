@@ -48,6 +48,8 @@ data:
          "owner": "k8s-engineer", "expires": "2027-01-11T12:00:00Z"},
         {"name": "forgejo/wires-publisher cluster-pull-v9-20261220 read:package (rotate-by, issued 2026-12-20, PQC track A rank 6)", "kind": "forge",
          "owner": "k8s-engineer", "expires": "2027-03-20T12:00:00Z"},
+        {"name": "forgejo/wires-publisher gezin-dashboard-pull-20261220T142613Z-dc2584 read:package (rotate-by, issued 2026-12-20, SOPS Secret family-ai/gezin-dashboard-pull, chg-2026-12-20-042)", "kind": "forge",
+         "owner": "k8s-engineer", "expires": "2027-03-20T12:00:00Z"},
         {"name": "forge/pka-mini-read forge-read_ed25519 vdhmini01 read 7 repos, shared with myPKA (rotate-by, created 2026-10-30)", "kind": "forge",
          "owner": "k8s-engineer", "expires": "2027-01-28T07:37:15Z"},
         {"name": "anthropic/hermes-antrophic-api-key family-ai cloud route p3 + cloud probe (1P home-infra, rotated 2026-12-17)", "kind": "anthropic",

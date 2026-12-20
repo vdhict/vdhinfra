@@ -73,6 +73,12 @@ spec:
         provider: host
         connections:
           requireMsgr2: true
+          # msgr2 secure mode (AES-GCM) for every Ceph connection, hostNetwork included, which pod
+          # IPsec does not cover (chg-2026-12-20-026, PQC track B). Canary-tested: kernel RBD and
+          # CephFS clients with ms_mode=prefer-crc follow a secure-only server, so kernelMountOptions
+          # stays. Rollback: revert this commit (Rook puts the modes back).
+          encryption:
+            enabled: true
       resources:
         mgr:
           requests:

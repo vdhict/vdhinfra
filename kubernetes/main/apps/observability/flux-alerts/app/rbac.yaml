@@ -1,0 +1,32 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-deploy-lag
+  namespace: observability
+---
+# Read one object: GitRepository flux-system (its artifact revision). Nothing else. A ClusterRole, because the
+# Flux Kustomization sets targetNamespace observability on every namespaced object (a Role would land there).
+# resourceNames limits it to the one name; only flux-system/flux-system exists (measured).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: flux-deploy-lag
+rules:
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [gitrepositories]
+    resourceNames: [flux-system]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: flux-deploy-lag
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-deploy-lag
+subjects:
+  - kind: ServiceAccount
+    name: flux-deploy-lag
+    namespace: observability

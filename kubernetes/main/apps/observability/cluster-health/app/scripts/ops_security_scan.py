@@ -522,6 +522,7 @@ def check_cursus_gast_access(repo: Path) -> list[dict]:
 # Findings name the host label only, never the domain (public repo).
 TEAMREGIE_LABEL = "mypka-teamregie"
 TEAMREGIE_GROUP = "group:teamregie"
+GEZIN_LABEL = "gezin"
 
 
 def _as_list(v) -> list:
@@ -674,15 +675,13 @@ def _teamregie_live_cfg():
         return None, "Authelia config not parseable by the stdlib reader: " + str(e)[:120]
 
 
-def teamregie_rules_verdict(cfg: dict) -> tuple[bool, str]:
-    """Pure: judge a parsed Authelia configuration. Returns (ok, reason); reason has no domain."""
+def _authelia_host(cfg: dict, label: str) -> str:
     cookies = ((cfg.get("session") or {}).get("cookies") or [])
     domain = (cookies[0].get("domain") if cookies else None) or ""
-    if not domain:
-        return False, "no session cookie domain in the Authelia config"
-    host = f"{TEAMREGIE_LABEL}.{domain}"
-    rules = (cfg.get("access_control") or {}).get("rules") or []
+    return f"{label}.{domain}" if domain else ""
 
+
+def _authelia_rule_matchers(host: str):
     def explicit(r: dict) -> bool:
         if host in _as_list(r.get("domain")):
             return True
@@ -696,6 +695,16 @@ def teamregie_rules_verdict(cfg: dict) -> tuple[bool, str]:
                 return True
         return False
 
+    return explicit, matches
+
+
+def teamregie_rules_verdict(cfg: dict) -> tuple[bool, str]:
+    """Pure: judge a parsed Authelia configuration. Returns (ok, reason); reason has no domain."""
+    host = _authelia_host(cfg, TEAMREGIE_LABEL)
+    if not host:
+        return False, "no session cookie domain in the Authelia config"
+    rules = (cfg.get("access_control") or {}).get("rules") or []
+    explicit, matches = _authelia_rule_matchers(host)
     for i, r in enumerate(rules):
         if explicit(r) and r.get("policy") in ("bypass", "one_factor"):
             return False, f"rule {i} names {TEAMREGIE_LABEL} with policy {r.get('policy')}"
@@ -730,6 +739,55 @@ def check_teamregie_authelia_rules() -> list[dict]:
     return [{"title": "teamregie: Authelia rules for the page are not two_factor group then deny",
              "severity": "high", "target": target, "evidence": why[:400],
              "remediation": "restore the two mypka-teamregie rules before *.domain (chg-2026-10-30-002 T1/T3)",
+             "owner_agent": "k8s-engineer"}]
+
+
+def gezin_rules_verdict(cfg: dict) -> tuple[bool, str]:
+    """Check the ordered gezin rules without including the domain in evidence."""
+    host = _authelia_host(cfg, GEZIN_LABEL)
+    if not host:
+        return False, "no session cookie domain in the Authelia config"
+    rules = (cfg.get("access_control") or {}).get("rules") or []
+    explicit, matches = _authelia_rule_matchers(host)
+    hit = [(i, r) for i, r in enumerate(rules) if matches(r)]
+    for i, r in hit:
+        if explicit(r) and r.get("policy") == "bypass":
+            return False, f"rule {i} names gezin with policy bypass"
+    if len(hit) < 2:
+        return False, f"only {len(hit)} rule(s) match gezin; expected one_factor then deny"
+    (i1, r1), (i2, r2) = hit[:2]
+
+    def same_set(values, expected):
+        return isinstance(values, list) and all(isinstance(v, str) for v in values) and set(values) == expected
+
+    if (set(r1) != {"domain", "policy", "subject", "networks"}
+            or r1["domain"] != [host] or r1["policy"] != "one_factor"
+            or not same_set(r1["subject"], {"group:gezin", "group:admins", "group:users"})
+            or not same_set(r1["networks"], {"private"})):
+        return False, f"first rule matching gezin (#{i1}) must be one_factor for gezin, admins and users on private"
+    if r2 != {"domain": [host], "policy": "deny"}:
+        return False, f"second rule matching gezin (#{i2}) must be a bare deny on that host"
+    for i, r in hit[2:]:
+        if explicit(r):
+            return False, f"extra explicit rule #{i} for gezin"
+    return True, f"rules #{i1} one_factor on private, #{i2} deny, before any wildcard"
+
+
+def check_gezin_authelia_rules() -> list[dict]:
+    target = "security/authelia-configmap"
+    cfg, err = _teamregie_live_cfg()
+    if err:
+        return [{"title": "gezin: Authelia rules could not be checked", "severity": "high", "target": target,
+                 "evidence": err, "remediation": "check cluster-health RBAC / the config layout (tsk-2026-10-23-010, Argus C1)",
+                 "owner_agent": "k8s-engineer"}]
+    ok, why = gezin_rules_verdict(cfg)
+    log(f"argus: gezin authelia rules ok={ok}")
+    if ok:
+        return [{"title": "gezin: Authelia rules one_factor on private then deny", "severity": "info",
+                 "target": target, "evidence": why, "remediation": "none", "owner_agent": "k8s-engineer"}]
+    return [{"title": "gezin: Authelia rules are not one_factor on private then deny",
+             "severity": "high", "target": target, "evidence": why[:400],
+             "remediation": "restore the two gezin rules before *.domain (tsk-2026-10-23-010, Argus C1)",
              "owner_agent": "k8s-engineer"}]
 
 
@@ -1249,6 +1307,7 @@ def scan_checks(workdir: Path) -> list:
         ("ha_tokens", lambda: check_ha_tokens(workdir)),
         ("cursus_gast_access", lambda: check_cursus_gast_access(workdir)),
         ("teamregie_authelia_rules", check_teamregie_authelia_rules),
+        ("gezin_authelia_rules", check_gezin_authelia_rules),
         ("teamregie_forged_header", check_teamregie_forged_header),
         ("strip_session_policy", check_strip_session_policy),
         ("pin_guard_live", lambda: check_pin_guard_live(workdir)),

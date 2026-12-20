@@ -109,3 +109,48 @@ spec:
           annotations:
             summary: "kustomize-controller peaked at {{ $value | humanizePercentage }} of its memory limit"
             description: "Pod {{ $labels.pod }} working set came above 85% of its memory limit in the last 30 minutes. The next reconcile wave may OOMKill it (as on 2026-12-06). Raise the limit or lower --concurrent in the flux-instance patch."
+        # tsk-2026-12-20-501: Flux follows branch `deploy`; flux-deploy-promote (GitHub Actions) moves it. When that
+        # workflow fails, GitHub shows red and nothing else: every cluster deploy stops. The CronJob flux-deploy-lag
+        # (every 10 min, flux-deploy-lag.py) fails its Job when deploy lags main for kubernetes/, infrastructure/ or
+        # .sourceignore for more than 30 min, when the last promote run failed, or when it could not check (GitHub
+        # rate limit, API down). The rule: the newest failed Job is newer than the last success (as
+        # cronjob-failure-team), held 15m so one blip in a 10-minute loop stays quiet.
+        - alert: FluxDeployLag
+          expr: |
+            max by (namespace) (
+              kube_job_created{namespace="observability"}
+              * on (namespace, job_name) group_left ()
+              kube_job_owner{namespace="observability",owner_kind="CronJob",owner_name="flux-deploy-lag"}
+              and on (namespace, job_name) (kube_job_failed{namespace="observability",condition="true"} > 0)
+            )
+            unless on (namespace)
+            (
+              max by (namespace) (kube_cronjob_status_last_successful_time{namespace="observability",cronjob="flux-deploy-lag"})
+              >= on (namespace)
+              max by (namespace) (
+                kube_job_created{namespace="observability"}
+                * on (namespace, job_name) group_left ()
+                kube_job_owner{namespace="observability",owner_kind="CronJob",owner_name="flux-deploy-lag"}
+                and on (namespace, job_name) (kube_job_failed{namespace="observability",condition="true"} > 0)
+              )
+            )
+          for: 15m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+            component: flux-gitops
+          annotations:
+            summary: "Flux deploy branch lags main, the promote workflow failed, or the check could not run"
+            description: "Cluster deploys may have stopped. Read: kubectl -n observability logs job/<newest flux-deploy-lag job>. Then: gh run list --workflow flux-deploy-promote.yaml -R vdhict/vdhinfra; fix or re-run it (workflow_dispatch), or `git push origin main:deploy` as the last resort."
+        - alert: FluxDeployLagCheckStale
+          expr: |
+            time() - max(kube_cronjob_status_last_schedule_time{namespace="observability",cronjob="flux-deploy-lag"}) > 3600
+            or
+            absent(kube_cronjob_status_last_schedule_time{namespace="observability",cronjob="flux-deploy-lag"})
+          for: 10m
+          labels:
+            severity: warning
+            component: flux-gitops
+          annotations:
+            summary: "The flux-deploy-lag check has not run for an hour (or is gone)"
+            description: "Without it a failing promote workflow is invisible. Check: kubectl -n observability get cronjob flux-deploy-lag."

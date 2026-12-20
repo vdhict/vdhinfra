@@ -278,15 +278,24 @@ class TestOpslog(Base):
         tail = [json.loads(x)["event"] for x in self.main_log().splitlines()[-2:]]
         self.assertEqual(tail, ["executed", "validated"])
 
-    def test_same_id_taken_meanwhile_stops(self):
+    def test_same_id_taken_meanwhile_is_renumbered(self):
+        # tsk-2026-12-20-148: two writers allocate the same id; the loser is renumbered before the retry, no stop.
         flag = self.t / "raced"
         script = (f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
                   f"cd '{self.A}' && git pull -q --ff-only && python3 ops/ops change new test.res low --actor "
                   f"security-engineer --summary scan >/dev/null && git commit -qam race && git push -q origin main\nexit 0\n")
         self.hooks(self.C, script)
         p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "mine", env=GENV_A)
-        self.assertEqual(p.returncode, 3, p.stderr)
-        self.assertEqual(self.main_log().count(f'"chg-{TODAY}-001"'), 1)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("RENUMBERED", p.stderr)
+        self.assertIn(f"chg-{TODAY}-002", p.stdout)
+        log = self.main_log()
+        self.assertEqual(log.count(f'"chg-{TODAY}-001"'), 1)   # the winner's line, untouched
+        self.assertEqual(log.count(f'"chg-{TODAY}-002"'), 1)   # ours, renumbered
+        recs = [json.loads(x) for x in log.splitlines()]
+        self.assertEqual([r["actor"] for r in recs if r["chg"].endswith("-002") and r["chg"].startswith("chg-" + TODAY)],
+                         ["infra-ops"])
+        self.assertEqual(len({(r["chg"], r["event"]) for r in recs}), len(recs))
 
 
 GENV_A = {k: v for k, v in GENV.items() if k != "GIT_CONFIG_GLOBAL"}
