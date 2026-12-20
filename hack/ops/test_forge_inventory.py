@@ -145,6 +145,15 @@ class K1Checks(unittest.TestCase):
         rs = [r for r in RULES if r["rule_id"] != 46]
         self.assertEqual(checks(inv.inventory_findings(reg(), DK, rs)), [("K1d", "medium")])
 
+    def test_k1c_wire_held_repo_main_rule_is_allowed_other_rules_are_not(self):
+        r = reg()
+        r["wire_held"] = [{"repo": "VDHICT/wire-repo", "allow_branches": ["main"]}]
+        base = [rule(70, 88, "vdhict/wire-repo", "main", dk=True), rule(71, 88, "vdhict/wire-repo", "**", created=T27)]
+        self.assertEqual(inv.inventory_findings(r, DK, RULES + base), [])
+        bad = [dict(x, deploy_keys=True) if x["rule_id"] == 71 else x for x in base]
+        self.assertEqual(checks(inv.inventory_findings(r, DK, RULES + bad)), [("K1c", "high")])
+        self.assertEqual(checks(inv.inventory_findings(reg(), DK, RULES + base)), [("K1c", "high")])
+
     def test_real_registry_is_clean_against_live_shape(self):
         real = json.loads((ROOT / scan.FORGE_PUSH_REGISTRY).read_text())
         rs = []

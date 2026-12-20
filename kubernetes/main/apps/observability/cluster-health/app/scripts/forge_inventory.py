@@ -14,7 +14,9 @@ Checks:
       and an active entry's deploy_key_id is the row's id.
   K1b each registered public_key_id appears in exactly one deploy_key row site-wide (Forgejo reuses one public_key
       row across repos; the control probe cannot see that).
-  K1c every protection rule with whitelist_deploy_keys on is a registry (repo, allow_branches entry).
+  K1c every protection rule with whitelist_deploy_keys on is a registry (repo, allow_branches entry), or an entry of
+      the registry section "wire_held" (repos whose write key lives with a cluster wire, not on the Mini; K1a, K1b and
+      K1d do not apply to them, only this rule allow-list does).
   K1d on each registry repo, a glob rule created at or after that repo's "**" rule is outranked by "**" (Forgejo
       15.0.9 orders globs by CreatedUnix, oldest first): high when it is stricter than "**", else medium.
       Remedy for humans: delete and re-create "**" after the new rule, then read back the order.
@@ -38,6 +40,10 @@ def _f(check: str, severity: str, target: str, evidence: str, remediation: str) 
 
 def _entries(registry: dict) -> dict:
     return {k["repo"].lower(): k for k in registry.get("keys", [])}
+
+
+def _wire_held(registry: dict) -> dict:
+    return {k["repo"].lower(): k for k in registry.get("wire_held", [])}
 
 
 def _is_active(e: dict) -> bool:
@@ -84,6 +90,9 @@ def rule_findings(registry: dict, rules: list[dict]) -> list[dict]:
             continue
         repo = (r.get("repo") or "").lower()
         e = ents.get(repo)
+        w = _wire_held(registry).get(repo)
+        if w is not None and e is None and r["rule"] in w.get("allow_branches", []):
+            continue
         if e is None or r["rule"] not in e.get("allow_branches", []):
             target = e["repo"] if e else f"repo_id {r.get('repo_id')}"
             out.append(_f("K1c", "high", target,
