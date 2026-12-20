@@ -14,33 +14,122 @@
   "control_repo": "VDHICT/ortho-sync",
   "review_by": "2027-02-11",
   "keys": [
-    {"repo": "VDHICT/cluster-wires", "key_file": "~/.ssh/forge-cluster-wires-push",
-     "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)", "status": "active",
-     "public_key_id": 69, "deploy_key_id": 64, "fingerprint": "SHA256:mjMlUwbTDdb0snAeQB9Ji6TsH9y72/U52D6blmjDwu4",
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/passkey-point", "key_file": "~/.ssh/forge-passkey-point-push",
-     "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/gezin-dashboard", "key_file": "~/.ssh/forge-gezin-dashboard-push",
-     "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/print3d", "key_file": "~/.ssh/forge-print3d-push",
-     "title": "vdhmini01 print3d push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "push-key"},
-    {"repo": "VDHICT/print3d-mini", "key_file": "~/.ssh/forge-print3d-mini-push",
-     "title": "vdhmini01 print3d-mini push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/doc-extract-local", "key_file": "~/.ssh/forge-doc-extract-local-push",
-     "title": "vdhmini01 doc-extract-local push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/secure-access-mobile-app", "key_file": "~/.ssh/forge-secure-access-mobile-app-push",
-     "title": "vdhmini01 secure-access-mobile-app push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "push-key"}
+    {
+      "repo": "VDHICT/cluster-wires",
+      "key_file": "~/.ssh/forge-cluster-wires-push",
+      "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)",
+      "status": "active",
+      "public_key_id": 69,
+      "deploy_key_id": 64,
+      "fingerprint": "SHA256:mjMlUwbTDdb0snAeQB9Ji6TsH9y72/U52D6blmjDwu4",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/passkey-point",
+      "key_file": "~/.ssh/forge-passkey-point-push",
+      "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/gezin-dashboard",
+      "key_file": "~/.ssh/forge-gezin-dashboard-push",
+      "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 105,
+      "deploy_key_id": 99,
+      "fingerprint": "SHA256:5TSPybnr28TI5NTvizGfXj2nfrDU1OfKzf0Sxu9nH74",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/print3d",
+      "key_file": "~/.ssh/forge-print3d-push",
+      "title": "vdhmini01 print3d push (chg-2026-11-13-002 wq-140)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/print3d-mini",
+      "key_file": "~/.ssh/forge-print3d-mini-push",
+      "title": "vdhmini01 print3d-mini push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 106,
+      "deploy_key_id": 100,
+      "fingerprint": "SHA256:wwmrfRFpdAm4546wUZqsO0uAw7HhtWxXfdwP9J8ALNc",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/doc-extract-local",
+      "key_file": "~/.ssh/forge-doc-extract-local-push",
+      "title": "vdhmini01 doc-extract-local push (chg-2026-11-13-002 wq-140)",
+      "status": "active",
+      "public_key_id": 103,
+      "deploy_key_id": 97,
+      "fingerprint": "SHA256:PGXsb3Y6FnpSH8O/l/w0llhuzy88sOsJkdOizVkTqVU",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/secure-access-mobile-app",
+      "key_file": "~/.ssh/forge-secure-access-mobile-app-push",
+      "title": "vdhmini01 secure-access-mobile-app push (chg-2026-11-13-002 wq-140)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/pka-approve",
+      "key_file": "~/.ssh/forge-pka-approve-push",
+      "title": "vdhmini01 pka-approve push (chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 104,
+      "deploy_key_id": 98,
+      "fingerprint": "SHA256:XodCmqZcnNt/LIepmCvdj2wIhp94UG75ftPKDzEqebQ",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/passkey-point-construction-kit",
+      "key_file": "~/.ssh/forge-passkey-point-construction-kit-push",
+      "title": "vdhmini01 passkey-point-construction-kit push (chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 107,
+      "deploy_key_id": 101,
+      "fingerprint": "SHA256:T9yagv9iWwWhhbRsiflBNqe9OzSkaGXpcCcbR+CJN/g",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    }
   ]
 }
