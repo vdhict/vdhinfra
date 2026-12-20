@@ -14,7 +14,6 @@ spec:
       app.kubernetes.io/part-of: family-ai
   dependsOn:
     - name: family-ai-network-policies
-    - name: family-ai-teamtest-hermes
   path: ./kubernetes/main/apps/family-ai/speed-probe/app
   sourceRef:
     kind: GitRepository
