@@ -1,0 +1,31 @@
+---
+# Gezinsdashboard stap D (tsk-2026-10-23-010, code: forge VDHICT/gezin-dashboard tak stap-c-d 89aad2e).
+# LANDT SUSPENDED: spec.suspend true tot (1) image gebouwd en op digest gepind, (2) 1Password-item gezin-dashboard
+# gevuld, (3) Argus-review gedaan. Dan: suspend weg in een eigen commit (de canary-stap), zie app/README-canary.md.
+# Elk object noemt zelf zijn namespace (geen targetNamespace): de ReferenceGrant hoort in security.
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app family-ai-gezin-dashboard
+  namespace: flux-system
+spec:
+  suspend: true
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: family-ai
+  dependsOn:
+    # CNPs eerst, op elk pad (Themis B1), zelfde als gezinsdienst.
+    - name: family-ai-network-policies
+    - name: external-secrets-stores
+    - name: rook-ceph-cluster
+  path: ./kubernetes/main/apps/family-ai/gezin-dashboard/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

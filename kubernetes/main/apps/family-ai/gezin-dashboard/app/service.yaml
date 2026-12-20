@@ -1,0 +1,13 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/service_v1.json
+apiVersion: v1
+kind: Service
+metadata:
+  name: gezin
+  namespace: family-ai
+  labels: {app.kubernetes.io/name: gezin}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: gezin}
+  ports:
+    - {name: http, port: 80, targetPort: 8471, protocol: TCP}

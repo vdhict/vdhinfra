@@ -1,0 +1,18 @@
+---
+# Laat SecurityPolicies in family-ai (alleen die) de Authelia-Service in security noemen.
+# De Flux-Kustomization heeft geen targetNamespace, zodat deze grant in security blijft.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.networking.k8s.io/referencegrant_v1beta1.json
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: family-ai-gezin-to-authelia
+  namespace: security
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: family-ai
+  to:
+    - group: ""
+      kind: Service
+      name: authelia
