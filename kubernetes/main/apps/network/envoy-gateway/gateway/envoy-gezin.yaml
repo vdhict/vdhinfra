@@ -9,16 +9,11 @@
 #   * chat.${SECRET_DOMAIN}  - Open WebUI (HTTPRoute family-ai/open-webui-gezin)
 #   * auth.${SECRET_DOMAIN}  - Authelia portal, needed for the Open WebUI OIDC login redirect
 #                              (HTTPRoute security/authelia-gezin)
-#   * ntfy.${SECRET_DOMAIN}  - self-hosted ntfy for the owner's phone off the LAN (HTTPRoute ntfy/ntfy-gezin,
-#                              chg-2026-12-20-053, tsk-2026-12-20-505). ntfy is private (deny-all, token login),
-#                              the account API is answered 404 by Envoy. Argus: a third fixed-hostname listener,
-#                              one namespace (ntfy); residual: any group:gezin member can reach the TLS endpoint
-#                              (the ACL filters IP:port) but holds no ntfy token.
 # Any other SNI/Host gets no route (404).
 #
 # Invariants (do not relax without Argus):
 #   * own Envoy deployment (EnvoyProxy `envoy` has no mergeGateways);
-#   * exactly THREE listeners, all HTTPS :443 with a fixed hostname; no :80;
+#   * exactly TWO listeners, both HTTPS :443 with a fixed hostname; no :80;
 #   * allowedRoutes per listener: one namespace only (family-ai / security).
 #
 # Addressing: NO spec.addresses (envoy-gateway v1.3.0 copies it to externalIPs, collides with Cilium LB IPAM; see
@@ -72,24 +67,6 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: security
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: ${SECRET_DOMAIN/./-}-production-tls
-    - name: ntfy
-      protocol: HTTPS
-      port: 443
-      hostname: ntfy.${SECRET_DOMAIN}
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: ntfy
         kinds:
           - group: gateway.networking.k8s.io
             kind: HTTPRoute
