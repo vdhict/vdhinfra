@@ -1,0 +1,50 @@
+# tsk-2026-12-20-147: Flux follows the `deploy` branch, not `main`.
+# Why: main takes a commit every 2 to 4 minutes (265 in 24h on 2026-12-20, of which 179 ops(log) and only 40 touch
+# kubernetes/ or infrastructure/). Flux's revision is the commit sha, so every commit, even one that changes only
+# ops/ or docs/, gave all 163 Kustomizations a new revision: a reconcile wave, and a snapshot in the middle of a
+# wave shows dozens "not Ready". A source `ignore` does not help: the sha still changes (measured).
+# This job moves `deploy` to the tip of main only when something Flux renders changed. Rollback: set sync.ref in
+# kubernetes/main/apps/flux-system/flux-instance/app/helmrelease.yaml back to refs/heads/main (or `kubectl patch`
+# the GitRepository flux-system), then delete this workflow.
+name: flux-deploy-promote
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"   # catch-up if a push run was missed
+  workflow_dispatch:
+permissions:
+  contents: write            # only to move refs/heads/deploy; no secrets, no other tokens
+concurrency:
+  group: flux-deploy-promote
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Move deploy to main when Flux-relevant files changed
+        run: |
+          set -eu
+          WATCH="kubernetes infrastructure .sourceignore"
+          head=$(git rev-parse HEAD)
+          if ! git fetch -q origin deploy:refs/remotes/origin/deploy 2>/dev/null; then
+            echo "deploy does not exist: creating it at $head"
+            git push origin "$head:refs/heads/deploy"
+            exit 0
+          fi
+          dep=$(git rev-parse refs/remotes/origin/deploy)
+          [ "$dep" = "$head" ] && { echo "deploy already at main"; exit 0; }
+          if ! git merge-base --is-ancestor "$dep" "$head"; then
+            echo "deploy is not an ancestor of main (history rewritten?): not promoting"; exit 1
+          fi
+          # shellcheck disable=SC2086
+          if git diff --quiet "$dep" "$head" -- $WATCH; then
+            echo "no change in: $WATCH ($(git rev-list --count "$dep..$head") commits skipped)"; exit 0
+          fi
+          echo "promoting $dep -> $head"
+          git push origin "$head:refs/heads/deploy"

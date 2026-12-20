@@ -41,10 +41,13 @@ Installed (Argus B4) by mini/install-waker.sh from a commit on origin/main to
 ~/.local/libexec/vdhwslin01-waker/ (never run from a working tree). launchd calls:
 
   vdhwslin01-waker.py --expect-sha256 <sha of this file> --kubectl </abs/kubectl>
-                      --changes-log </abs/.../ops/changes.jsonl> [--dry-run]
+                      --kubectl-sha256 <sha of that kubectl> --changes-log </abs/.../ops/changes.jsonl> [--dry-run]
 
   --expect-sha256  self-check at start: a mismatch (or a missing pin) refuses to
                    act and writes ONE wake_failed line (reason self_check_failed).
+  --kubectl-sha256 (wq-151, Argus P3) self-check at start: the pinned copy of kubectl (installed by
+                   install-waker.sh next to the waker, official release sha) must still have this sha256;
+                   a mismatch or a missing pin refuses to act, like --expect-sha256.
   --kubectl        absolute path; every call also pins --context admin@vdhinfra (C6) and runs
                    through the self-SSH alias mini-host (inc-2026-12-18-002, tsk-2026-12-18-108):
                    under launchd macOS Local Network Privacy blocks the mise kubectl from the
@@ -260,8 +263,9 @@ def file_sha256(path):
 
 def parse_args(argv):
     a = {"dry": "--dry-run" in argv, "queue_json": "--queue-json" in argv,
-         "expect": None, "kubectl": None, "changes": None}
-    for flag, key in (("--expect-sha256", "expect"), ("--kubectl", "kubectl"), ("--changes-log", "changes")):
+         "expect": None, "kubectl": None, "kubectl_sha": None, "changes": None}
+    for flag, key in (("--expect-sha256", "expect"), ("--kubectl", "kubectl"), ("--kubectl-sha256", "kubectl_sha"),
+                      ("--changes-log", "changes")):
         if flag in argv:
             i = argv.index(flag)
             a[key] = argv[i + 1] if i + 1 < len(argv) else None
@@ -278,6 +282,11 @@ def self_check(args, path):
     k = args["kubectl"] or ""
     if not (os.path.isabs(k) and os.access(k, os.X_OK)):
         return "--kubectl is not an absolute executable path"
+    ks = args.get("kubectl_sha") or ""
+    if not re.fullmatch(r"[0-9a-f]{64}", ks):
+        return "no valid --kubectl-sha256 pin"
+    if file_sha256(k) != ks:
+        return "kubectl sha256 %s != pin %s" % (file_sha256(k)[:16], ks[:16])
     c = args["changes"] or ""
     if not (os.path.isabs(c) and os.path.isfile(c) and c.endswith("/ops/changes.jsonl")):
         return "--changes-log is not an absolute path to an existing ops/changes.jsonl"
@@ -593,8 +602,8 @@ def fill_from_installed(args, path):
             meta = dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
     except OSError:
         meta = {}
-    for key, name in (("expect", "sha256"), ("kubectl", "kubectl"), ("changes", "changes_log")):
-        if not args[key]:
+    for key, name in (("expect", "sha256"), ("kubectl", "kubectl"), ("kubectl_sha", "kubectl_sha256"), ("changes", "changes_log")):
+        if not args.get(key):
             args[key] = meta.get(name)
     return args
 

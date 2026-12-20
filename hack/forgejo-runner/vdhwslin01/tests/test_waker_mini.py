@@ -378,7 +378,7 @@ class QueueGuard(unittest.TestCase):
 
     def _pins(self):
         return ["--expect-sha256", w.file_sha256(spec.origin), "--kubectl", "/bin/sh",
-                "--changes-log", self._changes()]
+                "--kubectl-sha256", w.file_sha256("/bin/sh"), "--changes-log", self._changes()]
 
     def _changes(self):
         d = os.path.join(TMP, "ops"); os.makedirs(d, exist_ok=True)
@@ -399,7 +399,7 @@ class QueueGuard(unittest.TestCase):
         with open(spec.origin, "rb") as a, open(f, "wb") as b:
             b.write(a.read())
         with open(os.path.join(d, "INSTALLED"), "w") as m:
-            m.write("commit=x\nsha256=%s\nkubectl=/bin/sh\nchanges_log=%s\n" % (w.file_sha256(f), self._changes()))
+            m.write("commit=x\nsha256=%s\nkubectl=/bin/sh\nkubectl_sha256=%s\nchanges_log=%s\n" % (w.file_sha256(f), w.file_sha256("/bin/sh"), self._changes()))
         a = w.parse_args(["--queue-json", "--dry-run"])
         buf = _io.StringIO()
         with redirect_stdout(buf):
@@ -540,7 +540,8 @@ class SelfCheck(unittest.TestCase):
     SRC = os.path.join(HERE, "..", "mini", "vdhwslin01-waker.py")
 
     def args(self, **kw):
-        a = {"dry": False, "expect": w.file_sha256(self.SRC), "kubectl": "/usr/bin/true", "changes": fresh_changes()}
+        a = {"dry": False, "expect": w.file_sha256(self.SRC), "kubectl": "/usr/bin/true",
+             "kubectl_sha": w.file_sha256("/usr/bin/true"), "changes": fresh_changes()}
         a.update(kw)
         return a
 
@@ -551,6 +552,28 @@ class SelfCheck(unittest.TestCase):
         self.assertIn("!= pin", w.self_check(self.args(expect="0" * 64), self.SRC))
         self.assertIn("no valid", w.self_check(self.args(expect=None), self.SRC))
         self.assertIn("no valid", w.self_check(self.args(expect="abc"), self.SRC))
+
+    def test_kubectl_pin_missing_wrong_or_replaced_refused(self):
+        # wq-151 P3: the pinned kubectl copy is checked at every start, like the waker itself
+        self.assertIn("no valid --kubectl-sha256", w.self_check(self.args(kubectl_sha=None), self.SRC))
+        self.assertIn("no valid --kubectl-sha256", w.self_check(self.args(kubectl_sha="abc"), self.SRC))
+        self.assertIn("kubectl sha256", w.self_check(self.args(kubectl_sha="0" * 64), self.SRC))
+        fake = os.path.join(tempfile.mkdtemp(dir=TMP), "kubectl")
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(fake, 0o555)
+        pin = w.file_sha256(fake)
+        self.assertIsNone(w.self_check(self.args(kubectl=fake, kubectl_sha=pin), self.SRC))
+        os.chmod(fake, 0o755)
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")           # replaced after install
+        os.chmod(fake, 0o555)
+        self.assertIn("kubectl sha256", w.self_check(self.args(kubectl=fake, kubectl_sha=pin), self.SRC))
+
+    def test_parse_args_reads_the_kubectl_pin(self):
+        a = w.parse_args(["--kubectl-sha256", "a" * 64, "--kubectl", "/x"])
+        self.assertEqual((a["kubectl_sha"], a["kubectl"]), ("a" * 64, "/x"))
+        self.assertIsNone(w.parse_args([])["kubectl_sha"])
 
     def test_relative_kubectl_refused(self):
         self.assertIn("--kubectl", w.self_check(self.args(kubectl="kubectl"), self.SRC))
