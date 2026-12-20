@@ -1,0 +1,12 @@
+---
+# Throwaway namespace for the Silo canary (tsk-2026-12-20-121, step 2).
+# Rollback = delete the apps/minio-canary directory from git; cluster-apps
+# prunes it (no prune:disabled label on purpose). No production data, no
+# production secrets, no LoadBalancer, no ingress.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: minio-canary
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

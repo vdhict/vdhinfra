@@ -1,0 +1,240 @@
+---
+# Silo canary on a small FRESH MinIO RELEASE.2024-09-09 datadir
+# (tsk-2026-12-20-121 step 2; a 60 GB copy via Flux was not practical).
+# Phase 1 (job canary-seed): MinIO 2024-09-09 writes objects, plain and SSE-S3
+# (static key via MINIO_KMS_SECRET_KEY), then stops.
+# Phase 2 (job canary-silo): Silo opens the SAME datadir with the same env,
+# compares every object by md5, checks KMS status, ciphertext on disk, writes
+# new SSE objects, prints "CANARY-RESULT" lines in the verify container log.
+# Throwaway credentials and KMS key below protect nothing.
+# Read: kubectl -n minio-canary logs job/canary-silo -c verify
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: canary-env
+  namespace: minio-canary
+data:
+  MINIO_ROOT_USER: canaryroot
+  MINIO_ROOT_PASSWORD: canary-throwaway-password-0001
+  MINIO_KMS_SECRET_KEY: "canary-key:iprdCT57bIpYDiHN1Jxmv+u7yQhhw7jkQQRzzlfZHbA="
+  MINIO_UPDATE: "off"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: canary-data
+  namespace: minio-canary
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: canary-scripts
+  namespace: minio-canary
+data:
+  seed.sh: |
+    #!/usr/bin/env bash
+    set -u
+    export MC_CONFIG_DIR=/tmp/mc
+    until mc alias set s http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do sleep 2; done
+    mc admin info s 2>&1 | head -5
+    mc mb s/plain s/enc s/meta
+    mc encrypt set sse-s3 s/enc
+    mkdir -p /tmp/m
+    echo "CANARY-PLAINTEXT-MARKER-explicit" > /tmp/m/explicit.txt
+    for b in plain enc; do
+      echo "CANARY-PLAINTEXT-MARKER-$b" | mc pipe s/$b/small.txt
+      head -c 6291456 /dev/urandom | mc pipe s/$b/big.bin
+    done
+    mc cp --enc-s3 s/plain /tmp/m/explicit.txt s/plain/explicit-sse.txt 2>&1 || echo explicit-sse-put-failed
+    : > /tmp/m/manifest.txt
+    for o in plain/small.txt plain/big.bin enc/small.txt enc/big.bin; do
+      echo "$o $(mc cat s/$o | md5sum | cut -d' ' -f1)" >> /tmp/m/manifest.txt
+    done
+    mc stat s/enc/small.txt | grep -i -E 'encrypt|sse' || echo "no-encryption-line-in-stat"
+    mc admin kms key status s 2>&1 | head -5
+    cat /tmp/m/manifest.txt
+    mc cp /tmp/m/manifest.txt s/meta/manifest.txt
+    echo "SEED-DONE"
+    mc admin service stop s || true
+    sleep 5
+  verify.sh: |
+    #!/usr/bin/env bash
+    set -u
+    export MC_CONFIG_DIR=/tmp/mc
+    R() { echo "CANARY-RESULT $*"; }
+    until mc alias set s http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do sleep 2; done
+    R "server-up"
+    mc admin info s 2>&1 | head -8
+    mc ls s && R "list-buckets=ok" || R "list-buckets=FAIL"
+    mc cat s/meta/manifest.txt > /tmp/manifest.txt && R "manifest-read=ok" || R "manifest-read=FAIL"
+    bad=0
+    while read -r o sum; do
+      now=$(mc cat s/$o 2>/dev/null | md5sum | cut -d' ' -f1)
+      if [ "$now" = "$sum" ]; then R "read $o=match"; else R "read $o=MISMATCH"; bad=1; fi
+    done < /tmp/manifest.txt
+    R "all-old-objects-readable-and-identical=$([ $bad = 0 ] && echo yes || echo NO)"
+    mc stat s/enc/small.txt | grep -i -E 'encrypt|sse' || R "stat-enc-no-encryption-line"
+    mc admin kms key status s 2>&1 | head -5
+    mc admin kms key status s >/dev/null 2>&1 && R "kms-key-status=ok" || R "kms-key-status=FAIL"
+    echo "CANARY-PLAINTEXT-MARKER-new" | mc pipe s/enc/new-after-silo.txt && R "write-sse-after-switch=ok" || R "write-sse-after-switch=FAIL"
+    [ "$(mc cat s/enc/new-after-silo.txt)" = "CANARY-PLAINTEXT-MARKER-new" ] && R "roundtrip-new-sse=ok" || R "roundtrip-new-sse=FAIL"
+    echo "CANARY-PLAINTEXT-MARKER-plainnew" | mc pipe s/plain/new-after-silo.txt && R "write-plain-after-switch=ok" || R "write-plain-after-switch=FAIL"
+    # ciphertext on disk: plain bucket holds the marker in clear, enc bucket must not
+    pc=$(grep -rl "CANARY-PLAINTEXT-MARKER-plain" /data/plain 2>/dev/null | wc -l)
+    ec=$(grep -rl "CANARY-PLAINTEXT-MARKER-enc" /data/enc 2>/dev/null | wc -l)
+    en=$(grep -rl "CANARY-PLAINTEXT-MARKER-new" /data/enc 2>/dev/null | wc -l)
+    R "disk-clear-files-in-plain=$pc (expect >=1)"
+    R "disk-clear-files-for-old-sse-objects-in-enc=$ec (expect 0)"
+    R "disk-clear-files-for-new-sse-object-in-enc=$en (expect 0)"
+    R "enc-object-count=$(mc ls -r s/enc | wc -l)"
+    R "verify-done"
+    mc admin service stop s || true
+    sleep 5
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: canary-seed
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: canary-seed
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: canary-data}
+        - name: scripts
+          configMap: {name: canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+      containers:
+        - name: minio-old
+          # renovate: datasource=docker depName=quay.io/minio/minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+        - name: seed
+          # renovate: datasource=docker depName=quay.io/minio/mc
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "/scripts/seed.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-mc, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: canary-silo
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: canary-silo
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: canary-data}
+        - name: scripts
+          configMap: {name: canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+      initContainers:
+        - name: wait-for-seed
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "until [ -e /data/meta/manifest.txt ]; do sleep 3; done; sleep 30; echo seed-marker-seen"]
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: silo
+          # renovate: datasource=docker depName=pgsty/silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          args: ["silo", "server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+        - name: verify
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "/scripts/verify.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: tmp-mc, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
