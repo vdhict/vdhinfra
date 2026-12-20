@@ -14,6 +14,7 @@ BRANCH=mack/tsk-991-geheugen-hook
 MAIN=$HOME/Code/homelab-migration/vdhinfra
 W=$HOME/.team-work/2026-12-20-tsk991/rollout-wt
 OPS=$HOME/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh
+cd "$MAIN" || exit 2   # mise shims (kubectl, flux, sops) resolve their versions from this repo's .mise.toml
 # phase commits of the branch, oldest first: [plugin+tooling] [phase1] [phase2] [phase3]
 # (found by subject; phase 3 merges the branch tip, so later fix commits on the branch land with it)
 COMMIT_P1=${COMMIT_P1:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='geheugen plugin in the two team test profiles' -1)}
