@@ -12,7 +12,7 @@ kind: CronJob
 metadata:
   name: ha-twin-export
 spec:
-  schedule: "30 3 * * *"
+  schedule: "30 9 * * *"  # 09:30: buiten de Talos-vensters 01:00-08:00 (Larry 20-12)
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
