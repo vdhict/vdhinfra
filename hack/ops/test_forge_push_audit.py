@@ -71,6 +71,26 @@ class ForgePushAudit(unittest.TestCase):
                    hook(16, "pre", "VDHICT/cluster-wires"), hook(17, "post", "VDHICT/cluster-wires")]
         self.assertEqual(len(sev(audit(entries), "high")), 1)
 
+    def test_l4_file_order_differs_from_time_order_is_clean(self):
+        # late-appended lines sit after later ones: the nearest line wins, not the first in file order
+        w = "VDHICT/cluster-wires"
+        entries = []
+        for t in (0, 500, 1000):
+            entries += [serv(t, 31, w), hook(t + 1, "pre", w), hook(t + 2, "post", w)]
+        self.assertEqual(audit(entries, [l4(1000), l4(500), l4(0)]), [])
+
+    def test_nearest_does_not_strand_a_neighbour_push(self):
+        w = "VDHICT/cluster-wires"
+        entries = []
+        for t in (1000, 1895):
+            entries += [serv(t, 31, w), hook(t + 1, "pre", w), hook(t + 2, "post", w)]
+        self.assertEqual(audit(entries, [l4(990), l4(999)]), [])
+
+    def test_duplicated_l4_line_is_not_medium(self):
+        w = "VDHICT/cluster-wires"
+        f = audit([serv(0, 31, w), hook(1, "pre", w), hook(2, "post", w)], [l4(0), l4(0)])
+        self.assertEqual(f, [])
+
     def test_push_with_l4_line_is_clean(self):
         f = audit([serv(0, 31, "VDHICT/cluster-wires"), hook(1, "pre", "VDHICT/cluster-wires"),
                    hook(2, "post", "VDHICT/cluster-wires")], [l4(30)])
