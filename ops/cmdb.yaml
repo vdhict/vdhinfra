@@ -534,6 +534,54 @@ components:
     description: /config/packages/witgoed_goedkoopste_start.yaml, washer and dryer start at the cheapest quarter when Smart Control is on, LocalThings only (chg-2026-11-30-005, chg-2026-12-16-024).
     depends_on: [ha.pod]
     sensitive: false
+  ha.automation.ochtend_keuken_routine:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id 1742276544597 in /config/automations.yaml, alias 'Ochtend Keuken Routine' (measured 2026-12-21)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.adaptieve_verlichting_begane_grond:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id 1753005600006 in /config/automations.yaml, alias 'Adaptieve Verlichting Begane Grond' (measured 2026-12-21)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.keuken_adaptief_dag:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id keuken_adaptief_dag in /config/automations.yaml, alias 'Keuken Adaptief (dag)' (measured 2026-12-21)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.keuken_nachtlamp:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id keuken_nachtlamp in /config/automations.yaml, alias 'Keuken Nachtlamp' (measured 2026-12-21)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.woonkamer_avond_uit:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id woonkamer_avond_uit in /config/automations.yaml, alias 'Woonkamer Avond - Uit bij afwezigheid' (measured 2026-12-21)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.woonlaag_nachtelijke_uit:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id (line 2927) in /config/automations.yaml, alias 'Woonlaag - Nachtelijke uit' (measured 2026-12-21). Lights off at night; stands for the last-light-off function."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.alertmanager_critical_notify:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id alertmanager_critical_notify in /config/automations.yaml, alias 'Alertmanager: Critical Alert Notification' (measured 2026-12-21). Pushes critical Alertmanager alerts to the phone via ntfy."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
+  ha.automation.vloerverwarmingspomp:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id 1744728869124 in /config/automations.yaml, alias 'Vloerverwarmingspomp Beheer' (measured 2026-12-21). Companion automation: Vloerverwarmingspomp Watchdog (1756500000001)."
+    depends_on: [ha.config.automations_yaml]
+    sensitive: false
   ha.config.lovelace_keuken:
     type: ha-config-file
     owner_agent: ha-engineer
@@ -775,6 +823,18 @@ components:
     sla_tier: family-important
     location: "Main Equipment Room"
     physical_link_to: []
+  hw.stroomblok.trapkast:
+    type: physical-device
+    owner_agent: ha-engineer
+    description: "Six-socket power strip with buttons in the stair cupboard (trapkast); socket 6 feeds the floor-heating pump and is default-on after a power cut. Reported in the recovery guide H10 (Atlas), not measured: no sensor reads it."
+    depends_on: [net.udm]
+    sensitive: false
+  host.mac-aiops-agents:
+    type: physical-host
+    owner_agent: infra-ops
+    description: "launchd agents com.vdhict.aiops-mac-agent and the aiops node exporters on the Mac hosts (plists in ~/Library/LaunchAgents, measured 2026-12-21 on vdhmini01); the agent sends LOST messages to ntfy.sh."
+    depends_on: [hw.mac.mini, hw.mac.studio]
+    sensitive: false
   hw.mac.studio:
     type: physical-host
     owner_agent: infra-ops
