@@ -14,7 +14,7 @@ lines to main. Called through hack/ops/opslog.sh. Argus conditions (argus-opslog
   C5  offline: event lines without a new id are committed locally (the commit is the queue) and pushed by the
       next run; `change new` / `incident new` still need a fetch first (ops/ops _sync_guard).
 Subcommands: drain-spool, flush (push queued commits).
-Exit codes: 0 ok/queued, 2 setup, 3 id taken on main, 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
+Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renumbered), 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
   C6  push credential: the plain push (keychain / credential helper) is tried first; when it fails for lack of a
       usable credential (no keychain in an ssh/launchd/cron context) the push is retried once with a short-lived
       GitHub App installation token minted in memory (same route as hack/ops/gh-app-push.sh, via
@@ -112,10 +112,31 @@ def rebuild(run=None):
         queued[f] = own[f][:len(own[f]) - len(run[f])]
     base_ids = set().union(*(ids(show(base, f)) for f in LOGS))
     new_ids = set().union(*(ids(own[f]) for f in LOGS)) - base_ids
-    taken = sorted(i for i in new_ids if i in set().union(*(ids(main[f]) for f in LOGS)))
+    main_ids = set().union(*(ids(main[f]) for f in LOGS))
+    created = set()   # ids this side allocated (first own line is a creation event); event-only lines on others stay
+    for f in LOGS:
+        for ln in own[f].splitlines():
+            if ln.strip():
+                e = json.loads(ln)
+                if e.get("event") in ("requested", "opened"):
+                    created.add(e.get("chg") or e.get("inc"))
+    taken = sorted(i for i in new_ids if i in main_ids and i in created)
     if taken:
-        stop(3, f"id(s) {' '.join(taken)} were taken on main meanwhile; run "
-                f"'git -C {WT} reset --hard origin/main' and redo the ops/ops call")
+        # tsk-2026-12-20-148: another writer got the same number first. Renumber this side's new ids on top of
+        # main (next free per prefix and day, over main + own) instead of stopping; nothing on main is touched.
+        used = main_ids | new_ids
+        for old in taken:
+            pre = old.rpartition("-")[0]
+            n = max([int(i.rpartition("-")[2]) for i in used if i.rpartition("-")[0] == pre] or [0])
+            newid = f"{pre}-{n + 1:03d}"
+            used.add(newid)
+            for part in (queued, run):
+                for f in LOGS:
+                    part[f] = part[f].replace(f'"{old}"', f'"{newid}"')
+            RUN_MSG[0] = RUN_MSG[0].replace(old, newid)
+            msg = f"opslog: id {old} was taken on main meanwhile; RENUMBERED to {newid} (use {newid}, not {old})"
+            sys.stderr.write(msg + "\n")
+            print(msg)
     git("checkout", "-q", "--detach", "refs/remotes/origin/main")
     for part, msg in ((queued, "ops(log): queued lines (opslog rebuild)"), (run, None)):
         if not any(part.values()):
