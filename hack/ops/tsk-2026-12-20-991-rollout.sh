@@ -15,8 +15,9 @@ MAIN=$HOME/Code/homelab-migration/vdhinfra
 W=$HOME/.team-work/2026-12-20-tsk991/rollout-wt
 OPS=$HOME/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh
 # phase commits of the branch, oldest first: [plugin+tooling] [phase1] [phase2] [phase3]
-COMMIT_P1=${COMMIT_P1:-$(git -C "$MAIN" rev-parse "$BRANCH~2")}
-COMMIT_P2=${COMMIT_P2:-$(git -C "$MAIN" rev-parse "$BRANCH~1")}
+# (found by subject; phase 3 merges the branch tip, so later fix commits on the branch land with it)
+COMMIT_P1=${COMMIT_P1:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='geheugen plugin in the two team test profiles' -1)}
+COMMIT_P2=${COMMIT_P2:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='geheugen plugin in profiel-4 canary' -1)}
 COMMIT_P3=${COMMIT_P3:-$(git -C "$MAIN" rev-parse "$BRANCH")}
 STATE=$HOME/.team-work/2026-12-20-tsk991
 case "$PHASE" in
@@ -97,16 +98,26 @@ rollback() {
 
 preflight
 say "== $PHASE merge of $COMMIT"
-git -C "$MAIN" fetch -q origin
-git -C "$MAIN" worktree remove --force "$W" 2>/dev/null; git -C "$MAIN" worktree add -q --detach "$W" origin/main || { say "worktree failed"; exit 2; }
-git -C "$W" merge --no-ff -q -m "Merge geheugen plugin $PHASE (tsk-2026-12-20-991)" "$COMMIT" || { say "merge failed"; git -C "$W" merge --abort; exit 2; }
-MERGE=$(git -C "$W" rev-parse HEAD)
+prepare_merge() {
+  git -C "$MAIN" fetch -q origin
+  git -C "$MAIN" worktree remove --force "$W" 2>/dev/null; rm -rf "$W"
+  git -C "$MAIN" worktree add -q --detach "$W" origin/main || return 1
+  git -C "$W" merge --no-ff -q -m "Merge geheugen plugin $PHASE (tsk-2026-12-20-991)" "$COMMIT" || { git -C "$W" merge --abort 2>/dev/null; return 1; }
+}
+prepare_merge || { say "merge failed"; exit 2; }
 git -C "$W" diff --stat origin/main HEAD | tail -1
-if [ "$DRY" = "--dry-run" ]; then say "dry run: stop before the push (merge $MERGE stays local)"; MERGE=""; exit 0; fi
-"$OPS" change new family-ai-hermes low --actor infra-ops --summary "geheugen plugin $PHASE ($PROFILES), tsk-2026-12-20-991" 2>&1 | tail -1
-"$MAIN/hack/ops/gh-app-push.sh" "$W" push origin HEAD:refs/heads/main || fail "push main"
-for i in $(seq 1 24); do [ "$(git -C "$W" ls-remote origin deploy | cut -c1-40)" = "$MERGE" ] && break; sleep 10; done
-[ "$(git -C "$W" ls-remote origin deploy | cut -c1-40)" = "$MERGE" ] || { say "deploy lags, pushing by hand"; "$MAIN/hack/ops/gh-app-push.sh" "$W" push origin "$MERGE:refs/heads/deploy" || fail "push deploy"; }
+if [ "$DRY" = "--dry-run" ]; then say "dry run: stop before the push (merge $(git -C "$W" rev-parse HEAD) stays local)"; exit 0; fi
+"$OPS" change new family-ai-hermes low --actor infra-ops --summary "geheugen plugin $PHASE ($PROFILES), tsk-2026-12-20-991" 2>&1 | grep -v "mise WARN" | tail -1
+pushed=0
+for try in 1 2 3; do
+  if "$MAIN/hack/ops/gh-app-push.sh" "$W" push origin HEAD:refs/heads/main >/dev/null 2>&1; then pushed=1; break; fi
+  say "push of main rejected (main moved), merging again ($try)"; prepare_merge || { say "re-merge failed"; exit 2; }
+done
+[ "$pushed" = 1 ] || { say "FAIL: could not push main"; exit 2; }
+MERGE=$(git -C "$W" rev-parse HEAD)
+deploy_has_merge() { git -C "$W" fetch -q origin deploy 2>/dev/null && git -C "$W" merge-base --is-ancestor "$MERGE" FETCH_HEAD; }
+for i in $(seq 1 24); do deploy_has_merge && break; sleep 10; done
+deploy_has_merge || { say "deploy lags, pushing by hand"; "$MAIN/hack/ops/gh-app-push.sh" "$W" push origin "$MERGE:refs/heads/deploy" >/dev/null 2>&1; deploy_has_merge || fail "deploy does not hold the merge"; }
 flux reconcile source git flux-system -n flux-system >/dev/null 2>&1; flux reconcile ks $KS -n flux-system >/dev/null 2>&1
 sleep 20
 wait_roll || fail "rollout did not finish in 7 minutes"
