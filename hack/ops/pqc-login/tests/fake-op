@@ -1,0 +1,9 @@
+#!/bin/bash
+echo "op $*" | sed -E 's/--account [^ ]+//' >> "$FAKE_LOG"
+case "$1 $2 $3" in
+  "whoami "*) exit 0;;
+  "connect server create") echo '{"deviceUuid":"x"}' > 1password-credentials.json;;
+  "connect token create") echo "eyJfake.token.$RANDOM";;
+  "item get "*) echo '{"title":"t","fields":[{"id":"username","value":"u"},{"id":"credential","label":"credential","value":"OLD"}]}';;
+  "item edit "*) python3 -c "import json;d=json.load(open('$(echo "$@" | sed -E 's/.*--template ([^ ]+).*/\1/')'));print('edit-readback credential=',[f['value'][:6] for f in d['fields'] if f['id']=='credential'],file=__import__('sys').stderr)" 2>>"$FAKE_LOG";;
+esac

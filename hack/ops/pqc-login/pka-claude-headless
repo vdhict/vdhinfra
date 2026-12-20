@@ -1,0 +1,11 @@
+#!/bin/sh
+# pka-claude-headless: run claude with the long-lived OAuth token (claude setup-token) for UNATTENDED `claude -p` jobs.
+# Remote Control (the interactive Larry session) cannot use this token; that session keeps the normal login.
+# No token file = plain claude (the keychain login), so removing the file is the rollback.
+F="${PKA_CLAUDE_TOKEN_FILE:-$HOME/.config/pka-claude/oauth-token}"
+REAL="${PKA_CLAUDE_REAL:-$HOME/.local/bin/claude}"
+if [ -r "$F" ] && [ -s "$F" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$F")"
+  export CLAUDE_CODE_OAUTH_TOKEN
+fi
+exec "$REAL" "$@"
