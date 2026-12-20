@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# HA twin nightly reseed (card tsk-2026-12-19-109, step 4/5 remainder). Chains seed-fetch, scale-down, seed-load,
+# scale-up after the ha-twin-export CronJob. Needs the export Secrets' sibling ha-twin-seed-reader (c1-bootstrap.sh)
+# and the CNP from ha-twin-network-policies, so the pod never runs without its own egress rule.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app ha-twin-reseed
+  namespace: flux-system
+spec:
+  targetNamespace: ha-twin
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: ha-twin
+  dependsOn:
+    - name: ha-twin-network-policies
+    - name: ha-twin-export
+  path: ./kubernetes/main/apps/ha-twin/reseed/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

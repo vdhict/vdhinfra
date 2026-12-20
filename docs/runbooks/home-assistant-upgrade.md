@@ -3,6 +3,14 @@
 Source: inc-2026-11-22-001 (chg-2026-11-22-001). HA was down for about 13 minutes after an image-only rollback,
 and the wait loop did not notice because it watched pod Ready.
 
+## Twin first (tsk-2026-12-19-109)
+
+A new HA image is never bumped on live by Renovate. Renovate bumps the twin (`kubernetes/main/apps/ha-twin/ha-twin`,
+2 days after the release). The twin must run it for the soak (24 h), `hack/ha-twin/twin-check.sh` must pass, and then
+`hack/ha-twin/promote.sh --commit` (on a branch, never main) rewrites the live image pin to the exact twin
+`tag@sha256`. It prints which `.storage` versions moved on the twin: that decides the rollback route below. The alert
+`HaTwinAheadOfLive` fires when live lags the twin by more than 3 days. Then continue with the steps below.
+
 ## Before
 
 1. Snapshot: a VolumeSnapshot of the HA config PVC, plus copies of `.storage/core.config_entries`,
@@ -14,7 +22,7 @@ and the wait loop did not notice because it watched pod Ready.
 
 ## Roll out
 
-- Bump the tag and digest in `kubernetes/main/apps/home-automation/home-assistant/app/helmrelease.yaml` on main.
+- Merge the promotion change (the tag and digest in `kubernetes/main/apps/home-automation/home-assistant/app/helmrelease.yaml`, written by `promote.sh`).
 - **Wait loop on the HTTP response, never only on pod Ready.** The pod stays Ready while HA's http component is
   not loaded. The gate:
 

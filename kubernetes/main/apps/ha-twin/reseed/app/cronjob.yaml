@@ -1,0 +1,119 @@
+---
+# Nightly reseed of the twin (design section 2 last paragraph, step 5). Runs after ha-twin-export (09:30, up to 25 min).
+# Flow in ONE pod, in order (initContainers run one by one; each holds only what it needs):
+#   fetch  seed-reader key        latest.tar -> /work           (MinIO 9000 only)
+#   stop   kube API, own SA       suspend HelmRelease, scale 0, wait for the pod to be gone
+#   load   the twin PVC           tar xf into /config           (always exits 0, result in /work/status)
+#   start  kube API, own SA       scale 1, resume HelmRelease, record seed age, wait Available (red Job if load failed)
+# The pod must share the node of the twin pod: the config PVC is ReadWriteOnce, so the second mount on the same node is
+# the only one that can start while the twin still runs (podAffinity). With the twin already at 0 the pod stays Pending
+# and the Job fails by its deadline, leaving everything as it was.
+# Live HA is never contacted (no route, no RBAC in home-automation). Baseline refresh is NOT done here: it needs the
+# twin admin password, which exists only on the Mini. twin-apply.sh refreshes the baseline on the clean twin before it
+# applies a change (hack/ha-twin/twin-check.sh --baseline-only).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ha-twin-reseed
+spec:
+  schedule: "15 10 * * *"  # 10:15: after the 09:30 export (limit 25 min), outside the Talos windows 01:00-08:00
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1200
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ha-twin-reseed
+        spec:
+          restartPolicy: Never
+          serviceAccountName: ha-twin-reseed
+          automountServiceAccountToken: true
+          enableServiceLinks: false
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 568
+            runAsGroup: 568
+            fsGroup: 568
+            seccompProfile: {type: RuntimeDefault}
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ha-twin
+          volumes:
+            - name: scripts
+              configMap: {name: ha-twin-reseed-scripts, defaultMode: 0555}
+            - name: work
+              emptyDir: {sizeLimit: 1Gi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+            - name: config
+              persistentVolumeClaim: {claimName: ha-twin-config}
+          initContainers:
+            - name: fetch
+              image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+              command: ["/bin/bash", "/scripts/fetch.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+                - {name: R_AK, valueFrom: {secretKeyRef: {name: ha-twin-seed-reader, key: R_ACCESS_KEY}}}
+                - {name: R_SK, valueFrom: {secretKeyRef: {name: ha-twin-seed-reader, key: R_SECRET_KEY}}}
+              volumeMounts: &mounts
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+              securityContext: &csc
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+            - name: stop
+              image: docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246
+              command: ["/bin/bash", "/scripts/stop.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+              volumeMounts: *mounts
+              securityContext: *csc
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+            - name: load
+              # the volsync image carries tar and bash and is already pinned for the export job (no second image to track)
+              image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+              command: ["/bin/bash", "/scripts/load.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+                - {name: config, mountPath: /config}
+              securityContext: *csc
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi}
+          containers:
+            - name: start
+              image: docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246
+              command: ["/bin/bash", "/scripts/start.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+              volumeMounts: *mounts
+              securityContext: *csc
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}

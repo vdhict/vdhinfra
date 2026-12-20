@@ -1,0 +1,51 @@
+---
+# promtool unit tests for PrometheusRule ha-twin-promotion (design step 7). Not deployed; outside kubernetes/.
+# Run from a scratch dir (annotations stripped):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/ha-twin/reseed/app/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/ha-twin-promotion.test.yaml . && promtool test rules ha-twin-promotion.test.yaml
+# Series step 1h. Hour N = N*3600 seconds.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1h
+
+tests:
+  # T1 twin on :new from hour 0, live on :old the whole time -> pending until 72h, FIRING at 73h and later.
+  - interval: 1h
+    input_series:
+      - series: 'kube_pod_container_info{namespace="ha-twin",pod="ha-twin-abc",container="app",image_spec="ghcr.io/x/ha:2026.12.3@sha256:aaa"}'
+        values: '1x120'
+      - series: 'kube_pod_container_info{namespace="home-automation",pod="home-assistant-xyz",container="app",image_spec="ghcr.io/x/ha:2026.12.2@sha256:bbb"}'
+        values: '1x120'
+    alert_rule_test:
+      - {eval_time: 60h, alertname: HaTwinAheadOfLive, exp_alerts: []}
+      - eval_time: 73h
+        alertname: HaTwinAheadOfLive
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: ha-twin
+              namespace: ha-twin
+              pod: ha-twin-abc
+              container: app
+              image_spec: "ghcr.io/x/ha:2026.12.3@sha256:aaa"
+  # T2 same image string (tag and digest) on both -> silent for the whole run.
+  - interval: 1h
+    input_series:
+      - series: 'kube_pod_container_info{namespace="ha-twin",pod="ha-twin-abc",container="app",image_spec="ghcr.io/x/ha:2026.12.2@sha256:bbb"}'
+        values: '1x120'
+      - series: 'kube_pod_container_info{namespace="home-automation",pod="home-assistant-xyz",container="app",image_spec="ghcr.io/x/ha:2026.12.2@sha256:bbb"}'
+        values: '1x120'
+    alert_rule_test:
+      - {eval_time: 100h, alertname: HaTwinAheadOfLive, exp_alerts: []}
+  # T3 live gets promoted at hour 48 (live pod now on :new) -> the alert never reaches 72h of pending.
+  - interval: 1h
+    input_series:
+      - series: 'kube_pod_container_info{namespace="ha-twin",pod="ha-twin-abc",container="app",image_spec="ghcr.io/x/ha:2026.12.3@sha256:aaa"}'
+        values: '1x120'
+      - series: 'kube_pod_container_info{namespace="home-automation",pod="home-assistant-xyz",container="app",image_spec="ghcr.io/x/ha:2026.12.2@sha256:bbb"}'
+        values: '1x47 _x73'
+      - series: 'kube_pod_container_info{namespace="home-automation",pod="home-assistant-uvw",container="app",image_spec="ghcr.io/x/ha:2026.12.3@sha256:aaa"}'
+        values: '_x48 1x72'
+    alert_rule_test:
+      - {eval_time: 100h, alertname: HaTwinAheadOfLive, exp_alerts: []}
