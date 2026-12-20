@@ -5,7 +5,7 @@ key exchange, so the path has no asymmetric crypto to break; the protection rest
 
 ## Where the key lives
 
-- Secret `kube-system/cilium-ipsec-keys`, key `keys`, one line: `<id>+ rfc4106(gcm(aes)) <72 hex> 256`.
+- Secret `kube-system/cilium-ipsec-keys`, key `keys`, one line: `<id>+ rfc4106(gcm(aes)) <72 hex> 128` (last field is the ICV length; 256 is refused by the kernel).
   The `+` after the id forces per-tunnel keys. `id` is 1 to 15, wraps 15 to 1.
 - Never in git (this repo is public and SOPS here is still X25519 until the age1pq track lands, tsk-2026-12-03-977).
 - PQ-encrypted copy for disaster recovery: `~/Code/homelab-migration/config/cilium-ipsec-keys.age` on the Mini
@@ -21,7 +21,7 @@ Do not rotate during a Cilium or Talos upgrade (all nodes must run the same Cili
 umask 077; T=$(mktemp -d)
 OLD=$(kubectl -n kube-system get secret cilium-ipsec-keys -o jsonpath='{.data.keys}' | base64 -d | awk '{print $1}' | tr -d '+')
 NEW=$(( OLD % 15 + 1 ))
-printf '%s+ rfc4106(gcm(aes)) %s 256' "$NEW" "$(openssl rand -hex 36)" > $T/keys
+printf '%s+ rfc4106(gcm(aes)) %s 128' "$NEW" "$(openssl rand -hex 36)" > $T/keys
 kubectl -n kube-system create secret generic cilium-ipsec-keys --from-file=keys=$T/keys --dry-run=client -o yaml | kubectl apply -f -
 age -r "$(age-keygen -y ~/Code/homelab-migration/config/age-pq.key)" -o ~/Code/homelab-migration/config/cilium-ipsec-keys.age $T/keys
 rm -rf $T
