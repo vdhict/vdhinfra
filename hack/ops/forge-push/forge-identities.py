@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Forge identities for the Mini (chg-2026-12-20-035, Heph, Argus look). Nothing secret is printed.
 
-Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | rollback-<name>
+Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | enable-pulls | rollback-<name>
   escrow-read  restricted user pka-escrow-read: team escrow-read (read, code unit only, includes ALL repos) in
                VDHICT and mypka, plus read collaborator on mypka-bot/passkey-point-dotnet; its own ed25519 key in
                ~/.ssh/forge-escrow-read (0600). Sees every repo, can write none.
@@ -12,6 +12,9 @@ Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identi
   escrow-api-token  read-only API token for pka-escrow-read (read:repository, read:organization) in
                ~/.config/pka-forge/escrow-token (0600): the nightly escrow job lists the repos it can see with it
                (tsk-2026-09-15-012; the 036 in the token name is a label slip, no change of that id). Refuses when the file exists. Rollback: delete the token row, remove the file.
+  enable-pulls  turn the pull-request unit on for the registry repos that have it off (the forge-pr flow needs it;
+               6 of 9 had it off, 2026-12-20, tsk-2026-09-15-012). Evidence: the before state per repo.
+               Rollback: PATCH has_pull_requests=false on the repos listed in the evidence file.
 Dry run (no --execute) only reads. Needs the forge-pg and forgejo pod via kubectl (hack/ops/lib/forge_admin_token).
 """
 import json, os, pathlib, subprocess, sys
@@ -140,7 +143,29 @@ def escrow_api_token(ex):
     print("token %s stored (mode 600) at %s" % (name, target))
 
 
+def enable_pulls(ex):
+    """Pull requests on for every registry repo that has them off. Branch protection is untouched."""
+    todo = []
+    with fat.temp_token("tsk-2026-09-15-012-pulls", "write:repository", log=print) as tok:
+        for k in REG["keys"]:
+            code, text = fat.pod_api(tok, "GET", "/repos/" + k["repo"])
+            if code != 200:
+                sys.exit("cannot read %s: HTTP %s" % (k["repo"], code))
+            has = json.loads(text).get("has_pull_requests")
+            print("%s has_pull_requests=%s" % (k["repo"], has))
+            if not has:
+                todo.append(k["repo"])
+        if not ex:
+            print("dry run: would enable pull requests on %d repos: %s" % (len(todo), ",".join(todo)))
+            return
+        EVID.mkdir(parents=True, exist_ok=True)
+        (EVID / "pulls-off-before.txt").write_text("\n".join(todo) + "\n")
+        for r in todo:
+            code, _ = fat.pod_api(tok, "PATCH", "/repos/" + r, {"has_pull_requests": True})
+            need(code, (200,), "enable pull requests on %s" % r)
+
+
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
     ex = "--execute" in sys.argv
-    {"escrow-read": escrow, "pr-identity": pr, "escrow-api-token": escrow_api_token}.get(step, lambda e: sys.exit(__doc__))(ex)
+    {"escrow-read": escrow, "pr-identity": pr, "escrow-api-token": escrow_api_token, "enable-pulls": enable_pulls}.get(step, lambda e: sys.exit(__doc__))(ex)
