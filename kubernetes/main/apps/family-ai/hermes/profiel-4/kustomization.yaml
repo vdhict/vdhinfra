@@ -13,6 +13,8 @@ labels:
       app.kubernetes.io/instance: hermes-profiel-4
     includeSelectors: true
     includeTemplates: true
+components:
+  - ../components/start-robust   # tsk-2026-12-20-993, canary on the owner's profile first
 resources:
   - ../base
   - ./externalsecret.yaml
