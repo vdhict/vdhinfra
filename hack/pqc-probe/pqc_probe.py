@@ -28,7 +28,24 @@ OPENSSL = "/opt/homebrew/bin/openssl"
 SSH = "/usr/bin/ssh"
 NC = "/usr/bin/nc"
 CURL = "/usr/bin/curl"
-KUBECTL = os.path.expanduser("~/.local/share/mise/shims/kubectl")
+def _newest_kubectl():
+    """The newest kubectl binary under the mise installs (the shim needs a project dir and fails under ssh or launchd)."""
+    base = os.path.expanduser("~/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl")
+    best = None
+    try:
+        for v in os.listdir(base):
+            parts = v.split(".")
+            exe = os.path.join(base, v, "kubectl")
+            if len(parts) == 3 and all(x.isdigit() for x in parts) and os.access(exe, os.X_OK):
+                key = tuple(int(x) for x in parts)
+                if best is None or key > best[0]:
+                    best = (key, exe)
+    except OSError:
+        pass
+    return best[1] if best else os.path.expanduser("~/.local/share/mise/shims/kubectl")
+
+
+KUBECTL = _newest_kubectl()
 PKA_ALERT = os.path.expanduser("~/pka-alert/bin/pka-alert")
 CONTROL = ("172.16.2.241", 443)
 PQ_TLS = "X25519MLKEM768"

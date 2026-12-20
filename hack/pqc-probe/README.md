@@ -67,4 +67,4 @@ Load the job (Argus review first, AGR-109): copy the plist to `~/Library/LaunchA
 
 ## Deployment (Mini)
 
-The repo is the source.  (run on the Mini) copies pqc_probe.py and endpoints.tsv to ~/pka-pqc-probe, runs the tests, and loads the LaunchAgent (Mondays 10:00). Evidence goes to ~/.local/state/pqc-probe/evidence (not into the repo), cards via the alert-cards endpoint, state in ~/.local/state/pqc-probe/state.json. Log: ~/Library/Logs/pka-pqc-probe.log.
+The repo is the source. deploy-to-mini.sh (run on the Mini) copies pqc_probe.py and endpoints.tsv to ~/pka-pqc-probe, runs the tests, and loads the LaunchAgent (Mondays 10:00). Evidence goes to ~/.local/state/pqc-probe/evidence (not into the repo), cards via the alert-cards endpoint, state in ~/.local/state/pqc-probe/state.json. Log: ~/Library/Logs/pka-pqc-probe.log.
