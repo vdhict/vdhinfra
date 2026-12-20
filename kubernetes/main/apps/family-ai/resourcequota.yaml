@@ -38,7 +38,12 @@ spec:
     # 22Gi (was 16Gi, 13-11): hermes-profiel-4 (1.5Gi limit, chg-2026-11-13-004) left 368Mi, so no VolSync mover
     # (1Gi limit) could start and all four backups stalled. Four movers can run at once (catch-up after a stall).
     limits.memory: 22Gi
-    pods: "16"
+    # 24 (was 16, tsk-2026-12-20-147): measured 2026-12-20 12 pods running of 16 (Completed ones do not count). Every
+    # minute CronJobs (studio-probe, lock, alert, digest-snapshot) plus up to four VolSync movers and the daily
+    # speed-probe made 16 reachable, so speed-probe-manual-3 died on FailedCreate "exceeded quota". The Deployments
+    # roll with Recreate (no surge), only searxng and web-extract surge by one pod. 24 = 12 steady + 4 movers + 4 cron
+    # pods + 1 surge + 3 headroom; the memory quotas above stay the real limit (limits.memory 22Gi, 18.7Gi used).
+    pods: "24"
     # 20 (was 16): hermes-profiel-4 (chg-2026-11-13-004) took the last PVC slot, so every VolSync mover's temporary
     # source PVC was refused from 09:20Z on 13-11 (quota exceeded, all four backups). 16 in use + up to 2 movers +
     # headroom; 24 so four movers (4 temporary source PVCs) fit at once.

@@ -163,6 +163,16 @@ cluster.
   working tree), pins its sha256, the absolute kubectl and the change-log path in the plist, and loads nothing unless
   `--load` is given. Load only after Argus, Hestia's webhook, the HA cap readback (`mini/ha-cap-readback.sh`) and
   C8 (first attended reboot proves 2222 + /run/team-boot).
+- **Pinned kubectl (wq-151, Argus P1 to P5, 2026-12-20):** the waker no longer points at a mise install that a prune or
+  a Renovate bump can remove. `KUBECTL=<mise installs/.../kubectl> mini/install-waker.sh <commit> --load` (no default; a
+  mise shim is refused, it fails under ssh) copies the binary to `~/.local/libexec/vdhwslin01-waker/kubectl` (0555),
+  requires its sha256 to equal the official dl.k8s.io release checksum of its version, writes `kubectl_sha256`,
+  `kubectl_version` and `installed_utc` to `INSTALLED` and `--kubectl-sha256` into the plist; the waker verifies that sha at
+  every start and fails closed. `--load` boots the job out first (only when the log ends in `action=none` and no run is
+  active), bootstraps, then runs `mini/waker-readback.sh` (state, last exit 0, a fresh plain jobs-query line, INSTALLED
+  sha equal to the files, plist pins, `--queue-json` ok). Currency (AGR-029): `mini/waker-kubectl-check.sh` weekly; a copy
+  more than one minor from the server, a newer patch of its minor, a sha that drifted or an age over 90 days is a defect and
+  is fixed by a new install. Tests: `tests/install-waker.test.sh`.
 - **Queue read:** `kubectl --context admin@vdhinfra-local` (C6). The narrow route (CNPG select-only view + ConfigMap
   + one-resource SA) is designed in `docs/design/vdhwslin01-waker-queue-narrow-route.md`, due within 30 days.
 - **Rollback:** `launchctl bootout gui/$(id -u)/net.vdhict.vdhwslin01-waker`.
