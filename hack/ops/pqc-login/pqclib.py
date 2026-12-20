@@ -123,15 +123,15 @@ def gh_refresh():
 
 
 def commit_push(wt, files, message):
-    """Commit `files` in worktree wt on top of origin/main and push to main. Hooks run (no --no-verify)."""
+    """Commit `files` in worktree wt on top of origin/main and push to main through hack/ops/gh-app-push.sh
+    (short-lived GitHub App token, never printed). Hooks run (no --no-verify)."""
     sh(["git", "add"] + files, cwd=wt)
     sh(["git", "commit", "-q", "-m", message], cwd=wt)
-    rc = gh_refresh()
-    log("github app token refresh rc=%d" % rc)
+    ghpush = os.path.join(wt, "hack/ops/gh-app-push.sh")
     for attempt in range(3):
         sh(["git", "fetch", "-q", "origin"], cwd=wt)
         sh(["git", "rebase", "origin/main"], cwd=wt)
-        p = sh(["git", "push", "origin", "HEAD:main"], cwd=wt, check=False)
+        p = sh(["bash", ghpush, wt, "push", "origin", "HEAD:main"], cwd=wt, check=False)
         if p.returncode == 0:
             return sh(["git", "rev-parse", "--short", "HEAD"], cwd=wt).stdout.strip()
         log("push attempt %d failed: %s" % (attempt + 1, p.stderr.strip()[-200:]))
