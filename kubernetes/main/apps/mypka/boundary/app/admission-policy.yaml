@@ -470,7 +470,7 @@ spec:
 ---
 # print3d label guard (tsk-2026-12-20-983 step 0, residual of chg-2026-12-20-020): the Cilium policy
 # printer-subnet-egress-deny exempts every mypka pod labelled app.kubernetes.io/name=print3d, and the tenant sets
-# its own labels. This policy ties that label to the published print3d image and a Job owner, so a tenant cannot
+# its own labels. This policy ties that label to the published print3d image (by digest, no command override) and a Job owner, so a tenant cannot
 # label an arbitrary pod to reach the printer. Rollback: delete this policy and its binding (git revert).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
 apiVersion: admissionregistration.k8s.io/v1
@@ -497,12 +497,12 @@ spec:
   validations:
     - expression: >-
         !variables.labelled ||
-        (variables.containers.all(c, has(c.image) &&
-           c.image.lowerAscii().matches('^forge[.]bluejungle[.]net/wires-publisher/print3d([:@].*)?$')) &&
+        (variables.containers.all(c, has(c.image) && !has(c.command) &&
+           c.image.lowerAscii().matches('^forge[.]bluejungle[.]net/wires-publisher/print3d@sha256:[0-9a-f]{64}$')) &&
          has(object.metadata.ownerReferences) &&
          object.metadata.ownerReferences.exists(o, o.kind == 'Job' && o.apiVersion == 'batch/v1' &&
            has(o.controller) && o.controller == true))
-      message: "mypka: the label app.kubernetes.io/name=print3d is only for pods that run only the wires-publisher/print3d image and are controlled by a Job (it exempts the pod from the printer-subnet egress deny)."
+      message: "mypka: the label app.kubernetes.io/name=print3d is only for pods that run only the wires-publisher/print3d image by digest, with its own entrypoint (no command override), and are controlled by a Job (it exempts the pod from the printer-subnet egress deny)."
       reason: Forbidden
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
