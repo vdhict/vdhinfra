@@ -1,0 +1,53 @@
+---
+# tsk-2026-12-20-501: fails its Job when `deploy` lags `main` (kubernetes/, infrastructure/, .sourceignore) for more
+# than 30 min, or the last flux-deploy-promote run failed. FluxDeployLag (prometheusrule.yaml) turns a failed Job into
+# a team-route alert. Script: flux-deploy-lag.py (unit test hack/ops/test_flux_deploy_lag.py).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: flux-deploy-lag
+  namespace: observability
+spec:
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          serviceAccountName: flux-deploy-lag
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-I", "/scripts/flux-deploy-lag.py"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 96Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: scripts
+              configMap:
+                name: flux-deploy-lag-script
+                defaultMode: 0555
