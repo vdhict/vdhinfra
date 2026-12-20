@@ -68,3 +68,18 @@ origin/main (guards). Team objects only, by literal name.
   2. Run `hack/family-ai/build-bundle.sh test|test-kind <delivery>`.
   3. Re-run B1 (ev 01) before deploying.
 - B11: the family plugins (99fb4183 / 82fafe60 / 372a47ad) are never refreshed by this change. The check reads them back.
+
+## Hermes profile pods: restarts and exec (tsk-2026-12-20-993, -991, -992)
+
+- Never run `hermes` as root in a profile pod: it leaves root-owned files (measured: `installs/<id>/.install.lock`)
+  and the gateway, which runs as 10000, then crash-loops on restart. Use
+  `setpriv --reuid=10000 --regid=10000 --clear-groups env HOME=/opt/data HERMES_HOME=/opt/data hermes ...`.
+  Since 2026-12-20 the component `hermes/components/start-robust` repairs it on every start (initContainer
+  `fix-owner`) and acknowledges turns lost in a restart (postStart `discard-unknown`, counts in the app log).
+  Rollback: `git revert` of the `components:` lines.
+- Memory (F5): the family provider plugin forces thinking off; with thinking off the Studio model often answers
+  "onthoud dat ..." with a confirmation and no memory tool call (measured 5 of 6 prompts). `reasoning_effort` in
+  config.yaml does not change that (the plugin ignores it). Open: tsk-2026-12-20-991.
+- Waiting (F9): MTPLX on the Studio runs `scheduler_mode serial`, one request at a time by design (prefix reuse,
+  studio-family-ai/mtplx/README.md); a short question waits for a long answer (measured 17.5 s behind 800 tokens,
+  direct to the Studio). Open: tsk-2026-12-20-992.
