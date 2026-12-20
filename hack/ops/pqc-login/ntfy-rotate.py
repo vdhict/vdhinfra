@@ -167,9 +167,26 @@ def topics_swap(apply):
     import hashlib
     want = hashlib.sha256(upd["day-url"].encode()).hexdigest()
     L.wait_for(lambda: L.secret_value("observability", "alertmanager-ntfy", "day-url") == upd["day-url"], 240)
+    # Live pods are alertmanager-kube-prometheus-stack-N (measured 2026-12-20), not ...-alertmanager-N, and since
+    # 2026-10-13 the Secret alertmanager-ntfy is mounted in NO pod: rank 9 was a dead key (the cluster sends nothing
+    # to ntfy.sh any more). So: look the pods up by label, and when none of them mounts the secret, say so and
+    # stop at once instead of waiting 4 minutes per pod for a mount that does not exist.
+    pods = [p for p in L.kubectl("-n", "observability", "get", "pods", "-l", "app.kubernetes.io/name=alertmanager",
+                                 "-o", "jsonpath={.items[*].metadata.name}", check=False).stdout.split()]
+    if not pods:
+        L.log("WARN: no alertmanager pods found by label; nothing to verify. The git swap is pushed.")
+        return
+    mounting = []
+    for pod in pods:
+        spec = L.kubectl("-n", "observability", "get", "pod", pod, "-o", "json", check=False).stdout
+        if "alertmanager-ntfy" in spec:
+            mounting.append(pod)
+    if not mounting:
+        L.log("WARN: none of %s mounts the Secret alertmanager-ntfy: the topics are a dead key, nothing reads them. "
+              "Swap pushed and the Secret holds the new names; no mount check, no topics-test needed." % pods)
+        return
     bad = 0
-    for i in (0, 1):
-        pod = "alertmanager-kube-prometheus-stack-alertmanager-%d" % i
+    for pod in mounting:
         got = None
         for _ in range(24):  # kubelet refreshes the mounted secret within about a minute
             p = L.kubectl("-n", "observability", "exec", pod, "-c", "alertmanager", "--", "cat",

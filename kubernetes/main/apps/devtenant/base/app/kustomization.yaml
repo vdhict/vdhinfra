@@ -8,6 +8,7 @@ resources:
   - ./pull-secrets.yaml
   - ./rbac-mack-dev.yaml
   - ./ops-write-token.yaml
+  - ./dev-write-tokens.yaml
   - ./devapp-store.yaml
   - ./connect-ca.yaml
   - ./tapsim-key.yaml

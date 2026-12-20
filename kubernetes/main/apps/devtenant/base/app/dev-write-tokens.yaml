@@ -1,0 +1,22 @@
+---
+# The two dev-tenant Connect write tokens that devtenant-build holds (keys dev and dev-app; the dev-app key is what
+# the SecretStore onepassword-devtenant-devapp uses, devapp-store.yaml). Until 2026-12-20 this ExternalSecret lived
+# only in the cluster (created by hand 2026-10-12, refreshInterval 0). A 0 interval never re-reads the item, so a
+# token rotation in 1Password (PQC rank 3, tsk-2026-12-20-113) did not arrive until it was patched by hand. Now in
+# git, 1h like its sibling ops-write-token.yaml: a rotated token reaches the Secret within the hour, no manual step.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: devtenant-dev-write-tokens
+  namespace: devtenant-build
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: onepassword-devtenant-build}
+  target:
+    name: devtenant-dev-write-tokens
+    creationPolicy: Owner
+    deletionPolicy: Delete
+  data:
+    - {secretKey: dev, remoteRef: {key: connect-write-token-passkey-point-dev, property: credential}}
+    - {secretKey: dev-app, remoteRef: {key: connect-write-token-passkey-point-dev-app, property: credential}}

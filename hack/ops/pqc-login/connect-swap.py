@@ -64,6 +64,20 @@ def stores():
     return len(items), bad
 
 
+def es_intervals(pairs):
+    """{(ns, es): refreshInterval string} for the given ExternalSecrets."""
+    out = {}
+    for ns, es in pairs:
+        p = L.kubectl("-n", ns, "get", "externalsecret", es, "-o", "jsonpath={.spec.refreshInterval}", check=False)
+        out[(ns, es)] = p.stdout.strip() if p.returncode == 0 else None
+    return out
+
+
+def patch_interval(ns, es, value):
+    L.kubectl("-n", ns, "patch", "externalsecret", es, "--type", "merge",
+              "-p", json.dumps({"spec": {"refreshInterval": value}}), check=False)
+
+
 def es_not_ready():
     items = json.loads(L.kubectl("get", "externalsecret", "-A", "-o", "json").stdout)["items"]
     return sorted(i["metadata"]["namespace"] + "/" + i["metadata"]["name"] for i in items
@@ -125,10 +139,11 @@ def revert(wt_name="connect-revert"):
         L.sh(["git", "commit", "--amend", "-q", "-m",
               "revert(pqc-a): rank 3 Connect swap back to the old server (chg-2026-12-03-004)"], cwd=wt)
         out = L.sh(["git", "rev-parse", "--short", "HEAD"], cwd=wt).stdout.strip()
-        L.gh_refresh()
         L.sh(["git", "fetch", "-q", "origin"], cwd=wt)
         L.sh(["git", "rebase", "origin/main"], cwd=wt)
-        L.sh(["git", "push", "origin", "HEAD:main"], cwd=wt)
+        ok, why = L.gh_push(wt, "origin", "HEAD:main")
+        if not ok:
+            raise RuntimeError("revert push failed: " + why)
         L.log("reverted: %s" % out)
     finally:
         L.drop_wt(wt)
@@ -184,16 +199,30 @@ def main():
         L.kubectl("-n", "security", "rollout", "status", "deploy/onepassword-connect", "--timeout=300s")
         time.sleep(20)
         # the home-infra store now works on the new server; refresh every token ExternalSecret
+        # An ExternalSecret with refreshInterval 0 never re-reads the item, not even on a force-sync annotation
+        # (measured 2026-12-20: devtenant-build/devtenant-dev-write-tokens). Give those a 1m interval for this
+        # run; the finally below puts the original back, and Flux owns the spec anyway.
         stamp = str(int(time.time()))
-        for ns, es in sorted({(t[0], t[3]) for t in TOKENS if t[3]} | set(EXTRA_ES)):
+        pairs = sorted({(t[0], t[3]) for t in TOKENS if t[3]} | set(EXTRA_ES))
+        orig = es_intervals(pairs)
+        zero = [k for k, v in orig.items() if v in ("0", "0s", "0m", "0h")]
+        L.log("ExternalSecrets with refreshInterval 0, given 1m for this run: %s" % ["%s/%s" % k for k in zero])
+        for ns, es in zero:
+            patch_interval(ns, es, "1m")
+        for ns, es in pairs:
             L.kubectl("-n", ns, "annotate", "externalsecret", es, "force-sync=" + stamp, "--overwrite", check=False)
         def tokens_moved():
             return all(L.secret_hash(ns, s, k) != base_hash[(ns, s, k)] for ns, s, k, es, _ in TOKENS if es)
         moved = L.wait_for(tokens_moved, 300, every=10)
         L.log("all 9 ES-filled token Secrets changed to the new values: %s" % moved)
+        for ns, es in zero:
+            patch_interval(ns, es, orig[(ns, es)])
         # stores for the dependent vaults pick the new tokens up on their next reconcile; give them time
         L.wait_for(lambda: stores()[1] == [], 240, every=10)
         fails = verify(None)
+        # an ExternalSecret that is not Ready only counts when it is new against the baseline AND still not Ready
+        # after a retry window (a transient one, like devtenant-tapsim-key resyncing behind its store, clears itself)
+        L.wait_for(lambda: not [e for e in es_not_ready() if e not in base_es_bad], 180, every=15)
         new_es_bad = [e for e in es_not_ready() if e not in base_es_bad]
         L.log("new ExternalSecret errors vs baseline: %d %s" % (len(new_es_bad), new_es_bad[:5]))
         chk = os.path.join(L.REPO, "hack/ops/pqc-connect-check.sh")

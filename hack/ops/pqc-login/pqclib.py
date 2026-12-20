@@ -116,10 +116,15 @@ def drop_wt(wt):
     sh(["git", "-C", REPO, "worktree", "remove", "--force", wt], check=False)
 
 
-def gh_refresh():
-    env = dict(os.environ, GH_APP_ID="3302753", GH_APP_INSTALLATION_ID="122063656",
-               GH_APP_PRIVATE_KEY_FILE=HOME + "/.config/gh-app/private-key.pem")
-    return sh(["gh-app-refresh"], env=env, check=False).returncode
+def gh_push(wt, *push_args):
+    """git push through hack/ops/gh-app-push.sh (short-lived GitHub App token in memory, never printed).
+    The wrapper always exits 0 and prints 'git exit N' as its last line, so the real result is read from there.
+    Returns (ok, last output line)."""
+    ghpush = os.path.join(REPO, "hack/ops/gh-app-push.sh")
+    p = sh(["bash", ghpush, wt, "push"] + list(push_args), cwd=wt, check=False)
+    lines = [l for l in p.stdout.strip().splitlines() if l.strip()]
+    last = lines[-1] if lines else ""
+    return p.returncode == 0 and last.strip() == "git exit 0", (" | ".join(lines[-3:-1]))[-200:]
 
 
 def commit_push(wt, files, message):
@@ -127,14 +132,13 @@ def commit_push(wt, files, message):
     (short-lived GitHub App token, never printed). Hooks run (no --no-verify)."""
     sh(["git", "add"] + files, cwd=wt)
     sh(["git", "commit", "-q", "-m", message], cwd=wt)
-    ghpush = os.path.join(wt, "hack/ops/gh-app-push.sh")
     for attempt in range(3):
         sh(["git", "fetch", "-q", "origin"], cwd=wt)
         sh(["git", "rebase", "origin/main"], cwd=wt)
-        p = sh(["bash", ghpush, wt, "push", "origin", "HEAD:main"], cwd=wt, check=False)
-        if p.returncode == 0:
+        ok, why = gh_push(wt, "origin", "HEAD:main")
+        if ok:
             return sh(["git", "rev-parse", "--short", "HEAD"], cwd=wt).stdout.strip()
-        log("push attempt %d failed: %s" % (attempt + 1, p.stderr.strip()[-200:]))
+        log("push attempt %d failed: %s" % (attempt + 1, why))
         time.sleep(5)
     raise RuntimeError("push to main failed after 3 attempts")
 

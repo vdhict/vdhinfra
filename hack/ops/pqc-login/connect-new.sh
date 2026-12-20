@@ -52,11 +52,11 @@ echo "server created, credentials file $(wc -c < "$W/1password-credentials.json"
 
 N=0
 echo "$TABLE" | grep -v '^$' | while IFS='|' read -r n scope ivault item; do
-  tok="$("$OP" connect token create "$SERVER-$n" --server "$SERVER" --vault "$scope" --account "$ACCOUNT")"
+  tok="$("$OP" connect token create "$SERVER-$n" --server "$SERVER" --vault "$scope" --account "$ACCOUNT" < /dev/null)"
   if [ "$item" = "-" ]; then
     printf %s "$tok" > "$W/token.home-infra"
   else
-    "$OP" item get "$item" --vault "$ivault" --account "$ACCOUNT" --format json \
+    "$OP" item get "$item" --vault "$ivault" --account "$ACCOUNT" --format json < /dev/null \
     | TOK="$tok" /usr/bin/python3 -I -c '
 import json,os,sys
 d=json.load(sys.stdin); n=0
@@ -65,7 +65,7 @@ for f in d.get("fields",[]):
         f["value"]=os.environ["TOK"]; n+=1
 assert n==1, "expected exactly one credential field, found %d" % n
 print(json.dumps(d))' > "$W/item.json"
-    "$OP" item edit "$item" --vault "$ivault" --account "$ACCOUNT" --template "$W/item.json" >/dev/null
+    "$OP" item edit "$item" --vault "$ivault" --account "$ACCOUNT" --template "$W/item.json" >/dev/null < /dev/null
     rm -f "$W/item.json"
   fi
   unset tok
