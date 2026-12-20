@@ -67,7 +67,7 @@
   // (HA was pinned on 2026.5.4 this way; see docs/research/renovate-ha-digest-skip-2026-06.md).
   // Ignoring the fixture removes the duplicate occupant so prod updates as a clean single occurrence.
   // The fixture images are intentionally frozen at known versions for reproducible restore drills.
-  ignorePaths: ["**/*.sops.*", "hack/restore-test/**"],
+  ignorePaths: ["**/*.sops.*", "hack/restore-test/**", "kubernetes/main/apps/ha-twin/ha-twin/**"],
   flux: {
     managerFilePatterns: ["/(^|/)kubernetes/.+\\.ya?ml$/"],
   },
