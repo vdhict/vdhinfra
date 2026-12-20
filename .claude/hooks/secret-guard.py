@@ -288,7 +288,7 @@ SECRET_PATHS = [re.compile(p, re.I) for p in (
     r'(^|/)\.pgpass$', r'(^|/)\.aws/credentials$', r'(^|/)(var/)?run/secrets/', r'/proc/[^/]+/environ$',
     r'(^|/)\.env(\.(?!example$|sample$|template$)[\w-]+)?$', r'(^|/)(kubeconfig|talosconfig)$', r'\.kube/config$',
     r'\.talos/config$', r'(^|/)[^/]*\.(key|p12|pfx)$', r'(^|/)[^/]*private[^/]*\.pem$', r'(^|/)hmac-key$',
-    r'(^|/)([^/]*[-_.])?token$', r'(^|/)[^/]*(secret|credential)s?(\.(txt|json|env|key))?$',
+    r'(^|/)([^/]*[-_.])?token$', r'(^|/)hasskey$', r'(^|/)[^/]*(secret|credential)s?(\.(txt|json|env|key))?$',
 )]
 
 
@@ -625,6 +625,25 @@ SHELLS = ('sh', 'bash', 'zsh', 'dash', 'ksh')
 SSH_VAL = set('bcDEeFIiJLlmOoPpQRSWw')
 
 
+# C8 (tsk-2026-12-19-138): `python3 -c`, `node -e`, `ruby -e`, `perl -e` ... printing the whole environment or a
+# secret-named variable. Names only (os.environ.keys(), Object.keys(process.env)) and non-secret reads stay open.
+ENV_WHOLE = re.compile(r'(os\.environ(?![\[\w.])|os\.environ\.(items|copy)\b|dict\(\s*os\.environ|process\.env(?![\[\w.])'
+                       r'|Object\.(entries|values|assign)\(\s*process\.env|\bENV\.(to_h|to_a|each|inspect|map)\b|\bp+\s+ENV\b|%ENV\b(?!\s*\{)'
+                       r'|\$_ENV\b(?!\s*\[)|\bgetenv\(\s*\))')
+ENV_NAMED = re.compile(r"(?:environ|process\.env|ENV|getenv|\$_ENV|\$ENV)\s*[\[.(]?\s*\{?\s*[\"']([A-Za-z0-9_]+)[\"']")
+
+
+ENV_DOT = re.compile(r'process\.env\.([A-Za-z0-9_]+)')
+
+
+def inline_env_leak(rest):
+    code = ' '.join(t for t in rest if not t.startswith('-') or len(t) > 3 or t in ('-c', '-e', '-pe', '-ne', '-r'))
+    if ENV_WHOLE.search(code):
+        return True
+    return any(secret_name(m.group(1)) for rx in (ENV_NAMED, ENV_DOT) for m in rx.finditer(code))
+
+
+
 def hit(args, depth=0):
     """Rule id when this simple command, run on its own, prints a secret; else None."""
     if depth > 5:
@@ -710,6 +729,8 @@ def hit(args, depth=0):
         while i < len(rest) and rest[i].startswith('-'):
             i += 2 if rest[i] in ('-n', '-L', '-P', '-I', '-s', '-d', '-E') else 1
         return hit(rest[i:], depth + 1) if i < len(rest) else None
+    if re.match(r'^(python[0-9.]*|node|nodejs|deno|bun|ruby|perl|php)$', name) and inline_env_leak(rest):
+        return 'env-dump'                           # C8: inline interpreter code that prints the environment
     if name == 'ps' and any(not t.startswith('-') and 'e' in t for t in rest):
         return 'env-dump'                           # BSD ps e / eww shows each process environment
     if name == 'launchctl' and rest[:1] == ['getenv'] and any(secret_name(t) for t in rest[1:]):
