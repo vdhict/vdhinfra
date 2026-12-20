@@ -17,6 +17,8 @@ regexes = [
   # Age PUBLIC recipient key (safe to publish; not the private key). This is the
   # value the nightly scan kept re-flagging out of ops/changes.jsonl (FP loop).
   '''age1dfs2z6esr6rhm46pvh6l8xlualxsn756rkkt9432d5kk3k7s4pssmus4gk''',
+  # Age post-quantum (ML-KEM hybrid) PUBLIC recipient, safe to publish (chg-2026-12-03-004).
+  '''age1pq1[a-z0-9]{200,}''',
   # SOPS-encrypted ciphertext blobs (already encrypted at rest)
   '''ENC\[AES256_GCM,.*\]''',
   # OpenSSH PUBLIC keys (public by design)

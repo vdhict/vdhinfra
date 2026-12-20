@@ -67,7 +67,7 @@ Each namespace has a `kustomization.yaml` that lists all app `install.yaml` file
 
 - **bjw-s/app-template**: Default Helm chart for apps. Shared OCIRepository defined in `kubernetes/main/components/app-template/`.
 - **ExternalSecrets**: Secrets pulled from 1Password via `ClusterSecretStore: onepassword-connect`. ExternalSecret resources reference 1Password item keys.
-- **SOPS/Age**: Files ending in `.sops.yaml` are encrypted. Age key: `age1dfs2z6esr6rhm46pvh6l8xlualxsn756rkkt9432d5kk3k7s4pssmus4gk`. Encryption rules in `.sops.yaml`.
+- **SOPS/Age**: Files ending in `.sops.yaml` are encrypted. Age keys (dual since PQC B6, chg-2026-12-03-004): classic `age1dfs2z6esr6rhm46pvh6l8xlualxsn756rkkt9432d5kk3k7s4pssmus4gk` and the post-quantum hybrid (ML-KEM-768 + X25519) recipient `age1pq1...` listed in `.sops.yaml`. Encryption rules in `.sops.yaml`.
 - **Flux variable substitution**: `${SECRET_DOMAIN}`, `${CLUSTER_CIDR}`, etc. are replaced by Flux from cluster-settings/cluster-secrets. These are NOT environment variables.
 - **VolSync backups**: Shared kustomize component in `kubernetes/main/components/volsync/` for Kopia-based PVC backups.
 - **Image pinning**: Tags include `@sha256:` digest. Renovate updates both tag and digest.
