@@ -43,7 +43,25 @@ def _entries(registry: dict) -> dict:
 
 
 def _wire_held(registry: dict) -> dict:
-    return {k["repo"].lower(): k for k in registry.get("wire_held", [])}
+    return _wired(registry)[0]
+
+
+def _wired(registry: dict) -> tuple[dict, list[dict]]:
+    """wire_held entries by lower repo, plus a K1c high finding per malformed entry (fail loud, never crash)."""
+    ok: dict = {}
+    bad: list[dict] = []
+    raw = registry.get("wire_held", [])
+    if not isinstance(raw, list):
+        return ok, [_f("K1c", "high", "deploy-keys.json", "wire_held is not a list", "fix the registry")]
+    for w in raw:
+        if not (isinstance(w, dict) and isinstance(w.get("repo"), str) and w["repo"]
+                and isinstance(w.get("allow_branches"), list) and all(isinstance(b, str) for b in w["allow_branches"])
+                and isinstance(w.get("deploy_key_id"), int) and not isinstance(w.get("deploy_key_id"), bool)):
+            bad.append(_f("K1c", "high", "deploy-keys.json", "malformed wire_held entry (needs repo, allow_branches "
+                          "list, integer deploy_key_id)", "fix the registry"))
+            continue
+        ok[w["repo"].lower()] = w
+    return ok, bad
 
 
 def _is_active(e: dict) -> bool:
@@ -67,6 +85,13 @@ def key_findings(registry: dict, deploy_keys: list[dict]) -> list[dict]:
             out.append(_f("K1a", "high", e["repo"],
                           f"deploy_key id on {e['repo']} is {sorted(int(d['deploy_key_id']) for d in rows)}, "
                           f"registry says {e['deploy_key_id']}", revoke))
+    for repo, w in sorted(_wired(registry)[0].items()):          # a wire-held repo has exactly its pinned write key
+        rows = [d for d in deploy_keys if (d.get("repo") or "").lower() == repo and int(d["mode"]) >= WRITE_MODE]
+        got = sorted(int(d["deploy_key_id"]) for d in rows)
+        if got != [int(w["deploy_key_id"])]:
+            out.append(_f("K1a", "high", w["repo"],
+                          f"write deploy keys on wire-held {w['repo']}: deploy_key_id {got or 'none'}, registry "
+                          f"expects [{w['deploy_key_id']}]", revoke))
     for repo, e in sorted(_entries(registry).items()):
         if not _is_active(e):
             continue
@@ -83,14 +108,14 @@ def key_findings(registry: dict, deploy_keys: list[dict]) -> list[dict]:
 
 def rule_findings(registry: dict, rules: list[dict]) -> list[dict]:
     """K1c + K1d."""
-    out: list[dict] = []
+    wired, out = _wired(registry)
     ents = _entries(registry)
     for r in sorted(rules, key=lambda r: int(r["rule_id"])):
         if not r.get("deploy_keys"):
             continue
         repo = (r.get("repo") or "").lower()
         e = ents.get(repo)
-        w = _wire_held(registry).get(repo)
+        w = wired.get(repo)
         if w is not None and e is None and r["rule"] in w.get("allow_branches", []):
             continue
         if e is None or r["rule"] not in e.get("allow_branches", []):

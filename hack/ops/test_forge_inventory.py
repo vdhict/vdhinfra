@@ -147,12 +147,23 @@ class K1Checks(unittest.TestCase):
 
     def test_k1c_wire_held_repo_main_rule_is_allowed_other_rules_are_not(self):
         r = reg()
-        r["wire_held"] = [{"repo": "VDHICT/wire-repo", "allow_branches": ["main"]}]
+        r["wire_held"] = [{"repo": "VDHICT/wire-repo", "deploy_key_id": 7, "allow_branches": ["main"]}]
+        dk = DK + [{"deploy_key_id": 7, "public_key_id": 50, "repo_id": 88, "repo": "vdhict/wire-repo", "mode": 2}]
         base = [rule(70, 88, "vdhict/wire-repo", "main", dk=True), rule(71, 88, "vdhict/wire-repo", "**", created=T27)]
-        self.assertEqual(inv.inventory_findings(r, DK, RULES + base), [])
+        self.assertEqual(inv.inventory_findings(r, dk, RULES + base), [])
         bad = [dict(x, deploy_keys=True) if x["rule_id"] == 71 else x for x in base]
-        self.assertEqual(checks(inv.inventory_findings(r, DK, RULES + bad)), [("K1c", "high")])
-        self.assertEqual(checks(inv.inventory_findings(reg(), DK, RULES + base)), [("K1c", "high")])
+        self.assertEqual(checks(inv.inventory_findings(r, dk, RULES + bad)), [("K1c", "high")])
+        self.assertEqual(checks(inv.inventory_findings(reg(), dk, RULES + base)), [("K1c", "high")])
+        extra = dk + [{"deploy_key_id": 8, "public_key_id": 51, "repo_id": 88, "repo": "vdhict/wire-repo", "mode": 2}]
+        self.assertEqual(checks(inv.inventory_findings(r, extra, RULES + base)), [("K1a", "high")])
+
+    def test_k1c_malformed_wire_held_fails_loud_not_crash(self):
+        for wb in (None, {"repo": "x"}, [{"repo": "VDHICT/w"}], [{"allow_branches": ["main"]}],
+                   [{"repo": "VDHICT/w", "deploy_key_id": 7, "allow_branches": "main"}],
+                   [{"repo": "VDHICT/w", "deploy_key_id": True, "allow_branches": ["main"]}]):
+            with self.subTest(wb=wb):
+                fs = inv.inventory_findings(dict(reg(), wire_held=wb), DK, RULES)
+                self.assertIn(("K1c", "high"), checks(fs))
 
     def test_real_registry_is_clean_against_live_shape(self):
         real = json.loads((ROOT / scan.FORGE_PUSH_REGISTRY).read_text())
@@ -163,6 +174,9 @@ class K1Checks(unittest.TestCase):
                    rule(101 + 2 * i, i + 1, r, "**", created=T27)]
         # the live forge also holds one write deploy key per ACTIVE registry entry (ids from the registry itself)
         dk = list(DK[:1])
+        for j, w in enumerate(real.get("wire_held", [])):       # wire-held repos: exactly the pinned write key
+            dk.append({"deploy_key_id": w["deploy_key_id"], "public_key_id": 900 + j, "repo_id": 900 + j,
+                       "repo": w["repo"].lower(), "mode": 2})
         for i, k in enumerate(real["keys"]):
             if k["status"] == "active":
                 dk.append({"deploy_key_id": k["deploy_key_id"], "public_key_id": k["public_key_id"],
