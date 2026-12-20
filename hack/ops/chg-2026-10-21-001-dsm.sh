@@ -9,6 +9,7 @@
 #   dsm.sh login                       # SYNO.API.Auth v6 login with OTP; prints success/error code only
 #   dsm.sh logout
 #   dsm.sh call <api> <version> <method> [key=value ...]   # prints the JSON reply
+#   dsm.sh certimport <dir> <desc> <as_default> [id]   # tsk-2026-11-22-107: key.pem leaf.pem chain.pem
 #   dsm.sh download <out-file> <api> <version> <method> [key=value ...]  # binary reply to file (0600)
 set -euo pipefail
 umask 077
@@ -105,6 +106,19 @@ case "$cmd" in
           --data-urlencode method=logout --data-urlencode session=AtlasOps "$BASE")
     : > "$SID_FILE"
     jq -c '{logout:.success, code:(.error.code // null)}' <<<"$reply"
+    ;;
+  certimport)
+    # tsk-2026-11-22-107: import (or replace, with an id) a certificate: certimport <dir with key.pem leaf.pem chain.pem> <desc> <as_default true|false> [id]
+    # DSM restarts its web server after a replace, so an empty reply is possible; read back with `call SYNO.Core.Certificate.CRT 1 list`.
+    need_sid
+    d=${1:?dir}; desc=${2:?desc}; asdef=${3:-false}; cid=${4:-}
+    sid=$(cat "$SID_FILE")
+    reply=$( {
+      printf 'url = "%s?api=SYNO.Core.Certificate&method=import&version=1&_sid=%s"\n' "$BASE" "$(esc "$sid")"
+      printf 'form-string = "id=%s"\nform-string = "desc=%s"\nform-string = "as_default=%s"\n' "$cid" "$desc" "$asdef"
+      printf 'form = "key=@%s/key.pem;filename=key.pem"\nform = "cert=@%s/leaf.pem;filename=cert.pem"\nform = "inter_cert=@%s/chain.pem;filename=chain.pem"\n' "$d" "$d" "$d"
+    } | curl_base -K - ) || true
+    jq -c '{success, data, error}' <<<"$reply" 2>/dev/null || echo '{"success":false,"error":"no json (reply dropped)"}'
     ;;
   call|download)
     need_sid
