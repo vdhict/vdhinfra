@@ -43,6 +43,18 @@ spec:
       name: vdhinfra
     cni:
       exclusive: false
+    # tsk-2026-12-20-111 (PQC spoor B): transparent pod-to-pod encryption between nodes. IPsec ESP with
+    # AES-256-GCM and a pre-shared master key (per-tunnel keys, "+" in the key id). There is no asymmetric key
+    # exchange anywhere in this path (no IKE), so nothing a quantum computer can break; Cilium WireGuard is
+    # X25519-only without a PSK option and was rejected for that reason. The key lives in Secret
+    # kube-system/cilium-ipsec-keys (created out of band, never in git; PQ-encrypted copy:
+    # config/cilium-ipsec-keys.age on the Mini). Rotation: raise the key id, see
+    # docs/runbooks/cilium-ipsec-key-rotation.md. Host-network pods (Ceph, Home Assistant) are not covered.
+    encryption:
+      enabled: true
+      type: ipsec
+      ipsec:
+        secretName: cilium-ipsec-keys
     endpointRoutes:
       enabled: true
     envoy:

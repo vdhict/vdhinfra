@@ -1,0 +1,14 @@
+PQC spoor B, evidence 1: ESO -> 1Password Connect (tsk-2026-12-20-111), 2026-12-20, measured from the Mini (OpenSSL 4.1.1)
+
+BEFORE (Connect api 1.8.2, Go 1.25.7, plan-B TLS on :8443, measured 10:3x UTC):
+  openssl s_client -groups X25519MLKEM768 -> SSL alert number 40 (handshake failure); X25519-only offer -> TLSv1.3 ok
+  verdict: TLS yes, but classic only (harvest-now-decrypt-later exposed on the pod-to-pod hop)
+
+CHANGE: connect-api + connect-sync 1.8.5 (Go 1.26.10), commit c9a979a0 (vdhict/vdhinfra main), chg-2026-12-20-023
+
+AFTER (pod onepassword-connect-55df9987c5-jgjqm, 10:46 UTC):
+  hack/ops/pqc-connect-check.sh verify: pq-offer-negotiated=[X25519MLKEM768] classic-only-offer-protocol=[TLSv1.3]
+  stores=10 notready=0; externalsecrets=117 notready=2 (same 2 as the baseline); forced sync ok
+  on-wire (talosctl pcap on node01/node02 NIC, ClientHello/ServerHello parsed): ESO pod 10.42.4.143 (node01) ->
+  Connect 10.42.5.13:8443 (node02): client offers X25519MLKEM768,X25519; server chose X25519MLKEM768 (2 handshakes)
+ROLLBACK: git revert c9a979a0

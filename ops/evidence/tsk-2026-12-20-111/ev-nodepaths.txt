@@ -1,0 +1,11 @@
+PQC spoor B, evidence 2: Talos API, etcd, kubelet, kube-apiserver (tsk-2026-12-20-111), 2026-12-20, measured
+
+Server side (openssl 4.1.1 s_client -groups X25519MLKEM768, all 6 nodes): talos-apid :50000 x6, kube-apiserver :6443 x3 + VIP .240,
+  etcd client :2379 x3, etcd peer :2380 x3, kubelet :10250 x6: all negotiate X25519MLKEM768; X25519-only offer also accepted.
+On-wire client side (talosctl pcap on master01 enp2s0, 40 s, ClientHello/ServerHello parsed, bpf port 2379/2380/6443/10250):
+  etcd peer 2380: master01->master02/03 (20 hellos) and master02/03->master01 (24): client offers X25519MLKEM768,X25519; chosen X25519MLKEM768 in both directions
+  apiserver -> kubelet node03:10250: offered X25519MLKEM768,X25519; chosen X25519MLKEM768
+  in-cluster clients and VIP clients -> kube-apiserver :6443 (20 hellos): all chose X25519MLKEM768
+  talosctl (client, Mini) ClientHello key_share: X25519MLKEM768, X25519
+Verdict: PQ end to end (hybrid ML-KEM) on all Talos/etcd/kubelet/apiserver paths; nothing to change. Keep in the weekly probe.
+Would change the answer: a Talos/Kubernetes upgrade built with Go < 1.24 or a pinned curve list (probe row stays).

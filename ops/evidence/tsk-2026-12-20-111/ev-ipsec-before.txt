@@ -1,0 +1,16 @@
+PQC spoor B, evidence 3: pod-to-pod between nodes BEFORE Cilium IPsec (2026-12-20, measured on node02 NIC enp89s0 via talosctl pcap + iperf3 in DaemonSet pqc-test)
+client=pqc-probe-gfs9n server=pqc-probe-rbgnw ip=10.42.5.28 phase=before
+   5 PQC-MARKER-PLAINTEXT-012345678
+ESP packets=0 (0 bytes) tcp8080 packets=67 packets-with-plaintext-marker=5
+-- iperf3 1 stream 8s
+Mbit/s sender=2334 receiver=2329 retr=10 cpu_local=3.4%
+-- iperf3 4 streams 8s
+Mbit/s sender=2354 receiver=2341 retr=141
+-- ping rtt
+20 packets transmitted, 20 received, 0% packet loss, time 3901ms
+rtt min/avg/max/mdev = 0.172/0.426/0.581/0.105 ms
+-- PMTU (DF) sizes
+2 packets transmitted, 2 received, 0% packet loss, time 1009ms  (size 1472)
+2 packets transmitted, 2 received, 0% packet loss, time 1005ms  (size 1450)
+2 packets transmitted, 2 received, 0% packet loss, time 1015ms  (size 1400)
+pod eth0 mtu 1500
