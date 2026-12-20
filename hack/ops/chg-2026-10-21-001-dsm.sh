@@ -18,6 +18,8 @@ NAS_HOST="nas.bluejungle.net"
 BASE="https://${NAS_HOST}/webapi/entry.cgi"
 STATE_DIR="${DSM_STATE_DIR:-$HOME/.cache/vdhnas01-dsm}"
 SID_FILE="${STATE_DIR}/sid"
+# Override (2026-12-20, rotation, tsk-2026-11-22-107): if $STATE_DIR/atlas-ops.pw (0600) exists it replaces the 1Password password
+# until the item vdhnas01-atlas-ops is updated by someone who can write home-infra (Connect token is read-only).
 # Credentials come from 1Password home-infra through the cluster's Connect server (token in
 # security/onepassword-connect-secret, reached with a short-lived port-forward), not from the mypka-agents
 # service account (Larry 02-11: mypka-agents is to be revoked).
@@ -51,7 +53,7 @@ connect_creds() { # prints username, password, current TOTP on three lines (capt
       "https://${CONNECT_NAME}:${CONNECT_PORT}/health" && break; sleep 1
   done
   OPC_TOKEN=$(kubectl -n security get secret onepassword-connect-secret -o jsonpath='{.data.token}' | base64 -d) \
-  OPC_CA="$CONNECT_CA" OPC_NAME="$CONNECT_NAME" OPC_PORT="$CONNECT_PORT" python3 -I -c '
+  OPC_PW_FILE="${DSM_PW_FILE:-$STATE_DIR/atlas-ops.pw}" OPC_CA="$CONNECT_CA" OPC_NAME="$CONNECT_NAME" OPC_PORT="$CONNECT_PORT" python3 -I -c '
 import http.client,json,os,socket,ssl,urllib.request,urllib.parse
 N=os.environ["OPC_NAME"]; P=int(os.environ["OPC_PORT"])
 class C(http.client.HTTPSConnection):  # TCP to the local port-forward; TLS SNI + hostname check on the Connect name
@@ -66,7 +68,8 @@ i=g(f"/vaults/{v}/items?filter="+urllib.parse.quote("title eq \"vdhnas01-atlas-o
 f=g(f"/vaults/{v}/items/{i}")["fields"]
 pick=lambda c: next(x for x in f if c(x))
 print(pick(lambda x: x.get("purpose")=="USERNAME")["value"])
-print(pick(lambda x: x.get("purpose")=="PASSWORD")["value"])
+pwf=os.environ.get("OPC_PW_FILE","")
+print(open(pwf).read().strip() if pwf and os.path.isfile(pwf) else pick(lambda x: x.get("purpose")=="PASSWORD")["value"])
 print(pick(lambda x: x.get("type")=="OTP")["totp"])' || rc=$?
   kill "$pf" 2>/dev/null
   return $rc
