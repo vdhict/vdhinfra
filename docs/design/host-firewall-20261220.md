@@ -207,3 +207,13 @@ Prerequisites measured 2026-12-21 00:10: no test cluster is running (no qemu-sys
 6. Repeat with fallback (d): default `accept` plus the same rules, same checks, plus: from a non-allowed source the sensitive ports time out (`nc -vz`), from allowed ones they answer, ESP and ICMP pass, a NodePort and an L2 LB IP still answer.
 7. Repeat per Talos minor (1.13, 1.14) before F3.1 and F3.2.
 Evidence: `ops/evidence/<chg-id>/argus-hostfw-g0-<UTC>.txt`, fixed fields only.
+
+### 9.2 G0 run (Heph, 2026-12-21): PASS in Docker, ESP is not dropped
+
+Evidence: `ops/evidence/chg-2026-12-21-005/argus-hostfw-g0-20261220T2345Z.txt`. Measured on vdhnblin01 (Docker without sudo, Talos 1.12.12, Cilium 1.19.8 with IPsec, 1 control plane and 2 workers; torn down afterwards).
+
+- Default `block` plus rules on one worker in try mode: 26 of 26 cross-node 100 MB transfers OK, every `XfrmIn*` delta 0, cilium Errors delta 0, xfrm byte counters kept rising. Auto-revert after the timer worked (chain gone).
+- Cause (reading of the evidence, derived): Cilium native routing runs ESP between the `cilium_host` addresses, which sit in the pod CIDR. The block chain accepts pod/service CIDR to pod/service CIDR before the policy, so ESP is accepted by that rule and not by conntrack. Production matches: `ip xfrm state` on node02 shows src/dst 10.42.x.x (measured 2026-12-21).
+- So finding 1 above ("ESP falls to policy DROP") is not reproduced; the NO-GO premise needs Argus's second look. Limits: host kernel, not the Talos kernel; QEMU run still advisable; repeat per Talos minor.
+- Fallback (d) also tested (restricted sources time out from a non-allowed host, allowed source answers, transfers OK).
+- Prepared, not applied: `hack/ops/tsk-2026-12-20-506-hostfw/` (rule documents per role, `hostfw-try.sh` with the xfrm delta check). It lives outside `kubernetes/main/talos/patches` so no `apply-node` or F3 upgrade picks it up. Refuses without `--r2-done`, a held `cluster-track-f` lock or inside the frozen windows.

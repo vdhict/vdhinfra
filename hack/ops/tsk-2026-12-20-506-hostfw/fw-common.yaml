@@ -1,0 +1,40 @@
+# tsk-2026-12-20-506 fallback (d): default accept plus port rules, ALL roles. Not part of kubernetes/main/talos/patches on purpose:
+# talhelper and `just main talos apply-node` must not pick it up before the change is confirmed (F3 upgrades run from that tree).
+# Sources: NODES 172.16.2.81-86, PODS 10.42.0.0/16, ADMIN Mini 172.16.2.201 and 172.16.3.200, HOUSE CLIENT/SERVER/IOT VLANs.
+apiVersion: v1alpha1
+kind: NetworkDefaultActionConfig
+ingress: accept
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-apid
+portSelector: {ports: [50000], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+  - {subnet: 172.16.2.201/32}
+  - {subnet: 172.16.3.200/32}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-nodes-pods
+portSelector: {ports: [10250, 4240, 4244, 10256, 9100, 9234, 9891, 9962-9965], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+  - {subnet: 10.42.0.0/16}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-qbittorrent-healthcheck
+portSelector: {ports: [30430], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.0/23}

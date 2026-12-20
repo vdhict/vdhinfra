@@ -1,0 +1,53 @@
+# fallback (d), control-plane additions (append to fw-common.yaml)
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-cp-apiserver
+portSelector: {ports: [6443], protocol: tcp}
+ingress:   # HOUSE stays until the R2 audit shows no direct LAN caller (Argus 9, answer 3); then narrow to ADMIN plus the measured laptop source
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+  - {subnet: 10.42.0.0/16}
+  - {subnet: 172.16.2.201/32}
+  - {subnet: 172.16.3.200/32}
+  - {subnet: 172.16.2.0/23}
+  - {subnet: 172.16.10.0/23}
+  - {subnet: 172.16.4.0/23}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-cp-trustd
+portSelector: {ports: [50001], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-cp-etcd
+portSelector: {ports: [2379-2380], protocol: tcp}
+ingress:   # control-plane /32s only
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-cp-metrics
+portSelector: {ports: [2381, 10257, 10259], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+  - {subnet: 10.42.0.0/16}
