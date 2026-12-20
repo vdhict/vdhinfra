@@ -1,0 +1,77 @@
+---
+# tsk-2026-11-17-107 spoor E: daily synthetic speed probe of the family chat, test profile only. Chat: 3 answers at once,
+# fails above 20 s each (card target p95 < 20 s). Upload: one synthetic PNG to the Studio reading worker, fails above 20 s
+# or when the printed number is not read back. Alert: prometheusrule.yaml (team route, never HA or a family phone).
+# 12:40 Amsterdam: daytime, outside the 03:00-05:00 household restart and the F3 nights. Not in the 23:00-07:00 quiet hours.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: family-speed-probe
+spec:
+  schedule: "40 12 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: family-speed-probe
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: family-speed-probe
+            app.kubernetes.io/part-of: family-ai
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          hostAliases:
+            - ip: 172.16.2.200
+              hostnames: [api.bluejungle.net, bijlagen.bluejungle.net]
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+          containers:
+            - name: probe
+              image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
+              command: ["python3", "-I", "/scripts/speed_probe.py"]
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+                - {name: FAMILY_LLM_BASE_URL, value: "https://api.bluejungle.net/v1"}
+                - name: FAMILY_LLM_MODEL
+                  valueFrom:
+                    configMapKeyRef: {name: family-ai-runtime, key: FAMILY_LLM_MODEL}
+                - name: MODEL_API_KEY
+                  valueFrom:
+                    secretKeyRef: {name: family-ai-hermes-profiel-test, key: MODEL_API_KEY}
+                - name: BIJLAGEN_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: family-ai-owui-bijlagen, key: OWUI_ATTACHMENT_VISION_TOKEN}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 48Mi}
+                limits: {memory: 128Mi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: ca, mountPath: /ca, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: scripts
+              configMap: {name: family-speed-probe-script, defaultMode: 0555}
+            - name: ca
+              configMap: {name: studio-ca}
+            - name: tmp
+              emptyDir: {sizeLimit: 8Mi}

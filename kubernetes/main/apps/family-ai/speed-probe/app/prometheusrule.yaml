@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# tsk-2026-11-17-107: daily speed probe. component=cronjob-failure joins the team route: ntfy pka-team p3 07-23, p1
+# (silent) 23-07 (AGR-074), never HA, never a family phone.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: family-speed-probe
+  labels:
+    app.kubernetes.io/name: family-speed-probe
+spec:
+  groups:
+    - name: family-speed-probe
+      interval: 1m
+      rules:
+        - alert: FamilySpeedProbeFailed
+          expr: |
+            (max(kube_cronjob_status_last_schedule_time{namespace="family-ai",cronjob="family-speed-probe"})
+              - max(kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-speed-probe"}) > 0)
+            or
+            (max(kube_cronjob_status_last_schedule_time{namespace="family-ai",cronjob="family-speed-probe"})
+              unless max(kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-speed-probe"}))
+          for: 10m
+          keep_firing_for: 30m
+          labels:
+            severity: warning
+            component: cronjob-failure
+          annotations:
+            summary: "The daily speed probe of the family chat failed (too slow, or no answer or no upload read)"
+            description: "family-ai CronJob family-speed-probe: the last run did not succeed. A chat answer took over 20 s or failed, or the Studio reading worker did not read the test picture within 20 s. Numbers: `kubectl -n family-ai logs job/<newest family-speed-probe job>`."
+        - alert: FamilySpeedProbeNotRunning
+          expr: |
+            time() - max(kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-speed-probe"}) > 129600
+          for: 0m
+          keep_firing_for: 30m
+          labels:
+            severity: warning
+            component: cronjob-failure
+          annotations:
+            summary: "The daily speed probe of the family chat has not succeeded for 36 hours"
+            description: "family-ai CronJob family-speed-probe: no successful run for 36 h (not scheduled, or failing every day)."
