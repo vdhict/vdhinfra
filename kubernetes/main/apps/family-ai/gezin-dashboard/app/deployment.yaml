@@ -1,0 +1,67 @@
+---
+# Server: serveert public/, keuken.json (leest het volume) en /api/mij (identiteit uit Remote-User/Remote-Groups).
+# IMAGE IS EEN PLACEHOLDER: nog geen build en geen registry (forge heeft geen runner). Pinnen op digest voor de
+# suspend eraf gaat; de guard cluster-wires-pin-guard en pr-checks eisen dat.
+# Canary/terugrol (AGR-082): RollingUpdate maxSurge 1 / maxUnavailable 0, readiness op /healthz, Flux wait true.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/apps/deployment_v1.json
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gezin
+  namespace: family-ai
+  labels: {app.kubernetes.io/name: gezin}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 300
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app.kubernetes.io/name: gezin}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: gezin}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gezin
+          image: ghcr.io/vdhict/gezin-dashboard:stap-c-d@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          ports:
+            - {name: http, containerPort: 8471, protocol: TCP}
+          env:
+            - {name: GEZIN_KEUKEN_PAD, value: /data/keuken.json}
+            - {name: GEZIN_PROFIELEN, value: /config/profielen.json}
+            - {name: GEZIN_TELLINGEN_PAD, value: /config/tellingen.json}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8471}
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8471}
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: keuken, mountPath: /data, readOnly: true}
+            - {name: profielen, mountPath: /config, readOnly: true}
+      volumes:
+        - name: keuken
+          persistentVolumeClaim: {claimName: gezin-keuken, readOnly: true}
+        - name: profielen
+          secret: {secretName: gezin-profielen, defaultMode: 0440}
