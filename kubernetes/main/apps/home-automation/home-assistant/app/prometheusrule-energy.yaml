@@ -25,14 +25,19 @@ spec:
           expr: |
             hass_sensor_power_w{entity="sensor.growatt_4000tl_growatt_4000tl_output_power"}
 
-        # House consumption = PV output + grid import.
+        # House consumption = PV output + P1 (P1 is negative when exporting), floored at 0.
+        # clamp_min wraps the sum, not P1 alone: clamping P1 alone makes export
+        # read as consumption equal to PV output (tsk-2026-12-20-987).
         # Uses raw hass metric references with on(job,namespace) to merge series
         # that have different entity/friendly_name labels.
         - record: house_consumption_power_w
           expr: |
-            hass_sensor_power_w{entity="sensor.growatt_4000tl_growatt_4000tl_output_power"}
-            + on(job,namespace) group_left()
-            clamp_min(hass_sensor_power_w{entity="sensor.p1_meter_power"}, 0)
+            clamp_min(
+              hass_sensor_power_w{entity="sensor.growatt_4000tl_growatt_4000tl_output_power"}
+              + on(job,namespace) group_left()
+              hass_sensor_power_w{entity="sensor.p1_meter_power"},
+              0
+            )
 
         # PV self-consumption ratio (instant, as percent 0-100).
         # = (PV_output - grid_export) / PV_output × 100
