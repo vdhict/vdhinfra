@@ -9,7 +9,7 @@ umask 077
 OP="${OP:-op}"; ACCOUNT="${OP_ACCOUNT:-vdhict.1password.com}"; VAULT="${VAULT:-home-infra}"
 ITEM="${ITEM:-ntfy-phone}"; MINI="${MINI:-vdhmini01}"; PY=/usr/bin/python3
 "$OP" whoami --account "$ACCOUNT" >/dev/null 2>&1 || eval "$("$OP" signin --account "$ACCOUNT")"
-T=$(ssh "$MINI" "bash -lc 'cd ~/Code/homelab-migration/vdhinfra-login-bundle && eval \"\$(mise env -s bash 2>/dev/null)\" && kubectl -n ntfy get secret ntfy-phone-token -o jsonpath={.data.token}'" | base64 -d)
+T=$(ssh "$MINI" "bash -lc 'cd ~/Code/homelab-migration/vdhinfra && eval \"\$(mise env -s bash 2>/dev/null)\" && kubectl -n ntfy get secret ntfy-phone-token -o jsonpath={.data.token}'" | base64 -d)
 case "$T" in tk_*) [ "${#T}" = 32 ] || { echo "unexpected token length"; exit 1; };; *) echo "unexpected token shape"; exit 1;; esac
 if "$OP" item get "$ITEM" --vault "$VAULT" --account "$ACCOUNT" >/dev/null 2>&1; then
   "$OP" item get "$ITEM" --vault "$VAULT" --account "$ACCOUNT" --format json | TOK="$T" "$PY" -I -c '

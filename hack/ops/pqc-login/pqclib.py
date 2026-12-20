@@ -17,7 +17,7 @@ import time
 import yaml
 
 HOME = os.path.expanduser("~")
-REPO = os.environ.get("PQ_REPO", HOME + "/Code/homelab-migration/vdhinfra-login-bundle")
+REPO = os.environ.get("PQ_REPO", HOME + "/Code/homelab-migration/vdhinfra")
 CFG = os.environ.get("CFG", HOME + "/Code/homelab-migration/config")
 STATE = os.environ.get("PQ_STATE", HOME + "/pqc-a/login-state")
 os.makedirs(STATE, mode=0o700, exist_ok=True)

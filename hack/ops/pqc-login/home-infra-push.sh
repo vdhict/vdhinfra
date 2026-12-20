@@ -9,8 +9,7 @@ export PATH=/opt/homebrew/bin:$HOME/bin:$PATH
 CFG="${CFG:-$HOME/Code/homelab-migration/config}"
 W="${W:-$HOME/pqc-a/work/home-infra}"
 echo "repo visible without login (unauthenticated GitHub API): HTTP $(curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/vdhict/home-infra) (404 = private, 200 = still PUBLIC)"
-GHPUSH="${GHPUSH:-$HOME/Code/homelab-migration/vdhinfra-login-bundle/hack/ops/gh-app-push.sh}"
-[ -f "$GHPUSH" ] || GHPUSH="$HOME/Code/homelab-migration/vdhinfra/hack/ops/gh-app-push.sh"
+GHPUSH="${GHPUSH:-$HOME/Code/homelab-migration/vdhinfra/hack/ops/gh-app-push.sh}"
 echo "push wrapper: $GHPUSH"
 cd "$W" || exit 1
 bash "$GHPUSH" "$W" ls-remote origin HEAD | grep -q '^git exit 0$'; RC=$?; echo "App can read the repo (git ls-remote via gh-app-push.sh): rc=$RC"

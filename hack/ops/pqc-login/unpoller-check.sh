@@ -8,7 +8,7 @@
 # Never prints the account name or the password.
 set -uo pipefail
 umask 077
-REPO="${REPO:-$HOME/Code/homelab-migration/vdhinfra-login-bundle}"
+REPO="${REPO:-$HOME/Code/homelab-migration/vdhinfra}"
 UDM="${UDM:-https://172.16.2.1}"
 export SOPS_AGE_KEY_FILE="$HOME/Code/homelab-migration/config/age.key"   # both identities; mise may point elsewhere
 F='kubernetes/main/apps/observability/unpoller/app/secrets.sops.yaml'
