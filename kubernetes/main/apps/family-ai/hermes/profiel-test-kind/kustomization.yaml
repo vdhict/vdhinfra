@@ -39,6 +39,8 @@ labels:
       app.kubernetes.io/instance: hermes-profiel-test-kind
     includeSelectors: true
     includeTemplates: true
+components:
+  - ../components/start-robust   # tsk-2026-12-20-993
 resources:
   - ../base
   - ./externalsecret.yaml

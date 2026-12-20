@@ -1,0 +1,55 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# tsk-2026-12-20-993 (F10): a Hermes profile pod restarts cleanly after a root exec and after a restart mid-turn.
+#   * initContainer fix-owner: files under installs/ and *.lock back to 10000 (root exec left .install.lock root-owned,
+#     CrashLoopBackOff measured 20-12 on hermes-profiel-test). Root, caps CHOWN/DAC_OVERRIDE/FOWNER only.
+#   * postStart discard-unknown: acknowledges 'unknown' admissions so the same question works again.
+# Own ConfigMap (hermes-start-robust), not hermes-seed: a change to hermes-seed would roll every profile through
+# Reloader. Rollback: remove `components:` from the profile kustomization (git revert).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: hermes-start-robust
+    files:
+      - ./fix-owner.sh
+      - ./discard-unknown.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: start-robust
+          configMap: {name: hermes-start-robust, defaultMode: 0555}
+      - op: add
+        path: /spec/template/spec/initContainers/0
+        value:
+          name: fix-owner
+          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          command: ["/bin/sh", "/start-robust/fix-owner.sh"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /opt/data}
+            - {name: start-robust, mountPath: /start-robust, readOnly: true}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: start-robust, mountPath: /start-robust, readOnly: true}
+      - op: add
+        path: /spec/template/spec/containers/0/lifecycle
+        value:
+          postStart:
+            exec:
+              command: ["/bin/sh", "/start-robust/discard-unknown.sh"]
