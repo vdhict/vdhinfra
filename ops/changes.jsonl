@@ -9020,3 +9020,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-20-041","event":"closed","payload":{"result":"test-gates 54 pass on bash 3.2, CNP live without MinIO, twin-check PASS, live untouched"},"ts":"2026-12-20T14:13:21Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-041","event":"closed","payload":{"result":"test-gates 54 pass on bash 3.2, CNP live without MinIO, twin-check PASS, live untouched"},"ts":"2026-12-20T14:13:21Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-037","event":"validated","payload":{},"ts":"2026-12-20T14:13:28Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-20-037","event":"closed","payload":{},"ts":"2026-12-20T14:13:33Z"}
