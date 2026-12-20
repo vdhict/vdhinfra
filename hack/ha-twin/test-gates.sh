@@ -91,6 +91,12 @@ stamp packages/n.yaml "$T/new.yaml" new; rm -f "$FAKE_CFG/packages/n.yaml"
 rm -f "$FAKE_CFG/packages/n.yaml"; stamp packages/n.yaml "$T/new.yaml" new
 [ "$(FAKE_CC_RC=1 rc env HA_TARGET=live bash "$HERE/live-apply.sh" packages/n.yaml "$T/new.yaml")" = 1 ] && [ ! -e "$FAKE_CFG/packages/n.yaml" ]; ok "failed new file is removed again" $?
 
+# snapshot failure must not swap (cp fails: make the snapshot target a directory)
+reset; seed 10; printf 'old\n' > "$FAKE_CFG/automations.yaml"; stamp automations.yaml "$T/new.yaml" "$OLD"
+mkdir -p "$FAKE_CFG"/dummy; sed -i.bak 's/x/x/' /dev/null 2>/dev/null
+cp "$HERE/live-apply.sh" "$T/la.sh"; sed -i.bak 's/cp -p "\$rel" /cp -p "\$rel.nonexistent" /' "$T/la.sh"; cp "$HERE/gate-lib.sh" "$HERE/live-gate.sh" "$T/"
+[ "$(rc env HA_TARGET=live bash "$T/la.sh" automations.yaml "$T/new.yaml")" = 1 ] && [ "$(cat "$FAKE_CFG/automations.yaml")" = old ]; ok "snapshot failure: not swapped, live untouched" $?
+
 # --- V3 twin-check: exit code and stdin password
 reset; printf 'TWIN_USER=tu\nTWIN_PASS=s3cretpw-test\n' > "$HOME/.ha-twin/admin.env"
 printf '{"state": "RUNNING", "entities": 10, "unavailable_or_unknown": 1}\n' > "$HOME/.ha-twin/baseline.json"

@@ -180,7 +180,9 @@ cmd_apply() {  # apply <rel_path> <local_file> — put a TWIN-TESTED config file
   local d
   d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../ha-twin"; [ -f "$d/live-apply.sh" ] || d="$KREPO/hack/ha-twin"
   [ -f "$d/live-apply.sh" ] || { echo "ha-cli: live-apply.sh not found" >&2; return 1; }
-  (cd "$KREPO" && mise exec -- env HA_TARGET=live bash "$d/live-apply.sh" "$1" "$2")
+  local f; f="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"   # absolute before the cd below
+  d="$(cd "$d" && pwd)"
+  (cd "$KREPO" && mise exec -- env HA_TARGET=live bash "$d/live-apply.sh" "$1" "$f")
 }
 
 cmd_help() {

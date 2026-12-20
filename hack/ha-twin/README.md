@@ -15,9 +15,6 @@ stays design step 3/4 and needs the credential decision (C1).
 | `twin-check.sh` | T1 check_config, T2 RUNNING + `location_name` TWIN, T3-lite unavailable count vs baseline |
 | `twin-apply.sh REL FILE` | step 6: put one config file on the twin, restart, run twin-check (retry 6x), on pass stamp ~/.ha-twin/pass/<sha>.json with the live base hash; reads live only (sha256sum) |
 | `live-gate.sh REL FILE` | read-only gate: open only with a fresh (<24h) pass stamp and an unchanged live base hash; the live apply itself stays the normal snapshot/readback flow |
-| `live-apply.sh REL FILE` | the only live write path (also `ha-cli.sh apply`, needs HA_TARGET=live): live-gate, hash re-check inside the swap exec, snapshot, live check_config with rollback; never restarts HA |
-| `gate-lib.sh` | shared: path allowlist, live hash (unreadable closes the gate), seed age (<24h) |
-| `test-gates.sh` | gate tests with a fake kubectl, no cluster contact |
 | `iso.py` | V1 isolation probe, run inside the pod; everything but the twin broker must be blocked |
 
 Twin admin credentials: `~/.ha-twin/admin.env` on the Mini (mode 600), twin only. Reseed keeps the twin-owned
