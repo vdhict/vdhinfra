@@ -25,6 +25,7 @@ spec:
       labels: {app.kubernetes.io/name: gezin}
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets: [{name: gezin-dashboard-pull}]
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
@@ -34,7 +35,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: gezin
-          image: ghcr.io/vdhict/gezin-dashboard:stap-c-d@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: forge.bluejungle.net/wires-publisher/gezin-dashboard:75d9593@sha256:1481d6dafd733db26d4f13a53ce9f1e13719d2420bf26591207fdc91bcac9551
           ports:
             - {name: http, containerPort: 8471, protocol: TCP}
           env:
