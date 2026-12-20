@@ -146,4 +146,4 @@ Rollback and order, additions:
 - **Order.** Security before database. The forge (S4a) is the CI and Flux source, so the forge push test from the Mini is a hard gate
   for S4a and stays a gate for every later step. S4a before S4b stays riskier than the reverse; decide at S4 with the push test in hand.
 - **Host firewall.** Node level is the uncovered layer (Ceph msgr2 encrypts; HA, ESPHome and music-assistant are LAN reachable). Accepted
-  for now as ar-026 in `ops/accepted_risks.yaml`; the design is a separate card (S6), first candidate Talos ingress firewall.
+  for now as ar-026 in `ops/accepted_risks.yaml`; the design is a separate card (S6), first candidate Talos ingress firewall. Written: `docs/design/host-firewall-20261220.md` (card tsk-2026-12-20-506; Cilium host firewall rejected while IPsec is on, Talos firewall gated by an ESP test).
