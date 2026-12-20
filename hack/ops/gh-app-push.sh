@@ -12,4 +12,6 @@ D=$1; shift
 cd "$D" || exit 4
 AH=$(printf 'x-access-token:%s' "$T" | base64)
 git -c credential.helper= -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AH" "$@" 2>&1 | sed -E 's/AUTHORIZATION: basic [A-Za-z0-9+=\/]+/<hidden>/g' | tail -5
-echo "git exit ${PIPESTATUS[0]}"
+rc=${PIPESTATUS[0]}
+echo "git exit $rc"
+exit $rc
