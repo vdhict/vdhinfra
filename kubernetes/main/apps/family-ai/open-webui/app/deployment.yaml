@@ -184,6 +184,10 @@ spec:
             # Argus R2: the 30-day retention job deletes chats, not uploaded
             # files; with uploads off nothing outlives the retention window.
             - {name: USER_PERMISSIONS_CHAT_FILE_UPLOAD, value: "false"}
+            # wq-185 (tsk-2026-11-28-202): upload cap 30 MB on the chat. PersistentConfig
+            # rag.file.max_size: this env serves a fresh DB (DR); the running value is set
+            # in the DB (Config.upsert) and read back. Rollback: git revert + set the key back to null.
+            - {name: RAG_FILE_MAX_SIZE, value: "30"}
             # Sander 2026-09-26 (in session): 90 days for EVERYONE. ONE global
             # setting for ALL users
             # (Open WebUI has no per-user lifetime), so it also applies to the
