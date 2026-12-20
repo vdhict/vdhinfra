@@ -1,0 +1,1026 @@
+[
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "mypka-bot"
+  ],
+  "repo": "mypka-bot/passkey-point-dotnet",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "mypka-bot"
+  ],
+  "repo": "mypka-bot/passkey-point-dotnet",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "mypka-bot"
+  ],
+  "repo": "mypka-bot/passkey-point-dotnet",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo"
+  ],
+  "repo": "mypka/atlas-mypka",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo"
+  ],
+  "repo": "mypka/dotfiles",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo"
+  ],
+  "repo": "mypka/estate",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo"
+  ],
+  "repo": "mypka/vault",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "mypka/vault-backup",
+  "rule": "main",
+  "whitelist": "false"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo"
+  ],
+  "repo": "mypka/vault-tasks",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "mypka/vikunja-intents",
+  "rule": "main",
+  "whitelist": "false"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "mypka/vikunja-intents",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/_toolchains",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/atlas-ops-export",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/atlas-say",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/blocker-check",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/ca-bluecollar-test",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "cutover/**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "main-pre-*",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "runner/**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "teamregie/**",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires-exchange",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires-exchange",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/cluster-wires-exchange",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/cycle",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/doc-extract-local",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/doc-extract-local",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/doc-extract-local",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/docx-render",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/family-ai-cluster",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/flight-checkin",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/garmin-health",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/gezin-dashboard",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/gezin-dashboard",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/gezin-dashboard",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/hermes-playground",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/invoicing",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/menubar",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/omarchy-dotfiles",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/ortho-sync",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point-construction-kit",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point-docs",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "docs-bot"
+  ],
+  "repo": "vdhict/passkey-point-docs",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/passkey-point-docs",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/pka-approve",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/pka-tennis-sync",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/pka-voetbal-sync",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/prikbord",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d-mini",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d-mini",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/print3d-mini",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/remote-control",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/school-sync",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/secure-access-mobile-app",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/secure-access-mobile-app",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "kind": "tag",
+  "push_teams": [],
+  "push_users": [
+   "sheijden"
+  ],
+  "repo": "vdhict/secure-access-mobile-app",
+  "rule": "*"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/studio-family-ai",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/task-board",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/tcc-probe",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/travel-google",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/vdh-calendar",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/vlagschema-watch",
+  "rule": "main",
+  "whitelist": "true"
+ }
+]
