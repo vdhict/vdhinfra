@@ -192,6 +192,13 @@ spec:
               # were true (config.go migration block). Both are pinned false.
               VIKUNJA_OUTGOINGREQUESTS_ALLOWNONROUTABLEIPS: "false"
               VIKUNJA_WEBHOOKS_ALLOWNONROUTABLEIPS: "false"
+              # ── VDH-ICT branding (tsk-2026-09-28-011, GL-003) ───────────
+              # Logo as inline SVG data URI (no external host needed):
+              # ink #000000 on light, #FAF8F4 on dark, orange #E78314.
+              # Seasonal icons off. Project colours are set in the app.
+              VIKUNJA_SERVICE_CUSTOMLOGOURL: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgNDgiPjx0ZXh0IHg9IjAiIHk9IjM0IiBmb250LWZhbWlseT0iQXZlbmlyIE5leHQsSGVsdmV0aWNhLEFyaWFsLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzAiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiMwMDAwMDAiPlZESDx0c3BhbiBmaWxsPSIjRTc4MzE0Ij4tSUNUPC90c3Bhbj48L3RleHQ+PC9zdmc+"
+              VIKUNJA_SERVICE_CUSTOMLOGOURLDARK: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgNDgiPjx0ZXh0IHg9IjAiIHk9IjM0IiBmb250LWZhbWlseT0iQXZlbmlyIE5leHQsSGVsdmV0aWNhLEFyaWFsLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzAiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGQUY4RjQiPlZESDx0c3BhbiBmaWxsPSIjRTc4MzE0Ij4tSUNUPC90c3Bhbj48L3RleHQ+PC9zdmc+"
+              VIKUNJA_SERVICE_ALLOWICONCHANGES: "false"
               # ratelimit: upstream defaults (global limiter off; the per-IP
               # pre-auth floor of 10/min always applies). Behind Envoy every
               # client shares Envoy's pod IP (ipextractionmethod direct).
