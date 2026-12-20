@@ -460,6 +460,27 @@ components:
     sla_tier: nice-to-have
     health_source: k8s://cronjob/family-ai/family-speed-probe
 
+  k8s.app.ntfy:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Self-hosted ntfy push server (chg-2026-10-13-005), LAN and WireGuard only, HelmRelease ntfy in namespace ntfy. Mac-agent LOST messages still go to ntfy.sh, outside the cluster."
+    depends_on: [k8s.cluster, k8s.gateway.envoy-internal]
+    sensitive: false
+    tier: 5
+    group: notifications
+    sla_tier: ops-only
+    health_source: k8s://deploy/ntfy/ntfy
+  k8s.app.music-assistant:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Music Assistant server (ghcr.io/music-assistant/server), HelmRelease music-assistant in namespace home-automation, route on envoy-internal."
+    depends_on: [k8s.cluster, k8s.gateway.envoy-internal]
+    sensitive: false
+    tier: 5
+    group: home-automation
+    sla_tier: household-convenience
+    health_source: k8s://deploy/home-automation/music-assistant
+
   # ── Home Assistant + automations ─────────────────────────────────────
   ha.pod:
     type: k8s-app
@@ -506,7 +527,7 @@ components:
   ha.kiosk.pixel_tablet:
     type: external-device
     owner_agent: ha-engineer
-    description: Pixel Tablet running Fully Kiosk Browser, kitchen dashboard. IP 172.16.3.17.
+    description: Pixel Tablet running Fully Kiosk Browser, kitchen dashboard. IP 172.16.3.106 (measured 2026-12-21; 172.16.3.17 does not answer).
     depends_on: [ha.pod, net.udm]
     sensitive: false
   ha.kiosk.thinksmartview:
