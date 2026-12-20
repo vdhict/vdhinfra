@@ -1,0 +1,5 @@
+measured 2026-12-20T23:45Z read-only, ip xfrm state in cilium-agent pods
+nodes: 6 of 6; states per node: 10; outer addresses outside 10.42.0.0/16: 0
+cilium_host per node: 10.42.0.132 10.42.1.174 10.42.3.121 10.42.2.87 10.42.4.169 10.42.5.50 (all /32)
+cluster-cidr: 10.42.0.0/16
+verdict: finding 1 withdrawn, default block GO with conditions (doc section 9.3)

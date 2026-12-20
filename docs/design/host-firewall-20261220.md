@@ -176,7 +176,7 @@ node whose console is not reachable.
 4. Is node02 a fair first canary, and is the try-mode timeout enough as the rollback when no console route is proven?
 5. Is the conditional UDP range acceptable if the audit proves it, or should the apps be pinned first?
 
-## 9. Argus review (2026-12-21, tsk-2026-12-20-506): NO-GO for default `block` beside IPsec, GO for G0 and for a different first step
+## 9. Argus review (2026-12-21, tsk-2026-12-20-506): first verdict NO-GO for default `block` beside IPsec, superseded by 9.3 (GO with conditions)
 
 Labels: **measured** 2026-12-21 00:07 on the Mini (read-only talosctl and kubectl), **source** = Talos v1.12.12 `nftables_chain_config.go` (identical in v1.12.6; v1.13.0 differs only in `pointer.To` versus `new`).
 
@@ -190,7 +190,7 @@ Findings:
 
 Verdict and conditions:
 
-- **NO-GO** for default `block` on any production node while Cilium IPsec is on, unless G0 passes (expected to fail).
+- **NO-GO (superseded by 9.3)** for default `block` on any production node while Cilium IPsec is on, unless G0 passes (it passed, see 9.2 and 9.3).
 - **GO** for G0 (below) and for a fourth fallback that needs no ESP rule: **(d) default `accept` plus the port rules of section 3, in try mode first.** It denies the sensitive ports (apid 50000, trustd 50001, etcd, kubelet 10250, Ceph, exporters, 6443, the hostNetwork app ports) to everything outside the allowed sources and leaves ESP, ICMP and every unlisted port alone. Cost: a new hostNetwork port is open until it is added (add a check to the posture scan that every listening port on a node is either in the rule table or accepted). Same canary order, try mode, rule table and audit as section 6; no fundamental change, so no named stop.
 - Section 8 answers: (1) Cilium host firewall stays rejected, no need to read 1.19 docs first; the Talos doc warning plus IPsec is enough. (2) Yes, G0 is a hard stop for `block`; fallbacks (a) to (c) plus (d) are complete, (d) is the recommended one. (3) 6443: narrow HOUSE to ADMIN plus the laptops' measured source after R2; app ports from HOUSE are acceptable only for the three ports that need it, drop the conditional 32768-60999 range unless the audit proves it and pin the three apps to labelled workers first (answers 5). (4) node02 is a fair canary (1.12.12, no hostNetwork app); try-mode timeout is enough only if `talosctl` from the Mini is the single control path and the Mini address is in ADMIN; the PiKVM node is still unmeasured, so never `block` outside try mode (already in section 6). (5) see (3).
 - Conditions before R3a or R3b: R2 audit finished; change line per step; ops lock `cluster-track-f` free; nothing between 01:00 and 08:00 on 21-12 and 22-12 (F3 windows).
@@ -217,3 +217,17 @@ Evidence: `ops/evidence/chg-2026-12-21-005/argus-hostfw-g0-20261220T2345Z.txt`. 
 - So finding 1 above ("ESP falls to policy DROP") is not reproduced; the NO-GO premise needs Argus's second look. Limits: host kernel, not the Talos kernel; QEMU run still advisable; repeat per Talos minor.
 - Fallback (d) also tested (restricted sources time out from a non-allowed host, allowed source answers, transfers OK).
 - Prepared, not applied: `hack/ops/tsk-2026-12-20-506-hostfw/` (rule documents per role, `hostfw-try.sh` with the xfrm delta check). It lives outside `kubernetes/main/talos/patches` so no `apply-node` or F3 upgrade picks it up. Refuses without `--r2-done`, a held `cluster-track-f` lock or inside the frozen windows.
+
+### 9.3 Argus second look (2026-12-21 00:50 Amsterdam): finding 1 withdrawn, default `block` is GO with conditions
+
+Labels: **measured** on all six production nodes 2026-12-20 23:45 UTC (read-only, `ip xfrm state` in each cilium-agent pod, kubectl `get nodes`), **source** Talos v1.12.12 `nftables_chain_config.go` lines 244-263 (re-read today), **derived** where said.
+
+- **Measured:** every one of the six nodes holds exactly 10 xfrm states (5 peers, both directions); all 60 outer addresses are `10.42.x.x`, equal to the node's own `cilium_host` /32 and its peers' (`10.42.0.132`, `.1.174`, `.3.121`, `.2.87`, `.4.169`, `.5.50`). No outer address is a node LAN address (172.16.2.x). Pod CIDR is `10.42.0.0/16` (talconfig line 16, `--cluster-cidr`), each node holds a /24 of it.
+- **Source:** in block mode the rule "allow Kubernetes pod/service traffic" matches source in pod plus service CIDRs and destination in the same set, with no protocol field, so it accepts every IP protocol including 50. It sits before the policy drop. This explains the G0 pass and makes finding 1 wrong: ESP is untracked by conntrack, but it never reaches the policy because this rule accepts it first. My conntrack inference ignored that the outer addresses are pod-CIDR addresses.
+- **Verdict:** finding 1 withdrawn. NO-GO for default `block` becomes **GO with conditions**; fallback (d) stays the lower-risk first step and the fallback if a condition fails. Findings 2 to 5 stand.
+- **Conditions for `block`:**
+  1. Canary node02 in try mode only (as section 6); the real Talos-kernel proof is that canary, with `hostfw-try.sh` comparing all `XfrmIn*` and the cilium Errors line before and after. A QEMU repeat is not required: the chain is nftables rule logic, the same on host and Talos kernel; the host-kernel limit of G0 is covered by the canary, which reverts by itself.
+  2. Invariant that must hold, re-measured before each node: all xfrm outer addresses are inside `10.42.0.0/16` (one `ip xfrm state` count per node). If Cilium ever uses LAN addresses (tunnel mode, a changed IPAM or pod CIDR, native routing change) the premise is gone and `block` is NO-GO again.
+  3. R2 audit: **not finishable now** (it is a seven-day audit, section 6). Done: 18.226.100.0/24 explained (discovery.talos.dev, outbound), 30430 identified. Open: the seven-day conntrack baseline (script `hack/ops/tsk-2026-12-20-506-ingress-baseline.sh`, read-only, run morning and evening from 21-12), UDM mDNS setting, ADMIN source over remote access. Until it is done, only the rules for ports with no LAN consumer may be enforced; the app ports (HA 8123, ESPHome, Sonos and Music Assistant) stay open to HOUSE as in the table, and 6443 stays wide.
+  4. Unchanged from the first review: ops lock `cluster-track-f` free, change line per step, nothing in the F3 windows (01:00 to 08:00 on 21-12 and 22-12), the Mini address in ADMIN, never `block` outside try mode, the NodePort and L2 LB IP check on the canary (finding 4: not covered by the G0 evidence, so still UNVERIFIED, check it on node02).
+- **Not applied.** Possible user impact (HA, ESPHome, Sonos unreachable if a source is missing) goes to Sander first. Smallest question: "Mag het team op één worker (node02, zonder eigen apps) een firewall-proef draaien die na 10 minuten zichzelf terugzet, met kleine kans dat Home Assistant, ESPHome of Sonos een paar minuten niet bereikbaar zijn?"
