@@ -1,0 +1,14 @@
+# chg-2026-11-28-111 readback plan (after Flux reconciles from origin/main)
+1. git cat-file -e on origin/main; flux get hr -n observability grafana Ready, no rollback.
+2. kubectl exec grafana: [auth.generic_oauth] contains role_attribute_path (admins/users) and role_attribute_strict = true;
+   section [auth.generic_oauth.group_mapping] absent.
+3. Existing admins still get in:
+   a. local admin: GET /api/user with basic auth via port-forward -> 200 (agents' path; OIDC strict does not touch basic auth).
+   b. OIDC admin (hash 65fb2d82, LLDAP group admins): next browser login succeeds; DB readback org_user.role for that hashed id = Admin
+      (was Viewer). Needs the owner to log in once; if not observed, report as unobserved.
+4. Unmapped user gets no access: a throwaway LLDAP test account in no Grafana group (only 'gezin'), logs in via OIDC
+   -> Grafana refuses (log line "role_attribute_strict"/"invalid role"), and no new row in "user" for it.
+   This creates and later removes an LLDAP account (a write), so it runs as its own step with Atlas' go; offline proof already
+   recorded: jmespath returns False for every non-admins/users profile.
+5. Grafana log: zero "Failed to authenticate" for client=auth.client.generic_oauth from the admin login in 3b.
+Rollback: git revert; Flux re-renders grafana.ini (pod restart via checksum annotation). No state change except role sync on next login.

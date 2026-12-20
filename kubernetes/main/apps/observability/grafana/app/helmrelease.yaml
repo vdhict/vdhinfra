@@ -71,10 +71,15 @@ spec:
         groups_attribute_path: groups
         name_attribute_path: name
         use_pkce: true
-      auth.generic_oauth.group_mapping:
-        role_attribute_path: |
-          contains(groups[*], 'admin') && 'Admin' || contains(groups[*], 'people') && 'Viewer'
-        org_id: 1
+        # wq-183: role mapping lives in [auth.generic_oauth]. It used to sit in
+        # a non-existent [auth.generic_oauth.group_mapping] section and named
+        # LLDAP groups that do not exist ('admin', 'people'), so it was never
+        # applied and every OIDC user was auto-assigned Viewer. Groups below are
+        # the real LLDAP cn values. Strict mode: no matching group = no login
+        # (no silent Viewer fallback for every family account).
+        role_attribute_path: contains(groups[*], 'admins') && 'Admin' || contains(groups[*], 'users') && 'Viewer'
+        role_attribute_strict: true
+        allow_assign_grafana_admin: false
       auth.basic:
         enabled: true
       auth.ldap:
