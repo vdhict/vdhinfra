@@ -201,8 +201,40 @@ STUB_HOUR=02 run close >/dev/null
 ok "close stops active Jobs; a failed key removal keeps the window so close can run again"
 
 # one command at a time
-reset; mkdir -p "$T/state/lock.d"
-STUB_HOUR=02 must_fail "a command while another one holds the lock" run open
-rmdir "$T/state/lock.d"
-ok "one window command at a time"
+# W3: the lock is a flock on fd 9; SIGKILL or power loss of the holder frees it, a live holder (or its orphan) blocks
+holdlock() { ( exec 9>>"$T/state/lock"; python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)'; exec sleep 30 ) & HOLD=$!; sleep 0.5; }
+reset; mkdir -p "$T/state"; holdlock
+STUB_HOUR=02 must_fail "open while a live holder has the lock" run open
+must_fail "close while a live holder has the lock" run close
+must_fail "reap while a live holder has the lock" run reap
+kill -9 "$HOLD"; wait "$HOLD" 2>/dev/null || true; sleep 0.3
+STUB_KEY_RC=1 run reap >/dev/null 2>&1 || bad "reap refused after the holder was SIGKILLed"
+ok "a live holder blocks open, close and reap; once it is SIGKILLed they run again"
+# a real driver killed with SIGKILL while a child still runs: the child (inherits fd 9) keeps the lock, then it frees
+reset; mkdir -p "$T/state"
+cat > "$T/bin/kubectl-slow" <<'EOS'
+#!/bin/bash
+echo $$ > "$T/slow.pid"
+exec sleep 30
+EOS
+chmod 755 "$T/bin/kubectl-slow"
+KUBECTL="$T/bin/kubectl-slow" "$DRV" reap >/dev/null 2>&1 &
+HP=$!
+for _ in $(seq 1 50); do [ -s "$T/slow.pid" ] && break; sleep 0.1; done
+[ -s "$T/slow.pid" ] || bad "the driver never took the lock"
+kill -9 "$HP"; wait "$HP" 2>/dev/null || true
+must_fail "reap while an orphaned child of the killed driver still runs" run reap
+kill "$(cat "$T/slow.pid")" 2>/dev/null || true
+sleep 0.5
+STUB_KEY_RC=0 run reap > "$T/reap.out" 2>&1 || bad "reap refused after the killed driver and its child were gone"
+grep -qx remove "$T/keyout.log" || bad "reap did not remove the key after the killed holder"
+ok "reap recovers from a SIGKILLed driver (key removed); its orphan keeps the lock until it exits"
+# close recovers a window whose driver was killed
+reset; STUB_HOUR=02 run open >/dev/null
+echo 99999 > "$T/state/lock"
+STUB_HOUR=02 run close >/dev/null 2>&1 || bad "close refused although no process holds the lock"
+[ ! -e "$T/state/window" ] || bad "close left the window"
+grep -qx remove "$T/keyout.log" || bad "close did not remove the key"
+ok "close recovers from a lock file left behind by a dead holder"
+
 echo "ALL OK"
