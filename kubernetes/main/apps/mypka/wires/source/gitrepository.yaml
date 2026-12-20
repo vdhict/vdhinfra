@@ -60,9 +60,14 @@ spec:
   # b943629 (sources.lock ortho db8ae27, stdout/logs metadata only) + 682f286 (deploy pin cluster-wires v14-b943629 index
   # 7319f00c, amd64 a4a577e4; weerbutler tree now in the image). Rendered /deploy/ diff = the cluster-wires image digest only.
   # Rollback: branch atlas/2026-12-07-runner-node-22.23.5 commit cf4806b (cluster-wires 3bf1cee4).
+  # trip-autopilot live (chg-2026-12-20-010, tsk-2026-11-05-106, Heph 2026-12-20): Argus range 682f286..3aab637 = one
+  # commit (CronJob suspend false, WIRE_MODE live, CNP + ntfy.sh, tests; 169 tests OK on python 3.14), shadow run
+  # trip-shadow-heph-1033 exit 0 mode shadow markers 0. Forge main was moved to 3aab637 with the Mini deploy key
+  # (chg-2026-12-20-003, fast-forward). Rollback: this block back to atlas/2026-12-07-ortho-v2-db8ae27 commit
+  # 682f2866 (v14, trip-autopilot suspended + shadow) or set suspend true on CronJob trip-autopilot.
   ref:
-    branch: atlas/2026-12-07-ortho-v2-db8ae27
-    commit: 682f2866dcf7515a76fce30df17f038e5049b0f2
+    branch: main
+    commit: 3aab637edc35c78319f38c7f70612eb54ddecdd4
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
