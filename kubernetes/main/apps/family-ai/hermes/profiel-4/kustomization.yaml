@@ -3,7 +3,7 @@
 # hermes-profiel-4 (chg-2026-11-13-004, tsk-2026-11-13-103): the owner's own TEST profile, "Testprofiel" in Open
 # WebUI, group owui-profiel-4 only. Support use: reproduce what profiel-1 sees. Never for work or client material
 # (AGR-073). Same base, image and args as profiel-1, minus kennis: no KENNIS_URL/KENNIS_TOKEN, no GEZIN_URL/
-# GEZIN_TOKEN, no cloud route, no VolSync (a test profile needs no backup). kennisdienst and gezinsdienst admit
+# GEZIN_TOKEN, no cloud route; VolSync as 1-3 (tsk-2026-12-20-994). kennisdienst and gezinsdienst admit
 # profiel-1..3 by instance label only, so this pod cannot reach them even by mistake.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -17,6 +17,7 @@ resources:
   - ../base
   - ./externalsecret.yaml
   - ./bundle.sops.yaml
+  - ./volsync.yaml
 patches:
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
