@@ -11,6 +11,7 @@ cd $REPO
 SHA=$(git log -1 --format=%H -- kubernetes/main/apps/kube-system/cilium/app/helmrelease.yaml); echo "$(date -u +%T) pushing, encryption commit ${SHA:0:8}"
 push(){ for i in 1 2 3; do git fetch -q origin && git rebase origin/main >/dev/null 2>&1; if $REPO/hack/ops/gh-app-push.sh $REPO push origin main | tee /dev/stderr | grep -q "git exit 0"; then return 0; fi; sleep 5; done; return 1; }
 push 2>&1 | tail -2
+SHA=$(git log -1 --format=%H -- kubernetes/main/apps/kube-system/cilium/app/helmrelease.yaml)  # rebase may have rewritten it
 cd ~/Code/homelab-migration/vdhinfra
 flux reconcile source git flux-system 2>&1 | tail -1
 flux reconcile hr cilium -n kube-system --with-source 2>&1 | tail -2 &
