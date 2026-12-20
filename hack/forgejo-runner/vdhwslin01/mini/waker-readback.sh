@@ -24,7 +24,7 @@ start_epoch="$(date +%s)"
 
 [[ -f "$DEST/INSTALLED" ]] || fail "no $DEST/INSTALLED"
 want_commit="${1:-}"
-[[ -z "$want_commit" || "$(meta commit)" == "$want_commit" ]] || fail "INSTALLED commit $(meta commit) != $want_commit"
+[[ -z "$want_commit" || "$(meta commit)" == "$want_commit"* ]] || fail "INSTALLED commit $(meta commit) != $want_commit"
 
 # 3. hashes
 wsha="$(shasum -a 256 "$DEST/vdhwslin01-waker.py" | cut -d' ' -f1)"
