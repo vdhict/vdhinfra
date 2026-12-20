@@ -9,10 +9,13 @@ BASE=${2:-$HOME/.ha-twin/baseline.json}
 . "$HOME/.ha-twin/admin.env"
 fail=0
 echo "== T1 check_config"
-out=$(kubectl -n ha-twin exec deploy/ha-twin -- python3 -m homeassistant --script check_config -c /config 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
-if echo "$out" | grep -q -E "^(ERROR|Failed config)|Invalid config"; then echo "$out" | tail -8 | cut -c1-200; fail=1; else echo pass; fi
+out=$(kubectl -n ha-twin exec deploy/ha-twin -- python3 -m homeassistant --script check_config -c /config 2>&1); rc=$?
+out=$(printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g')
+# The exit code decides (Argus V3); the text scan stays as a second net.
+if [ "$rc" -ne 0 ] || echo "$out" | grep -q -E "^(ERROR|Failed config)|Invalid config"; then echo "check_config rc=$rc"; echo "$out" | tail -8 | cut -c1-200; fail=1; else echo pass; fi
 echo "== T2 RUNNING"
-res=$(kubectl -n ha-twin exec -i deploy/ha-twin -- env TWIN_USER="$TWIN_USER" TWIN_PASS="$TWIN_PASS" python3 - < "$HERE/twin-check.py" 2>&1 | tail -1)
+# Credentials go over stdin (printf is a builtin): never in an argv, so never in ps (Argus V3).
+res=$(printf '%s\n%s\n' "$TWIN_USER" "$TWIN_PASS" | kubectl -n ha-twin exec -i deploy/ha-twin -- python3 -c "$(cat "$HERE/twin-check.py")" 2>&1 | tail -1)
 echo "$res"; echo "$res" | grep -q '"state": "RUNNING"' || fail=1
 echo "== T3-lite unavailable vs baseline"
 n=$(echo "$res" | python3 -c 'import json,sys;print(json.loads(sys.stdin.read())["unavailable_or_unknown"])' 2>/dev/null || echo -1)
