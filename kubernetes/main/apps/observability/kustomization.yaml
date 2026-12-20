@@ -30,3 +30,4 @@ resources:
   - ./teamregie-flows/install.yaml
   - ./externalsecret-alerts/install.yaml
   - ./nas-capacity-rules/install.yaml
+  - ./pqc-canary/install.yaml
