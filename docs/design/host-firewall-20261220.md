@@ -1,0 +1,177 @@
+# Host firewall for the cluster nodes (S6): Talos ingress firewall first, Cilium host firewall rejected for now
+
+- Status: proposed (2026-12-20), paper and read-only measurement only. Card tsk-2026-12-20-506, parent tsk-2026-10-05-017.
+  Author: Heph. Reader: Argus (one review, GL-025). Closes accepted risk ar-026 (`ops/accepted_risks.yaml`) when built or rejected.
+- Parent design: `docs/design/cluster-segmentation-20261220.md` section 9. Label: **measured** = read live on 2026-12-20
+  (kubectl, `talosctl` read-only commands, no write); **derived** = reasoned from measured facts; **docs** = vendor documentation;
+  **UNVERIFIED** = must be proven on the test cluster before use.
+
+## 1. Question and answer
+
+Node level is the uncovered layer: hostNetwork pods cannot be selected by a CiliumNetworkPolicy and bypass IPsec. Which vendor-built
+control closes it (AGR-026)?
+
+| Option | Verdict | Why |
+|---|---|---|
+| A. Talos ingress firewall (`NetworkDefaultActionConfig` plus `NetworkRuleConfig`, nftables `inet talos` / `ingress`, hook input) | **First candidate, gated by one test (ESP, section 5)** | Vendor way for Talos, config-only, applied without reboot, has `--mode=try` auto-revert, no dependency on the CNI agent being healthy |
+| B. Cilium host firewall (`enable-host-firewall`, CiliumClusterwideNetworkPolicy with `nodeSelector`) | **Rejected for now** | Cilium docs list Host Policies as not supported with IPsec (docs 1.20 / 1.21-dev, issue 41854); this cluster runs `enable-ipsec=true` (measured). The Talos docs also warn a Cilium host firewall "may take precedence in the nftables chain and bypass OS level rules". Lockout recovery depends on the agent reaching the API server. Dropping IPsec to enable it is a fundamental change (named stop 6). Re-open if IPsec leaves the design. The 1.19.8 doc text itself is UNVERIFIED: only newer pages were readable |
+| C. Do nothing | Stays as ar-026 until A is proven or rejected | |
+
+What A buys, honestly (derived): the nodes sit in the client VLAN 172.16.2.0/23 with household devices (measured, section 7 of the
+parent). Today any device there can reach etcd 2379/2380, kubelet 10250, apid 50000, trustd 50001, the Ceph daemons and every exporter.
+After A only the six nodes, the pod network, the Mini and a short list of admin and household sources can. It does not stop an
+attacker who already runs inside those sources.
+
+## 2. Measured baseline (2026-12-20)
+
+| Fact | Measurement |
+|---|---|
+| Nodes | master01 .84, master02 .85, master03 .86, node01 .81, node02 .82, node03 .83; Talos 1.12.12 on master01-03 and node02, **1.12.6 on node01 and node03** (F3.0 night 22-12 still to come) |
+| Firewall today | `talosctl get nftableschain` returns no chain on node03: no ingress firewall, default accept |
+| hostNetwork pods | 55: home-automation 3 (home-assistant on node03; esphome and music-assistant on node01), kube-system 22 (6 cilium, 1 operator, 6 fq-flow-limit, 3 each apiserver, controller-manager, scheduler), observability 6 (node-exporter on every node), rook-ceph 24 |
+| Cilium | v1.19.8, `enable-ipsec=true` (10 keys, XfrmInError=1 baseline), `routing-mode=native`, `ipv4-native-routing-cidr=10.42.0.0/16`, kube-proxy replacement on, `enable-host-firewall=false` |
+| Machine config | patches in `kubernetes/main/talos/patches/{global,controller,node}`; no `NetworkRuleConfig` or `NetworkDefaultActionConfig` anywhere in the repo; existing extra documents HostnameConfig, LinkAliasConfig, Layer2VIPConfig, LinkConfig |
+| LoadBalancer IPs with hostNetwork backends | home-assistant 172.16.2.237:8123, music-assistant 172.16.2.238:8095 (L2 announced; after Cilium DNAT the packet is delivered locally, so it passes the host input chain, derived) |
+
+### 2.1 Listening sockets per role (measured, `talosctl netstat -l -t -u -p` on all six nodes; loopback-only sockets left out)
+
+| Role | TCP | UDP |
+|---|---|---|
+| Control plane (3 nodes) | 6443 apiserver, 2379 and 2380 etcd (2381 metrics), 50000 apid, 50001 trustd, 10250 kubelet, 10257, 10259, 10256 | none beyond below |
+| All nodes | 10250 kubelet, 10256 and 4240 and 4244 and 9962 and 9965 and 30430 cilium-agent (30430: purpose not yet identified, no flow seen), 9100 node-exporter, 50000 apid, 7445 (init, local only in practice) | 5353 only where an app binds it |
+| Operator node | 9234, 9891, 9963 cilium-operator | |
+| Ceph (3 workers) | 3300 mon (msgr2), 6800-6805 osd/mgr/mds (Ceph default range is 6800-7568), 7000 mgr dashboard, 9283 mgr metrics, 9926 exporter | |
+| node03: home-assistant and go2rtc | 8123 HA, 1400 (Sonos callback), 6054, 18554 and 18555 go2rtc | 1900 SSDP, 5353 mDNS, about 235 ephemeral UDP sockets in 32768-60999 (go2rtc and HA) |
+| node01: esphome and music-assistant | 6052 and 6055 esphome dashboard/API, 8095 and 8097 and 8927 mass, plus an ephemeral mass port | 5353 mDNS (esphome, mass) |
+
+### 2.2 Who connects (measured, conntrack on each node, flows whose destination is the node IP, aggregated by source group; raw flows not kept)
+
+| Destination port | Seen from |
+|---|---|
+| 6443 (control plane) | node subnet (172.16.2.0/24, includes the Mini and the nodes) and the pod network |
+| 2379 and 2380 and 2381, 10257, 10259 | nodes (2380) and pod network (metrics scrapes) |
+| 50000 apid | one source per node in 172.16.2.0/24 (expected: the Mini, 172.16.2.201 and 172.16.3.200 are its addresses, measured) |
+| 10250 kubelet | pod network (metrics) and nodes |
+| 9100, 9962, 9963, 9965, 9283, 9926, 4244 | pod network (Prometheus) and 172.16.2.0/24 |
+| 3300, 6800-6805 Ceph | nodes (172.16.2.0/24) and the pod network (operator, CSI, clients) |
+| 4240 cilium health | nodes |
+| 8123 HA | pod network only (the Envoy gateway), 71 flows on node03; no direct LAN client in this snapshot |
+| 6052 esphome, 8095 mass | 172.16.2.0/24 |
+| ICMP | 172.16.2.0/24 |
+| Unexplained | one TCP flow per control-plane node from an 18.226.100.0/24 address to a high port; origin to be explained before any rollout (R2) |
+
+Not seen in this snapshot but known needed: mDNS and SSDP replies, Sonos callbacks on 1400, IoT devices reaching HA. A snapshot is not an
+audit; section 6 R2 repeats it for seven days.
+
+## 3. Rule design (Talos)
+
+Allow-only model: a `NetworkRuleConfig` is a list of allowed source subnets per port selector; there is no deny rule and no logging in
+the documented schema (docs). Default action `block` plus rules. Protocols selectable: tcp, udp, icmp, icmpv6 (docs, v1.14 reference).
+Built in for `block`: loopback, siderolink, kubespan always accepted; ICMP rate limited; pod-to-service traffic on native-routing CNIs
+accepted; established and related connections accepted (derived from the documented chain). Egress is never touched.
+
+Sources (named groups, each one a `NetworkRuleConfig` ingress entry):
+
+- NODES: the six node addresses as /32 entries.
+- PODS: 10.42.0.0/16 (Prometheus, Rook operator, CSI, Envoy to HA, apiserver webhooks: measured as real callers above).
+- ADMIN: Mini 172.16.2.201/32 and 172.16.3.200/32; the Headscale/WireGuard admin path is UNVERIFIED: measure the source the nodes
+  see for a `talosctl` call over remote access before R3 and add exactly that.
+- HOUSE: 172.16.2.0/23 (CLIENT), 172.16.10.0/23 (SERVER), 172.16.4.0/23 (IOT) from the UDM VLAN list. GUEST, LAB and PRINTER excluded.
+
+Rules per role (control-plane patch and worker patch, both under `patches/`, plus the global default action last):
+
+| Role | Port | Protocol | Sources |
+|---|---|---|---|
+| all | 50000 apid | tcp | NODES, ADMIN |
+| all | 10250 kubelet | tcp | NODES, PODS |
+| all | 4240, 4244, 10256 cilium | tcp | NODES, PODS |
+| all | 9100, 9962-9965, 9234, 9891 | tcp | NODES, PODS |
+| all | 30430 | tcp | none until identified |
+| control plane | 6443 | tcp | NODES, PODS, ADMIN, HOUSE (kubectl from laptops; narrow to ADMIN after R3 if the audit shows no HOUSE caller) |
+| control plane | 50001 trustd | tcp | NODES |
+| control plane | 2379-2380 etcd | tcp | control-plane /32s only |
+| control plane | 2381, 10257, 10259 | tcp | NODES, PODS |
+| worker | 3300, 6800-7568 Ceph | tcp | NODES, PODS |
+| worker | 7000, 9283, 9926 | tcp | NODES, PODS |
+| worker | 8123 HA, 8095 and 8097 and 8927 mass, 1400 Sonos, 6052 and 6054 and 6055 esphome, 18554 and 18555 go2rtc | tcp | HOUSE, PODS |
+| worker | 5353 mDNS, 1900 SSDP | udp | HOUSE |
+| worker | 32768-60999 (SSDP unicast replies, go2rtc media) | udp | HOUSE, only after audit proves it is needed |
+
+Why role patches and not per-node: HA, ESPHome and music-assistant are not pinned to a node (measured: no nodeSelector or affinity in their
+manifests, only `hostNetwork: true`). They can move to any worker, so every worker carries the same app rules; control planes carry none
+of them. If R2 shows the wide UDP range is needed, pin the three apps with a label and restrict that rule to the labelled workers in the
+same change.
+
+## 4. mDNS and SSDP (HA, ESPHome, music-assistant)
+
+- mDNS: queries go to 224.0.0.251:5353 and answers come back to port 5353, so `udp/5353` from HOUSE covers both. The IoT VLAN 250 reaches
+  the apps today only if the UDM reflects mDNS between VLANs; the reflector setting is UNVERIFIED and is read in R2 from the UDM
+  (read-only API) before a rule is chosen for 172.16.4.0/23.
+- SSDP: the search goes out to 239.255.255.250:1900, but a device answers unicast to HA's random source port, which no conntrack entry
+  matches. That is the case a default block breaks silently (discovery works from cache for days, then new devices vanish). It is why the
+  UDP ephemeral range is in the table as a conditional rule, and why the audit must include a deliberate discovery action (add-device flow
+  in HA, ESPHome adopt, mass player scan) while the firewall is in try mode.
+- Multicast reaches the input chain like any packet: the rules above apply by destination port, not by multicast group.
+- Established flows (HA to ESPHome devices on 6053, HA to Sonos, mass to players) are outbound-initiated and accepted by conntrack.
+
+## 5. The ESP gate (decides the whole design)
+
+Cilium IPsec carries node-to-node pod traffic as ESP (IP protocol 50). `NetworkRuleConfig` cannot name protocol 50 and the docs do not
+list ESP as accepted. In `block` mode the first ESP packet of a security association is a new, untracked flow at the input hook and
+would be dropped (derived, UNVERIFIED). If so, cross-node pod traffic dies the moment the firewall turns to block.
+
+Gate G0, on the test cluster (`just test up`, IPsec on, same Talos and Cilium versions as production):
+
+1. Apply the full rule set with default `block` to one test node in try mode.
+2. Read: `cilium-dbg encrypt status` (XfrmInError and counters), `ip xfrm` counters via `talosctl read /proc/net/xfrm_stat`, a pod-to-pod
+   test across that node, `talosctl get nftableschain -o yaml`.
+3. Pass = cross-node pod traffic works and XfrmInError does not rise over a 10 minute test. Fail = Talos ingress firewall cannot run
+   in block mode beside IPsec; stop, record in ar-026, and choose between (a) staying on ar-026 with source-side hardening (bind the
+   exporters to the node address, drop the unused 30430), (b) replacing IPsec, a fundamental change (named stop 6, Sander), (c) a UDM
+   firewall rule for traffic into the client VLAN from other VLANs only (does not help inside the VLAN).
+
+## 6. Staged rollout (canary, rollback, read-back; AGR-082, GL-025)
+
+Nothing below starts inside the Talos F3 windows (no cluster changes after 00:30 tonight, none 01:00 to 08:00 on 21-12 and 22-12; F3.0 day
+21-12 10:00-14:00 and F3.0 night 22-12 01:00-04:00, then F3.1 on 04-05 Jan and F3.2 on 07-08 Jan). Ops lock `cluster-track-f` must be free
+and one change line per step (`./ops/ops change new`).
+
+| Step | What | Gate to next | Rollback |
+|---|---|---|---|
+| R0 | This design, Argus review (one) | review accepted | n/a |
+| R1 = G0 | Test cluster ESP test (section 5), plus the discovery test with a stub mDNS/SSDP responder | G0 pass, both | delete the test config |
+| R2 | Audit, read only, 7 days: conntrack baseline script `hack/ops/tsk-2026-12-20-506-ingress-baseline.sh` run morning and evening on all six nodes (prints aggregates only, raw flows deleted), UDM mDNS setting read, the 18.226.100.0/24 flow explained, ADMIN source over remote access measured, 30430 identified | rule table in section 3 amended from the data, Argus does not need a second review unless a source widens | n/a |
+| R3a | Rules with default **accept** (no effect, proves the documents parse) on all six nodes through git and `just main talos apply-node`, one node per run | `talosctl get nftableschain` shows the chain on every node, health checks green | revert commit, apply-node |
+| R3b canary | Default **block** on **node02** only (no HA, ESPHome or mass there; Ceph runs there), applied with `talosctl apply-config --mode=try --timeout 10m` from the Mini, nothing confirmed by hand means automatic revert | in the 10 minutes: Ceph HEALTH_OK, `kubectl get nodes` Ready, Prometheus targets for node02 up, `cilium-dbg encrypt status` XfrmInError unchanged, `talosctl -n .82 version` from the Mini. Then confirm (persist) and watch 24 h | the try timeout; after confirm: revert the commit and `just main talos apply-node node02` (no reboot) |
+| R3c | node01 and node03 (the app workers), one per day, with a discovery action (HA add-device scan, ESPHome adopt, mass player scan) inside the try window; HA 200 and one Sonos event are the read-back | same checks plus HA entity states not unavailable for more than 2 minutes | as R3b |
+| R3d | Control planes: master03 first, then master01, then master02 (never the etcd leader first; read it with `talosctl etcd status`), one per night, etcd member count 3 and `kubectl get --raw=/readyz` between nodes | etcd healthy 3/3 after each | as R3b; losing one of three tolerated, never two |
+| R4 | `ar-026` closed in `ops/accepted_risks.yaml` with the measured read-back, topology and cmdb updated | | |
+
+Rules of the road: rules and default action are separate commits (rules first); the try window is the only enforcement test; the Mini's
+address is in ADMIN before any block; apply order inside a role is workers before control planes. Out-of-band route if apid is lost: the
+PiKVM runbook (`docs/runbooks/pikvm-letsencrypt-cert`) names a PiKVM, but which node it serves is UNVERIFIED and must be measured
+before R3b; without it the only recovery for a blocked apid is the try-mode timeout, so no block is ever applied outside try mode on a
+node whose console is not reachable.
+
+## 7. Talos upgrade interplay
+
+- The firewall documents are part of the machine config, persist across `talosctl upgrade` and are re-rendered by `talhelper genconfig`;
+  add them to `talconfig.yaml` patches so every genconfig for 1.12.12, 1.13.13, 1.14.8 carries them.
+- Never roll out between F3 steps of the same node group, and not while versions differ in a way that matters: today node01 and node03 are
+  on 1.12.6, the rest on 1.12.12. `NetworkRuleConfig` exists since Talos 1.7, so both run it, but the first enforcement canary is node02
+  (already on 1.12.12).
+- The Talos upgrade needs apid 50000 and, per node, trustd 50001 from the Mini: both are in ADMIN/NODES. The upgrade drains and reboots a
+  node; the firewall comes up with the machine config at boot, before kubelet, so the node is protected during start and pods only matter
+  once Cilium is up (derived). Add to the F3 post-check: `talosctl get nftableschain` shows the chain and the node still answers `talosctl
+  version` from the Mini.
+- Re-run G0 on the test cluster for every Talos minor (1.13, 1.14) before F3.1 and F3.2 touch production; a changed default chain would break
+  the ESP result silently. The docs differ between 1.12 and 1.14 only in wording as read today (derived); the reference lists the same fields.
+- A Cilium upgrade (Cilium 1.21 per F4b) re-checks nothing here, since Option A does not depend on the CNI, which is a reason to prefer it.
+
+## 8. Checklist for Argus
+
+1. Is the rejection of Cilium host firewall (IPsec unsupported) enough, or should the 1.19.8 docs be read first? (UNVERIFIED for 1.19.)
+2. Is gate G0 (ESP) a hard stop, and are the three fallbacks in section 5 complete?
+3. Are the sources HOUSE and PODS too wide for control-plane 6443 and the app ports, given the nodes share the VLAN with household devices?
+4. Is node02 a fair first canary, and is the try-mode timeout enough as the rollback when no console route is proven?
+5. Is the conditional UDP range acceptable if the audit proves it, or should the apps be pinned first?
