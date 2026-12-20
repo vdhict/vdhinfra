@@ -1,0 +1,30 @@
+---
+# Seed fetch pod (hack/ha-twin/seed-fetch.sh, later the twin's reseed init): DNS for the
+# MinIO name and MinIO 9000, nothing else. Holds only the read-only seed key.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ha-twin-seed-fetch
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-twin-seed-fetch
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: minio.storage.svc.cluster.local
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            app.kubernetes.io/name: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

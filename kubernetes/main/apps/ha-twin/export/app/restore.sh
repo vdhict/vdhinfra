@@ -10,5 +10,5 @@ inc=()
 for f in automations.yaml configuration.yaml scenes.yaml scripts.yaml secrets.yaml packages blueprints themes www custom_components; do inc+=(--include "/$f"); done
 for f in $STORAGE; do inc+=(--include "/.storage/$f"); done
 restic snapshots latest --no-lock --compact | tail -3
-restic restore latest:/data --no-lock --target /work/restore "${inc[@]}" 2>&1 | tail -3
+restic restore latest --no-lock --target /work/restore "${inc[@]}" 2>&1 | tail -3
 echo "restored files: $(find /work/restore -type f | wc -l)"
