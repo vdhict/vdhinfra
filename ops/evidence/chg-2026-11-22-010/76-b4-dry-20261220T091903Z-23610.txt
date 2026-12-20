@@ -1,0 +1,6 @@
+[09:19:03Z] chg=chg-2026-11-22-010 batch=b4 mode=dry run=20261220T091903Z-23610 main_pid=23610 bash=3.2.57(1)-release
+[09:19:03Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/76-b4-dry-20261220T091903Z-23610.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261220T091903Z-23610 pod-work=/tmp/chg-2026-11-22-010-dry-20261220T091903Z-23610 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.mWwWFo
+[09:19:04Z] script sha256=7270f934794b4235755c5cc42436a6553d0799583a9658d79b98ba37608181c5
+[09:19:04Z] HA_BASE=https://hass.bluejungle.net (TLS verified, --proto =https)
+[09:19:04Z] HA version 2026.12.2 state RUNNING
+FATAL: HA is 2026.12.2, expected 2026.11.x
