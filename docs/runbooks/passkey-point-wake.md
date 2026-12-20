@@ -98,6 +98,24 @@ steps, in this order:
 Sleeping again (after each run): `node /work/k4.mjs plan` -> `cut --expect <planSha> --state <fullStateSha256 from regrant>` -> `readback` (devtenant-build Job, build key
 mounted), then `hack/ops/chg-2026-11-18-001-ar011-key-out.sh remove`.
 
+## Before the first CI run: refresh the grype pin
+
+Passkey Point has been off since 2026-11-20, so the Grype DB pin in `compliance/grype.yaml` in the `passkey-point`
+repo (forge `VDHICT/passkey-point`) is older than the 5-day limit (Argus R5) and the first `compliance` run on `main`
+would go red. Do this before the first CI run, in the same sitting as the wake commit (tsk-2026-12-01-111, wq-450):
+
+```bash
+git clone ssh://git@forge-ssh.bluejungle.net/VDHICT/passkey-point.git && cd passkey-point
+node scripts/compliance/refresh-grype-pin.ts --check    # prints url, sha256, built; writes nothing
+node scripts/compliance/refresh-grype-pin.ts            # rewrites the three database lines in compliance/grype.yaml
+git diff --stat                                         # expect exactly compliance/grype.yaml, 3 lines
+```
+
+Then commit on a branch `grype-pin/<built date>` and merge it into `main` (the daily workflow does the same as a pull
+request; a manual refresh is the fallback). The pin must be younger than 5 days at the moment of the CI run.
+After the wake, enable the daily workflow `grype-pin-refresh` (`.forgejo/workflows/grype-pin-refresh.yml`, cron
+06:41 UTC; secret `GRYPE_PIN_TOKEN`); while Passkey Point stays off it is not needed.
+
 ## Reconcile
 
 ```bash
