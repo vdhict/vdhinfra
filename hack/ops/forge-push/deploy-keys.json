@@ -7,7 +7,8 @@
     "deploy_key_id and fingerprint filled from the L2 readback at creation (needs Sander's explicit yes).",
     "allow_branches: glob patterns the script may push; the live forge rule must ALSO allow deploy keys.",
     "control_repo: a repo that holds none of these keys; the pre-push write probe there must be refused.",
-    "readback: forge-read = independent ls-remote via the pka-mini-read user key; push-key = same key (weaker)."
+    "readback: forge-read = independent ls-remote via the pka-mini-read user key; push-key = same key (weaker).",
+    "identities: read/PR users (chg-2026-12-20-035), public data only. Private keys and the token live ONLY on vdhmini01 (mode 600) and in its Time Machine copy: no off-Mini backup (gap, card tsk-2026-09-15-012)."
   ],
   "forge_ssh_host": "forge-ssh.bluejungle.net",
   "forge_ssh_port": 22,
@@ -130,6 +131,38 @@
         "main"
       ],
       "readback": "push-key"
+    }
+  ],
+  "identities": [
+    {
+      "name": "pka-escrow-read",
+      "chg": "chg-2026-12-20-035",
+      "purpose": "escrow mirror and restore checks: read on ALL forge repos, writes none",
+      "forge_user_id": 11,
+      "public_key_id": 108,
+      "key_file": "~/.ssh/forge-escrow-read",
+      "fingerprint": "SHA256:0EwUEai2Dmg0DfC52OOyOK8oZTUaeM+enH7o8OvCsE0",
+      "access": "restricted user; team escrow-read (read, code unit only, includes_all_repositories) in VDHICT (id 5) and mypka (id 6); read collaborator on mypka-bot/passkey-point-dotnet",
+      "tested": "ls-remote 45 of 45 repos; push of a branch and of main to a scratch repo refused (not allowed to push)"
+    },
+    {
+      "name": "pka-forge-pr",
+      "chg": "chg-2026-12-20-035",
+      "purpose": "forge-pr: push non-main branches and open PRs; never lands on main",
+      "forge_user_id": 12,
+      "public_key_id": 109,
+      "key_file": "~/.ssh/forge-pr",
+      "token_file": "~/.config/pka-forge/pr-token",
+      "token_name": "forge-pr-chg-2026-12-20-035",
+      "token_scopes": [
+        "write:repository",
+        "read:user"
+      ],
+      "fingerprint": "SHA256:RUaNfigj7dupVkHNTmp6f/mExxbecqr/jDM9/ZO9Wr0",
+      "access": "restricted user; team pr-write (write; code and pulls write, issues read) in VDHICT (id 7) on the 9 registry repos; added to the push whitelist of the `**` rule on those repos (7 rule ids). The `main` rules are untouched: a plain-name rule outranks a glob, so main stays whitelist-only",
+      "tested": "scratch repo with copied rules: branch push ok, push to main refused (protected branch), PR created, squash merge refused (500, PR stays open, main unchanged), merge commit 405",
+      "landing": "forge-land does NOT merge as this identity; the PR lands on main by the repo deploy key (forge-deploy-key-push.py, ff only) after the status check is green",
+      "rollback": "restore the `**` whitelists from ops/evidence/chg-2026-12-20-035/pr-identity-rules-before.tsv, DELETE team pr-write, DELETE /admin/users/pka-forge-pr, delete the token row, remove both key files"
     }
   ]
 }
