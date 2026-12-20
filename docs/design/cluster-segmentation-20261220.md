@@ -61,3 +61,53 @@ a `toPorts` deny range that ends at 65535 (crashes the node-local Envoy in Ciliu
 ## 6. Out of scope
 
 Host firewall policy for the platform core, UniFi VLAN changes, and any new L2 attachment (Multus).
+
+## 7. Review 2026-12-20 evening (Heph, read-only measurement; supersedes section 1 where they differ)
+
+Measured on the live cluster 2026-12-20 (kubectl, UniFi API read, no change made):
+
+| Fact | Measurement |
+|---|---|
+| Cilium | v1.19.8, routing-mode native, kube-proxy replacement on, `enable-ipsec=true` (10 keys in use, 1 XfrmInError counter), `enable-l2-announcements=true`, host firewall off, policy mode `default` (no audit mode globally), Hubble drop and flow metrics on |
+| L2 and pools | policies `l2-policy`, `l2-headscale`; pool `l2-pool` |
+| CNPs | 98 namespaced, 2 cluster-wide; 14 namespaces with pods and none: aiops-selftest cert-manager database devtools flux-system gpu-system home-automation kube-system media rook-ceph security storage system tools |
+| hostNetwork pods (bypass IPsec and CNP selection) | home-assistant, esphome, music-assistant; Cilium, control plane, node-exporter, fq-flow-limit; **and all of Rook-Ceph** (mon, mgr, mds, osd, exporters, csi nodeplugins, crashcollectors). Ceph is covered by its own msgr2 encryption (`network.connections.encryption.enabled=true`), so storage traffic is encrypted, but not by IPsec |
+| Nodes | six, all in CLIENT-VLAN 172.16.2.0/23 (untagged) |
+| UDM VLANs | CLIENT (untagged, 172.16.2.0/23), SERVER 10 (172.16.10.0/23), LAB 60 (172.16.6.0/24), PRINTER 70 (172.16.7.0/28), GUEST 200, IOT 250 (172.16.4.0/23); VPN nets, no pod-facing VLAN other than the node VLAN |
+| Multus | not installed (0 NetworkAttachmentDefinition CRDs) |
+
+Findings that change or sharpen the design:
+
+1. **Multus verdict stands (AGR-026).** Cilium-native covers the segmentation need (namespace policy, L2 announcements already live for
+   LoadBalancer IPs). Multus is the vendor-neutral way to give a pod a second L2 interface; the one use is IoT discovery in
+   VLAN 250, today served by hostNetwork. Alternative checked for that case: Cilium egress gateway or a node VLAN sub-interface
+   used by hostNetwork pods. Neither needs Multus. Re-open only on a proven L2-in-VLAN need.
+2. **hostNetwork correction.** Section 1 omitted Rook-Ceph. A CNP cannot select hostNetwork pods; Ceph is protected only by msgr2
+   encryption plus node-level reachability. A rook-ceph namespace policy would not bind its daemons, so rook-ceph stays in Platform core
+   and the real control is host firewall policy (out of scope here, own design later).
+3. **IPsec interplay.** With IPsec on, policy written against `remote-node` and `host` entities must be audited per namespace;
+   the XfrmInError=1 counter is the baseline to compare before and after each step (read it with `cilium-dbg encrypt status`).
+4. **Network-level separation is an option, not a need.** Nodes sit in the client VLAN with the household clients. Moving the nodes to
+   SERVER-VLAN 10 is a Talos network change on every node (high risk, rolling, fundamental per AGR-072 line 6); not proposed now.
+   Decision point after S5: compare the exposure of the node VLAN with the effort.
+
+## 8. Staged plan with canary and rollback per step
+
+Rule for every step: one namespace, one commit, one change line (`./ops/ops change new`), preview with `just main apply-ks`, check ops
+lock `cluster-track-f` is free, no start in the Talos F3 hold windows (no cluster changes after 00:30 tonight; none 01:00 to 08:00
+on 21-12 and 22-12). Read-back after each step: `hubble observe --verdict DROPPED --namespace <ns>` empty for the audit period, plus the
+listed health check. Rollback = revert the commit and `just main sync-ks`, target under 5 minutes.
+
+| Step | Scope | Canary | Gate to next | Rollback trigger |
+|---|---|---|---|---|
+| S0 (ready now, read only) | Prometheus `hubble_drop_total` plus 7 days of `hubble observe` exports per unpoliced namespace into `docs/design/` data file; draft allow list | none needed | allow list per namespace reviewed by Argus once | n/a |
+| S1 | tools, aiops-selftest: CNP in audit (`policy-audit-mode` per endpoint annotation), 48 h, then enforce | the namespace itself (3 pods) | 0 unexpected drops in 48 h | any Hubble DROPPED to a legit peer |
+| S2 | media (5 pods) | one pod first by label, then all | Jellyfin playback and dispatcharr reachable | same |
+| S3 | home-automation non-host pods | zigbee2mqtt or mosquitto first; HA is never in the blast radius (host network) | HA 200, zigbee2mqtt online, MQTT messages flowing | HA entity unavailable > 2 min |
+| S4a | devtools (forge) | forge push test from the Mini | push and pull OK, CI runner reaches it | failed push |
+| S4b | security (ESO, secrets) | ExternalSecret sync of one test secret | all ExternalSecrets Ready | any SecretSyncedError |
+| S4c | database (Postgres, barman) | read-only app first | barman archive and app queries OK | pg connection errors |
+| S5 | storage (VolSync, Kopia) | one backup job | one green backup plus restore drill | failed mover |
+| S6 | decision on host firewall policy and node VLAN | design only | Sander only if a fundamental change is proposed (named stop 6) | n/a |
+
+Earliest sensible start for S1: 2026-12-22 after 08:00, or 21-12 daytime if the Track F lock is free; S0 can start immediately.
