@@ -18,3 +18,4 @@ resources:
   - ./mosquitto.yaml
   - ./ha-twin.yaml
   - ./ha-twin-export.yaml
+  - ./ha-twin-seed-fetch.yaml
