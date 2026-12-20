@@ -8949,3 +8949,4 @@
 {"actor":"udm-engineer","chg":"chg-2026-12-20-022","event":"validated","payload":{"result":"printer still 200 on 7125 from the Mini; cloud connection failed in unisrv.log from 10:21Z (about 2 min after the policy)"},"ts":"2026-12-20T10:32:20Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-018","event":"validated","payload":{},"ts":"2026-12-20T10:32:24Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-019","event":"validated","payload":{},"ts":"2026-12-20T10:32:27Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-20-023","event":"requested","payload":{"reason":"tsk-2026-12-20-111 PQC spoor B (Heph)","requested_by":"user","summary":"Connect api+sync 1.8.2/1.8.4 -> 1.8.5 (ML-KEM on TLS listener); commit c9a979a0; rollback: git revert c9a979a0"},"resource":"onepassword-connect","risk":"medium","ts":"2026-12-20T10:49:54Z"}
