@@ -1,0 +1,16 @@
+---
+# wq-184: the probe talks to the Studio (Caddy, 172.16.2.200:443, hostAlias api.bluejungle.net) and nothing else.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: family-studio-probe-job
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: family-studio-probe
+  egress:
+    - toCIDR:
+        - 172.16.2.200/32
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]

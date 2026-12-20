@@ -1,0 +1,72 @@
+---
+# wq-184 (tsk-2026-11-28-202): Studio inference probe, every minute, one 1-token completion with the key of the
+# TEST profile (same secret as hermes-profiel-test, only that key). Exit 1 on any failure; the alert is in
+# prometheusrule.yaml. The namespace pod quota is 16 and the job pod lives a few seconds (Succeeded pods do not count).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: family-studio-probe
+spec:
+  schedule: "* * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: family-studio-probe
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 50
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: family-studio-probe
+            app.kubernetes.io/part-of: family-ai
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          hostAliases:
+            - ip: 172.16.2.200
+              hostnames: [api.bluejungle.net]
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+          containers:
+            - name: probe
+              image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
+              command: ["python3", "-I", "/scripts/studio_probe.py"]
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+                - {name: FAMILY_LLM_BASE_URL, value: "https://api.bluejungle.net/v1"}
+                - name: FAMILY_LLM_MODEL
+                  valueFrom:
+                    configMapKeyRef: {name: family-ai-runtime, key: FAMILY_LLM_MODEL}
+                - name: MODEL_API_KEY
+                  valueFrom:
+                    secretKeyRef: {name: family-ai-hermes-profiel-test, key: MODEL_API_KEY}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 48Mi}
+                limits: {memory: 128Mi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: ca, mountPath: /ca, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: scripts
+              configMap: {name: family-studio-probe-script, defaultMode: 0555}
+            - name: ca
+              configMap: {name: studio-ca}
+            - name: tmp
+              emptyDir: {sizeLimit: 8Mi}

@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# wq-184 (tsk-2026-11-28-202, tsk-2026-11-17-107): Studio inference probe, 1 per minute, alert after about 3 failures.
+# Rollback: git revert; nothing else depends on it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./networkpolicy.yaml
+  - ./cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: family-studio-probe-script
+    files:
+      - ./files/studio_probe.py
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

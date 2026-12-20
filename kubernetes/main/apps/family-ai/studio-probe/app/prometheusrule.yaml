@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# wq-184: no successful Studio inference probe for 3.5 minutes (about 3 failed minutes, probe runs 1 per minute).
+# component=cronjob-failure joins the team route: ntfy pka-team p3 07-23, p1 (silent) 23-07 (AGR-074), never HA.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: family-studio-probe
+  labels:
+    app.kubernetes.io/name: family-studio-probe
+spec:
+  groups:
+    - name: family-studio-probe
+      interval: 1m
+      rules:
+        - alert: StudioInferenceProbeDown
+          expr: |
+            time() - max(kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-studio-probe"}) > 210
+          for: 0m
+          keep_firing_for: 5m
+          labels:
+            severity: warning
+            component: cronjob-failure
+          annotations:
+            summary: "The Studio model has not answered a probe for over 3 minutes"
+            description: "family-ai CronJob family-studio-probe: last success older than 210 s. The family chat answers slowly or not at all. Check the Studio (172.16.2.200) and `kubectl -n family-ai get jobs -l app.kubernetes.io/name=family-studio-probe`."
