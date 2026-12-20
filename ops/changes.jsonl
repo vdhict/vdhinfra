@@ -8995,3 +8995,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-20-033","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"KubeQuotaFullyUsed pka-writers naar null (quota is ontwerp), vdhinfra 055e6fb0, tsk-2026-12-20-902"},"resource":"alertmanager-quota-pka-writers","risk":"low","ts":"2026-12-20T13:47:43Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-033","event":"executed","payload":{},"ts":"2026-12-20T13:47:54Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-033","event":"validated","payload":{},"ts":"2026-12-20T13:47:56Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-20-033","event":"closed","payload":{},"ts":"2026-12-20T13:47:57Z"}
