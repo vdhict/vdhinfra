@@ -1,0 +1,62 @@
+---
+# tsk-2026-12-20-144: with Cilium IPsec on, iperf3 between pods showed ~30,000 TCP retransmits per 8 s (10 before).
+# Measured cause: the Cilium bandwidth manager puts an fq qdisc on the NIC with the kernel default flow_limit of
+# 100 packets per flow. All ESP packets between two nodes are one flow (no ports), and a GSO burst is split into
+# MTU-sized ESP packets before it reaches the qdisc, so bursts above 100 packets are dropped by fq (tc -s qdisc
+# "dropped" rose in step with the retransmits; flow_limit 2000 gave 0 to 345 retransmits per 8 s, throughput equal).
+# Cilium has no Helm value for flow_limit (checked docs, 1.19), and bandwidthManager off would also lose BBR and
+# the egress-bandwidth annotation, so this small tuner raises flow_limit to 2000 on every fq qdisc of the physical
+# NICs and re-checks every 30 s (Cilium re-creates the qdisc on an agent restart or a node reboot).
+# Rollback: delete this Kustomization (git revert), then `tc qdisc change dev <nic> parent <p> handle <h>: fq
+# flow_limit 100` per queue, or restart the Cilium agent / reboot the node.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fq-flow-limit
+  labels:
+    app.kubernetes.io/name: fq-flow-limit
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fq-flow-limit
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fq-flow-limit
+    spec:
+      hostNetwork: true
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: tuner
+          image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
+          command:
+            - sh
+            - -c
+            - |
+              WANT=2000
+              while true; do
+                n=0
+                tc qdisc show | awk '/^qdisc fq /{for(i=1;i<=NF;i++){if($i=="dev")d=$(i+1);if($i=="parent")p=$(i+1);if($i=="flow_limit")f=$(i+1)} print $3, d, p, f}' |
+                while read h d p f; do
+                  case "$d" in en*|eth*|eno*|ens*) ;; *) continue ;; esac
+                  [ "$f" = "${WANT}p" ] && continue
+                  tc qdisc change dev "$d" parent "$p" handle "$h" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
+                done
+                sleep 30
+              done
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [NET_ADMIN]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
