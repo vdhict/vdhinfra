@@ -9019,3 +9019,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-20-041","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"ha-twin Argus V1-V6: CNP without MinIO egress, gate closes on empty live hash, path allowlist, live-apply.sh with gate and hash re-check, HA_TARGET guard, seed age; live HA only read, not restarted"},"resource":"ha-twin","risk":"low","ts":"2026-12-20T14:13:12Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-041","event":"closed","payload":{"result":"test-gates 54 pass on bash 3.2, CNP live without MinIO, twin-check PASS, live untouched"},"ts":"2026-12-20T14:13:21Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-20-041","event":"closed","payload":{"result":"test-gates 54 pass on bash 3.2, CNP live without MinIO, twin-check PASS, live untouched"},"ts":"2026-12-20T14:13:21Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-20-037","event":"validated","payload":{},"ts":"2026-12-20T14:13:28Z"}
