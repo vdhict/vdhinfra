@@ -12,7 +12,7 @@ configMapGenerator:
   - name: family-speed-probe-script
     files:
       - ./files/speed_probe.py
-      - ./files/proef.png
+      - ./files/proef.b64
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled

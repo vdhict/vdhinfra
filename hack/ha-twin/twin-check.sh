@@ -17,6 +17,7 @@ echo "$res"; echo "$res" | grep -q '"state": "RUNNING"' || fail=1
 echo "== T3-lite unavailable vs baseline"
 n=$(echo "$res" | python3 -c 'import json,sys;print(json.loads(sys.stdin.read())["unavailable_or_unknown"])' 2>/dev/null || echo -1)
 if [ -f "$BASE" ]; then b=$(python3 -c 'import json;print(json.load(open("'"$BASE"'"))["unavailable_or_unknown"])'); echo "now=$n baseline=$b"; [ "$n" -le "$b" ] || fail=1
+  ne=$(echo "$res" | python3 -c "import json,sys;print(json.loads(sys.stdin.read())[\"entities\"])" 2>/dev/null || echo 0); be=$(python3 -c "import json;print(json.load(open(\"$BASE\"))[\"entities\"])"); echo "entities now=$ne baseline=$be"; [ "$ne" -ge "$be" ] || fail=1
 else echo "$res" > "$BASE"; echo "baseline written ($n)"; fi
 [ $fail -eq 0 ] && echo "TWIN PASS" || echo "TWIN FAIL"
 exit $fail

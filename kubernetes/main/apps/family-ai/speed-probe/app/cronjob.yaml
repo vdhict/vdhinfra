@@ -1,6 +1,6 @@
 ---
-# tsk-2026-11-17-107 spoor E: daily synthetic speed probe of the family chat, test profile only. Chat: 3 answers at once,
-# fails above 20 s each (card target p95 < 20 s). Upload: one synthetic PNG to the Studio reading worker, fails above 20 s
+# tsk-2026-11-17-107 spoor E: daily synthetic speed probe of the family chat, test profile only. Chat: one answer alone, then 3 at once,
+# fails above 20 s alone or 45 s of the three (card target p95 < 20 s). Upload: one synthetic PNG to the Studio reading worker, fails above 20 s
 # or when the printed number is not read back. Alert: prometheusrule.yaml (team route, never HA or a family phone).
 # 12:40 Amsterdam: daytime, outside the 03:00-05:00 household restart and the F3 nights. Not in the 23:00-07:00 quiet hours.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json

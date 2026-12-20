@@ -45,14 +45,25 @@ components:
   hw.plug.vdhngfw_power:
     type: power-device
     owner_agent: ha-engineer
-    description: HomeWizard plug at 172.16.3.205 powering VDHNGFW (UDM). Relay started clicking on-off audibly 2026-05-13; warranty replacement on order. Once replaced, keep UDM on direct mains or a dumb UPS — never gate critical infra through a smart plug.
+    description: "HomeWizard plug at 172.16.3.205, the old power plug of VDHNGFW (UDM). Measured 2026-12-20: answers ping but the local API does not, and HA has no switch.vdhngfw_power (config entry disabled 2026-12-08, tsk-2026-12-08-105); the UDM has run without HA control since. Whether the UDM still hangs on this plug physically is not measurable from software; check the cabinet. Keep the UDM on direct mains or a dumb UPS, never gate critical infra through a smart plug."
     depends_on: []
     sensitive: true
     runbook: docs/research/udm-crash-rootcause-10.3.x.md
     tier: 1
     group: power
     sla_tier: family-critical
-    health_source: ha://switch.vdhngfw_power
+    health_source: none:disabled-in-ha-2026-12-08
+    physical_link_to: []
+  hw.plug.server_ups_voeding:
+    type: power-device
+    owner_agent: ha-engineer
+    description: "Innr Zigbee plug on the input of the server UPS (about 330 W), HA switch switch.0xa4c138909e11e8e9 named Server UPS voeding. Measured 2026-12-20: in no HA automation, script or scene, never off in 7 days (only unavailable blips 14, 15 and 18-12). Some of its entities are still named Pomp vloerverwarming. If it drops, the button on the plug is the only way back."
+    depends_on: []
+    sensitive: false
+    tier: 2
+    group: power
+    sla_tier: family-critical
+    health_source: ha://switch.0xa4c138909e11e8e9
     physical_link_to: []
   net.dns.cloudflare:
     type: external-service
@@ -857,7 +868,7 @@ components:
     type: power-device
     owner_agent: k8s-engineer
     description: APC Back-UPS BR 900GI (USB 051d:0002, serial 3B1106X28166) USB-connected to vdhclu01node03 (same node as the Aeotec Z-Wave dongle). Monitored by NUT (network-ups-tools, usbhid-ups driver, MODE=netserver) pinned to node03 via NodeFeatureRule feature.node.kubernetes.io/ups=true; nut-exporter scrapes upsd for Prometheus. Replaced the retired PowerWalker VI 2200 from the 2026-06 rack move (chg-2026-06-15-005). NOTE the APC firmware (FW 879.L3) re-enumerates on the USB bus occasionally; usbhid-ups 2.7.4 stays bound to the old devnum -> "Data stale". Recovery = restart the network-ups-tools pod to re-grab the current devnum.
-    depends_on: [k8s.cluster, obs.prometheus]
+    depends_on: [k8s.cluster, obs.prometheus, hw.plug.server_ups_voeding]
     sensitive: false
     tier: 5
     group: power

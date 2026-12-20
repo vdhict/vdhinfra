@@ -1,0 +1,17 @@
+---
+# keuken.json: de producer (CronJob, schrijft atomair) en de server (leest) delen dit volume, op verschillende
+# nodes mogelijk, dus RWX op CephFS (zelfde keuze als family-cloud-digest-state). Afgeleide data, elke 5 minuten
+# opnieuw gebouwd: geen VolSync. Prune uit: een revert verwijdert het volume niet.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gezin-keuken
+  namespace: family-ai
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi
