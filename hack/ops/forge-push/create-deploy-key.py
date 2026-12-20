@@ -5,18 +5,22 @@ Usage: create-deploy-key.py <chg-id> <owner/repo> [--execute]
 Dry run shows the plan. With --execute: ssh-keygen (0600, no passphrase, file from the registry), POST the public
 key as a write deploy key with a short-lived admforgejo token (deleted after, rows left 0), read back via SQL
 (deploy_key row, mode, repo), fill public_key_id, deploy_key_id, fingerprint and status active in deploy-keys.json,
-write one executed line to the change log. Never touches protection rules (K2 is separate).
+write one executed line to the change log. Then (tsk-2026-12-20-511) closes `main` of that repo to deploy keys only and reads it back (forge_main_lock.py:
+users allowlist empty, sheijden user_can_push False); --no-lock skips that step. Other branches' rules are untouched.
 """
 import json, os, pathlib, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 import forge_admin_token as fat
+sys.path.insert(0, str(HERE))
+import forge_main_lock as fml
 REG = HERE / "deploy-keys.json"
 OPS = HERE.parents[2] / "ops" / "ops"
 
 def main(argv):
     execute = "--execute" in argv
-    a = [x for x in argv if x != "--execute"]
+    lock = "--no-lock" not in argv
+    a = [x for x in argv if x not in ("--execute", "--no-lock")]
     if len(a) != 2:
         sys.exit(__doc__)
     chg, repo = a
@@ -32,7 +36,8 @@ def main(argv):
     existing = fat.sql("select dk.id, dk.mode from deploy_key dk join repository r on r.id=dk.repo_id "
                        "where lower(r.owner_name)||'/'||r.lower_name=%s" % fat.lit(repo.lower()))
     print("existing deploy keys on %s (id|mode): %s" % (repo, existing.replace("\n", ", ") or "none"))
-    print("plan: ssh-keygen -> %s ; POST write key ; readback ; registry active ; change line %s" % (kf, chg))
+    print("plan: ssh-keygen -> %s ; POST write key ; readback ; registry active ; change line %s ; %s" % (
+        kf, chg, "then lock main to deploy keys only + readback" if lock else "main lock SKIPPED (--no-lock)"))
     if not execute:
         print("dry run: nothing created")
         return 0
@@ -60,7 +65,14 @@ def main(argv):
                     "--payload-json", json.dumps({"repo": repo, "deploy_key_id": e["deploy_key_id"], "public_key_id": e["public_key_id"],
                                               "fingerprint": fp, "mode": "write", "key_file": e["key_file"]})], check=False)
     print("CREATED %s deploy_key_id=%s public_key_id=%s fingerprint=%s" % (repo, e["deploy_key_id"], e["public_key_id"], fp))
-    return 0
+    if not lock:
+        return 0
+    rc = fml.cmd_lock([repo])
+    subprocess.run([sys.executable, str(OPS), "change", "event", chg, "executed", "--actor", "k8s-engineer",
+                    "--payload-json", json.dumps({"repo": repo, "main_lock": "ok" if rc == 0 else "FAILED"})], check=False)
+    if rc != 0:
+        print("KEY CREATED BUT MAIN LOCK FAILED for %s: fix with forge_main_lock.py lock %s" % (repo, repo))
+    return rc
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
