@@ -15,8 +15,8 @@
   "review_by": "2027-02-11",
   "keys": [
     {"repo": "VDHICT/cluster-wires", "key_file": "~/.ssh/forge-cluster-wires-push",
-     "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
+     "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)", "status": "active",
+     "public_key_id": 69, "deploy_key_id": 64, "fingerprint": "SHA256:mjMlUwbTDdb0snAeQB9Ji6TsH9y72/U52D6blmjDwu4",
      "allow_branches": ["main"], "readback": "forge-read"},
     {"repo": "VDHICT/passkey-point", "key_file": "~/.ssh/forge-passkey-point-push",
      "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140)", "status": "planned",

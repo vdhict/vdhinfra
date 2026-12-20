@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Create the forge write deploy key for one registry repo (chg-2026-11-13-002 L1/L2, Argus K5/K7), no secret printed.
+
+Usage: create-deploy-key.py <chg-id> <owner/repo> [--execute]
+Dry run shows the plan. With --execute: ssh-keygen (0600, no passphrase, file from the registry), POST the public
+key as a write deploy key with a short-lived admforgejo token (deleted after, rows left 0), read back via SQL
+(deploy_key row, mode, repo), fill public_key_id, deploy_key_id, fingerprint and status active in deploy-keys.json,
+write one executed line to the change log. Never touches protection rules (K2 is separate).
+"""
+import json, os, pathlib, subprocess, sys
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+import forge_admin_token as fat
+REG = HERE / "deploy-keys.json"
+OPS = HERE.parents[2] / "ops" / "ops"
+
+def main(argv):
+    execute = "--execute" in argv
+    a = [x for x in argv if x != "--execute"]
+    if len(a) != 2:
+        sys.exit(__doc__)
+    chg, repo = a
+    reg = json.load(open(REG))
+    e = next((k for k in reg["keys"] if k["repo"] == repo), None)
+    if not e:
+        sys.exit("repo not in registry")
+    if e["status"] != "planned":
+        sys.exit("entry status is %s, not planned" % e["status"])
+    kf = os.path.expanduser(e["key_file"])
+    if os.path.lexists(kf) or os.path.lexists(kf + ".pub"):
+        sys.exit("key file already exists: %s" % kf)
+    existing = fat.sql("select dk.id, dk.mode from deploy_key dk join repository r on r.id=dk.repo_id "
+                       "where lower(r.owner_name)||'/'||r.lower_name=%s" % fat.lit(repo.lower()))
+    print("existing deploy keys on %s (id|mode): %s" % (repo, existing.replace("\n", ", ") or "none"))
+    print("plan: ssh-keygen -> %s ; POST write key ; readback ; registry active ; change line %s" % (kf, chg))
+    if not execute:
+        print("dry run: nothing created")
+        return 0
+    old = os.umask(0o077)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "vdhmini01 %s push (%s)" % (repo, chg), "-f", kf], check=True)
+    os.umask(old)
+    os.chmod(kf, 0o600)
+    pub = open(kf + ".pub").read().strip()
+    fp = subprocess.run(["ssh-keygen", "-l", "-E", "sha256", "-f", kf], capture_output=True, text=True, check=True).stdout.split()[1]
+    with fat.temp_token("%s-key" % chg, "write:repository", log=print) as tok:
+        code, body = fat.pod_api(tok, "POST", "/repos/%s/keys" % repo, {"title": e["title"], "key": pub, "read_only": False})
+        print("POST deploy key -> HTTP %s" % code)
+        if code != 201:
+            sys.exit("not created (HTTP %s)" % code)
+        j = json.loads(body)
+        dkid = j["id"]
+    row = fat.sql("select dk.id, dk.key_id, dk.mode from deploy_key dk where dk.id=%d" % dkid).split("|")
+    print("readback deploy_key id|key_id|mode = %s" % "|".join(row))
+    if int(row[2]) < 2:
+        sys.exit("READBACK: key is not write mode")
+    e.update({"status": "active", "public_key_id": int(row[1]), "deploy_key_id": int(row[0]), "fingerprint": fp})
+    json.dump(reg, open(REG, "w"), indent=2)
+    open(REG, "a").write("\n")
+    subprocess.run([sys.executable, str(OPS), "change", "event", chg, "executed", "--actor", "k8s-engineer",
+                    "--payload-json", json.dumps({"repo": repo, "deploy_key_id": e["deploy_key_id"], "public_key_id": e["public_key_id"],
+                                              "fingerprint": fp, "mode": "write", "key_file": e["key_file"]})], check=False)
+    print("CREATED %s deploy_key_id=%s public_key_id=%s fingerprint=%s" % (repo, e["deploy_key_id"], e["public_key_id"], fp))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
