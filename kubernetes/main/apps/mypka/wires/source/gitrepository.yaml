@@ -72,7 +72,10 @@ spec:
   # 3aab637 (v14 index 7319f00c).
   ref:
     branch: main
-    commit: b1648ed1699196dd802bb9f30826b5177f097aa9
+    # teamregie K3 (tsk-2026-10-30-122, Mack 2026-12-20): range b1648ed..201f51e = reader hardening 2411ed4 + overflow fix (Codex review), sander-overzicht
+    # 08ee0d8 (image sources only), deploy pin teamregie v2-4ca2f5d index 706286d4 (amd64). Rendered /deploy diff of the range = the two teamregie image
+    # refs only. Canary: RollingUpdate maxSurge 1 / maxUnavailable 0, readiness /healthz. Rollback: this block back to commit b1648ed (teamregie 3529d53b).
+    commit: 201f51ef5d02124b025317f67543c66b4ec08a66
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
