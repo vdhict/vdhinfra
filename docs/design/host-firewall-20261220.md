@@ -38,7 +38,7 @@ attacker who already runs inside those sources.
 | Role | TCP | UDP |
 |---|---|---|
 | Control plane (3 nodes) | 6443 apiserver, 2379 and 2380 etcd (2381 metrics), 50000 apid, 50001 trustd, 10250 kubelet, 10257, 10259, 10256 | none beyond below |
-| All nodes | 10250 kubelet, 10256 and 4240 and 4244 and 9962 and 9965 and 30430 cilium-agent (30430: purpose not yet identified, no flow seen), 9100 node-exporter, 50000 apid, 7445 (init, local only in practice) | 5353 only where an app binds it |
+| All nodes | 10250 kubelet, 10256 and 4240 and 4244 and 9962 and 9965 and 30430 (healthCheckNodePort of service media/qbittorrent-bittorrent, LoadBalancer with externalTrafficPolicy Local; identified by Argus 20-12), 9100 node-exporter, 50000 apid, 7445 (init, local only in practice) | 5353 only where an app binds it |
 | Operator node | 9234, 9891, 9963 cilium-operator | |
 | Ceph (3 workers) | 3300 mon (msgr2), 6800-6805 osd/mgr/mds (Ceph default range is 6800-7568), 7000 mgr dashboard, 9283 mgr metrics, 9926 exporter | |
 | node03: home-assistant and go2rtc | 8123 HA, 1400 (Sonos callback), 6054, 18554 and 18555 go2rtc | 1900 SSDP, 5353 mDNS, about 235 ephemeral UDP sockets in 32768-60999 (go2rtc and HA) |
@@ -58,7 +58,7 @@ attacker who already runs inside those sources.
 | 8123 HA | pod network only (the Envoy gateway), 71 flows on node03; no direct LAN client in this snapshot |
 | 6052 esphome, 8095 mass | 172.16.2.0/24 |
 | ICMP | 172.16.2.0/24 |
-| Unexplained | one TCP flow per control-plane node from an 18.226.100.0/24 address to a high port; origin to be explained before any rollout (R2) |
+| Explained (Argus 20-12) | outbound flow from every node to discovery.talos.dev (18.226.100.232:443, machineconfig serviceEndpoint); egress allow, return traffic is established; no inbound exposure |
 
 Not seen in this snapshot but known needed: mDNS and SSDP replies, Sonos callbacks on 1400, IoT devices reaching HA. A snapshot is not an
 audit; section 6 R2 repeats it for seven days.
@@ -86,7 +86,7 @@ Rules per role (control-plane patch and worker patch, both under `patches/`, plu
 | all | 10250 kubelet | tcp | NODES, PODS |
 | all | 4240, 4244, 10256 cilium | tcp | NODES, PODS |
 | all | 9100, 9962-9965, 9234, 9891 | tcp | NODES, PODS |
-| all | 30430 | tcp | none until identified |
+| all | 30430 | tcp | LAN (health check qbittorrent LoadBalancer) |
 | control plane | 6443 | tcp | NODES, PODS, ADMIN, HOUSE (kubectl from laptops; narrow to ADMIN after R3 if the audit shows no HOUSE caller) |
 | control plane | 50001 trustd | tcp | NODES |
 | control plane | 2379-2380 etcd | tcp | control-plane /32s only |
@@ -127,7 +127,7 @@ Gate G0, on the test cluster (`just test up`, IPsec on, same Talos and Cilium ve
    test across that node, `talosctl get nftableschain -o yaml`.
 3. Pass = cross-node pod traffic works and XfrmInError does not rise over a 10 minute test. Fail = Talos ingress firewall cannot run
    in block mode beside IPsec; stop, record in ar-026, and choose between (a) staying on ar-026 with source-side hardening (bind the
-   exporters to the node address, drop the unused 30430), (b) replacing IPsec, a fundamental change (named stop 6, Sander), (c) a UDM
+   exporters to the node address, keep 30430 for the qbittorrent health check), (b) replacing IPsec, a fundamental change (named stop 6, Sander), (c) a UDM
    firewall rule for traffic into the client VLAN from other VLANs only (does not help inside the VLAN).
 
 ## 6. Staged rollout (canary, rollback, read-back; AGR-082, GL-025)
