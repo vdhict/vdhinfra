@@ -20,3 +20,4 @@ resources:
   - ./network-policies/install.yaml
   - ./mosquitto/install.yaml
   - ./ha-twin/install.yaml
+  - ./export/install.yaml

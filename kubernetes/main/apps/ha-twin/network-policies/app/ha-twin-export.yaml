@@ -1,0 +1,31 @@
+---
+# Export pod: DNS for the MinIO name only, MinIO 9000, nothing else. No live HA,
+# no CNPG, no LAN, no internet. Ingress: none (default-deny). Own CNP, Argus V1/C1.
+# The pod sets ndots=1, so only the absolute name is queried.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ha-twin-export
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-twin-export
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: minio.storage.svc.cluster.local
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            app.kubernetes.io/name: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

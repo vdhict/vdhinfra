@@ -1,0 +1,106 @@
+---
+# One-shot (not under kubernetes/main, Flux never applies it): MinIO IAM for the
+# HA twin export (card tsk-2026-12-19-109, step C1; Argus GO with conditions
+# 2026-12-20). Run by hack/ha-twin/c1-bootstrap.sh, which also creates the
+# Secrets and deletes this Job and its Secret afterwards.
+#   init 1 iam-apply  ROOT. Users + policies (reuses hack/minio-iam/iam-apply.sh).
+#   init 2 ilm        ROOT. ha-twin-seed expires after 7 days.
+#   main   verify     scoped keys ONLY. V3: put, delete, other prefix, other bucket = denied.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-iam-ha-twin
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio-iam-ha-twin
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: iam
+          configMap: {name: minio-iam-ha-twin-scripts, defaultMode: 0555}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-root
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      initContainers:
+        - name: iam-apply
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "/iam/iam-apply.sh", "apply"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: TMPDIR, value: /tmp}
+            - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: POLICY_DIR, value: /iam}
+            - {name: MC_CONFIG_DIR, value: /tmp/mc-apply}
+            - {name: IDENTITIES, value: "ha-twin-export-ro:volsync:HATWIN_EXPORT_RO:ha-twin-export-ro ha-twin-seed-w:ha-twin-seed:HATWIN_SEED_W:ha-twin-seed-w ha-twin-seed-r:ha-twin-seed:HATWIN_SEED_R:ha-twin-seed-r"}
+            - {name: RB_IF_EMPTY, value: "ha-twin-seed"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+            - {name: HATWIN_EXPORT_RO_ACCESS_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: RO_ACCESS_KEY}}}
+            - {name: HATWIN_EXPORT_RO_SECRET_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: RO_SECRET_KEY}}}
+            - {name: HATWIN_SEED_W_ACCESS_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: W_ACCESS_KEY}}}
+            - {name: HATWIN_SEED_W_SECRET_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: W_SECRET_KEY}}}
+            - {name: HATWIN_SEED_R_ACCESS_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: R_ACCESS_KEY}}}
+            - {name: HATWIN_SEED_R_SECRET_KEY, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: R_SECRET_KEY}}}
+          volumeMounts:
+            - {name: iam, mountPath: /iam, readOnly: true}
+            - {name: tmp-root, mountPath: /tmp}
+          securityContext: &csc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+        - name: ilm
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "/iam/ilm.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+          volumeMounts:
+            - {name: iam, mountPath: /iam, readOnly: true}
+            - {name: tmp-root, mountPath: /tmp}
+          securityContext: *csc
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+      containers:
+        - name: verify
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "/iam/verify.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: RO_AK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: RO_ACCESS_KEY}}}
+            - {name: RO_SK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: RO_SECRET_KEY}}}
+            - {name: W_AK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: W_ACCESS_KEY}}}
+            - {name: W_SK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: W_SECRET_KEY}}}
+            - {name: R_AK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: R_ACCESS_KEY}}}
+            - {name: R_SK, valueFrom: {secretKeyRef: {name: minio-iam-ha-twin, key: R_SECRET_KEY}}}
+          volumeMounts:
+            - {name: iam, mountPath: /iam, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          securityContext: *csc
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

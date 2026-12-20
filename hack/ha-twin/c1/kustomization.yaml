@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# One-shot MinIO IAM Job for the HA twin export (C1). NOT under kubernetes/main.
+# Run via hack/ha-twin/c1-bootstrap.sh (renders with --load-restrictor LoadRestrictionsNone).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: storage
+resources:
+  - ./job.yaml
+configMapGenerator:
+  - name: minio-iam-ha-twin-scripts
+    files:
+      - ../../minio-iam/iam-apply.sh
+      - ./ilm.sh
+      - ./verify.sh
+      - ./policies/ha-twin-export-ro.json
+      - ./policies/ha-twin-seed-w.json
+      - ./policies/ha-twin-seed-r.json
+generatorOptions:
+  disableNameSuffixHash: true
