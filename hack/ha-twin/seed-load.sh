@@ -35,4 +35,4 @@ kubectl -n "$NS" exec -i ha-twin-seed-loader -- tar xf - -C /config < "$SEED"
 echo "seed loaded: $(kubectl -n "$NS" exec ha-twin-seed-loader -- sh -c 'ls /config/.storage | wc -l') storage files"
 kubectl -n "$NS" scale deploy/ha-twin --replicas=1 >/dev/null
 python3 -c 'import json,os,sys,time;os.makedirs(os.path.expanduser("~/.ha-twin"),exist_ok=True);json.dump({"time":os.path.getmtime(sys.argv[1]),"loaded":time.time()},open(os.path.expanduser("~/.ha-twin/seed.json"),"w"))' "$SEED"   # seed age for the gate (Argus V5)
-echo "twin scaled to 1; wait for /api/config RUNNING (hack/ha-twin/twin-check.sh)"
+echo "twin scaled to 1; wait for /api/config RUNNING (hack/ha-twin/twin-check.sh); a new seed has a new entity baseline: rm ~/.ha-twin/baseline.json first"

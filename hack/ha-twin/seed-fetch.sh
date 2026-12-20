@@ -38,6 +38,6 @@ spec:
   volumes: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}]
 YAML
 kubectl -n "$NS" wait --for=condition=Ready pod/$POD --timeout=120s >/dev/null
-kubectl -n "$NS" exec $POD -- bash -c 'mc alias set s http://minio.storage.svc.cluster.local:9000 "$R_AK" "$R_SK" >/dev/null && mc ls s/ha-twin-seed/ | wc -l | sed "s/^/objects in bucket: /" >&2 && mc cat s/ha-twin-seed/'"$OBJ" > "$OUT"
+kubectl -n "$NS" exec $POD -- bash -c 'mc alias set s http://minio.storage.svc.cluster.local:9000 "$R_AK" "$R_SK" >/dev/null && echo "objects in bucket: $(mc ls s/ha-twin-seed/ | wc -l)" >&2 && mc cat s/ha-twin-seed/'"$OBJ" > "$OUT"
 tar tf "$OUT" >/dev/null
 echo "fetched $OBJ: $(wc -c < "$OUT" | tr -d ' ') bytes -> $OUT"
