@@ -1,6 +1,6 @@
 {
  "about": "wq-341 known-finding baseline for the argus-posture-scan. A gitleaks finding whose finding_id (sha256('gitleaks|key|<rule>|<repo-relative file>|<line>|<span>')[:12]; span = sha256 of the flagged lines line..end_line, first 16 hex) is listed here opens no incident; it still appears in the scan record and the pod log. Only reviewed false positives / historic evidence; never a secret value. A moved line or changed content on the line gets a new id and opens an incident again (fail-safe). Other checks: ops/accepted_risks.yaml.",
- "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids)",
+ "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids); 2026-12-20 heph (chg-2026-12-20-058, tsk-2026-12-20-802): 4 entries, masked-line review, values not printed",
  "findings": [
   {
    "finding_id": "f603b320436d",
@@ -421,6 +421,46 @@
    "end_line": 22,
    "span": "ce4f62551cbdfe5e",
    "reason": "ExternalSecret target env-var name (secretKey), value comes from 1Password via remoteRef; no literal value in file (Argus, inc-2026-12-17-001)"
+  },
+  {
+   "finding_id": "b515f84afbb1",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ha-twin/test_sanitize.py",
+   "line": 31,
+   "end_line": 31,
+   "span": "b434e74718806e8f",
+   "reason": "canary fixture value in a sanitizer unit test (fake key the test asserts is removed), not a credential"
+  },
+  {
+   "finding_id": "16eb148bcd11",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ha-twin/test_sanitize.py",
+   "line": 67,
+   "end_line": 67,
+   "span": "131519bcd658e932",
+   "reason": "canary fixture value in a sanitizer unit test (fake key the test asserts is removed), not a credential"
+  },
+  {
+   "finding_id": "3e88a17032f8",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/forge-push/deploy-keys.json",
+   "line": 195,
+   "end_line": 195,
+   "span": "90569e00731db827",
+   "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
+  },
+  {
+   "finding_id": "3191e19c8329",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/forge-push/deploy-keys.json",
+   "line": 210,
+   "end_line": 210,
+   "span": "fc36b73257e0c25e",
+   "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
   }
  ]
 }
