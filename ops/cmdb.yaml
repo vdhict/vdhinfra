@@ -460,6 +460,16 @@ components:
     sla_tier: nice-to-have
     health_source: k8s://cronjob/family-ai/family-speed-probe
 
+  k8s.ns.family-ai:
+    type: k8s-namespace
+    owner_agent: k8s-engineer
+    description: "family-ai namespace: Hermes and the family AI chat (Open WebUI, probes, network policies). Measured 2026-12-21: kubectl get ns family-ai Active, 85 days."
+    depends_on: [k8s.cluster]
+    sensitive: false
+    tier: 5
+    group: family-ai
+    sla_tier: family-important
+    health_source: k8s://namespace/family-ai
   k8s.app.ntfy:
     type: k8s-app
     owner_agent: k8s-engineer
@@ -512,6 +522,18 @@ components:
     description: /config/scenes.yaml
     depends_on: [ha.pod]
     sensitive: false
+  ha.automation.keuken_tablet_watchdog:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: "Automation id 1740400003 in /config/automations.yaml, alias 'Keuken Tablet - Nachtelijke herstart en bewaking': night restart and browser watchdog of the kitchen tablet, with notification latches (chg-2026-09-16-003)."
+    depends_on: [ha.config.automations_yaml, ha.kiosk.pixel_tablet]
+    sensitive: false
+  ha.package.witgoed_slim_starten:
+    type: ha-config-file
+    owner_agent: ha-engineer
+    description: /config/packages/witgoed_goedkoopste_start.yaml, washer and dryer start at the cheapest quarter when Smart Control is on, LocalThings only (chg-2026-11-30-005, chg-2026-12-16-024).
+    depends_on: [ha.pod]
+    sensitive: false
   ha.config.lovelace_keuken:
     type: ha-config-file
     owner_agent: ha-engineer
@@ -543,6 +565,12 @@ components:
     owner_agent: ha-engineer
     description: Philips Hue Bridge at 172.16.3.9, manages all outdoor + most indoor lighting
     depends_on: [net.udm]
+    sensitive: false
+  ha.integ.music_assistant:
+    type: ha-config-entry
+    owner_agent: ha-engineer
+    description: Music Assistant config entry in Home Assistant (.storage/core.config_entries, measured 2026-12-21), the link between HA and the Music Assistant server.
+    depends_on: [ha.pod, app.music-assistant]
     sensitive: false
   ha.integ.zigbee2mqtt:
     type: k8s-app
