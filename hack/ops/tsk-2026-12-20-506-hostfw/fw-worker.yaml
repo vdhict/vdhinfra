@@ -2,8 +2,8 @@
 ---
 apiVersion: v1alpha1
 kind: NetworkRuleConfig
-name: hostfw-w-ceph
-portSelector: {ports: [3300, 6800-7568, 7000, 9283, 9926], protocol: tcp}
+name: hostfw-w-ceph  # 7000 mgr dashboard is inside 6800-7568
+portSelector: {ports: [3300, 6800-7568, 9283, 9926], protocol: tcp}
 ingress:
   - {subnet: 172.16.2.81/32}
   - {subnet: 172.16.2.82/32}
