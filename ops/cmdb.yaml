@@ -470,7 +470,7 @@ components:
     group: notifications
     sla_tier: ops-only
     health_source: k8s://deploy/ntfy/ntfy
-  k8s.app.music-assistant:
+  app.music-assistant:
     type: k8s-app
     owner_agent: k8s-engineer
     description: "Music Assistant server (ghcr.io/music-assistant/server), HelmRelease music-assistant in namespace home-automation, route on envoy-internal."
