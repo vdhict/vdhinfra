@@ -2351,3 +2351,5 @@
 {"actor":"infra-ops","event":"closed","inc":"inc-2026-12-16-075","payload":{"reason":"resolved event present; closure was missing (opslog walk 2026-12-19, tsk-2026-12-19-134)"},"ts":"2026-12-20T09:19:05Z"}
 {"actor":"infra-ops","event":"closed","inc":"inc-2026-12-17-001","payload":{"reason":"resolved event present; closure was missing (opslog walk 2026-12-19, tsk-2026-12-19-134)"},"ts":"2026-12-20T09:19:05Z"}
 {"actor":"infra-ops","event":"closed","inc":"inc-2026-12-17-002","payload":{"reason":"resolved event present; closure was missing (opslog walk 2026-12-19, tsk-2026-12-19-134)"},"ts":"2026-12-20T09:19:05Z"}
+{"actor":"security-engineer","event":"opened","inc":"inc-2026-12-20-001","payload":{"finding_id":"42a7d15c7700","summary":"posture scan chg-2026-12-20-008: pin_guard_ci high finding 42a7d15c7700"},"severity":"sev3","ts":"2026-12-20T09:29:42Z"}
+{"actor":"security-engineer","event":"opened","inc":"inc-2026-12-20-002","payload":{"finding_id":"8a3519879e37","summary":"posture scan chg-2026-12-20-008: forge_inventory high finding 8a3519879e37"},"severity":"sev3","ts":"2026-12-20T09:29:43Z"}
