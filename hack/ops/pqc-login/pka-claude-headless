@@ -1,11 +1,21 @@
 #!/bin/sh
-# pka-claude-headless: run claude with the long-lived OAuth token (claude setup-token) for UNATTENDED `claude -p` jobs.
-# Remote Control (the interactive Larry session) cannot use this token; that session keeps the normal login.
-# No token file = plain claude (the keychain login), so removing the file is the rollback.
+# pka-claude-headless: run claude for UNATTENDED `claude -p` jobs (pka-larry-morning, pka-larry-dagploeg).
+# Order: the normal keychain login first, because only that login carries the claude.ai connectors (Gmail, M365)
+# the mail check uses (measured 2026-12-20: the setup-token token sees 0 of 42 connector tools). When the login is
+# gone or expired (`claude auth status` says loggedIn false), fall back to the one-year token from `claude setup-token`
+# so the team keeps running without connectors. Remote Control cannot use the token; that session keeps the login.
+# No token file = plain claude, so removing the file is the rollback. Logs only which path it took.
 F="${PKA_CLAUDE_TOKEN_FILE:-$HOME/.config/pka-claude/oauth-token}"
 REAL="${PKA_CLAUDE_REAL:-$HOME/.local/bin/claude}"
-if [ -r "$F" ] && [ -s "$F" ]; then
-  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$F")"
-  export CLAUDE_CODE_OAUTH_TOKEN
+LOG="${PKA_CLAUDE_HEADLESS_LOG:-$HOME/.local/state/pka-claude-headless/path.log}"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
+unset CLAUDE_CODE_OAUTH_TOKEN
+if "$REAL" auth status --json 2>/dev/null | grep -q "\"loggedIn\": *true"; then
+  echo "$(date -u +%FT%TZ) login" >> "$LOG" 2>/dev/null
+elif [ -r "$F" ] && [ -s "$F" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$F")"; export CLAUDE_CODE_OAUTH_TOKEN
+  echo "$(date -u +%FT%TZ) token (login absent)" >> "$LOG" 2>/dev/null
+else
+  echo "$(date -u +%FT%TZ) none (no login, no token)" >> "$LOG" 2>/dev/null
 fi
 exec "$REAL" "$@"
