@@ -4,6 +4,7 @@
 # Stage 2 commit B (Argus verdict 2026-11-03): derp.server.enabled, derp.server.ipv4/ipv6 (Q2), derp.urls (Q1),
 # derp.auto_update_enabled, node.expiry 180d (Q7), taildrop.enabled false + tuning.register_cache_max_entries 64 (D7).
 # chg-2026-11-20-060: dns.extra_records chat/auth -> 172.16.2.253 (family chat over the tailnet).
+# chg-2026-12-20-053: + ntfy -> 172.16.2.253 (owner's phone, self-hosted ntfy).
 ---
 # headscale will look for a configuration file named `config.yaml` (or `config.json`) in the following order:
 #
@@ -375,6 +376,7 @@ dns:
   extra_records:
     - {name: "chat.bluejungle.net", type: "A", value: "172.16.2.253"}
     - {name: "auth.bluejungle.net", type: "A", value: "172.16.2.253"}
+    - {name: "ntfy.bluejungle.net", type: "A", value: "172.16.2.253"}
   #   - name: "grafana.myvpn.example.com"
   #     type: "A"
   #     value: "100.64.0.3"
