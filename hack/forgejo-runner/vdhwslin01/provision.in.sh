@@ -509,8 +509,10 @@ table inet vdh_runner {
 		oifname "lo" counter drop comment "runner/VM -> any other host service"
 		meta nfproto ipv6 counter drop
 		ip daddr ${ENVOY_FORGE_IP} tcp dport 443 accept comment "envoy-forge"
+		ip daddr @nonpublic_v4 limit rate 6/minute burst 10 packets log prefix "vdh-runner-drop lan: " level info
 		ip daddr @nonpublic_v4 counter drop comment "no RFC1918/LAN"
 		tcp dport { 80, 443 } accept
+		limit rate 6/minute burst 10 packets log prefix "vdh-runner-drop other: " level info
 		counter drop
 	}
 }
@@ -520,14 +522,21 @@ EOF
 step_firewall() {
   say "nftables (table inet vdh_runner)"
   nft_ruleset | write_file /etc/vdh-runner/vdh-runner.nft 0644 root:root
+  # wq-238 (tsk-2026-12-20-195): the runner's dropped packets are logged (headers only, rate-limited, see the ruleset);
+  # the journal keeps them, and everything else in it, for 7 days at most.
+  printf '[Journal]\nMaxRetentionSec=7day\n' | write_file /etc/systemd/journald.conf.d/50-vdh-runner-log.conf 0644 root:root
   if (( DRY )); then info "[dry-run] would check, load and enable vdh-runner-nft.service"; return 0; fi
   run nft -c -f /etc/vdh-runner/vdh-runner.nft
   run systemctl enable vdh-runner-nft.service
   run systemctl restart vdh-runner-nft.service
+  run systemctl restart systemd-journald
   /usr/local/libexec/vdh-runner/nft-guard check || die "table inet vdh_runner not loaded/complete"
   # Post-checks as uid runner (what a job VM gets).
   if runuser -u runner -- curl -s -o /dev/null -m 4 http://172.16.2.1/; then die "post-check: runner reached the LAN gateway; firewall not effective"; fi
   info "post-check ok: runner -> 172.16.2.1:80 blocked"
+  journalctl -k --since "-2min" --no-pager 2>/dev/null | grep -q 'vdh-runner-drop lan: ' \
+    && info "post-check ok: the dropped LAN packet is in the kernel log (vdh-runner-drop lan)" \
+    || warn "post-check: no 'vdh-runner-drop lan' line in the kernel log (rate limit or log level); the drop itself held"
   if runuser -u runner -- curl -s -o /dev/null -m 4 "http://127.0.0.1:22/"; then die "post-check: runner reached host port 22"; fi
   info "post-check ok: runner -> host 127.0.0.1:22 blocked"
   if runuser -u runner -- curl -s -o /dev/null -m 8 https://deb.debian.org/; then info "post-check ok: runner -> internet 443 allowed"
