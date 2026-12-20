@@ -40,7 +40,10 @@ TOP_YAML = {"automations.yaml", "configuration.yaml", "scenes.yaml",
             "scripts.yaml", "secrets.yaml"}
 TREE_PREFIXES = ("packages/", "blueprints/", "themes/", "www/", "custom_components/")
 SQLITE_URL = "sqlite:////config/home-assistant_v2.db"
-TWIN_BROKER = "mosquitto.ha-twin.svc.cluster.local"
+# short name on purpose: with ndots:5 the FQDN is first tried with the search
+# domains appended, which the DNS policy REFUSES and the resolver answers EAI_AGAIN;
+# the short name expands to exactly the allowed FQDN (measured 2026-12-20).
+TWIN_BROKER = "mosquitto"
 
 SECRET_WORDS = {"token", "password", "pass", "passwd", "key", "secret", "psk",
                 "webhook", "push", "ltsk", "ltpk", "tlv", "dataset", "cookie",

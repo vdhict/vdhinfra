@@ -53,7 +53,7 @@ class T(unittest.TestCase):
         self.assertEqual([e["domain"] for e in ents], ["hue", "template", "mqtt"])
         self.assertEqual(ents[0]["disabled_by"], "user"); self.assertEqual(ents[0]["data"], {})
         self.assertIsNone(ents[1]["disabled_by"])
-        self.assertEqual(ents[2]["data"]["broker"], "mosquitto.ha-twin.svc.cluster.local")
+        self.assertEqual(ents[2]["data"]["broker"], "mosquitto")
         rs = json.dumps(json.loads(out[".storage/core.restore_state"]))
         self.assertNotIn("CAMTOKEN9999", rs); self.assertNotIn("latitude", rs)
         self.assertIn("not_home", rs)
