@@ -26,12 +26,12 @@ QUESTIONS = ["Wat is de hoofdstad van Frankrijk? Antwoord in een zin.",
 results = {}
 
 def chat(i):
-    body = json.dumps({"model": model, "stream": True, "max_tokens": 60, "temperature": 0,
+    body = json.dumps({"model": model, "stream": True, "max_tokens": 800, "temperature": 0,
                        "messages": [{"role": "system", "content": SYSTEM},
                                     {"role": "user", "content": QUESTIONS[i]}]}).encode()
     req = urllib.request.Request(base + "/chat/completions", data=body, method="POST",
                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    t = time.time(); first = None; done = False; err = False
+    t = time.time(); first = None; ans = None; done = False; err = False
     try:
         with urllib.request.urlopen(req, timeout=60, context=ctx) as r:
             for line in r:
@@ -45,23 +45,27 @@ def chat(i):
                     err = True; continue
                 if "error" in d:
                     err = True; continue
-                if first is None and d["choices"][0].get("delta", {}).get("content"):
-                    first = time.time() - t
-            ok = r.status == 200 and first is not None and done and not err
-            results[i] = (ok, 200 if ok else r.status, first, time.time() - t)
+                dl = d["choices"][0].get("delta", {})
+                if first is None and (dl.get("content") or dl.get("reasoning_content")):
+                    first = time.time() - t   # the model thinks first; the first sign of life
+                if ans is None and dl.get("content"):
+                    ans = time.time() - t     # the first word of the answer itself
+            ok = r.status == 200 and ans is not None and done and not err
+            results[i] = (ok, 200 if ok else r.status, first, time.time() - t, ans)
     except urllib.error.HTTPError as e:
-        results[i] = (False, e.code, first, time.time() - t)
+        results[i] = (False, e.code, first, time.time() - t, ans)
     except Exception as e:
-        results[i] = (False, type(e).__name__, first, time.time() - t)
+        results[i] = (False, type(e).__name__, first, time.time() - t, ans)
 
 threads = [threading.Thread(target=chat, args=(i,)) for i in range(3)]
 for th in threads: th.start()
 for th in threads: th.join(70)
 bad = False
 for i in range(3):
-    ok, st, first, tot = results.get(i, (False, "geen-antwoord", None, 70.0))
+    ok, st, first, tot, ans = results.get(i, (False, "geen-antwoord", None, 70.0, None))
     slow = tot > CHAT_MAX_S
     print("chat", i + 1, "status", st, "eerste_teken_s", None if first is None else round(first, 1),
+          "eerste_antwoordwoord_s", None if ans is None else round(ans, 1),
           "totaal_s", round(tot, 1), "OK" if ok and not slow else "FOUT")
     bad = bad or not ok or slow
     if first is not None and first > FIRST_WARN_S:
