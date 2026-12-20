@@ -1,9 +1,10 @@
 ---
 # Authelia ext-authz voor route gezin (alles behalve de keukenpagina), zelfde patroon als mypka/teamregie-authelia
 # en pka-overzicht. failOpen false: Authelia uit = geen /api/mij. Alleen Remote-User en Remote-Groups gaan uit
-# Authelia's antwoord naar de app. Authelia-regel voor de host: de bestaande *.domain one_factor (admins, users,
-# private) volstaat; geen wijziging aan security/authelia nodig voor de canary (Argus beslist of een eigen regel
-# voor gezin.domain er moet komen).
+# Authelia's antwoord naar de app. Authelia-regel voor de host (Argus C1, chg-2026-12-20-042): een eigen paar regels
+# voor gezin.domain in security/authelia, VOOR de *.domain-regel (one_factor, private, groepen gezin, admins en users,
+# daarna deny); de *.domain-regel blijft ongewijzigd. De dagelijkse posture scan controleert de volgorde
+# (gezin_authelia_rules).
 # LET OP (Argus-vraag 1): route-filters draaien NA ext_authz, dus Remote-* kan op route gezin niet voor de auth
 # worden gestript. Envoy overschrijft de headers uit Authelia's antwoord; de canary bewijst met een vervalste
 # Remote-Groups: ouders dat de app het gevalste antwoord nooit ziet.
