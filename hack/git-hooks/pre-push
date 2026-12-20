@@ -46,9 +46,14 @@ if not raw_family:
     die("family term list empty")
 
 top = git("rev-parse", "--show-toplevel", check=False).stdout.strip()
+def _show(name):
+    p = git("show", "origin/main:hack/git-hooks/" + name, check=False)
+    if p.returncode:
+        raise FileNotFoundError(name)
+    return p.stdout
 def read_list(name, required):
     for loader in (lambda: open(os.path.join(top, "hack/git-hooks", name), encoding="utf-8").read(),
-                   lambda: git("show", "origin/main:hack/git-hooks/" + name).stdout):
+                   lambda: _show(name)):
         try:
             return [l.strip() for l in loader().splitlines() if l.strip() and not l.lstrip().startswith("#")]
         except SystemExit:
@@ -59,6 +64,10 @@ def read_list(name, required):
     return []
 owner = {w.lower() for w in read_list("owner-allow.txt", False)}
 fps = {x.lower() for x in read_list("term-allow.txt", False) if re.fullmatch(r"[0-9a-fA-F]{64}", x)}
+# sops-key-allow.txt (tsk-2026-12-20-142): sha256("sops-key:" + key name) of a reviewed key name in a SOPS file. Survives
+# a `sops rotate` (same key names, new ENC values); a key name that is not listed is scanned as before.
+kfps = {x.lower() for x in read_list("sops-key-allow.txt", False) if re.fullmatch(r"[0-9a-fA-F]{64}", x)}
+SOPS_ENC = re.compile(r"^(\s*(?:-\s+)?)([^\s#:][^:]*?):\s+ENC\[AES256_GCM,data:[A-Za-z0-9+/=]*,(?:iv:[A-Za-z0-9+/=]+,tag:[A-Za-z0-9+/=]+,)?type:[a-z]+\]\s*$")
 
 def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
@@ -106,6 +115,13 @@ def scan(diff):
         if hashlib.sha256(text.encode("utf-8")).hexdigest() in fps:
             continue
         sops = ".sops." in os.path.basename(f)
+        if sops:
+            m = SOPS_ENC.match(text)
+            if m:
+                # a pure `key: ENC[...]` line: the value is ciphertext, only the key name counts
+                if hashlib.sha256(("sops-key:" + m.group(2).strip()).encode("utf-8")).hexdigest() in kfps:
+                    continue
+                text = m.group(1) + m.group(2)
         if not sops and hits(text, cterms):
             refused.add((f, ln, "client"))
         if fam_re and (fam_re.search(text) or fam_re.search(strip_accents(text))):
@@ -136,7 +152,7 @@ except Exception as e:
 if refused:
     for f, ln, kind in sorted(refused):
         print("REFUSED: %s:%d (%s)" % (f, ln, kind))
-    sys.stderr.write("pre-push: push refused. Fix the lines (or, if a reviewed false positive, add its line fingerprint to hack/git-hooks/term-allow.txt). Do NOT use --no-verify (forbidden).\n")
+    sys.stderr.write("pre-push: push refused. Fix the lines (or, if a reviewed false positive, add its line fingerprint to hack/git-hooks/term-allow.txt, or for a SOPS key name its sops-key fingerprint to hack/git-hooks/sops-key-allow.txt). Do NOT use --no-verify (forbidden).\n")
     sys.exit(1)
 sys.exit(0)
 PYEOF

@@ -123,5 +123,32 @@ sed -i.bak '/commit: /d' "$R/kubernetes/main/apps/mypka/wires/source/gitreposito
 S=$(git -C "$R" add -A && git -C "$R" commit -qm unpin && git -C "$R" rev-parse HEAD); run "$R" "$B" "$S"
 check "unpinned wires source refused by the pin guard" 1 $? "PIN-GUARD RED"
 
+# SOPS key-name allow (tsk-2026-12-20-142): the allow survives a rotate, a new key with the family term does not.
+# Synthetic sops file; the key names carry the family term read at runtime, never printed.
+enc() { printf 'ENC[AES256_GCM,data:%s,iv:%s,tag:%s,type:str]' "$1" "QUJDREVGR0g=" "SElKS0xNTk8="; }
+keyfp() { printf %s "sops-key:$1" | shasum -a 256 | cut -d' ' -f1; }
+R=$(mkrepo sopsrot); B0=$(git -C "$R" rev-parse HEAD)
+printf '%s\n' "$(keyfp "doc-$FAM-1.md")" "$(keyfp "doc-$FAM-2.md")" >> "$R/hack/git-hooks/sops-key-allow.txt"
+git -C "$R" add -A; git -C "$R" commit -qm allow; git -C "$R" update-ref refs/remotes/origin/main HEAD; B=$(git -C "$R" rev-parse HEAD)
+printf 'data:\n    doc-%s-1.md: %s\n    doc-%s-2.md: %s\n' "$FAM" "$(enc AAAA)" "$FAM" "$(enc BBBB)" > "$R/s.sops.yaml"
+git -C "$R" add -A; git -C "$R" commit -qm s1; S1=$(git -C "$R" rev-parse HEAD); run "$R" "$B" "$S1"; check "sops: allowed key names pass" 0 $?
+printf 'data:\n    doc-%s-1.md: %s\n    doc-%s-2.md: %s\n' "$FAM" "$(enc CCCC)" "$FAM" "$(enc DDDD)" > "$R/s.sops.yaml"
+git -C "$R" add -A; git -C "$R" commit -qm rot; S2=$(git -C "$R" rev-parse HEAD); run "$R" "$S1" "$S2"; check "sops: rotate (same keys, new values) passes" 0 $?
+printf '    doc-%s-3.md: %s\n' "$FAM" "$(enc EEEE)" >> "$R/s.sops.yaml"
+git -C "$R" add -A; git -C "$R" commit -qm newkey; S3=$(git -C "$R" rev-parse HEAD); run "$R" "$S2" "$S3"; rc=$?
+check "sops: new key with the family term refused" 1 $rc "REFUSED: s.sops.yaml:4 (family)"
+R2=$(mkrepo sopsnoallow); B=$(git -C "$R2" rev-parse HEAD)
+printf 'data:\n    doc-%s-1.md: %s\n' "$FAM" "$(enc AAAA)" > "$R2/s.sops.yaml"
+git -C "$R2" add -A; git -C "$R2" commit -qm s; S=$(git -C "$R2" rev-parse HEAD); run "$R2" "$B" "$S"; rc=$?
+check "sops: unlisted key name refused" 1 $rc "(family)"
+R3=$(mkrepo sopsplain); B=$(git -C "$R3" rev-parse HEAD)
+printf 'data:\n    plain: %s\n' "$FAM" > "$R3/s.sops.yaml"
+git -C "$R3" add -A; git -C "$R3" commit -qm s; S=$(git -C "$R3" rev-parse HEAD); run "$R3" "$B" "$S"; rc=$?
+check "sops: plain value with the family term refused" 1 $rc "(family)"
+R4=$(mkrepo sopsfake); B=$(git -C "$R4" rev-parse HEAD)
+printf 'data:\n    k: ENC[AES256_GCM,data:AAAA,type:str] %s\n' "$FAM" > "$R4/s.sops.yaml"
+git -C "$R4" add -A; git -C "$R4" commit -qm s; S=$(git -C "$R4" rev-parse HEAD); run "$R4" "$B" "$S"; rc=$?
+check "sops: ENC line with trailing text refused" 1 $rc "(family)"
+
 echo "RESULT: pass=$pass fail=$fail"
 [ $fail = 0 ]

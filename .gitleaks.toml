@@ -7,7 +7,7 @@ title = "vdhinfra gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Known-safe values and ephemeral/encrypted paths"
 
 regexes = [
@@ -38,3 +38,55 @@ paths = [
 ]
 
 stopwords = [ "REDACTED", "example", "changeme" ]
+
+# tsk-2026-12-20-141 (Argus, triage 2026-12-20, 0 real secrets in 152 unique findings). Narrow: every rule is
+# bound to a rule id and a path; none of them is a global value allowlist. Values are never listed here.
+
+# 11 test fixtures: a printf of the PEM header literal for a regex self-check, an evidence echo of it, and an
+# ESO example. No key body (longest base64 run 30 chars).
+[[allowlists]]
+description = "private-key test fixtures (header literal only, no key body)"
+targetRules = ["private-key"]
+paths = [
+  '''hack/ops/chg-2026-10-21-012-[a-z0-9-]+-build-sign\.sh$''',
+  '''ops/evidence/chg-[0-9-]+-argus/delta-[0-9a-f]+-[0-9a-f]+\.txt$''',
+  '''kubernetes/main/apps/vikunja/vikunja-sync/app/externalsecret\.yaml$''',
+]
+
+# Public/derived identifiers inside evidence files and public env files: sha256 digests and image pins,
+# SSH SHA256 fingerprints, GUIDs (Entra client ids, Graph permission ids, cilium ids).
+[[allowlists]]
+description = "digests, fingerprints and GUIDs in evidence and passkey-point env files"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+paths = [
+  '''ops/evidence/.*''',
+  '''kubernetes/main/apps/lab-passkey/passkey-point/app/env-(api|portal|roster)\.yaml$''',
+]
+regexes = [
+  '''sha256:[0-9a-f]{64}''',
+  '''SHA256:[A-Za-z0-9+/]{43}''',
+  '''[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}''',
+]
+
+# Triaged per file (2026-12-20): evidence captures of cilium identities, store-denial ids, bundle digests and
+# landing output, test fixtures and secret NAMES (not values). Path-bound, generic-api-key only, value shape
+# limited to the characters those files hold. A new file under another path is still scanned.
+[[allowlists]]
+description = "triaged evidence captures and test fixtures, per file"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = [
+  '''ops/evidence/chg-[0-9-]+/t[0-9a-z]+-cilium-dbg-policy-get\.txt$''',
+  '''ops/evidence/chg-[0-9-]+/t[0-9a-z]+-store-denials\.txt$''',
+  '''ops/evidence/chg-[0-9-]+/(verify-[0-9a-z]+/[0-9a-z]+|day[0-9]+-gate/gate-[0-9a-z]+)-bundles\.txt$''',
+  '''ops/evidence/chg-[0-9-]+/tpltest[0-9]*\.py$''',
+  '''ops/evidence/chg-[0-9-]+-land[0-9a-z]+-postland\.txt$''',
+  '''hack/ops/chg-[0-9-]+-[a-z0-9]+-[a-z0-9]+-regrant\.test\.mjs$''',
+  '''hack/ha-twin/test_sanitize\.py$''',
+  '''hack/forgejo-runner/[a-z0-9]+/(mint-waker-forge-token\.py|provision(\.in)?\.sh)$''',
+]
+regexes = [
+  '''[A-Za-z0-9=._-]{12,44}''',
+]
