@@ -1,8 +1,17 @@
 # Canary en terugrol, gezinsdashboard stap D (concept, nog niet uitgevoerd)
 
 Voorwaarden voor `suspend: true` eraf in `../install.yaml` (eigen commit):
-1. Image gebouwd uit forge VDHICT/gezin-dashboard tak stap-c-d (89aad2e of later) en in deployment.yaml en
-   cronjob.yaml gepind op digest (nu een nul-placeholder). Registry nog te kiezen: forge heeft geen runner.
+1. Gedaan 2026-12-20: image gebouwd uit forge VDHICT/gezin-dashboard main 75d9593 (podman, linux/amd64) en gepubliceerd
+   als forge.bluejungle.net/wires-publisher/gezin-dashboard:75d9593, manifestdigest sha256:1481d6da..., gepind in
+   deployment.yaml en cronjob.yaml (hack/ops/chg-2026-12-20-gezin-dashboard-publish.py). Het pakket is privaat: de pods
+   noemen imagePullSecret gezin-dashboard-pull in family-ai; dat secret (read:package, SOPS) bestaat nog niet en is
+   voorwaarde 1b.
+   Bijgewerkt 2026-12-20 (chg-2026-12-20-042, Argus C2 en C3): het secret `gezin-dashboard-pull` staat nu in
+   `gezin-dashboard-pull.sops.yaml` (token van wires-publisher, alleen read:package, age1pq, alleen family-ai). Het image
+   is opnieuw gebouwd uit main deca79d: basis `node:24-alpine` op digest, npm/corepack/yarn eruit, busybox bijgewerkt;
+   trivy HIGH en CRITICAL 25 voor, 0 na (bewijs ops/evidence/chg-2026-12-20-042). Gepind als `:deca79d@sha256:e46fa5de...`
+   (publicatie: hack/ops/chg-2026-12-20-042-gezin-dashboard-publish.py). Terugrol naar het vorige image:
+   `:75d9593@sha256:1481d6da...` blijft in het register staan.
 2. 1Password-item `gezin-dashboard` met url, token, profielen.json, tellingen.json (de secrets gezin-agenda en
    gezin-profielen bestonden op 2026-12-20 niet in family-ai).
 3. Argus-review van routes, SecurityPolicy en CNP's (auth en netwerkblootstelling), een keer.

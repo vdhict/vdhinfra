@@ -97,6 +97,22 @@ access_control:
     - domain:
         - overzicht-sander.${SECRET_DOMAIN}
       policy: deny
+    # Gezin dashboard (tsk-2026-10-23-010, Argus C1 GO-with-conditions 2026-12-20): the route
+    # gezin.<domain> (envoy-internal, SecurityPolicy family-ai/gezin-authelia) must also be
+    # reachable for the children (group gezin, one factor, LAN only, they have no 2FA) without
+    # widening the *.domain rule below. Subject = the wildcard's own groups plus gezin, so nobody
+    # on the private network who had access loses it; then a bare deny (a request from outside the private networks
+    # is now denied on this host instead of falling to two_factor: the route lives on envoy-internal only). First-match: these two MUST stay BEFORE *.domain
+    # (the daily argus-posture-scan checks the order, gezin_authelia_rules).
+    - domain:
+        - gezin.${SECRET_DOMAIN}
+      policy: one_factor
+      subject: [group:gezin, group:admins, group:users]
+      networks:
+        - private
+    - domain:
+        - gezin.${SECRET_DOMAIN}
+      policy: deny
     # One factor auth for LAN
     - domain:
         - "*.${SECRET_DOMAIN}"
