@@ -86,12 +86,14 @@ spec:
     # copying of client repos; the default is NO. `forge-backups` is not in
     # that loop, so this data stays on-prem.
     #
-    # KNOWN GAP, accepted deliberately and not silently: barman compresses
-    # with gzip and does NOT encrypt. CNPG only offers server-side
-    # encryption (encryption: AES256 == S3 SSE-S3) and our MinIO has no KMS
-    # configured, so that option is unavailable here. The backups sit
-    # gzip-only on the Synology NFS volume. postgres16 has the identical
-    # gap today. Closing it needs MinIO KES/KMS, which is a separate change.
+    # ENCRYPTED AT REST (G1 row a, ar-023). Every object barman writes carries the S3 header
+    # x-amz-server-side-encryption: AES256 (data and wal `encryption: AES256`), and MinIO (static KMS key, key file
+    # from Secret storage/minio-kms, 1Password vault home-infra-kms) seals it on the volume. The header makes it
+    # fail-loud: a MinIO without the key answers KMS-not-configured and archiving stops (ForgePgWalArchivingFailing),
+    # instead of silently writing plaintext. The new chain lives under serverName forge-pg-enc1; the older plaintext
+    # chain s3://forge-backups/forge-pg/forge-pg stays restorable but is no longer written and no longer pruned
+    # (its purge is an owner decision, README of hack/forge-sse). Residual: MinIO decrypts for any authorised GET, so
+    # MinIO root or the forge-pg key still read the data (T2); this closes disk, NAS copy and NFS-mount reads (T1).
     #
     # SECOND CONSEQUENCE: honouring "no off-site" means the forge has NO
     # off-site backup at all. A house fire takes Ceph, the Synology and the
@@ -104,6 +106,7 @@ spec:
     # ─────────────────────────────────────────────────────────────────────
     barmanObjectStore:
       destinationPath: s3://forge-backups/forge-pg
+      serverName: forge-pg-enc1
       endpointURL: http://minio.storage.svc.cluster.local:9000
       s3Credentials:
         accessKeyId:
@@ -114,9 +117,11 @@ spec:
           key: AWS_SECRET_ACCESS_KEY
       wal:
         compression: gzip
+        encryption: AES256
         maxParallel: 4
       data:
         compression: gzip
+        encryption: AES256
         immediateCheckpoint: false
         jobs: 2
     # NO-PRUNE GUARD, chg-2026-11-28-106 (Argus A1-A6). Retention has deleted
