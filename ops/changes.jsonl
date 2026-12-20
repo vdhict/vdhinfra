@@ -8999,3 +8999,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-20-034","event":"requested","payload":{"reason":"tsk-2026-12-20-961: SmartThings entry needs paid API plan (money, named stop 1); 0 live references; disable entry (reversible), no delete","requested_by":"ha-engineer","summary":"disable smartthings config entry Home"},"resource":"ha.pod","risk":"medium","ts":"2026-12-20T13:48:42Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-034","event":"executed","payload":{"rollback":"ws config_entries/disable disabled_by null, or restore core.config_entries.pre-hestia-20261220-961 with HA stopped","step":"config_entries/disable smartthings 01JRCQ5K"},"ts":"2026-12-20T13:48:46Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-034","event":"validated","payload":{"unavailable_after":285,"unavailable_before":329},"ts":"2026-12-20T13:49:07Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-20-034","event":"closed","payload":{},"ts":"2026-12-20T13:49:11Z"}
