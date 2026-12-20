@@ -18,7 +18,6 @@ labels:
     includeTemplates: true
 components:
   - ../components/start-robust   # tsk-2026-12-20-993
-  - ../components/reasoning-low   # tsk-2026-12-20-991
 resources:
   - ../base
   - ./externalsecret.yaml
