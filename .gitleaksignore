@@ -204,3 +204,5 @@ feb89616622a48df21023e4dfa910cf0b3018544:hack/forgejo-runner/vdhwslin01/provisio
 feb89616622a48df21023e4dfa910cf0b3018544:hack/ops/chg-2026-10-21-012-dotnet-desk-7e090d0-build-sign.sh:private-key:141
 feb89616622a48df21023e4dfa910cf0b3018544:hack/ops/chg-2026-10-21-012-e2e-aee4e84-build-sign.sh:private-key:168
 feb89616622a48df21023e4dfa910cf0b3018544:ops/cmdb.yaml:generic-api-key:1781
+b6172a4adf74cb3c9ee87f17f550c12fa5cdb649:hack/ops/forge-push/deploy-keys.json:generic-api-key:148
+ba2d22f77ce9452eb20895162beeeb7fb572c05f:hack/ops/forge-push/deploy-keys.json:generic-api-key:156
