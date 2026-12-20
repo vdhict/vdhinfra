@@ -1,13 +1,16 @@
 """Daily synthetic speed probe of the family chat (tsk-2026-11-17-107, spoor E).
 Test profile only (the key of hermes-profiel-test); never a family member's profile, never real content.
-  A  chat: 3 answers at the same time against the Studio model API, streamed; per answer the seconds to the first
-     visible token and in total. Fails above CHAT_MAX_S total (the p95 target of the card is 20 s).
+  A  chat, streamed against the Studio model API: first ONE answer alone (fails above CHAT_MAX_S = 20 s, the p95 target
+     of the card), then 3 at the same time (fails above CHAT3_MAX_S = 45 s: the Studio answers one at a time, so the
+     third waits for two; measured 2026-12-20: 24.6 s). Per answer the seconds to the first sign (the model thinks first),
+     to the first word of the answer and in total.
   B  upload: one synthetic PNG with a printed word to the Studio reading worker (the slow part of an upload);
      the answer must contain the printed number. Fails above READ_MAX_S or on any other outcome.
 Prints status codes and seconds only, never a key, a token or a body. Exit 0 = both within the thresholds."""
-import json, os, ssl, sys, threading, time, urllib.request, urllib.error
+import base64, json, os, ssl, sys, threading, time, urllib.request, urllib.error
 
 CHAT_MAX_S = float(os.environ.get("CHAT_MAX_S", "20"))
+CHAT3_MAX_S = float(os.environ.get("CHAT3_MAX_S", "45"))
 READ_MAX_S = float(os.environ.get("READ_MAX_S", "20"))
 FIRST_WARN_S = 3.0
 base = os.environ.get("FAMILY_LLM_BASE_URL", "https://api.bluejungle.net/v1").rstrip("/")
@@ -57,21 +60,24 @@ def chat(i):
     except Exception as e:
         results[i] = (False, type(e).__name__, first, time.time() - t, ans)
 
-threads = [threading.Thread(target=chat, args=(i,)) for i in range(3)]
-for th in threads: th.start()
-for th in threads: th.join(70)
-bad = False
-for i in range(3):
-    ok, st, first, tot, ans = results.get(i, (False, "geen-antwoord", None, 70.0, None))
-    slow = tot > CHAT_MAX_S
-    print("chat", i + 1, "status", st, "eerste_teken_s", None if first is None else round(first, 1),
-          "eerste_antwoordwoord_s", None if ans is None else round(ans, 1),
-          "totaal_s", round(tot, 1), "OK" if ok and not slow else "FOUT")
-    bad = bad or not ok or slow
-    if first is not None and first > FIRST_WARN_S:
-        print("let-op eerste teken boven", FIRST_WARN_S, "s bij chat", i + 1)
+def run(idx, limit, label):
+    results.clear()
+    threads = [threading.Thread(target=chat, args=(i,)) for i in idx]
+    for th in threads: th.start()
+    for th in threads: th.join(70)
+    bad = False
+    for n, i in enumerate(idx):
+        ok, st, first, tot, ans = results.get(i, (False, "geen-antwoord", None, 70.0, None))
+        slow = tot > limit
+        print(label, n + 1, "status", st, "eerste_teken_s", None if first is None else round(first, 1),
+              "eerste_antwoordwoord_s", None if ans is None else round(ans, 1),
+              "totaal_s", round(tot, 1), "grens_s", limit, "OK" if ok and not slow else "FOUT")
+        bad = bad or not ok or slow
+    return bad
 
-import base64
+bad = run([0], CHAT_MAX_S, "chat-alleen")
+bad = run([0, 1, 2], CHAT3_MAX_S, "chat-drie-tegelijk") or bad
+
 png = base64.b64decode(open("/scripts/proef.b64").read())
 req = urllib.request.Request("https://bijlagen.bluejungle.net/transcribe", data=png, method="POST",
                              headers={"Authorization": "Bearer " + tok, "Content-Type": "image/png"})

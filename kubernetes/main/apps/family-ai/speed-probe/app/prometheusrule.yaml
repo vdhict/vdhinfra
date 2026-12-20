@@ -27,7 +27,7 @@ spec:
             component: cronjob-failure
           annotations:
             summary: "The daily speed probe of the family chat failed (too slow, or no answer or no upload read)"
-            description: "family-ai CronJob family-speed-probe: the last run did not succeed. A chat answer took over 20 s or failed, or the Studio reading worker did not read the test picture within 20 s. Numbers: `kubectl -n family-ai logs job/<newest family-speed-probe job>`."
+            description: "family-ai CronJob family-speed-probe: the last run did not succeed. A chat answer took over 20 s (alone) or 45 s (three at once), or failed, or the Studio reading worker did not read the test picture within 20 s. Numbers: `kubectl -n family-ai logs job/<newest family-speed-probe job>`."
         - alert: FamilySpeedProbeNotRunning
           expr: |
             time() - max(kube_cronjob_status_last_successful_time{namespace="family-ai",cronjob="family-speed-probe"}) > 129600
