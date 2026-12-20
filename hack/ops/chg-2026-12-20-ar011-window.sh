@@ -26,7 +26,7 @@
 #   - close deletes any still-active window Job, runs one more GET-only readback, and ALWAYS removes the key (key-out.sh
 #     remove reads back ES and Secret NotFound), whatever the readback, the logging or the polling did (C6). If removal
 #     itself fails the window state is kept, so close can be run again;
-#   - one window command at a time (lock directory in the state dir).
+#   - one window command at a time (flock on $STATE/lock; freed by the kernel on SIGKILL or power loss, W3).
 # Never prints Secret data or the key; only names, hashes and RESULT lines (which the image already keeps secret-free).
 set -euo pipefail
 NS=devtenant-build
@@ -42,14 +42,22 @@ K4_STATE_PREFIX=efd5106f
 MAX_WINDOW_S=14400
 JOB_DEADLINE_S=1500
 umask 077
-LOCK="$STATE/lock.d"
+LOCKFILE="$STATE/lock"
 
 die() { echo "ar011-window: $*" >&2; exit 2; }
 stop() { echo "ar011-window: STOP: $*" >&2; exit 6; }
+# Lock: flock on fd 9 of $STATE/lock (python3 fcntl, the Mini has no flock(1)). W3 (Argus 2026-12-20): the former lock
+# directory survived SIGKILL or power loss and then close and reap both refused while the key could sit in the cluster.
+# A flock is held by the open file description, so the kernel drops it when the last process holding fd 9 is gone:
+# SIGKILL, power loss and reboot need no stale-lock logic, and there is no check-then-remove race. Children inherit
+# fd 9, so an orphaned child of a killed command (for example key-out restore) keeps the lock until it is gone too.
+# The lock file is never removed (removing it would reopen a race); it holds the last holder's pid for diagnosis only.
 lock() {
   mkdir -p "$STATE"
-  mkdir "$LOCK" 2>/dev/null || die "another window command is running ($LOCK)"
-  trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+  exec 9>>"$LOCKFILE"
+  python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+    || die "another window command is running ($LOCKFILE is held)"
+  printf '%s\n' "$$" > "$LOCKFILE"
 }
 hour_amsterdam() { TZ=Europe/Amsterdam date +%H; }
 in_gate() { local h; h="$(hour_amsterdam)"; (( 10#$h < 4 )); }
