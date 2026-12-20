@@ -2,7 +2,7 @@
 """tsk-2026-12-20-147: the one fixed "really stuck" check for Flux.
 
 A Kustomization or HelmRelease is stuck when it is not suspended, its Ready condition is not True, the reason is not
-Progressing or DependencyNotReady (a reconcile wave or a wait on a parent), and the Ready condition has not changed
+DependencyNotReady (a wait on a parent; a missing Ready condition counts as not ready since creation), and the Ready condition has not changed
 for MINUTES (default 20). An ExternalSecret is stuck when Ready is not True for MINUTES. Dependents waiting on a
 stuck parent are only counted. The same rule runs in Prometheus as FluxResourceStuck (flux-alerts).
 Usage: flux-stuck.py [--minutes N] [--json FILE]   (FILE: kubectl JSON instead of a live cluster, for tests)
@@ -13,7 +13,7 @@ import json
 import subprocess
 import sys
 
-WAVE = {"Progressing", "DependencyNotReady"}
+WAVE = {"DependencyNotReady"}
 
 
 def ready(item):
@@ -38,11 +38,12 @@ def evaluate(items, minutes, now):
         if it.get("spec", {}).get("suspend"):
             continue
         c = ready(it)
-        if c is None or c.get("status") == "True":
+        if c is not None and c.get("status") == "True":
             continue
+        if c is None:
+            c = {"reason": "NoReadyCondition", "lastTransitionTime": meta.get("creationTimestamp")}
         name = f"{kind}/{meta.get('namespace')}/{meta.get('name')}"
-        wave = c.get("reason") in WAVE or str(c.get("message", "")).startswith("dependency")
-        if kind != "ExternalSecret" and wave:
+        if kind != "ExternalSecret" and c.get("reason") in WAVE:
             waiting += 1
             continue
         age = age_minutes(c, now)
@@ -71,7 +72,7 @@ def main(argv):
     stuck, waiting = evaluate(data.get("items", []), minutes, dt.datetime.now(dt.timezone.utc))
     for name, reason, age in sorted(stuck):
         print(f"STUCK {name} reason={reason} not-ready-for={age}m")
-    print(f"flux-stuck: {len(stuck)} stuck (>= {minutes:g} min), {waiting} waiting on a parent or reconciling")
+    print(f"flux-stuck: {len(stuck)} stuck (>= {minutes:g} min), {waiting} waiting on a parent on a parent")
     return 1 if stuck else 0
 
 
