@@ -73,6 +73,10 @@ spec:
             sectionName: https
         hostnames:
           - "{{ .Release.Name }}.${SECRET_DOMAIN}"
+        rules:
+          - backendRefs:
+              - name: qbittorrent-app
+                port: 80
     persistence:
       config:
         enabled: true

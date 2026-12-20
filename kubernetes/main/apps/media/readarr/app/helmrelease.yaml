@@ -84,6 +84,10 @@ spec:
             sectionName: https
         hostnames:
           - "{{ .Release.Name }}.${SECRET_DOMAIN}"
+        rules:
+          - backendRefs:
+              - name: readarr
+                port: 80
     persistence:
       config:
         type: persistentVolumeClaim

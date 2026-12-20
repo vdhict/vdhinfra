@@ -54,6 +54,10 @@ spec:
             sectionName: https
         hostnames:
           - "calibre.${SECRET_DOMAIN}"
+        rules:
+          - backendRefs:
+              - name: calibre
+                port: 8080
     persistence:
       config:
         enabled: true
