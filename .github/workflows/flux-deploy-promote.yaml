@@ -32,19 +32,27 @@ jobs:
           set -eu
           WATCH="kubernetes infrastructure .sourceignore"
           head=$(git rev-parse HEAD)
-          if ! git fetch -q origin deploy:refs/remotes/origin/deploy 2>/dev/null; then
+          rc=0; git ls-remote --exit-code origin refs/heads/deploy >/dev/null 2>&1 || rc=$?
+          if [ "$rc" = 2 ]; then
             echo "deploy does not exist: creating it at $head"
             git push origin "$head:refs/heads/deploy"
             exit 0
+          elif [ "$rc" != 0 ]; then
+            echo "cannot read origin (ls-remote exit $rc): not promoting"; exit 1
           fi
+          git fetch -q origin deploy:refs/remotes/origin/deploy
           dep=$(git rev-parse refs/remotes/origin/deploy)
           [ "$dep" = "$head" ] && { echo "deploy already at main"; exit 0; }
           if ! git merge-base --is-ancestor "$dep" "$head"; then
-            echo "deploy is not an ancestor of main (history rewritten?): not promoting"; exit 1
+            echo "deploy is not an ancestor of main (history rewritten?): judging on the watched files only"
           fi
+          rc=0
           # shellcheck disable=SC2086
-          if git diff --quiet "$dep" "$head" -- $WATCH; then
-            echo "no change in: $WATCH ($(git rev-list --count "$dep..$head") commits skipped)"; exit 0
+          git diff --quiet "$dep" "$head" -- $WATCH || rc=$?
+          if [ "$rc" = 0 ]; then
+            echo "no change in: $WATCH"; exit 0
+          elif [ "$rc" != 1 ]; then
+            echo "git diff failed (exit $rc): not promoting"; exit 1
           fi
           echo "promoting $dep -> $head"
-          git push origin "$head:refs/heads/deploy"
+          git push --force-with-lease="refs/heads/deploy:$dep" origin "$head:refs/heads/deploy"
