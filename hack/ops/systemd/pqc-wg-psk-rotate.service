@@ -1,0 +1,6 @@
+[Unit]
+Description=Rotate the WireGuard PSK of the vdhnblin01 peer (post-quantum layer, tsk-2026-12-20-112)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/pqc-wg-psk-rotate-nblin.sh
