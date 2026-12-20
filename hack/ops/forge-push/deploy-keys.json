@@ -143,7 +143,14 @@
       "key_file": "~/.ssh/forge-escrow-read",
       "fingerprint": "SHA256:0EwUEai2Dmg0DfC52OOyOK8oZTUaeM+enH7o8OvCsE0",
       "access": "restricted user; team escrow-read (read, code unit only, includes_all_repositories) in VDHICT (id 5) and mypka (id 6); read collaborator on mypka-bot/passkey-point-dotnet",
-      "tested": "ls-remote 45 of 45 repos; push of a branch and of main to a scratch repo refused (not allowed to push)"
+      "tested": "ls-remote 45 of 45 repos; push of a branch and of main to a scratch repo refused (not allowed to push)",
+      "token_file": "~/.config/pka-forge/escrow-token",
+      "token_name": "forge-escrow-chg-2026-12-20-036",
+      "token_scopes": [
+        "read:repository",
+        "read:organization"
+      ],
+      "token_purpose": "list the repos the user can see (GET /repos/search) for the nightly escrow mirror; no write scope"
     },
     {
       "name": "pka-forge-pr",

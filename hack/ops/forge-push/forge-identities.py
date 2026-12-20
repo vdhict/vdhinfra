@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Forge identities for the Mini (chg-2026-12-20-035, Heph, Argus look). Nothing secret is printed.
 
-Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | rollback-<name>
+Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | rollback-<name>
   escrow-read  restricted user pka-escrow-read: team escrow-read (read, code unit only, includes ALL repos) in
                VDHICT and mypka, plus read collaborator on mypka-bot/passkey-point-dotnet; its own ed25519 key in
                ~/.ssh/forge-escrow-read (0600). Sees every repo, can write none.
@@ -9,6 +9,9 @@ Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identi
                added to the push whitelist of the `**` rule on those repos only. The `main` rule is untouched, and a
                plain-name rule outranks a glob, so main stays whitelist-only. Own key ~/.ssh/forge-pr (0600) and a
                repo-restricted API token (write:repository, read:user) in ~/.config/pka-forge/pr-token (0600).
+  escrow-api-token  read-only API token for pka-escrow-read (read:repository, read:organization) in
+               ~/.config/pka-forge/escrow-token (0600): the nightly escrow job lists the repos it can see with it
+               (tsk-2026-09-15-012; the 036 in the token name is a label slip, no change of that id). Refuses when the file exists. Rollback: delete the token row, remove the file.
 Dry run (no --execute) only reads. Needs the forge-pg and forgejo pod via kubectl (hack/ops/lib/forge_admin_token).
 """
 import json, os, pathlib, subprocess, sys
@@ -116,7 +119,28 @@ def pr(execute):
     tokv = None
     print("token stored (mode 600), restricted to %d repos" % len(repos))
 
+def escrow_api_token(ex):
+    """Mint the read-only listing token for pka-escrow-read. The value goes only into the mode-600 file."""
+    name = "forge-escrow-" + "chg-2026-12-20-036"
+    d = pathlib.Path.home() / ".config" / "pka-forge"
+    target = d / "escrow-token"
+    if target.exists():
+        sys.exit("token file exists: %s (delete the file and the token row first)" % target)
+    if not ex:
+        print("dry run: would mint %s (read:repository,read:organization) for pka-escrow-read into %s" % (name, target))
+        return
+    d.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(d, 0o700)
+    tokv = fat.mint("pka-escrow-read", "read:repository,read:organization", name)
+    old = os.umask(0o077)
+    open(target, "w").write(tokv + "\n")
+    os.umask(old)
+    os.chmod(target, 0o600)
+    tokv = None
+    print("token %s stored (mode 600) at %s" % (name, target))
+
+
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
     ex = "--execute" in sys.argv
-    {"escrow-read": escrow, "pr-identity": pr}.get(step, lambda e: sys.exit(__doc__))(ex)
+    {"escrow-read": escrow, "pr-identity": pr, "escrow-api-token": escrow_api_token}.get(step, lambda e: sys.exit(__doc__))(ex)
