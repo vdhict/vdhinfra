@@ -1,0 +1,297 @@
+"""Offline tests for pqc_probe.py. Run: /usr/bin/python3 -I -m unittest discover -s hack/pqc-probe -p 'test_*.py'
+No network: run_cmd is replaced by a fake."""
+import datetime
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pqc_probe as P  # noqa: E402
+
+TLS_PQ = """Negotiated TLS1.3 group: X25519MLKEM768
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+"""
+TLS_CLASSIC = """Peer Temp Key: X25519, 253 bits
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+"""
+TLS_FAIL = """4000:error:0A000410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure
+New, (NONE), Cipher is (NONE)
+Protocol: (NONE)
+"""
+TLS_PLAIN = "140:error:0A0000C6:SSL routines:tls_validate_record_header:wrong version number\n"
+SSH_PQ = "debug1: Remote protocol version 2.0, remote software version Go\ndebug1: kex: algorithm: mlkem768x25519-sha256\n"
+SSH_CLASSIC = "debug1: Remote protocol version 2.0, remote software version OpenSSH_8.2\ndebug1: kex: algorithm: curve25519-sha256\n"
+SSH_REFUSED = "debug1: Remote protocol version 2.0, remote software version OpenSSH_8.2\nno matching key exchange method found\n"
+TOKEN = "SECRET-TOKEN-VALUE-123"
+
+
+def T(group=None, tls=True):
+    return {"tls": tls, "group": group if tls else None}
+
+
+class Verdicts(unittest.TestCase):
+    def test_pq(self):
+        self.assertEqual(P.judge_tls("pq", True, T("X25519MLKEM768"), T("X25519MLKEM768"))[0], P.PASS)
+        self.assertEqual(P.judge_tls("pq", True, T("X25519MLKEM768"), T(tls=False))[0], P.FAIL)
+        self.assertEqual(P.judge_tls("pq", True, T("X25519"), T(tls=False))[0], P.FAIL)
+        self.assertEqual(P.judge_tls("pq", False, None, None)[0], P.FAIL)
+
+    def test_classic_accepted(self):
+        self.assertEqual(P.judge_tls("classic-accepted", True, T("X25519"), T(tls=False))[0], P.PASS)
+        self.assertEqual(P.judge_tls("classic-accepted", True, T("X25519MLKEM768"), T("X25519MLKEM768"))[0], P.FAIL)
+        self.assertEqual(P.judge_tls("classic-accepted", True, T(tls=False), T(tls=False))[0], P.FAIL)
+        self.assertEqual(P.judge_tls("classic-accepted", False, None, None)[0], P.FAIL)
+
+    def test_plain(self):
+        self.assertEqual(P.judge_tls("plain", True, T(tls=False), T(tls=False))[0], P.PASS)
+        self.assertEqual(P.judge_tls("plain", True, T("X25519"), T(tls=False))[0], P.FAIL)
+        self.assertEqual(P.judge_tls("plain", False, None, None)[0], P.FAIL)
+
+    def test_ssh_pq(self):
+        ok = {"kex": "mlkem768x25519-sha256", "up": True}
+        self.assertEqual(P.judge_ssh("ssh-pq", ok, ok)[0], P.PASS)
+        sn = {"kex": "sntrup761x25519-sha512", "up": True}
+        self.assertEqual(P.judge_ssh("ssh-pq", sn, ok)[0], P.PASS)
+        cl = {"kex": "curve25519-sha256", "up": True}
+        self.assertEqual(P.judge_ssh("ssh-pq", cl, {"kex": None, "up": True})[0], P.FAIL)
+        self.assertEqual(P.judge_ssh("ssh-pq", ok, {"kex": None, "up": True})[0], P.FAIL)
+
+    def test_ssh_classic_accepted(self):
+        cl = {"kex": "curve25519-sha256", "up": True}
+        none = {"kex": None, "up": True}
+        self.assertEqual(P.judge_ssh("ssh-classic-accepted", cl, none)[0], P.PASS)
+        self.assertEqual(P.judge_ssh("ssh-classic-accepted", {"kex": "mlkem768x25519-sha256", "up": True}, none)[0], P.FAIL)
+        self.assertEqual(P.judge_ssh("ssh-classic-accepted", {"kex": None, "up": False}, {"kex": None, "up": False})[0], P.FAIL)
+
+
+class Parsing(unittest.TestCase):
+    def test_tls(self):
+        self.assertEqual(P.parse_tls(TLS_PQ), {"tls": True, "group": "X25519MLKEM768"})
+        self.assertEqual(P.parse_tls(TLS_CLASSIC), {"tls": True, "group": "X25519"})
+        self.assertFalse(P.parse_tls(TLS_FAIL)["tls"])
+        self.assertFalse(P.parse_tls(TLS_PLAIN)["tls"])
+
+    def test_ssh(self):
+        self.assertEqual(P.parse_ssh_kex(SSH_PQ), "mlkem768x25519-sha256")
+        self.assertEqual(P.parse_ssh_kex(SSH_CLASSIC), "curve25519-sha256")
+        self.assertIsNone(P.parse_ssh_kex(SSH_REFUSED))
+        self.assertIsNone(P.parse_ssh_kex("debug1: kex: algorithm: (no match)\n"))
+        self.assertTrue(P.ssh_banner_seen(SSH_REFUSED))
+
+    def test_openssl_version(self):
+        self.assertTrue(P.openssl_ok("OpenSSL 4.1.1 1 Dec 2026"))
+        self.assertTrue(P.openssl_ok("OpenSSL 3.5.0 8 Apr 2025"))
+        self.assertFalse(P.openssl_ok("OpenSSL 3.4.1 11 Feb 2025"))
+        self.assertFalse(P.openssl_ok("LibreSSL 3.3.6"))
+        self.assertFalse(P.openssl_ok(""))
+
+    def test_endpoints_file(self):
+        rows = P.load_endpoints(os.path.join(os.path.dirname(os.path.abspath(__file__)), "endpoints.tsv"))
+        names = {r["name"] for r in rows}
+        for n in ("nas-dsm-envoy", "forge-ssh", "udm-ssh", "pikvm-ssh", "mini-ssh", "studio-ssh", "nas-ssh", "envoy-internal"):
+            self.assertIn(n, names)
+        self.assertEqual({r["kind"] for r in rows}, {"tls", "ssh"})
+
+    def test_discovery_parse_and_cover(self):
+        j = json.dumps({"items": [
+            {"metadata": {"namespace": "a", "name": "x"}, "spec": {"type": "LoadBalancer", "ports": [{"port": 443, "protocol": "TCP"}, {"port": 9999, "protocol": "TCP"}]},
+             "status": {"loadBalancer": {"ingress": [{"ip": "10.0.0.1"}]}}},
+            {"metadata": {"namespace": "a", "name": "y"}, "spec": {"type": "ClusterIP", "ports": [{"port": 80}]}}]})
+        svcs = P.parse_lb_services(j)
+        self.assertEqual([(s[0], s[1]) for s in svcs], [("10.0.0.1", 443), ("10.0.0.1", 9999)])
+        rows = [{"host": "10.0.0.1", "port": 8443, "kind": "tls"}]
+        self.assertTrue(P.is_covered("10.0.0.1", 443, rows))      # host alone, tls-ish port
+        self.assertFalse(P.is_covered("10.0.0.1", 9999, rows))
+        self.assertFalse(P.is_covered("10.0.0.2", 443, rows))
+
+
+class Quiet(unittest.TestCase):
+    def test_hours(self):
+        self.assertTrue(P.quiet_hours(datetime.datetime(2026, 12, 21, 23, 0)))
+        self.assertTrue(P.quiet_hours(datetime.datetime(2026, 12, 21, 3, 0)))
+        self.assertTrue(P.quiet_hours(datetime.datetime(2026, 12, 21, 6, 59)))
+        self.assertFalse(P.quiet_hours(datetime.datetime(2026, 12, 21, 7, 0)))
+        self.assertFalse(P.quiet_hours(datetime.datetime(2026, 12, 21, 22, 59)))
+
+    def test_refuses_without_force(self):
+        calls = []
+        old = P.run_cmd
+        P.run_cmd = lambda *a, **k: calls.append(a) or (0, "")
+        try:
+            rc = P.main(["--dry-run"], now_local=datetime.datetime(2026, 12, 21, 2, 0))
+        finally:
+            P.run_cmd = old
+        self.assertEqual(rc, 3)
+        self.assertEqual(calls, [])  # no probes at all
+
+
+def fake_world(control_open=True, tls_pq=True, ssh_pq=True, kubectl_ok=True, curl_rc=0, curl_code="200", sink=None):
+    """A run_cmd replacement describing a tiny network."""
+    def fake(cmd, timeout, input_text=None, merge_stderr=True):
+        exe = os.path.basename(cmd[0])
+        if sink is not None:
+            sink.append((cmd, input_text))
+        if exe == "nc":
+            host, port = cmd[-2], cmd[-1]
+            if (host, port) == ("172.16.2.241", "443") and not control_open:
+                return 1, ""
+            return 0, ""
+        if exe == "openssl":
+            if cmd[1] == "version":
+                return 0, "OpenSSL 4.1.1 1 Dec 2026"
+            if "-groups" in cmd:
+                return 0, TLS_PQ if tls_pq else TLS_FAIL
+            return 0, TLS_PQ if tls_pq else TLS_CLASSIC
+        if exe == "ssh":
+            if cmd[1] == "-Q":
+                return 0, "curve25519-sha256\nmlkem768x25519-sha256\n"
+            if any("KexAlgorithms" in c for c in cmd):
+                return 0, SSH_PQ if ssh_pq else SSH_REFUSED
+            return 0, SSH_PQ if ssh_pq else SSH_CLASSIC
+        if exe == "kubectl":
+            return (0, json.dumps({"items": [{"metadata": {"namespace": "n", "name": "s"},
+                     "spec": {"type": "LoadBalancer", "ports": [{"port": 7777, "protocol": "TCP"}]},
+                     "status": {"loadBalancer": {"ingress": [{"ip": "172.16.2.99"}]}}}]})) if kubectl_ok else (1, "")
+        if exe == "curl":
+            return curl_rc, curl_code
+        return 0, ""
+    return fake
+
+
+ROWS = [
+    {"name": "a-tls", "host": "172.16.2.241", "port": 443, "sni": "x", "expect": "pq", "note": "", "kind": "tls"},
+    {"name": "b-ssh", "host": "172.16.2.248", "port": 22, "sni": "-", "expect": "ssh-pq", "note": "", "kind": "ssh"},
+]
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        self.old = P.run_cmd
+        self.tmp = tempfile.mkdtemp()
+        self.tok = os.path.join(self.tmp, "tok")
+        with open(self.tok, "w") as f:
+            f.write(TOKEN + "\n")
+        os.chmod(self.tok, 0o600)
+        self.state = os.path.join(self.tmp, "state.json")
+        self.ev = os.path.join(self.tmp, "ev")
+        self.tsv = os.path.join(self.tmp, "e.tsv")
+        with open(self.tsv, "w") as f:
+            f.write("a-tls\t172.16.2.241\t443\tx\tpq\tn\nb-ssh\t172.16.2.248\t22\t-\tssh-pq\tn\n")
+
+    def tearDown(self):
+        P.run_cmd = self.old
+
+    def go(self, world, extra=(), now=datetime.datetime(2026, 12, 21, 10, 0)):
+        P.run_cmd = world
+        return P.main(["--endpoints", self.tsv, "--force", "--no-push", "--state-file", self.state,
+                       "--token-file", self.tok, "--evidence-dir", self.ev] + list(extra),
+                      now_utc=now, now_local=now)
+
+    def test_all_pass_and_unclassified_is_warning(self):
+        self.assertEqual(self.go(fake_world()), 0)
+        files = os.listdir(self.ev)
+        self.assertEqual(len(files), 1)
+        txt = open(os.path.join(self.ev, files[0])).read()
+        self.assertIn("UNCLASSIFIED", txt)
+        self.assertIn("172.16.2.99:7777", txt)
+
+    def test_blind_one_notice_no_cards(self):
+        sink = []
+        self.assertEqual(self.go(fake_world(control_open=False, sink=sink)), 1)
+        exes = [os.path.basename(c[0][0]) for c in [(s[0],) for s in sink]]
+        self.assertNotIn("curl", exes)
+        self.assertNotIn("openssl", exes)
+        self.assertFalse(os.path.exists(self.state))
+        txt = open(os.path.join(self.ev, os.listdir(self.ev)[0])).read()
+        self.assertIn("overall=BLIND", txt)
+        self.assertEqual(txt.count("\tPASS"), 0)
+
+    def test_regression_card_then_resolved(self):
+        sink = []
+        self.assertEqual(self.go(fake_world(tls_pq=False, ssh_pq=False, sink=sink)), 1)
+        posts = [s for s in sink if os.path.basename(s[0][0]) == "curl"]
+        self.assertEqual(len(posts), 1)
+        st = json.load(open(self.state))
+        self.assertEqual(sorted(st["failing"]), ["a-tls", "b-ssh"])
+        self.assertEqual(oct(os.stat(self.state).st_mode & 0o777), "0o600")
+        # token is in the curl stdin config only, never argv
+        self.assertIn(TOKEN, posts[0][1])
+        self.assertNotIn(TOKEN, " ".join(posts[0][0]))
+        # later run: everything passes -> resolved post, state cleared
+        sink2 = []
+        now2 = datetime.datetime(2026, 12, 28, 10, 0)
+        self.assertEqual(self.go(fake_world(sink=sink2), now=now2), 0)
+        posts2 = [s for s in sink2 if os.path.basename(s[0][0]) == "curl"]
+        self.assertEqual(len(posts2), 1)
+        self.assertEqual(json.load(open(self.state))["failing"], {})
+
+    def test_payload_shape(self):
+        a = P.regression_alert({"name": "a-tls", "hostport": "h:1", "kind": "tls", "expect": "pq",
+                                "observed": "default=X25519"}, "2026-12-21T10:00:00Z")
+        pl = P.build_payload([a], "firing")
+        self.assertEqual(pl["version"], "4")
+        self.assertEqual(pl["status"], "firing")
+        lab = pl["alerts"][0]["labels"]
+        self.assertEqual(lab, {"alertname": "PqcProbeRegression", "severity": "warning",
+                               "cause": "pqc-regression", "cause_scope": "a-tls"})
+        self.assertRegex(lab["cause"], r"^[a-z0-9-]{1,100}$")
+        r = P.resolved_alert("a-tls", "2026-12-28T10:00:00Z")
+        self.assertEqual(r["labels"], lab)  # same identity so the card gets its Updates line
+        self.assertEqual(r["status"], "resolved")
+        blob = json.dumps(pl) + json.dumps(r)
+        for bad in ("\u2014", "\u2013", "--"):
+            self.assertNotIn(bad, blob)
+
+    def test_dead_card_endpoint_is_a_deviation_not_a_crash(self):
+        self.assertEqual(self.go(fake_world(tls_pq=False, curl_rc=7, curl_code="000")), 1)
+        # all probes passed in a healthy world but the resolve fails -> still deviation and state kept
+        self.assertTrue(os.path.exists(self.state))
+        self.assertEqual(self.go(fake_world(curl_rc=7, curl_code="000"), now=datetime.datetime(2026, 12, 29, 10, 0)), 1)
+        self.assertEqual(sorted(json.load(open(self.state))["failing"]), ["a-tls"])
+
+    def test_discovery_failure_is_deviation(self):
+        self.assertEqual(self.go(fake_world(kubectl_ok=False)), 1)
+        self.assertIn("discovery unavailable", open(os.path.join(self.ev, os.listdir(self.ev)[0])).read())
+
+    def test_dry_run_no_state_no_card_no_default_evidence(self):
+        sink = []
+        P.run_cmd = fake_world(tls_pq=False, sink=sink)
+        rc = P.main(["--endpoints", self.tsv, "--force", "--dry-run", "--state-file", self.state, "--token-file", self.tok],
+                    now_utc=datetime.datetime(2026, 12, 21, 10, 0), now_local=datetime.datetime(2026, 12, 21, 10, 0))
+        self.assertEqual(rc, 1)
+        self.assertFalse(os.path.exists(self.state))
+        self.assertFalse([s for s in sink if os.path.basename(s[0][0]) == "curl"])
+
+    def test_evidence_write_once(self):
+        p1 = P.write_evidence(self.ev, "20261221T1000Z", "one\n")
+        p2 = P.write_evidence(self.ev, "20261221T1000Z", "two\n")
+        self.assertNotEqual(p1, p2)
+        self.assertEqual(open(p1).read(), "one\n")
+
+    def test_token_never_in_output_or_evidence(self):
+        import io
+        import contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.go(fake_world(tls_pq=False))
+        self.assertNotIn(TOKEN, buf.getvalue())
+        for fn in os.listdir(self.ev):
+            self.assertNotIn(TOKEN, open(os.path.join(self.ev, fn)).read())
+        self.assertNotIn(TOKEN, open(self.state).read())
+
+    def test_openssl_too_old_is_deviation(self):
+        base = fake_world()
+
+        def old(cmd, timeout, input_text=None, merge_stderr=True):
+            if os.path.basename(cmd[0]) == "openssl" and cmd[1] == "version":
+                return 0, "OpenSSL 3.0.2 15 Mar 2022"
+            return base(cmd, timeout, input_text)
+        self.assertEqual(self.go(old), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

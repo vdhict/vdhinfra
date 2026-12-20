@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- chg-2026-12-03-004 item 6: weekly post-quantum probe of the home network (hack/pqc-probe/README.md).
+     Mondays 10:00 local (daytime; the job itself also refuses 23:00 to 07:00). Deviation -> alert card + one silent push.
+     NOT installed by the repo: copy to ~/Library/LaunchAgents after the Argus review. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-pqc-probe</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/pqc-probe/pqc_probe.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/sheijden/Code/homelab-migration/vdhinfra</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/sheijden</string>
+    <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-pqc-probe.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-pqc-probe.log</string>
+</dict>
+</plist>

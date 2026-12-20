@@ -1,4 +1,5 @@
 #!/bin/bash
+# MANUAL ONE-SHOT probe (the 2026-12-03 evidence). The weekly job is pqc_probe.py, see README.md.
 # usage: probe.sh endpoints.tsv  -> name|host:port|tcp|default-offer group|pq-only result
 f="$1"
 grep -vE '^#|^$' "$f" | while IFS=$'\t' read -r name host port sni expect note; do

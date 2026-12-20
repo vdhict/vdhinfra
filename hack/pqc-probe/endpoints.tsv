@@ -1,8 +1,11 @@
 # PQC probe endpoint list (chg-2026-12-03-004, item 6). One TLS endpoint per line.
 # name	host	port	sni	expect	note
-# expect: pq = must negotiate X25519MLKEM768 (alert on anything else)
+# expect: pq = must negotiate X25519MLKEM768 in the default offer and in an ML-KEM-only handshake (alert on anything else)
 #         classic-accepted = known non-PQ, alert only if it changes (e.g. becomes PQ, or drops TLS)
 #         plain = no TLS expected; alert if TLS appears or port closes
+#         ssh-pq = kex mlkem768x25519-sha256 or sntrup761x25519-sha512, and a forced mlkem768x25519-sha256 run works
+#         ssh-classic-accepted = known non-PQ ssh; alert only if the kex becomes PQ or ssh goes away
+# See README.md. A new row needs no code change.
 envoy-internal	172.16.2.241	443	hass.bluejungle.net	pq	LAN gateway, 37+ routes
 envoy-external	172.16.2.243	443	hass.bluejungle.net	pq	cloudflared origin hop
 envoy-forge	172.16.2.251	443	forge.bluejungle.net	pq	forge web
@@ -23,3 +26,11 @@ udm	172.16.2.1	443	-	pq	UDM UniFi OS
 minio-s3	172.16.2.245	9000	-	plain	MinIO LB, plain HTTP (measured)
 home-assistant-lb	172.16.2.237	8123	-	plain	HA direct LB, plain HTTP (measured)
 forge-ssh	172.16.2.248	22	-	ssh-pq	Forgejo built-in SSH (Go), kex mlkem768x25519-sha256
+nas-dsm-envoy	172.16.2.241	443	nas.bluejungle.net	pq	nas.bluejungle.net served by the envoy gateway
+udm-ssh	172.16.2.1	22	-	ssh-pq	UDM OpenSSH
+pikvm-ssh	172.16.3.115	22	-	ssh-pq	PiKVM OpenSSH
+mini-ssh	172.16.2.201	22	-	ssh-pq	Mac Mini sshd
+studio-ssh	172.16.2.200	22	-	ssh-pq	Mac Studio sshd
+nas-ssh	172.16.2.246	22	-	ssh-classic-accepted	DSM OpenSSH 8.2, curve25519 only (measured)
+envoy-internal-http	172.16.2.241	80	-	plain	HTTP listener, redirect only (measured)
+envoy-external-http	172.16.2.243	80	-	plain	HTTP listener, redirect only (measured)
