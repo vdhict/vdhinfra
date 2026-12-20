@@ -330,6 +330,30 @@ class PushTests(PushBase):
         self.assertEqual(rc, 1)
         self.assertIn("fail closed", self.lines()[0]["payload"]["reason"])
 
+    # tsk-2026-12-20-114: the default route must not write into the clone the script runs from
+    def test_l4_default_route_uses_opslog_not_clone(self):
+        clone_ops = self.t / "clone" / "ops"
+        clone_ops.mkdir(parents=True)
+        stub = clone_ops / "ops"
+        stub.write_text("import pathlib,sys\n(pathlib.Path(__file__).parent/'changes.jsonl').write_text('LOCAL\\n')\n")
+        osh = self.t / "opslog.sh"
+        spool = self.t / "opslog-calls"
+        osh.write_text("#!/bin/sh\necho \"$@\" >> %s\n" % spool)
+        os.chmod(osh, 0o755)
+        with mock.patch.object(fp, "OPS_CLI", stub), mock.patch.object(fp, "OPSLOG_SH", osh):
+            fp.write_line(str(stub), "chg-2026-12-20-032", "k8s-engineer", {"result": "pushed"})
+        self.assertFalse((clone_ops / "changes.jsonl").exists())
+        self.assertIn("change event chg-2026-12-20-032 executed", spool.read_text())
+
+    def test_l4_default_route_without_opslog_fails_closed(self):
+        clone_ops = self.t / "clone2" / "ops"
+        clone_ops.mkdir(parents=True)
+        stub = clone_ops / "ops"
+        stub.write_text("")
+        with mock.patch.object(fp, "OPS_CLI", stub), mock.patch.object(fp, "OPSLOG_SH", self.t / "none.sh"):
+            with self.assertRaises(SystemExit):
+                fp.write_line(str(stub), "chg-2026-12-20-032", "k8s-engineer", {})
+
     # F1 (wq-169): the default term file is the v2 keyed file, the same as the handoff prescan
     def test_f1_default_terms_path_is_v2(self):
         self.assertEqual(fp.DEFAULT_CLIENT_TERMS, "~/.config/pka-chase/v2/client-terms.sha256")

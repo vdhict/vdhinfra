@@ -53,6 +53,10 @@ ROOT = HERE.parents[2]
 REGISTRY = HERE / "deploy-keys.json"
 KNOWN_HOSTS = HERE / "known_hosts"
 OPS_CLI = ROOT / "ops" / "ops"
+# tsk-2026-12-20-114: the L4 line goes through the opslog worktree (fetch, id on origin/main, gitleaks, push), never
+# into the clone this script happens to run from (a worktree under ~/.team-work lost 21 lines that way).
+OPSLOG_SH = pathlib.Path(os.environ.get("OPSLOG_WT") or pathlib.Path.home() / "Code/homelab-migration/vdhinfra-opslog") \
+    / "hack" / "ops" / "opslog.sh"
 CHG_RE = re.compile(r"^chg-\d{4}-\d{2}-\d{2}-\d{3}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -372,15 +376,37 @@ def control_probe(forge: Forge, reg: dict, gitdir, sha: str, public_key_id) -> s
     return "refused (key %s)" % m.group(1)
 
 
+def l4_command(ops_cli) -> tuple[list[str], dict]:
+    """The default ops CLI (the clone's own) is replaced by opslog.sh in the opslog worktree; an explicit --ops-cli
+    (tests, other clones) is used as given. A missing opslog.sh fails closed, never a local write."""
+    env = {k: v for k, v in os.environ.items() if k != "OPS_OPSLOG_REDIRECTED"}
+    if pathlib.Path(ops_cli).resolve() == OPS_CLI.resolve():
+        if not os.access(OPSLOG_SH, os.X_OK):
+            print("L4 LINE NOT WRITTEN: %s missing or not executable (log writes go only via opslog.sh)" % OPSLOG_SH)
+            raise SystemExit(1)
+        return [str(OPSLOG_SH)], env
+    return [sys.executable, str(ops_cli)], env
+
+
 def write_line(ops_cli, chg: str, actor: str, payload: dict) -> None:
     """L4: exactly one change-log line per invocation, written by this script."""
-    r = subprocess.run([sys.executable, str(ops_cli), "change", "event", chg, "executed", "--actor", actor,
+    cmd, env = l4_command(ops_cli)
+    local = pathlib.Path(ops_cli).resolve().parent.joinpath("changes.jsonl")
+    before = local.read_bytes() if local.exists() else None
+    r = subprocess.run([*cmd, "change", "event", chg, "executed", "--actor", actor,
                         "--payload-json", json.dumps(payload, sort_keys=True)], capture_output=True, text=True,
-                       timeout=30)
+                       timeout=300, env=env)
     if r.returncode != 0:
         print("L4 LINE NOT WRITTEN: %s" % r.stderr.strip()[:200])
         raise SystemExit(1)
-    print("L4 line written to %s" % pathlib.Path(ops_cli).resolve().parent.joinpath("changes.jsonl"))
+    if cmd == [str(OPSLOG_SH)]:
+        after = local.read_bytes() if local.exists() else None
+        if after != before:
+            print("L4 LINE LANDED IN THE CLONE (%s), not via opslog: drain it with opslog.sh" % local)
+            raise SystemExit(1)
+        print("L4 line written via %s" % OPSLOG_SH)
+        return
+    print("L4 line written to %s" % local)
 
 
 def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
@@ -495,6 +521,7 @@ def main(argv=None, forge_factory=Forge, registry_path=REGISTRY) -> int:
     if "/" not in a.repo or not all(NAME_RE.match(p) for p in a.repo.split("/", 1)):
         print("REFUSED: repo must be <owner>/<repo>; no line written")
         return 1
+    l4_command(a.ops_cli)    # preflight: no opslog.sh means no push (a push without its L4 line is the defect)
     payload, rc = run(a, forge_factory, registry_path)
     payload["ts_end"] = now()
     print("%s %s %s %s" % (payload.get("result"), a.repo, payload.get("branch", a.ref),
