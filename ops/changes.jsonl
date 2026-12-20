@@ -9005,3 +9005,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-20-036","event":"executed","payload":{"rollback":"remove HA entry Onderhoud huis; launchctl bootout gui/501/com.sander.pka-onderhoud-ics; rm plist","step":"launchd com.sander.pka-onderhoud-ics port 9890 + config flow remote_calendar"},"ts":"2026-12-20T13:52:29Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-036","event":"validated","payload":{"calendar.onderhoud_huis":"on","events_60d":2,"pod_to_mini":"401 without auth"},"ts":"2026-12-20T13:52:33Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-036","event":"closed","payload":{},"ts":"2026-12-20T13:52:38Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-20-037","event":"requested","payload":{"reason":"tsk-2026-12-20-115","requested_by":"ha-engineer","summary":"logger filter get_queue"},"resource":"app.home-assistant","risk":"low","ts":"2026-12-20T13:57:53Z"}
