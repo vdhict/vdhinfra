@@ -79,7 +79,11 @@ spec:
     # weerbutler suspend false (WIRE_MODE shadow, zero sends, shadow_guard, CNP DNS + forge 2222 + feeds.meteoalarm.org and api.open-meteo.com 443),
     # CNP description, WIRE_IMAGE label v15-4c360f1, test allowlist SHADOW_RUNNING {weerbutler}. Rendered /deploy diff = those four things only,
     # image digest unchanged (v15 index 6cef1817). Rollback: this block back to commit 201f51e, or set suspend true on CronJob weerbutler.
-    commit: 7f7a65a190eccfeaf0f1a6d09c45a6257e7c2101
+    # travel-vdh shadow (chg-2026-12-20-047, tsk-2026-10-07-005, Heph 2026-12-20, Argus GO with conditions G1-G4): range 7f7a65a..422b9b8 =
+    # CronJob travel-vdh suspend false (WIRE_MODE shadow, schedule 5 7-21/2, Forbid unchanged), WIRE_IMAGE label v13 to v15-4c360f1, test allowlist
+    # SHADOW_RUNNING {weerbutler, travel-vdh}. Rendered /deploy diff = those three things only, image digest unchanged (v15 index 6cef1817).
+    # Rollback: this block back to commit 7f7a65a, or set suspend true on CronJob travel-vdh.
+    commit: 422b9b8f08f042b8b67b5cc3f6f767ec5cd2e83d
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
