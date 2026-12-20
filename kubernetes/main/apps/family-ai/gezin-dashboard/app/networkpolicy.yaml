@@ -1,0 +1,56 @@
+---
+# family-ai is default-deny. Server: in van envoy-internal op 8471 alleen, geen egress (de server heeft geen
+# externe bron; ook geen DNS nodig). Producer: geen ingress, egress alleen DNS voor www.googleapis.com en
+# 443 daarheen (zelfde vorm als gezinsdienst). Nieuw ten opzichte van het concept uit de repo: de gateway-selector
+# is het echte label (network + owning-gateway envoy-internal), niet een namespace "infrastructure".
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: gezin
+  namespace: family-ai
+spec:
+  description: "gezin: in van envoy-internal :8471 alleen; geen egress."
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gezin
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports: [{port: "8471", protocol: TCP}]
+  egressDeny:
+    - toEntities: [all]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: gezin-producer
+  namespace: family-ai
+spec:
+  description: "gezin-producer: geen ingress; egress alleen DNS en HTTPS voor www.googleapis.com."
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gezin-producer
+  ingressDeny:
+    - fromEntities: [all]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: www.googleapis.com
+    - toFQDNs:
+        - matchName: www.googleapis.com
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]

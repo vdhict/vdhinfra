@@ -7,40 +7,182 @@
     "deploy_key_id and fingerprint filled from the L2 readback at creation (needs Sander's explicit yes).",
     "allow_branches: glob patterns the script may push; the live forge rule must ALSO allow deploy keys.",
     "control_repo: a repo that holds none of these keys; the pre-push write probe there must be refused.",
-    "readback: forge-read = independent ls-remote via the pka-mini-read user key; push-key = same key (weaker)."
+    "readback: forge-read = independent ls-remote via the pka-mini-read user key; push-key = same key (weaker).",
+    "identities: read/PR users (chg-2026-12-20-035), public data only. Private keys and the token live ONLY on vdhmini01 (mode 600) and in its Time Machine copy: no off-Mini backup (gap, card tsk-2026-09-15-012)."
   ],
   "forge_ssh_host": "forge-ssh.bluejungle.net",
   "forge_ssh_port": 22,
   "control_repo": "VDHICT/ortho-sync",
   "review_by": "2027-02-11",
   "keys": [
-    {"repo": "VDHICT/cluster-wires", "key_file": "~/.ssh/forge-cluster-wires-push",
-     "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)", "status": "active",
-     "public_key_id": 69, "deploy_key_id": 64, "fingerprint": "SHA256:mjMlUwbTDdb0snAeQB9Ji6TsH9y72/U52D6blmjDwu4",
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/passkey-point", "key_file": "~/.ssh/forge-passkey-point-push",
-     "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/gezin-dashboard", "key_file": "~/.ssh/forge-gezin-dashboard-push",
-     "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/print3d", "key_file": "~/.ssh/forge-print3d-push",
-     "title": "vdhmini01 print3d push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "push-key"},
-    {"repo": "VDHICT/print3d-mini", "key_file": "~/.ssh/forge-print3d-mini-push",
-     "title": "vdhmini01 print3d-mini push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/doc-extract-local", "key_file": "~/.ssh/forge-doc-extract-local-push",
-     "title": "vdhmini01 doc-extract-local push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "forge-read"},
-    {"repo": "VDHICT/secure-access-mobile-app", "key_file": "~/.ssh/forge-secure-access-mobile-app-push",
-     "title": "vdhmini01 secure-access-mobile-app push (chg-2026-11-13-002 wq-140)", "status": "planned",
-     "public_key_id": null, "deploy_key_id": null, "fingerprint": null,
-     "allow_branches": ["main"], "readback": "push-key"}
+    {
+      "repo": "VDHICT/cluster-wires",
+      "key_file": "~/.ssh/forge-cluster-wires-push",
+      "title": "vdhmini01 cluster-wires push (chg-2026-11-13-002)",
+      "status": "active",
+      "public_key_id": 69,
+      "deploy_key_id": 64,
+      "fingerprint": "SHA256:mjMlUwbTDdb0snAeQB9Ji6TsH9y72/U52D6blmjDwu4",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/passkey-point",
+      "key_file": "~/.ssh/forge-passkey-point-push",
+      "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140; chg-2026-12-20-042)",
+      "status": "active",
+      "public_key_id": 110,
+      "deploy_key_id": 102,
+      "fingerprint": "SHA256:PTp5GF2ilJo5L+x+QnA7tFguFl7bC6yj3SEjXR2/D8E",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/gezin-dashboard",
+      "key_file": "~/.ssh/forge-gezin-dashboard-push",
+      "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 105,
+      "deploy_key_id": 99,
+      "fingerprint": "SHA256:5TSPybnr28TI5NTvizGfXj2nfrDU1OfKzf0Sxu9nH74",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/print3d",
+      "key_file": "~/.ssh/forge-print3d-push",
+      "title": "vdhmini01 print3d push (chg-2026-11-13-002 wq-140)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/print3d-mini",
+      "key_file": "~/.ssh/forge-print3d-mini-push",
+      "title": "vdhmini01 print3d-mini push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 106,
+      "deploy_key_id": 100,
+      "fingerprint": "SHA256:wwmrfRFpdAm4546wUZqsO0uAw7HhtWxXfdwP9J8ALNc",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/doc-extract-local",
+      "key_file": "~/.ssh/forge-doc-extract-local-push",
+      "title": "vdhmini01 doc-extract-local push (chg-2026-11-13-002 wq-140)",
+      "status": "active",
+      "public_key_id": 103,
+      "deploy_key_id": 97,
+      "fingerprint": "SHA256:PGXsb3Y6FnpSH8O/l/w0llhuzy88sOsJkdOizVkTqVU",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/secure-access-mobile-app",
+      "key_file": "~/.ssh/forge-secure-access-mobile-app-push",
+      "title": "vdhmini01 secure-access-mobile-app push (chg-2026-11-13-002 wq-140)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/pka-approve",
+      "key_file": "~/.ssh/forge-pka-approve-push",
+      "title": "vdhmini01 pka-approve push (chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 104,
+      "deploy_key_id": 98,
+      "fingerprint": "SHA256:XodCmqZcnNt/LIepmCvdj2wIhp94UG75ftPKDzEqebQ",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
+      "repo": "VDHICT/passkey-point-construction-kit",
+      "key_file": "~/.ssh/forge-passkey-point-construction-kit-push",
+      "title": "vdhmini01 passkey-point-construction-kit push (chg-2026-12-20-032)",
+      "status": "active",
+      "public_key_id": 107,
+      "deploy_key_id": 101,
+      "fingerprint": "SHA256:T9yagv9iWwWhhbRsiflBNqe9OzSkaGXpcCcbR+CJN/g",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/docx-render",
+      "key_file": "~/.ssh/forge-docx-render-push",
+      "title": "vdhmini01 docx-render push (chg-2026-12-20-042)",
+      "status": "active",
+      "public_key_id": 111,
+      "deploy_key_id": 103,
+      "fingerprint": "SHA256:upbhSo6jOoX2lKwk6xl4S7X7Vgoh8Gb1aPG6zdehUv0",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    }
+  ],
+  "identities": [
+    {
+      "name": "pka-escrow-read",
+      "chg": "chg-2026-12-20-035",
+      "purpose": "escrow mirror and restore checks: read on ALL forge repos, writes none",
+      "forge_user_id": 11,
+      "public_key_id": 108,
+      "key_file": "~/.ssh/forge-escrow-read",
+      "fingerprint": "SHA256:0EwUEai2Dmg0DfC52OOyOK8oZTUaeM+enH7o8OvCsE0",
+      "access": "restricted user; team escrow-read (read, code unit only, includes_all_repositories) in VDHICT (id 5) and mypka (id 6); read collaborator on mypka-bot/passkey-point-dotnet",
+      "tested": "ls-remote 45 of 45 repos; push of a branch and of main to a scratch repo refused (not allowed to push)",
+      "token_file": "~/.config/pka-forge/escrow-token",
+      "token_name": "forge-escrow-chg-2026-12-20-036",
+      "token_scopes": [
+        "read:repository",
+        "read:organization"
+      ],
+      "token_purpose": "list the repos the user can see (GET /repos/search) for the nightly escrow mirror; no write scope"
+    },
+    {
+      "name": "pka-forge-pr",
+      "chg": "chg-2026-12-20-035",
+      "purpose": "forge-pr: push non-main branches and open PRs; never lands on main",
+      "forge_user_id": 12,
+      "public_key_id": 109,
+      "key_file": "~/.ssh/forge-pr",
+      "token_file": "~/.config/pka-forge/pr-token",
+      "token_name": "forge-pr-chg-2026-12-20-035",
+      "token_scopes": [
+        "write:repository",
+        "read:user"
+      ],
+      "fingerprint": "SHA256:RUaNfigj7dupVkHNTmp6f/mExxbecqr/jDM9/ZO9Wr0",
+      "access": "restricted user; team pr-write (write; code and pulls write, issues read) in VDHICT (id 7) on the 9 registry repos; added to the push whitelist of the `**` rule on those repos (7 rule ids). The `main` rules are untouched: a plain-name rule outranks a glob, so main stays whitelist-only",
+      "tested": "scratch repo with copied rules: branch push ok, push to main refused (protected branch), PR created, squash merge refused (500, PR stays open, main unchanged), merge commit 405",
+      "landing": "forge-land does NOT merge as this identity; the PR lands on main by the repo deploy key (forge-deploy-key-push.py, ff only) after the status check is green",
+      "rollback": "restore the `**` whitelists from ops/evidence/chg-2026-12-20-035/pr-identity-rules-before.tsv, DELETE team pr-write, DELETE /admin/users/pka-forge-pr, delete the token row, remove both key files"
+    }
   ]
 }

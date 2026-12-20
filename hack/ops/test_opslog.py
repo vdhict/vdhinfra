@@ -215,6 +215,57 @@ class TestOpslog(Base):
         self.assertEqual([(x["actor"], x["event"]) for x in tail],
                          [("security-engineer", "requested"), ("infra-ops", "executed"), ("infra-ops", "validated")])
 
+    def auth_hook(self, marker):
+        """pre-push that behaves like github without a keychain: refuses unless the App header arrives via GIT_CONFIG_*."""
+        self.hooks(self.C, "#!/bin/bash\n"
+                   "if [ \"${GIT_CONFIG_KEY_1:-}\" = 'http.https://github.com/.extraheader' ] && "
+                   "[[ \"${GIT_CONFIG_VALUE_1:-}\" == 'AUTHORIZATION: basic '?* ]] && [ -z \"${GIT_CONFIG_VALUE_0-x}\" ]; then\n"
+                   f"  echo ok >> '{marker}'; exit 0\nfi\n"
+                   "echo \"fatal: could not read Username for 'https://github.com': terminal prompts disabled\" >&2\nexit 1\n")
+
+    def test_c6_app_token_route_when_keychain_missing(self):
+        marker = self.t / "app-route"
+        self.auth_hook(marker)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_APP_TOKEN_CMD": "echo TOKEN-SECRET-123"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("pushed", p.stdout)
+        self.assertTrue(marker.exists())
+        self.assertNotIn("TOKEN-SECRET-123", p.stdout + p.stderr)
+        self.assertNotIn("VE9LRU4tU0VDUkVULTEyMw", p.stdout + p.stderr)   # base64 of the token prefix
+        self.assertEqual(json.loads(self.main_log().splitlines()[-1])["event"], "executed")
+
+    def test_c6_no_credential_queues_never_drops_then_flush(self):
+        marker = self.t / "app-route"
+        self.auth_hook(marker)
+        env = {"OPSLOG_APP_TOKEN_CMD": "false", "OPSLOG_GH_APP_PLIST": str(self.t / "none.plist")}
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops", env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("QUEUED", p.stdout)
+        self.assertEqual(sh("git", "log", "--oneline", "origin/main..HEAD", cwd=self.C).stdout.count("\n"), 1)
+        self.assertNotIn("executed", self.main_log())
+        p = self.opslog("flush", env={"OPSLOG_APP_TOKEN_CMD": "echo tok"})   # a credential appears later
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("executed", self.main_log())
+        self.assertIn("nothing queued", self.opslog("flush").stdout)
+
+    def test_c6_read_only_run_drains_queue(self):
+        marker = self.t / "app-route"
+        self.auth_hook(marker)
+        env = {"OPSLOG_APP_TOKEN_CMD": "false", "OPSLOG_GH_APP_PLIST": str(self.t / "none.plist")}
+        self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops", env=env)
+        self.assertNotIn("executed", self.main_log())
+        p = self.opslog("change", "list", env={"OPSLOG_APP_TOKEN_CMD": "echo tok"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("executed", self.main_log())
+
+    def test_c6_hook_refusal_is_not_a_credential_problem(self):
+        self.hooks(self.C, "#!/bin/bash\necho 'pre-push: BLOCKED' >&2\nexit 1\n")
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_APP_TOKEN_CMD": "echo tok"})
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))
+
     def test_behind_on_push_rebuilds_and_retries(self):
         flag = self.t / "raced"
         # the hook simulates another writer pushing between our fetch and our push (first call only)
@@ -227,15 +278,24 @@ class TestOpslog(Base):
         tail = [json.loads(x)["event"] for x in self.main_log().splitlines()[-2:]]
         self.assertEqual(tail, ["executed", "validated"])
 
-    def test_same_id_taken_meanwhile_stops(self):
+    def test_same_id_taken_meanwhile_is_renumbered(self):
+        # tsk-2026-12-20-148: two writers allocate the same id; the loser is renumbered before the retry, no stop.
         flag = self.t / "raced"
         script = (f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
                   f"cd '{self.A}' && git pull -q --ff-only && python3 ops/ops change new test.res low --actor "
                   f"security-engineer --summary scan >/dev/null && git commit -qam race && git push -q origin main\nexit 0\n")
         self.hooks(self.C, script)
         p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "mine", env=GENV_A)
-        self.assertEqual(p.returncode, 3, p.stderr)
-        self.assertEqual(self.main_log().count(f'"chg-{TODAY}-001"'), 1)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("RENUMBERED", p.stderr)
+        self.assertIn(f"chg-{TODAY}-002", p.stdout)
+        log = self.main_log()
+        self.assertEqual(log.count(f'"chg-{TODAY}-001"'), 1)   # the winner's line, untouched
+        self.assertEqual(log.count(f'"chg-{TODAY}-002"'), 1)   # ours, renumbered
+        recs = [json.loads(x) for x in log.splitlines()]
+        self.assertEqual([r["actor"] for r in recs if r["chg"].endswith("-002") and r["chg"].startswith("chg-" + TODAY)],
+                         ["infra-ops"])
+        self.assertEqual(len({(r["chg"], r["event"]) for r in recs}), len(recs))
 
 
 GENV_A = {k: v for k, v in GENV.items() if k != "GIT_CONFIG_GLOBAL"}

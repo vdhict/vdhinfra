@@ -1,0 +1,55 @@
+# ar-011 window Job template (Argus verdict 2026-12-20, tsk-2026-11-20-119, V2 + V3). NOT applied by Flux and not in a
+# kustomization: hack/ops/chg-2026-12-20-ar011-window.sh renders it (name, change id, one fixed mode) and applies it
+# inside a logged night window, after `key-out.sh restore`.
+#
+# Shape = the measured k4 Job of chg-2026-11-18-001 / chg-2026-11-24-003 (SA devtenant, automount false, build key mounted
+# read-only at /var/run/secrets/devtenant/build, the k4 ConfigMap at /work, backoffLimit 0), plus:
+#   - ttlSecondsAfterFinished 21600 (6 h; the driver saves the RESULT lines first),
+#   - pod label app.kubernetes.io/name=devtenant ONLY, no devtenant.passkey-point/connect label: with the namespace
+#     default-deny, the only egress is CiliumNetworkPolicy devtenant-entra = kube-dns for exactly the two names plus
+#     login.microsoftonline.com and graph.microsoft.com on 443 (kubernetes/main/apps/devtenant/network-policies/app/
+#     devtenant-build.yaml). No 1Password Connect, no other host, no extra RBAC (the SA has no binding, token not mounted),
+#   - no env except the key directory and, for regrant only, K4_REGRANT=1 (the driver sets the placeholder).
+# Placeholders (@NAME@, @CHG@, @CM@, @ARGS@, @K4REGRANT@) are replaced by the driver; anything left over is refused.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "@NAME@"
+  namespace: devtenant-build
+  labels:
+    app.kubernetes.io/name: devtenant
+    vdhinfra.io/chg: "@CHG@"
+    vdhinfra.io/ar011-window: "true"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1500
+  ttlSecondsAfterFinished: 21600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: devtenant
+    spec:
+      serviceAccountName: devtenant
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      imagePullSecrets: [{name: devtenant-pull}]
+      dnsConfig: {options: [{name: ndots, value: "1"}]}
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, fsGroupChangePolicy: OnRootMismatch, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: k4
+          image: forge.bluejungle.net/palamedes/passkey-point-devtenant@sha256:f917456053c7d057b6db9854f8889a3b0c9e0a56396ace1bdf33bd97c6f98513
+          command: [node, /work/k4.mjs]
+          args: [@ARGS@]
+          env:
+            - {name: DEVTENANT_KEY_DIR, value: /var/run/secrets/devtenant}
+            - {name: K4_REGRANT, value: "@K4REGRANT@"}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+          volumeMounts:
+            - {name: build-key, mountPath: /var/run/secrets/devtenant/build, readOnly: true}
+            - {name: work, mountPath: /work, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: build-key, secret: {secretName: atlas-devtenant-build-key, defaultMode: 0400}}
+        - {name: work, configMap: {name: "@CM@"}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}

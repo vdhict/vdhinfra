@@ -1,0 +1,31 @@
+---
+# Authelia ext-authz voor route gezin (alles behalve de keukenpagina), zelfde patroon als mypka/teamregie-authelia
+# en pka-overzicht. failOpen false: Authelia uit = geen /api/mij. Alleen Remote-User en Remote-Groups gaan uit
+# Authelia's antwoord naar de app. Authelia-regel voor de host (Argus C1, chg-2026-12-20-042): een eigen paar regels
+# voor gezin.domain in security/authelia, VOOR de *.domain-regel (one_factor, private, groepen gezin, admins en users,
+# daarna deny); de *.domain-regel blijft ongewijzigd. De dagelijkse posture scan controleert de volgorde
+# (gezin_authelia_rules).
+# LET OP (Argus-vraag 1): route-filters draaien NA ext_authz, dus Remote-* kan op route gezin niet voor de auth
+# worden gestript. Envoy overschrijft de headers uit Authelia's antwoord; de canary bewijst met een vervalste
+# Remote-Groups: ouders dat de app het gevalste antwoord nooit ziet.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: gezin-authelia
+  namespace: family-ai
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: gezin
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [cookie, authorization, x-forwarded-proto, x-forwarded-host, accept, user-agent]
+    http:
+      backendRefs:
+        - name: authelia
+          namespace: security
+          port: 8888
+      path: /api/authz/ext-authz/
+      headersToBackend: [remote-user, remote-groups]

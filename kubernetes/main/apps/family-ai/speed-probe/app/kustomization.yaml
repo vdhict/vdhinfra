@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# tsk-2026-11-17-107 spoor E: daily synthetic speed probe (chat 3 at once + upload read), test profile only.
+# Rollback: git revert; nothing else depends on it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./networkpolicy.yaml
+  - ./cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: family-speed-probe-script
+    files:
+      - ./files/speed_probe.py
+      - ./files/proef.b64
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

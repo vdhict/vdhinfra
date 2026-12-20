@@ -37,6 +37,10 @@ cilium-hubble = "1.19.3"
 "aqua:sigstore/cosign" = "3.1.4"
 "aqua:google/go-containerregistry" = "0.22.1"
 
+# Python for the ops scripts and their tests (AGR-029: not the macOS system 3.9; tsk-2026-09-15-012).
+# Run them as: mise exec -- python -m unittest discover -s hack/ops/forge-push/tests
+python = "3.14.11"
+
 # Validation & linting
 "aqua:yannh/kubeconform" = "0.7.0"
 "pipx:flux-local" = "latest"

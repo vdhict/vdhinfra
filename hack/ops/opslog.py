@@ -13,15 +13,27 @@ lines to main. Called through hack/ops/opslog.sh. Argus conditions (argus-opslog
       appended record must carry an actor.
   C5  offline: event lines without a new id are committed locally (the commit is the queue) and pushed by the
       next run; `change new` / `incident new` still need a fetch first (ops/ops _sync_guard).
-Exit codes: 0 ok/queued, 2 setup, 3 id taken on main, 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
-Env: OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME.
+Subcommands: drain-spool, flush (push queued commits).
+Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renumbered), 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
+  C6  push credential: the plain push (keychain / credential helper) is tried first; when it fails for lack of a
+      usable credential (no keychain in an ssh/launchd/cron context) the push is retried once with a short-lived
+      GitHub App installation token minted in memory (same route as hack/ops/gh-app-push.sh, via
+      GIT_CONFIG_* env so the token is in no argv and in no output). The GitHub token itself is never touched. With no
+      credential at all the commit stays queued (never dropped) and the next run, `opslog.sh flush` or the drain job
+      pushes it. A refusal that is not a credential problem (hook, branch rule) still drops the commit (C3).
+Env: OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME; GH_APP_ID, GH_APP_INSTALLATION_ID,
+GH_APP_PRIVATE_KEY_FILE (else read from the gh-app-refresh LaunchAgent plist, OPSLOG_GH_APP_PLIST);
+OPSLOG_APP_TOKEN_CMD (test hook: a command whose stdout is the token).
 """
+import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 WT = os.environ.get("OPSLOG_WT") or os.path.expanduser("~/Code/homelab-migration/vdhinfra-opslog")
 LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
@@ -33,8 +45,11 @@ def stop(code, msg):
     sys.exit(code)
 
 
-def git(*a, check=True, bot=False):
+def git(*a, check=True, bot=False, extra_env=None):
     env = dict(os.environ)
+    env["LC_ALL"] = "C"                # stable English git messages (C6 classifies them)
+    env["GIT_TERMINAL_PROMPT"] = "0"   # never hang on a credential prompt in a non-interactive context
+    env.update(extra_env or {})
     if bot:
         env["GIT_AUTHOR_NAME"] = env["GIT_COMMITTER_NAME"] = BOT
     p = subprocess.run(["git", "-C", WT, *a], capture_output=True, text=True, env=env, timeout=120)
@@ -97,10 +112,31 @@ def rebuild(run=None):
         queued[f] = own[f][:len(own[f]) - len(run[f])]
     base_ids = set().union(*(ids(show(base, f)) for f in LOGS))
     new_ids = set().union(*(ids(own[f]) for f in LOGS)) - base_ids
-    taken = sorted(i for i in new_ids if i in set().union(*(ids(main[f]) for f in LOGS)))
+    main_ids = set().union(*(ids(main[f]) for f in LOGS))
+    created = set()   # ids this side allocated (first own line is a creation event); event-only lines on others stay
+    for f in LOGS:
+        for ln in own[f].splitlines():
+            if ln.strip():
+                e = json.loads(ln)
+                if e.get("event") in ("requested", "opened"):
+                    created.add(e.get("chg") or e.get("inc"))
+    taken = sorted(i for i in new_ids if i in main_ids and i in created)
     if taken:
-        stop(3, f"id(s) {' '.join(taken)} were taken on main meanwhile; run "
-                f"'git -C {WT} reset --hard origin/main' and redo the ops/ops call")
+        # tsk-2026-12-20-148: another writer got the same number first. Renumber this side's new ids on top of
+        # main (next free per prefix and day, over main + own) instead of stopping; nothing on main is touched.
+        used = main_ids | new_ids
+        for old in taken:
+            pre = old.rpartition("-")[0]
+            n = max([int(i.rpartition("-")[2]) for i in used if i.rpartition("-")[0] == pre] or [0])
+            newid = f"{pre}-{n + 1:03d}"
+            used.add(newid)
+            for part in (queued, run):
+                for f in LOGS:
+                    part[f] = part[f].replace(f'"{old}"', f'"{newid}"')
+            RUN_MSG[0] = RUN_MSG[0].replace(old, newid)
+            msg = f"opslog: id {old} was taken on main meanwhile; RENUMBERED to {newid} (use {newid}, not {old})"
+            sys.stderr.write(msg + "\n")
+            print(msg)
     git("checkout", "-q", "--detach", "refs/remotes/origin/main")
     for part, msg in ((queued, "ops(log): queued lines (opslog rebuild)"), (run, None)):
         if not any(part.values()):
@@ -117,14 +153,95 @@ def rebuild(run=None):
 RUN_MSG = ["ops(log)"]
 
 
+# C6: credential problems (no keychain, no prompt possible, bad or missing token) as git reports them
+AUTH_FAIL = re.compile(r"could not read (Username|Password)|terminal prompts disabled|Device not configured|"
+                       r"Authentication failed|Invalid username or token|Bad credentials|"
+                       r"returned error: 40[13]|Permission to .* denied|HTTP Basic: Access denied|Permission denied \(publickey\)", re.I)
+PLIST = os.environ.get("OPSLOG_GH_APP_PLIST") or os.path.expanduser("~/Library/LaunchAgents/com.sheijden.gh-app-refresh.plist")
+_APP_TOKEN = []
+
+
+def _app_conf():
+    conf = {}
+    for k in ("GH_APP_ID", "GH_APP_INSTALLATION_ID", "GH_APP_PRIVATE_KEY_FILE"):
+        v = os.environ.get(k)
+        if not v and os.path.exists("/usr/libexec/PlistBuddy") and os.path.exists(PLIST):
+            q = subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Print :EnvironmentVariables:{k}", PLIST],
+                               capture_output=True, text=True, timeout=20)
+            v = q.stdout.strip() if q.returncode == 0 else ""
+        conf[k] = v or ""
+    return conf
+
+
+def _mint_app_token():
+    """A short-lived GitHub App installation token, minted in memory (never printed, never in argv of git). None if no route."""
+    if _APP_TOKEN:
+        return _APP_TOKEN[0]
+    cmd = os.environ.get("OPSLOG_APP_TOKEN_CMD")
+    if cmd:
+        argv = shlex.split(cmd)
+    else:
+        c = _app_conf()
+        tool = shutil.which("gh-token")
+        if not tool or not all(c.values()):
+            return None
+        argv = [tool, "generate", "--app-id", c["GH_APP_ID"], "--installation-id", c["GH_APP_INSTALLATION_ID"],
+                "--key", c["GH_APP_PRIVATE_KEY_FILE"], "--token-only"]
+    for attempt in range(3):   # launchd starts can precede DNS/network by a few seconds
+        try:
+            q = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            q = None
+        tok = q.stdout.strip() if q is not None and q.returncode == 0 else ""
+        if tok and "\n" not in tok:
+            _APP_TOKEN.append(tok)
+            return tok
+        time.sleep(2 * (attempt + 1))
+    return None
+
+
+def _scrub(text):
+    for t in _APP_TOKEN:
+        text = text.replace(t, "<hidden>")
+    return re.sub(r"(?i)(authorization: basic )[A-Za-z0-9+=/]+", r"\1<hidden>", text)
+
+
+def _app_env():
+    tok = _mint_app_token()
+    if not tok:
+        return None
+    ah = base64.b64encode(f"x-access-token:{tok}".encode()).decode()
+    _APP_TOKEN.append(ah)   # so _scrub also hides the encoded form
+    return {"GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.helper", "GIT_CONFIG_VALUE_0": "",
+            "GIT_CONFIG_KEY_1": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_1": f"AUTHORIZATION: basic {ah}"}
+
+
+def push_once():
+    """One push of HEAD to main. (process, no_credential): keychain route first, then the GitHub App route (C6)."""
+    p = git("push", "-q", "origin", "HEAD:refs/heads/main", check=False)
+    if p.returncode == 0 or not AUTH_FAIL.search(p.stderr):
+        return p, False
+    env = _app_env()
+    if env is None:
+        return p, True
+    p = git("push", "-q", "origin", "HEAD:refs/heads/main", check=False, extra_env=env)
+    return p, p.returncode != 0 and bool(AUTH_FAIL.search(p.stderr))
+
+
 def push(run, committed):
     """Push HEAD to main. True = pushed; False = queued (offline / remote unreachable). Stops on refusal (C3).
     committed: this run made the top commit (C3 drops exactly that one; queued commits are never dropped)."""
     for attempt in range(1, 6):
-        p = git("push", "-q", "origin", "HEAD:refs/heads/main", check=False)
+        p, no_cred = push_once()
         if p.returncode == 0:
             print(f"opslog: pushed {git('rev-parse', '--short', 'HEAD').stdout.strip()} to main")
             return True
+        if no_cred:
+            print("opslog: QUEUED (no usable push credential: keychain and GitHub App route both failed); "
+                  "pushed on the next run with one")
+            return False
         remote = git("ls-remote", "origin", "refs/heads/main", check=False)
         if remote.returncode != 0:
             print("opslog: QUEUED (remote unreachable); pushed on the next online run")
@@ -132,7 +249,7 @@ def push(run, committed):
         remote_sha = remote.stdout.split()[0] if remote.stdout.split() else ""
         if remote_sha == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
             # not behind: the hook or the server refused. C3: drop this run's commit, stop.
-            sys.stderr.write(p.stderr[-800:])
+            sys.stderr.write(_scrub(p.stderr)[-800:])
             if committed:
                 git("reset", "-q", "--hard", "HEAD~1")
             stop(4, "push refused (hook/server, not behind); this run's commit is dropped, the line is NOT recorded")
@@ -319,6 +436,18 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["drain-spool"]:
         return drain_spool(args[1:])
+    if args[:1] == ["flush"]:                       # push queued commits now (C6); exit 0 pushed/nothing/queued
+        if not os.path.exists(os.path.join(WT, ".git")):
+            stop(2, f"no ops-log worktree at {WT}")
+        if not fetch():
+            print("opslog: flush: remote unreachable; nothing pushed")
+            return 0
+        rebuild()
+        if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+            print("opslog: flush: nothing queued")
+            return 0
+        push(None, committed=False)
+        return 0
     if not os.path.exists(os.path.join(WT, ".git")):
         stop(2, f"no ops-log worktree at {WT} (setup: git -C <repo> worktree add --detach {WT} origin/main)")
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():
@@ -338,7 +467,9 @@ def main():
         sys.exit(rc)
     post = {f: read(f) for f in LOGS}
     if post == pre:
-        return 0                                    # read-only command
+        if online and os.environ.get("OPSLOG_NOPUSH") != "1" and git("rev-parse", "HEAD").stdout.strip() != git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+            push(None, committed=False)             # read-only command, but queued commits wait: drain them (C6)
+        return 0
     run = {}
     for f in LOGS:
         if not post[f].startswith(pre[f]):

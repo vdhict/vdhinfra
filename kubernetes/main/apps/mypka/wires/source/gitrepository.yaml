@@ -72,7 +72,18 @@ spec:
   # 3aab637 (v14 index 7319f00c).
   ref:
     branch: main
-    commit: b1648ed1699196dd802bb9f30826b5177f097aa9
+    # teamregie K3 (tsk-2026-10-30-122, Mack 2026-12-20): range b1648ed..201f51e = reader hardening 2411ed4 + overflow fix (Codex review), sander-overzicht
+    # 08ee0d8 (image sources only), deploy pin teamregie v2-4ca2f5d index 706286d4 (amd64). Rendered /deploy diff of the range = the two teamregie image
+    # refs only. Canary: RollingUpdate maxSurge 1 / maxUnavailable 0, readiness /healthz. Rollback: this block back to commit b1648ed (teamregie 3529d53b).
+    # weerbutler shadow (chg-2026-12-20-046, tsk-2026-11-09-955, Mack 2026-12-20, Argus GO with conditions): range 201f51e..7f7a65a = CronJob
+    # weerbutler suspend false (WIRE_MODE shadow, zero sends, shadow_guard, CNP DNS + forge 2222 + feeds.meteoalarm.org and api.open-meteo.com 443),
+    # CNP description, WIRE_IMAGE label v15-4c360f1, test allowlist SHADOW_RUNNING {weerbutler}. Rendered /deploy diff = those four things only,
+    # image digest unchanged (v15 index 6cef1817). Rollback: this block back to commit 201f51e, or set suspend true on CronJob weerbutler.
+    # travel-vdh shadow (chg-2026-12-20-047, tsk-2026-10-07-005, Heph 2026-12-20, Argus GO with conditions G1-G4): range 7f7a65a..422b9b8 =
+    # CronJob travel-vdh suspend false (WIRE_MODE shadow, schedule 5 7-21/2, Forbid unchanged), WIRE_IMAGE label v13 to v15-4c360f1, test allowlist
+    # SHADOW_RUNNING {weerbutler, travel-vdh}. Rendered /deploy diff = those three things only, image digest unchanged (v15 index 6cef1817).
+    # Rollback: this block back to commit 7f7a65a, or set suspend true on CronJob travel-vdh.
+    commit: 422b9b8f08f042b8b67b5cc3f6f767ec5cd2e83d
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*

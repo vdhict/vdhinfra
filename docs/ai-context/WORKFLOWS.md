@@ -280,6 +280,21 @@ flux resume hr myapp -n media
 
 ---
 
+## Flux follows `deploy`, and the "really stuck" check (tsk-2026-12-20-147)
+
+Flux reads the `deploy` branch, not `main`. `.github/workflows/flux-deploy-promote.yaml` moves `deploy` to the tip of
+`main` only when `kubernetes/`, `infrastructure/` or `.sourceignore` changed, so ops-log, docs and hack commits no
+longer start a reconcile wave (Flux's revision is the commit sha; a source `ignore` does not change that). A merged
+change reaches Flux about a minute after the promote run (seconds to start, then the 1m source interval). To apply
+at once: `flux reconcile source git flux-system`. If `deploy` lags main on a kubernetes/ change, run the workflow
+(`workflow_dispatch`) or push `deploy` by hand: `hack/ops/gh-app-push.sh <repo> push origin <sha>:refs/heads/deploy`.
+Rollback: `sync.ref` back to `refs/heads/main` in the flux-instance HelmRelease.
+
+"Is Flux really stuck": `python3 hack/ops/flux-stuck.py` (mise env loaded, exit 1 = stuck). Not stuck: DependencyNotReady (a
+wait on a parent), anything younger than 20 minutes, suspended. Stuck: Kustomization or HelmRelease not Ready for
+20+ minutes with another reason, ExternalSecret not Ready for 20+ minutes. In Prometheus: `FluxResourceStuck` and
+`ExternalSecretSyncError`. Never judge from one `flux get ks -A` snapshot taken right after a merge.
+
 ## Checking Flux Reconciliation Status
 
 ### Overall Cluster Health

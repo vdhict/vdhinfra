@@ -328,6 +328,17 @@ def scan_client_terms(text: str, filter_bin: str, terms_path: str) -> bool:
         raise Refused("client term fence did not load (fail closed)") from None
 
 
+def scan_gitleaks_text(text: str) -> bool:
+    """True when clean: gitleaks over a text on stdin (a merge commit's diff against its first parent)."""
+    r = subprocess.run(["gitleaks", "stdin", "--no-banner", "--no-color", "--redact", "--exit-code", "1", "--log-level", "error"],
+                       input=text, capture_output=True, text=True, timeout=600)
+    if r.returncode == 1:
+        return False
+    if r.returncode != 0:
+        raise Refused("gitleaks stdin errored (exit %d; fail closed)" % r.returncode)
+    return True
+
+
 def scan_gitleaks(gitdir, log_opts: str, expected_commits: int) -> bool:
     """True when clean. gitleaks 8.30 exits 0 with "0 commits scanned" when git log fails (measured 2026-11-27),
     so the scanned count must equal the range size and any ERR line refuses (fail closed)."""
@@ -407,16 +418,25 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
         rng = [sha, "--not", "--glob=%s/*" % ns]
         commits = git(a.gitdir, "rev-list", *rng).stdout.split()
         payload["commits"] = len(commits)
+        merges = git(a.gitdir, "rev-list", "--merges", *rng).stdout.split()
+        # `git log -p` shows no diff for a merge commit, so a conflict resolution would pass both scans unseen:
+        # scan each merge against its first parent too (chg-2026-12-20-032, fail closed).
+        merge_diffs = [git(a.gitdir, "diff", "--no-color", "--no-ext-diff", m + "^1", m).stdout for m in merges]
         text = branch + "\n" + git(a.gitdir, "log", "-p", "--no-color", "--no-ext-diff",
-                                   "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout
+                                   "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout + "\n".join(merge_diffs)
         if not scan_client_terms(text, a.client_filter_bin, a.client_terms):
             c["client_terms"] = "HIT"
             raise Refused("client term filter hit (AGR-073; boolean only, nothing pushed)")
         c["client_terms"] = "clean"
-        if not scan_gitleaks(a.gitdir, " ".join(rng), len(commits)):
+        plain = len(commits) - len(merges)  # gitleaks counts only commits that carry a diff
+        if plain and not scan_gitleaks(a.gitdir, " ".join(rng), plain):
             c["gitleaks"] = "LEAK"
             raise Refused("gitleaks found a leak in the range (nothing pushed)")
-        c["gitleaks"] = "clean"
+        for md in merge_diffs:
+            if md.strip() and not scan_gitleaks_text(md):
+                c["gitleaks"] = "LEAK"
+                raise Refused("gitleaks found a leak in a merge commit's own changes (nothing pushed)")
+        c["gitleaks"] = "clean" + (" (%d merge diffs vs first parent)" % len(merges) if merges else "")
         c["control_probe"] = control_probe(forge, reg, a.gitdir, sha, entry["public_key_id"])
         refspec = "%s:refs/heads/%s" % (sha, branch)
         p = git(a.gitdir, "push", "--porcelain", "--no-follow-tags", *(["--dry-run"] if a.dry_run else []),

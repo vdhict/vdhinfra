@@ -376,18 +376,36 @@ class PushTests(PushBase):
 
 @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
 class GitleaksReal(unittest.TestCase):
-    """Real gitleaks: a broken git log must not read as clean (8.30 exits 0 with 0 commits scanned)."""
+    """Real gitleaks: a broken git log must not read as clean (8.30 exits 0 with 0 commits scanned).
+    Runs on its own 3-commit linear repo, so the result no longer depends on the shape of this repo's history
+    (a merge commit at HEAD made HEAD~2..HEAD scan more than 2 commits, 2026-12-20)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.repo = pathlib.Path(cls.tmp.name)
+        env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+        for args in (("init", "-q", "-b", "main"), ("config", "user.name", "t"), ("config", "user.email", "t@localhost")):
+            subprocess.run(["git", "-C", str(cls.repo), *args], check=True, env=env)
+        for i in range(3):
+            (cls.repo / ("f%d.txt" % i)).write_text("clean line %d\n" % i)
+            subprocess.run(["git", "-C", str(cls.repo), "add", "-A"], check=True, env=env)
+            subprocess.run(["git", "-C", str(cls.repo), "commit", "-q", "-m", "c%d" % i], check=True, env=env)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
 
     def test_clean_range_counts_match(self):
-        self.assertTrue(fp.scan_gitleaks(REPO_ROOT, "HEAD~2..HEAD", 2))
+        self.assertTrue(fp.scan_gitleaks(self.repo, "HEAD~2..HEAD", 2))
 
     def test_bad_log_opts_fail_closed(self):
         with self.assertRaisesRegex(fp.Refused, "fail closed"):
-            fp.scan_gitleaks(REPO_ROOT, "--bogus-opt-xyz", 0)
+            fp.scan_gitleaks(self.repo, "--bogus-opt-xyz", 0)
 
     def test_count_mismatch_fails_closed(self):
         with self.assertRaisesRegex(fp.Refused, "fail closed"):
-            fp.scan_gitleaks(REPO_ROOT, "HEAD~2..HEAD", 5)
+            fp.scan_gitleaks(self.repo, "HEAD~2..HEAD", 5)
 
 
 class ProbeTests(unittest.TestCase):
@@ -524,6 +542,8 @@ class RealClientFilter(PushBase):
                                              os.path.expanduser("~/Code/pka-wires/chase/bin"))
                    if pathlib.Path(p, "client_filter.py").is_file())
         shutil.copy(src / "client_filter.py", self.t / "bin" / "client_filter.py")
+        # client_filter imports its sibling confusables_data at load time: copy it too (the 3 setUp errors of 2026-12-20)
+        shutil.copy(src / "confusables_data.py", self.t / "bin" / "confusables_data.py")
         spec = importlib.util.spec_from_file_location("cf_real", self.t / "bin" / "client_filter.py")
         cf = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cf)

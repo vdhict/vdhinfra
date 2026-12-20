@@ -1,0 +1,64 @@
+---
+# Producer: Google Agenda naar keuken.json, elke 5 minuten. LAND GEPAUZEERD (suspend true): de canary op het
+# keukentablet draait eerst op de bestaande fixture-vrije lege stand; de producer gaat pas aan na de leesbare
+# stap uit app/README-canary.md. Een mislukte run laat de vorige keuken.json intact (de pagina toont veroudering).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gezin-producer
+  namespace: family-ai
+  labels: {app.kubernetes.io/name: gezin-producer}
+spec:
+  suspend: true
+  schedule: "*/5 * * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: gezin-producer}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets: [{name: gezin-dashboard-pull}]
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: producer
+              image: forge.bluejungle.net/wires-publisher/gezin-dashboard:deca79d@sha256:e46fa5de9b9a4d8a79da4ee9c7597ffdb93781196fd25d351e49ca9853fdeaf0
+              command: [node, scripts/producer.mjs, --uit, /data/keuken.json]
+              env:
+                - name: GEZIN_AGENDA_URL
+                  valueFrom: {secretKeyRef: {name: gezin-agenda, key: url}}
+                - {name: GEZIN_AGENDA_TOKEN_FILE, value: /token/token}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: keuken, mountPath: /data}
+                - {name: token, mountPath: /token, readOnly: true}
+          volumes:
+            - name: keuken
+              persistentVolumeClaim: {claimName: gezin-keuken}
+            - name: token
+              secret:
+                secretName: gezin-agenda
+                defaultMode: 0440
+                items: [{key: token, path: token}]

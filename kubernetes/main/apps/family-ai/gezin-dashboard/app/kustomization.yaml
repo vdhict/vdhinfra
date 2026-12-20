@@ -1,0 +1,16 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  # read:package pull credential (chg-2026-12-20-042, Argus C2): wires-publisher bot, SOPS age1pq, this namespace only.
+  - ./gezin-dashboard-pull.sops.yaml
+  - ./pvc.yaml
+  - ./deployment.yaml
+  - ./cronjob.yaml
+  - ./service.yaml
+  - ./networkpolicy.yaml
+  - ./httproute.yaml
+  - ./securitypolicy.yaml
+  - ./referencegrant.yaml
