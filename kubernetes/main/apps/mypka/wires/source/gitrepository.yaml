@@ -75,7 +75,11 @@ spec:
     # teamregie K3 (tsk-2026-10-30-122, Mack 2026-12-20): range b1648ed..201f51e = reader hardening 2411ed4 + overflow fix (Codex review), sander-overzicht
     # 08ee0d8 (image sources only), deploy pin teamregie v2-4ca2f5d index 706286d4 (amd64). Rendered /deploy diff of the range = the two teamregie image
     # refs only. Canary: RollingUpdate maxSurge 1 / maxUnavailable 0, readiness /healthz. Rollback: this block back to commit b1648ed (teamregie 3529d53b).
-    commit: 201f51ef5d02124b025317f67543c66b4ec08a66
+    # weerbutler shadow (chg-2026-12-20-046, tsk-2026-11-09-955, Mack 2026-12-20, Argus GO with conditions): range 201f51e..7f7a65a = CronJob
+    # weerbutler suspend false (WIRE_MODE shadow, zero sends, shadow_guard, CNP DNS + forge 2222 + feeds.meteoalarm.org and api.open-meteo.com 443),
+    # CNP description, WIRE_IMAGE label v15-4c360f1, test allowlist SHADOW_RUNNING {weerbutler}. Rendered /deploy diff = those four things only,
+    # image digest unchanged (v15 index 6cef1817). Rollback: this block back to commit 201f51e, or set suspend true on CronJob weerbutler.
+    commit: 7f7a65a190eccfeaf0f1a6d09c45a6257e7c2101
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
