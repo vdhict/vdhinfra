@@ -1,0 +1,56 @@
+# G1 row a, step 4: bucket default encryption on forge-backups ONLY (Argus step 4, second layer next to the
+# per-request AES256 header of the barman config). Root exists in this one container only, via key-by-key secretKeyRef
+# (never envFrom), like hack/minio-iam/job.yaml. Applied by 30-bucket-encrypt.sh, deleted by it afterwards.
+# Pinned mc image: the one hack/minio-iam already uses.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: forge-sse-bucket-encrypt
+  namespace: storage
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: forge-sse-bucket-encrypt}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      containers:
+        - name: mc
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -u
+              export MC_CONFIG_DIR=/tmp/mc HOME=/tmp
+              export MC_HOST_m="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio.storage.svc.cluster.local:9000"
+              # the KMS must be live before the bucket default is set
+              s=$(mc admin kms key status m 2>&1); echo "KMS_STATUS_EXIT=$?"
+              [[ "$s" == *"Encryption"* || "$s" == *"ncrypt"* ]] && echo "KMS_STATUS=ok" || { echo "KMS_STATUS=BAD"; exit 1; }
+              if [ "$MODE" = clear ]; then
+                mc encrypt clear m/forge-backups >/dev/null && echo "SET=cleared" || { echo "SET=FAIL"; exit 1; }
+                exit 0
+              fi
+              mc encrypt set sse-s3 m/forge-backups >/dev/null && echo "SET=ok" || { echo "SET=FAIL"; exit 1; }
+              i=$(mc encrypt info m/forge-backups 2>&1)
+              [[ "$i" == *AES256* || "$i" == *sse-s3* ]] && echo "INFO=sse-s3" || { echo "INFO=BAD"; exit 1; }
+              for b in forge-volsync cnpg-backups volsync mac-mini-backups thanos family-ai-volsync; do
+                o=$(mc encrypt info "m/$b" 2>&1)
+                [[ "$o" == *AES256* || "$o" == *sse-s3* ]] && echo "OTHER_BUCKET_ENCRYPTED=$b (UNEXPECTED)" || echo "OTHER_BUCKET_DEFAULT_OFF=$b"
+              done
+          env:
+            - {name: MODE, value: "set"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}

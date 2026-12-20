@@ -1,0 +1,255 @@
+# G1 row a, step C: SSE canary on TWO throw-away MinIO instances in namespace sse-canary (same image digest as production,
+# emptyDir data, random root credentials). minio-nokms = negative control (the SSE header must FAIL there: KMS not
+# configured); minio-kms = the configuration we intend for production (MINIO_KMS_SECRET_KEY_FILE from a Secret file).
+# The client Job runs three init steps (mc, restic with the VolSync mover image, barman-cloud from the forge-pg operand
+# image) and prints only PASS/FAIL lines. The disk proof is done by hack/forge-sse/10-canary.sh from outside.
+# Applied with kubectl (not Flux), removed by `10-canary.sh teardown`. Touches nothing outside sse-canary.
+# Secrets canary-root and canary-kms are created by the script from random bytes in a pipe; they are not in this file.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sse-canary
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    vdh.canary/chg: forge-sse
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: sse-canary, namespace: sse-canary}
+spec:
+  hard: {pods: "8", requests.cpu: "2", requests.memory: 3Gi, limits.memory: 6Gi, persistentvolumeclaims: "0", services.loadbalancers: "0", services.nodeports: "0"}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: intra-namespace-and-dns, namespace: sse-canary}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {}}]
+  egress:
+    - to: [{podSelector: {}}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio-nokms
+  namespace: sse-canary
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: minio-nokms}}
+  template:
+    metadata:
+      labels: {app: minio-nokms, vdh.canary/chg: forge-sse}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1032, runAsGroup: 100, fsGroup: 100, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          imagePullPolicy: IfNotPresent
+          args: ["server", "/data"]
+          env:
+            - {name: MINIO_UPDATE, value: "off"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: canary-root, key: user}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: canary-root, key: password}}
+          ports: [{containerPort: 9000}]
+          readinessProbe: {httpGet: {path: /minio/health/ready, port: 9000}, periodSeconds: 3}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: minio-nokms, namespace: sse-canary}
+spec:
+  selector: {app: minio-nokms}
+  ports: [{port: 9000, targetPort: 9000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio-kms
+  namespace: sse-canary
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: minio-kms}}
+  template:
+    metadata:
+      labels: {app: minio-kms, vdh.canary/chg: forge-sse}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1032, runAsGroup: 100, fsGroup: 100, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          imagePullPolicy: IfNotPresent
+          args: ["server", "/data"]
+          env:
+            - {name: MINIO_UPDATE, value: "off"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: canary-root, key: user}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: canary-root, key: password}}
+            - {name: MINIO_KMS_SECRET_KEY_FILE, value: /kms/MINIO_KMS_SECRET_KEY}
+          ports: [{containerPort: 9000}]
+          readinessProbe: {httpGet: {path: /minio/health/ready, port: 9000}, periodSeconds: 3}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: kms, mountPath: /kms, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+        - name: kms
+          secret: {secretName: canary-kms, defaultMode: 0440}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: minio-kms, namespace: sse-canary}
+spec:
+  selector: {app: minio-kms}
+  ports: [{port: 9000, targetPort: 9000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: canary-scripts, namespace: sse-canary}
+data:
+  t1.sh: |
+    set -u
+    export MC_HOST_k="http://${U}:${P}@minio-kms:9000" MC_HOST_n="http://${U}:${P}@minio-nokms:9000"
+    mc() { command mc --config-dir /tmp/mc "$@"; }
+    R=0; ok(){ echo "T1 PASS $1"; }; no(){ echo "T1 FAIL $1"; R=1; }
+    yes FORGE-SSE-CANARY-MARKER | head -c 1048576 > /tmp/marker
+    SUM=$(sha256sum < /tmp/marker)
+    for i in 1 2 3 4 5 6 7 8 9 10; do mc ls k >/dev/null 2>&1 && mc ls n >/dev/null 2>&1 && break; sleep 3; done
+    mc mb k/t-plain >/dev/null && mc mb k/t-sse >/dev/null && mc mb n/t-plain >/dev/null && ok "buckets created" || no "buckets"
+    mc encrypt set sse-s3 k/t-sse >/dev/null && ok "bucket default sse-s3 set (kms instance)" || no "encrypt set"
+    [[ "$(mc encrypt info k/t-sse 2>&1)" == *AES256* || "$(mc encrypt info k/t-sse 2>&1)" == *sse-s3* ]] && ok "encrypt info shows sse-s3/AES256" || no "encrypt info"
+    mc cp /tmp/marker k/t-plain/marker >/dev/null && ok "put plain (control)" || no "put plain"
+    mc cp /tmp/marker k/t-sse/marker >/dev/null && ok "put into default-sse bucket" || no "put sse default"
+    mc cp --enc-s3 k/t-plain /tmp/marker k/t-plain/marker-hdr >/dev/null && ok "put with per-request AES256 header (kms instance)" || no "put with header"
+    for o in t-plain/marker t-sse/marker t-plain/marker-hdr; do
+      [ "$(mc cat k/$o | sha256sum)" = "$SUM" ] && ok "get $o returns the same bytes" || no "get $o differs"
+    done
+    [[ "$(mc stat --json k/t-sse/marker 2>&1)" == *erver-Side-Encryption* ]] && ok "HEAD shows server-side-encryption" || no "HEAD without SSE header"
+    if mc cp --enc-s3 n/t-plain /tmp/marker n/t-plain/marker-hdr >/dev/null 2>&1; then no "SSE header ACCEPTED without KMS (negative control failed)"; else ok "SSE header refused without KMS (fail-loud)"; fi
+    mc admin user add k canaryuser CANARYSECRETVALUE0123456789abcdef0123456789 >/dev/null 2>&1 && ok "user add (kms instance)" || no "user add k"
+    mc admin user add n canaryuser CANARYSECRETVALUE0123456789abcdef0123456789 >/dev/null 2>&1 && ok "user add (nokms instance, control)" || no "user add n"
+    echo "T1 RESULT=$([ $R = 0 ] && echo PASS || echo FAIL)"; exit 0
+  t2.sh: |
+    set -u
+    R=0; ok(){ echo "T2 PASS $1"; }; no(){ echo "T2 FAIL $1"; R=1; }
+    export RESTIC_REPOSITORY="s3:http://minio-kms:9000/t-sse/restic" RESTIC_PASSWORD=canary-restic-pw AWS_ACCESS_KEY_ID="$U" AWS_SECRET_ACCESS_KEY="$P" RESTIC_CACHE_DIR=/tmp/rc
+    mkdir -p /tmp/d /tmp/r; head -c 5242880 /dev/urandom > /tmp/d/f1
+    restic init >/dev/null 2>&1 && ok "restic init on a default-SSE bucket" || no "restic init"
+    restic backup /tmp/d >/dev/null 2>&1 && ok "restic backup 1" || no "restic backup 1"
+    head -c 2097152 /dev/urandom > /tmp/d/f2; restic backup /tmp/d >/dev/null 2>&1 && ok "restic backup 2" || no "restic backup 2"
+    restic forget --keep-last 1 --prune >/dev/null 2>&1 && ok "restic forget --prune (DeleteObjects path)" || no "restic forget --prune"
+    restic check --read-data >/dev/null 2>&1 && ok "restic check --read-data" || no "restic check"
+    restic restore latest --target /tmp/r >/dev/null 2>&1 && [ "$(sha256sum < /tmp/d/f1)" = "$(sha256sum < /tmp/r/tmp/d/f1)" ] && ok "restic restore equals source" || no "restic restore"
+    echo "T2 RESULT=$([ $R = 0 ] && echo PASS || echo FAIL)"; exit 0
+  t3.sh: |
+    set -u
+    R=0; ok(){ echo "T3 PASS $1"; }; no(){ echo "T3 FAIL $1"; R=1; }
+    export AWS_ACCESS_KEY_ID="$U" AWS_SECRET_ACCESS_KEY="$P"
+    echo "T3 INFO $(barman-cloud-backup --version)"
+    mkdir -p /tmp/wal /tmp/out; head -c 16777216 /dev/urandom > /tmp/wal/000000010000000000000001
+    EP=http://minio-kms:9000
+    barman-cloud-wal-archive --endpoint-url $EP -e aes256 -z s3://t-sse/barman canary /tmp/wal/000000010000000000000001 >/dev/null 2>&1 && ok "wal-archive with -e aes256 (gzip)" || no "wal-archive aes256"
+    barman-cloud-wal-restore --endpoint-url $EP s3://t-sse/barman canary 000000010000000000000001 /tmp/out/w >/dev/null 2>&1 && ok "wal-restore returns a file" || no "wal-restore"
+    [ -s /tmp/out/w ] && ok "restored WAL is non-empty" || no "restored WAL empty"
+    if barman-cloud-wal-archive --endpoint-url http://minio-nokms:9000 -e aes256 -z s3://t-plain/barman canary /tmp/wal/000000010000000000000001 >/dev/null 2>&1; then no "aes256 ACCEPTED without KMS (negative control failed)"; else ok "wal-archive -e aes256 refused without KMS (fail-loud)"; fi
+    # real base backup from a throw-away local postgres (no network, unix socket only)
+    export PGDATA=/tmp/pgdata; mkdir -p /tmp/sock
+    initdb -D $PGDATA -A trust >/dev/null 2>&1 && ok "initdb" || no "initdb"
+    pg_ctl -D $PGDATA -o "-c listen_addresses='' -c unix_socket_directories=/tmp/sock" -w -l /tmp/pg.log start >/dev/null 2>&1 && ok "postgres started" || no "postgres start"
+    barman-cloud-backup --endpoint-url $EP -e aes256 -z -h /tmp/sock -U "$(id -un)" -d postgres s3://t-sse/barman canary >/tmp/bb.log 2>&1 && ok "base backup with -e aes256" || { no "base backup"; }
+    ID=$(barman-cloud-backup-list --endpoint-url $EP s3://t-sse/barman canary 2>/dev/null | tail -n 1 | cut -d' ' -f1)
+    [ -n "$ID" ] && ok "backup-list shows a backup" || no "backup-list"
+    barman-cloud-backup-delete --endpoint-url $EP --backup-id "$ID" s3://t-sse/barman canary >/tmp/del.log 2>&1; rc=$?
+    echo "T3 INFO barman-cloud-backup-delete rc=$rc missing-content-md5-lines=$(cat /tmp/del.log | tr ' ' '\n' | grep -c MissingContentMD5) (KNOWN BUG probe, wq-179: informational, not a gate)"
+    pg_ctl -D $PGDATA -m immediate stop >/dev/null 2>&1
+    echo "T3 RESULT=$([ $R = 0 ] && echo PASS || echo FAIL)"; exit 0
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: canary-client, namespace: sse-canary}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata: {labels: {app: canary-client, vdh.canary/chg: forge-sse}}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 26, runAsGroup: 26, fsGroup: 26, seccompProfile: {type: RuntimeDefault}}
+      volumes:
+        - name: s
+          configMap: {name: canary-scripts, defaultMode: 0555}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}
+      initContainers:
+        - name: t1-mc
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/s/t1.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - name: U
+              valueFrom: {secretKeyRef: {name: canary-root, key: user}}
+            - name: P
+              valueFrom: {secretKeyRef: {name: canary-root, key: password}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 768Mi}}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: tmp, mountPath: /tmp}]
+        - name: t2-restic
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/s/t2.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - name: U
+              valueFrom: {secretKeyRef: {name: canary-root, key: user}}
+            - name: P
+              valueFrom: {secretKeyRef: {name: canary-root, key: password}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 768Mi}}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: tmp, mountPath: /tmp}]
+        - name: t3-barman
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/s/t3.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - name: U
+              valueFrom: {secretKeyRef: {name: canary-root, key: user}}
+            - name: P
+              valueFrom: {secretKeyRef: {name: canary-root, key: password}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 768Mi}}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      containers:
+        - name: done
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["bash", "-c", "echo canary client finished"]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: {drop: ["ALL"]}}

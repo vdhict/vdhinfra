@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fake op for the offline tests: logs argv (to prove no secret is ever in argv), keeps the stdin of `item create`
+# in a file per call, answers the few reads the script makes.
+LOG="${FAKE_OP_DIR:?}/argv.log"; echo "$*" >> "$LOG"
+case "$*" in
+  *whoami*) exit 0 ;;
+  *"vault get"*) exit 0 ;;
+  *"connect server list"*) printf 'ID NAME\nabc vdhinfra-pq-20261220\n' ;;
+  *"connect vault grant"*) exit 0 ;;
+  *"vault user list"*) printf 'ID NAME\n1 sander\n' ;;
+  *"connect token create"*) printf 'TOKEN-PLACEHOLDER-VALUE' ;;
+  *"item get"*) exit 1 ;;
+  *"item create"*) cat > "$FAKE_OP_DIR/item.$(date +%s%N).json" ;;
+  *"read op://"*) python3 -I -c '
+import glob, json, sys
+v = ""
+for f in sorted(glob.glob(sys.argv[1] + "/item.*.json")):
+    for fl in json.load(open(f))["fields"]:
+        if fl.get("label") == "MINIO_KMS_SECRET_KEY":
+            v = fl["value"]
+sys.stdout.write(v)' "$FAKE_OP_DIR" ;;
+  *) echo "fake-op: unhandled: $*" >&2; exit 98 ;;
+esac
