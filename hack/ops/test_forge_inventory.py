@@ -152,7 +152,13 @@ class K1Checks(unittest.TestCase):
             r = k["repo"].lower()
             rs += [rule(100 + 2 * i, i + 1, r, "main", dk=r == "vdhict/cluster-wires"),
                    rule(101 + 2 * i, i + 1, r, "**", created=T27)]
-        self.assertEqual(inv.inventory_findings(real, DK[:1], rs), [])
+        # the live forge also holds one write deploy key per ACTIVE registry entry (ids from the registry itself)
+        dk = list(DK[:1])
+        for i, k in enumerate(real["keys"]):
+            if k["status"] == "active":
+                dk.append({"deploy_key_id": k["deploy_key_id"], "public_key_id": k["public_key_id"],
+                           "repo_id": i + 1, "repo": k["repo"].lower(), "mode": 2})
+        self.assertEqual(inv.inventory_findings(real, dk, rs), [])
 
 def vec(metric, value):
     return {"metric": metric, "value": [1795779384.0, str(value)]}
