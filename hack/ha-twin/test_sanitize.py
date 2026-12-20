@@ -26,7 +26,7 @@ def run(files):
 BASE = {
     "configuration.yaml": "recorder:\n  db_url: !secret psql_string\n",
     "secrets.yaml": "psql_string: postgresql://u:SUPERSECRETPW@h/db\nkiosk_pw: hunter2hunter2\n",
-    ".storage/core.config": json.dumps({"data": {"latitude": 52.37, "longitude": 4.9, "elevation": 3, "location_name": "Thuis", "time_zone": "Europe/Amsterdam"}}),
+    ".storage/core.config": json.dumps({"data": {"latitude": 52.37, "longitude": 4.9, "elevation": 3, "location_name": "Thuis", "radius": 100, "time_zone": "Europe/Amsterdam"}}),
     ".storage/core.config_entries": json.dumps({"data": {"entries": [
         {"domain": "hue", "source": "user", "data": {"api_key": "CANARYHUEKEY123"}},
         {"domain": "template", "source": "user", "data": {}},
@@ -48,7 +48,7 @@ class T(unittest.TestCase):
         self.assertNotIn("SUPERSECRETPW", out["secrets.yaml"])
         self.assertIn("sqlite:////config/home-assistant_v2.db", out["secrets.yaml"])
         cfg = json.loads(out[".storage/core.config"])["data"]
-        self.assertEqual(cfg["location_name"], "TWIN"); self.assertEqual(cfg["latitude"], 52.0)
+        self.assertEqual(cfg["location_name"], "TWIN"); self.assertEqual(cfg["latitude"], 52.0); self.assertEqual(cfg["radius"], 100)
         ents = json.loads(out[".storage/core.config_entries"])["data"]["entries"]
         self.assertEqual([e["domain"] for e in ents], ["hue", "template", "mqtt"])
         self.assertEqual(ents[0]["disabled_by"], "user"); self.assertEqual(ents[0]["data"], {})

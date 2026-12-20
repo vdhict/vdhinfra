@@ -137,7 +137,6 @@ def tx_core_config(data):
     c = d["data"]
     c.update({"location_name": "TWIN", "latitude": 52.0, "longitude": 5.0,
               "elevation": 0, "external_url": None, "internal_url": None})
-    c.pop("radius", None)
     return json.dumps(d)
 
 
