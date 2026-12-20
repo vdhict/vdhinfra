@@ -45,7 +45,7 @@ spec:
                 tc qdisc show | awk '/^qdisc fq /{for(i=1;i<=NF;i++){if($i=="dev")d=$(i+1);if($i=="parent")p=$(i+1);if($i=="flow_limit")f=$(i+1)} print $3, d, p, f}' |
                 while read h d p f; do
                   case "$d" in en*|eth*|eno*|ens*) ;; *) continue ;; esac
-                  [ "$f" = "${WANT}p" ] && continue
+                  [ "$f" = "$WANT"p ] && continue
                   tc qdisc change dev "$d" parent "$p" handle "$h" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
                 done
                 sleep 30
