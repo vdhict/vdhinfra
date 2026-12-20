@@ -30,6 +30,11 @@ spec:
               MINIO_PROMETHEUS_AUTH_TYPE: public
               MINIO_SERVER_URL: https://s3.${SECRET_DOMAIN}
               MINIO_UPDATE: "off"
+              # G1 row a (SSE-S3 with a static key). The key is a FILE from Secret minio-kms (1Password vault
+              # home-infra-kms), never env. From the first start with it MinIO also writes its IAM encrypted, so this
+              # line can never be removed again once IAM or objects were written (hack/forge-sse/README.md).
+              # No MINIO_KMS_AUTO_ENCRYPTION: only buckets/requests that ask for SSE are encrypted.
+              MINIO_KMS_SECRET_KEY_FILE: /kms/MINIO_KMS_SECRET_KEY
               # Audit log -> Vector -> Loki {job="minio-audit"} (inc-2026-09-20-002):
               # per-access-key usage, so the root rotation waits on a MEASURED
               # "0 root requests", not on a manifest grep. Non-blocking: if
@@ -112,3 +117,10 @@ spec:
         existingClaim: minio-nfs
         globalMounts:
           - path: /data
+      kms:
+        type: secret
+        name: minio-kms
+        defaultMode: 0440
+        globalMounts:
+          - path: /kms
+            readOnly: true
