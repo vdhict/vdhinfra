@@ -449,6 +449,16 @@ components:
     group: mypka
     sla_tier: ops-only
     health_source: k8s://cronjob/vikunja/intent-drain
+  family-ai.speed-probe:
+    type: k8s-cronjob
+    owner_agent: k8s-engineer
+    description: "CronJob family-ai/family-speed-probe (chg-2026-12-20-039, tsk-2026-11-17-107 spoor E; Flux Kustomization family-ai-speed-probe). Daily 12:40 Europe/Amsterdam synthetic speed probe of the family chat on the test profile only: one answer alone (fail above 20 s), then three at once (fail above 45 s), plus one synthetic PNG to the Studio reading worker (fail above 20 s or number not read back). Alerts FamilySpeedProbeFailed and FamilySpeedProbeNotRunning (team route, never HA or a family phone). Reads the test-profile model key and the attachment token from family-ai Secrets; no family data. Flux depends only on family-ai-network-policies, like studio-probe."
+    depends_on: [k8s.cluster, k8s.gitops.flux, k8s.secrets.external-secrets, obs.prometheus]
+    sensitive: false
+    tier: 5
+    group: family-ai
+    sla_tier: nice-to-have
+    health_source: k8s://cronjob/family-ai/family-speed-probe
 
   # ── Home Assistant + automations ─────────────────────────────────────
   ha.pod:
