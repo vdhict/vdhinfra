@@ -12,3 +12,6 @@ configMapGenerator:
       - ./sanitize.py
 generatorOptions:
   disableNameSuffixHash: true
+  annotations:
+    # scripts hold shell ${...}; Flux must not envsubst them
+    kustomize.toolkit.fluxcd.io/substitute: disabled
