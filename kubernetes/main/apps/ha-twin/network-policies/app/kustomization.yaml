@@ -17,3 +17,4 @@ resources:
   - ./default-deny.yaml
   - ./mosquitto.yaml
   - ./ha-twin.yaml
+  - ./ha-twin-export.yaml
