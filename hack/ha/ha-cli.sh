@@ -57,11 +57,22 @@ cmd_attr() {  # attr <entity_id> [attr_name]
   fi
 }
 
+# Admin-only calls go to the owner token at once (tsk-2026-12-20-995). A first try with the non-admin team
+# account is logged by HA as "invalid authentication" from the caller's (SNATed node) address and counts toward
+# a login ban if login_attempts_threshold is ever set. The retry on 401 below stays as a safety net.
+_admin_service() {  # <domain> <name>: reloads, check_config, restart, stop need admin
+  case "$2" in reload*|check_config|restart|stop) return 0;; esac; return 1; }
+_admin_ws() {  # <ws type>
+  case "$1" in config/*|auth/*|system_log/*|lovelace/config/save|lovelace/config/delete|lovelace/dashboards/*|lovelace/resources*|repairs/*) return 0;; esac; return 1; }
+
 cmd_call() {  # call <domain.service> [json_data]
   local svc="$1" data="${2:-}"
   [ -z "$data" ] && data='{}'
   local domain="${svc%%.*}" name="${svc##*.}"
   local out code
+  if [ -z "${HA_NO_FALLBACK:-}" ] && _admin_service "$domain" "$name" && [ -r "$HA_TOKEN_OWNER" ]; then
+    HA_NO_FALLBACK=1 HA_TOKEN_FILE="$HA_TOKEN_OWNER" cmd_call "$svc" "$data"; return $?
+  fi
   out=$(curl -sS -w '\n%{http_code}' -H @<(_auth) -H "Content-Type: application/json" -X POST -d "$data" "$HA_URL/services/$domain/$name") || return 1
   code="${out##*$'\n'}"; out="${out%$'\n'*}"
   if { [ "$code" = 401 ] || [ "$code" = 403 ]; } && [ -z "${HA_NO_FALLBACK:-}" ]; then
@@ -119,6 +130,9 @@ cmd_trace() {  # trace <automation_id> — most-recent run summary
 cmd_ws() {  # ws <type> [json_extra] — exec a WS command from inside the HA pod
   local t="$1" extra="${2:-}"
   [ -z "$extra" ] && extra='{}'
+  if [ -z "${HA_NO_FALLBACK:-}" ] && _admin_ws "$t" && [ -r "$HA_TOKEN_OWNER" ]; then
+    HA_NO_FALLBACK=1 HA_TOKEN_FILE="$HA_TOKEN_OWNER" cmd_ws "$t" "$extra"; return $?
+  fi
   local pod
   pod=$(_kubectl -n home-automation get pods -l app.kubernetes.io/name=home-assistant -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
   [ -n "$pod" ] || { echo "no HA pod" >&2; return 1; }
