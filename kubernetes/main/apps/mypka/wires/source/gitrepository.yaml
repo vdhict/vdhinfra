@@ -65,9 +65,14 @@ spec:
   # trip-shadow-heph-1033 exit 0 mode shadow markers 0. Forge main was moved to 3aab637 with the Mini deploy key
   # (chg-2026-12-20-003, fast-forward). Rollback: this block back to atlas/2026-12-07-ortho-v2-db8ae27 commit
   # 682f2866 (v14, trip-autopilot suspended + shadow) or set suspend true on CronJob trip-autopilot.
+  # wires image v15 (chg-2026-12-20-021, tsk-2026-09-25-006, tsk-2026-10-07-005, Heph 2026-12-20): range 3aab637..b1648ed =
+  # print3d tenant ba8ed81 (CronJobs stay suspended, Atlas Argus C4), voetbal venue-table fix 4c360f1 (Containerfile symlink + runner
+  # seed), sources.lock travel-vdh 9200761, deploy pin image v15-4c360f1 index 6cef1817 (amd64 e7d12d01). Reviewer GO met voorwaarden
+  # (rendered /deploy diff of the image range = the cluster-wires digest only). Rollback: this block back to branch main commit
+  # 3aab637 (v14 index 7319f00c).
   ref:
     branch: main
-    commit: 3aab637edc35c78319f38c7f70612eb54ddecdd4
+    commit: b1648ed1699196dd802bb9f30826b5177f097aa9
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
