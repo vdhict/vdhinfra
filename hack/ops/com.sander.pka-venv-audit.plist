@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- venv-audit (wq-336, tsk-2026-12-06-978): weekly pip-audit over the live wire venvs on the Mini. Script is installed
+     byte-identical from vdhinfra hack/ops/venv-audit.py to ~/.local/libexec/pka-venv-audit/. Sunday 05:40. -->
+<plist version="1.0"><dict>
+<key>Label</key><string>com.sander.pka-venv-audit</string>
+<key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>-I</string><string>/Users/sheijden/.local/libexec/pka-venv-audit/venv-audit.py</string></array>
+<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>40</integer></dict>
+<key>RunAtLoad</key><false/>
+<key>EnvironmentVariables</key><dict><key>HOME</key><string>/Users/sheijden</string><key>PATH</key><string>/Users/sheijden/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+<key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-venv-audit.log</string>
+<key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-venv-audit.log</string>
+</dict></plist>

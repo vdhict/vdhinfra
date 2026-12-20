@@ -512,6 +512,51 @@ class Wq339(Base):
         self.assertIn("qwen3-vl:8b-instruct", seen)
 
 
+class Wq343DiskMeasurementFails(Base):
+    """wq-343 (Argus, non-blocking): the disk measurement itself failing must be a loud failed run, never a silent
+    skip or a green run, and must not flip, download or leave the lock behind."""
+
+    def run_main(self, exc):
+        h = self.host()
+        def boom():
+            raise exc
+        h.free_pct = boom
+        saved = (au.Host, au.HOME)
+        au.HOME = self.d
+        os.makedirs(os.path.join(self.d, "Library", "Logs"))
+        au.Host = lambda log: h
+        try:
+            rc = au.main([])
+        finally:
+            au.Host, au.HOME = saved
+        return rc, h
+
+    def check(self, exc, needle):
+        rc, h = self.run_main(exc)
+        self.assertEqual(rc, 1)
+        self.assertEqual([c for c in h.calls if c[0] in ("flip", "download")], [])
+        hl = self.health()
+        self.assertEqual(hl["consecutive_failures"], 1)
+        self.assertIn("FAILED", hl["result"])
+        self.assertIn(needle, hl["result"])
+        self.assertNotIn("skipped", hl)
+        self.assertEqual(len(h.alerts), 1)
+        self.assertIn("gefaald", h.alerts[0][0])
+        self.assertFalse(os.path.exists(os.path.join(au.STATE, "lock")))   # lock released
+
+    def test_statvfs_oserror_is_a_failed_run(self):
+        self.check(OSError(2, "No such file or directory"), "No such file")
+
+    def test_zero_blocks_is_a_failed_run(self):
+        self.check(ZeroDivisionError("float division by zero"), "division")
+
+    def test_next_night_recovers(self):
+        self.run_main(OSError(5, "Input/output error"))
+        h = self.host()
+        self.assertEqual(au.run_once(h, False), 0)
+        self.assertEqual(self.health()["consecutive_failures"], 0)
+
+
 class Wq339Bench(Base):
     def test_attachments_describe_model_in_bench_smoke(self):
         self.assertIn("qwen3-vl:8b-instruct", au.INSTANCES["bench"]["models"])
