@@ -91,6 +91,29 @@ else
   fi
 fi
 
+# 2b. LAN relay self-heal (tsk-2026-12-19-133, chg-2026-11-28-116): the launchd socket job
+# com.vdhict.aiops-node-exporter-lan can lose its LAN listener without a restart (seen 28-11 17:02, cause
+# unknown). Probe the relay on its own LAN address; on failure reload the job (bootout + bootstrap, no sudo)
+# and probe again. relay_up: 1 ok, 0 broken and not healed, 2 broken and healed this run.
+LAN_LABEL=com.vdhict.aiops-node-exporter-lan
+LAN_PLIST="$HOME/Library/LaunchAgents/$LAN_LABEL.plist"
+relay_up=-1; relay_heals=0
+if [ -r "$LAN_PLIST" ]; then
+  lan_ip=$(/usr/bin/plutil -extract Sockets.Listener.SockNodeName raw -o - "$LAN_PLIST" 2>/dev/null)
+  lan_probe() { "${CURL[@]}" -o /dev/null --max-time 5 "http://$lan_ip:9100/metrics" 2>/dev/null; }
+  if [ -n "$lan_ip" ]; then
+    if lan_probe; then relay_up=1
+    else
+      log "LAN relay $lan_ip:9100 not answering: reloading $LAN_LABEL"
+      /bin/launchctl bootout "gui/$(id -u)/$LAN_LABEL" 2>/dev/null || true
+      /bin/launchctl bootstrap "gui/$(id -u)" "$LAN_PLIST" 2>/dev/null || true
+      sleep 2
+      if lan_probe; then relay_up=2; relay_heals=1; log "LAN relay healed"; else relay_up=0; log "LAN relay still down after reload"; fi
+    fi
+  fi
+fi
+hf="$STATE_DIR/lan-relay-heals"; heals=$(cat "$hf" 2>/dev/null || echo 0); heals=$((heals + relay_heals)); echo "$heals" > "$hf"
+
 # 3. textfile metrics (atomic: temp file without .prom, then mv)
 tmp=$(mktemp "$TEXTFILE_DIR/.aiops.XXXXXX") || exit 0
 {
@@ -114,6 +137,13 @@ tmp=$(mktemp "$TEXTFILE_DIR/.aiops.XXXXXX") || exit 0
   echo "# HELP mac_aiops_peer_heartbeat_up Cluster Watchdog seen in Alertmanager over the LAN (1) or not (0)."
   echo "# TYPE mac_aiops_peer_heartbeat_up gauge"
   echo "mac_aiops_peer_heartbeat_up{peer=\"cluster\"} $v"
+  if [ "$relay_up" -ge 0 ]; then
+    echo "# HELP mac_aiops_lan_relay_up node_exporter LAN relay answers on its LAN address: 1 ok, 2 healed this run, 0 broken."
+    echo "# TYPE mac_aiops_lan_relay_up gauge"
+    echo "mac_aiops_lan_relay_up $relay_up"
+    echo "# TYPE mac_aiops_lan_relay_heals_total counter"
+    echo "mac_aiops_lan_relay_heals_total $heals"
+  fi
   echo "# TYPE mac_aiops_agent_last_run_timestamp_seconds gauge"
   echo "mac_aiops_agent_last_run_timestamp_seconds $now"
 } > "$tmp"

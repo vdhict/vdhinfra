@@ -62,7 +62,7 @@ Installed by `hack/aiops/mac/install.sh <lan-ip>`:
 |---|---|
 | `com.vdhict.aiops-node-exporter` | Homebrew node_exporter on `127.0.0.1:9100` only, textfile dir `~/.local/share/aiops/textfile` |
 | `com.vdhict.aiops-node-exporter-lan` | launchd owns `<lan-ip>:9100` and hands each connection to `/usr/bin/nc 127.0.0.1 9100` |
-| `com.vdhict.aiops-mac-agent` | `~/bin/aiops-mac-agent` every 5 min: LAN cluster check, crash metrics |
+| `com.vdhict.aiops-mac-agent` | `~/bin/aiops-mac-agent` every 5 min: LAN cluster check, crash metrics, LAN relay self-heal (probe `<lan-ip>:9100`, reload the relay job on failure; metrics `mac_aiops_lan_relay_up`, `mac_aiops_lan_relay_heals_total`; tsk-2026-12-19-133) |
 
 Firewall note: the Studio runs the macOS application firewall. It allows
 launchd and Apple-signed binaries, and would block (or prompt for) the
