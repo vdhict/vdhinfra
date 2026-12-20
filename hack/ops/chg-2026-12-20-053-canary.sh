@@ -10,7 +10,7 @@ IP=172.16.2.253; D=bluejungle.net
 code(){ curl -sS -o /dev/null -m 10 -w '%{http_code}' --resolve "$1:443:$IP" "https://$1$2" "${@:3}" 2>/dev/null || echo 000; }
 MODE="${1:?pre|post}"; SHA="${2:-}"
 . ~/.config/pka-alert/alert.env 2>/dev/null
-TOK=""; [ -n "${ALERT_SH_TOKEN_FILE:-}" ] && [ -r "$ALERT_SH_TOKEN_FILE" ] && TOK=$(tr -d '\n' < "$ALERT_SH_TOKEN_FILE")
+TOK=""; [ -n "${ALERT_SH_TOKEN_FILE:-}" ] && [ -r "$ALERT_SH_TOKEN_FILE" ] && TOK=$(grep -m1 -E '^tk_' "$ALERT_SH_TOKEN_FILE" | tr -d ' \r\n')
 fails=0
 chk(){ if [ "$2" = "$3" ]; then echo "ok   $1 = $2"; else echo "FAIL $1 = $2 (want $3)"; fails=$((fails+1)); fi; }
 echo "== $MODE $(date -u +%FT%TZ) =="
