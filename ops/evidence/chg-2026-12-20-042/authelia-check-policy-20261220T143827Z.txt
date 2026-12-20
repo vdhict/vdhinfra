@@ -1,0 +1,20 @@
+# Authelia rules for gezin.<domain>, offline check-policy, chg-2026-12-20-042 (Argus C1), 20261220T143827Z
+image ghcr.io/authelia/authelia@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54 (the pinned HelmRelease image), config = kubernetes/main/apps/security/authelia/app/config/configuration.yaml with SECRET_DOMAIN=home.test and dummy secrets; validate-config shows no access_control error (only the missing secrets of the dummy setup).
+
+## child-on-LAN
+* 6    hit       hit         hit      hit       hit        hit
+The policy 'one_factor' from rule #6 will be applied to this request.
+## child-off-LAN
+* 7    hit       hit         hit      hit       hit        hit
+The policy 'deny' from rule #7 will be applied to this request.
+## other-group-on-LAN
+* 7    hit       hit         hit      hit       hit        hit
+The policy 'deny' from rule #7 will be applied to this request.
+## admin-on-LAN
+* 6    hit       hit         hit      hit       hit        hit
+The policy 'one_factor' from rule #6 will be applied to this request.
+## child-on-other-host
+The policy 'two_factor' from the default policy will be applied to this request as no rules matched the request.
+## admin-other-host
+* 8    hit       hit         hit      hit       hit        hit
+The policy 'one_factor' from rule #8 will be applied to this request.
