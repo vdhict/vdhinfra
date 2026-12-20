@@ -175,3 +175,35 @@ node whose console is not reachable.
 3. Are the sources HOUSE and PODS too wide for control-plane 6443 and the app ports, given the nodes share the VLAN with household devices?
 4. Is node02 a fair first canary, and is the try-mode timeout enough as the rollback when no console route is proven?
 5. Is the conditional UDP range acceptable if the audit proves it, or should the apps be pinned first?
+
+## 9. Argus review (2026-12-21, tsk-2026-12-20-506): NO-GO for default `block` beside IPsec, GO for G0 and for a different first step
+
+Labels: **measured** 2026-12-21 00:07 on the Mini (read-only talosctl and kubectl), **source** = Talos v1.12.12 `nftables_chain_config.go` (identical in v1.12.6; v1.13.0 differs only in `pointer.To` versus `new`).
+
+Findings:
+
+1. **ESP does not survive `block` (source, measured).** The ingress chain in block mode accepts only: `lo`, `siderolink`, `kubespan` interfaces; conntrack established and related; ICMP (rate limited); pod/service CIDR to pod/service CIDR; host DNS; the configured rules; policy DROP. There is no rule for IP protocol 50 and `NetworkRuleConfig` can only name tcp, udp, icmp, icmpv6. Measured: node02 and node01 hold conntrack entries for icmp, tcp, udp and igmp only, none for protocol 50, while Cilium reports IPsec with 10 keys and live traffic. ESP is therefore untracked, so the established rule never matches it, and it falls to policy DROP at the input hook. The design's "derived, UNVERIFIED" becomes **likely failure**; G0 stays as the proof, not as an open question.
+2. **KubeSpan and discovery are fine.** KubeSpan is not in the machine config (0 matches on node02) and its interface is trusted anyway; discovery is outbound to discovery.talos.dev:443, return traffic is established (Argus 20-12).
+3. **R3a is not a no-op (source).** With default `accept` each rule still compiles to "drop sources not in the list for these ports" (inverted source match, verdict drop) in both the input and the prerouting chain. So R3a enforces on every listed port and needs try mode and the full source list exactly like R3b. The sentence "no effect, proves the documents parse" is wrong.
+4. **The prerouting chain** (priority NATDest minus 10) additionally drops NEW tcp/udp to the node's own addresses outside the allowed ports. NodePort and LoadBalancer traffic that Cilium DNATs in BPF should not reach it as a node-address new flow, but that is **UNVERIFIED**: add one NodePort and one L2 LB IP check (qbittorrent 30430 path, HA 172.16.2.237:8123) to G0.
+5. **Noisy baseline:** node02 shows `XfrmInStateProtoError` 4995 and `XfrmInError` 12 (node master01: `XfrmInNoStates` 2). "XfrmInError does not rise" is too weak as a pass test; compare the deltas of all `XfrmIn*` and the cilium `Errors` line over the window.
+
+Verdict and conditions:
+
+- **NO-GO** for default `block` on any production node while Cilium IPsec is on, unless G0 passes (expected to fail).
+- **GO** for G0 (below) and for a fourth fallback that needs no ESP rule: **(d) default `accept` plus the port rules of section 3, in try mode first.** It denies the sensitive ports (apid 50000, trustd 50001, etcd, kubelet 10250, Ceph, exporters, 6443, the hostNetwork app ports) to everything outside the allowed sources and leaves ESP, ICMP and every unlisted port alone. Cost: a new hostNetwork port is open until it is added (add a check to the posture scan that every listening port on a node is either in the rule table or accepted). Same canary order, try mode, rule table and audit as section 6; no fundamental change, so no named stop.
+- Section 8 answers: (1) Cilium host firewall stays rejected, no need to read 1.19 docs first; the Talos doc warning plus IPsec is enough. (2) Yes, G0 is a hard stop for `block`; fallbacks (a) to (c) plus (d) are complete, (d) is the recommended one. (3) 6443: narrow HOUSE to ADMIN plus the laptops' measured source after R2; app ports from HOUSE are acceptable only for the three ports that need it, drop the conditional 32768-60999 range unless the audit proves it and pin the three apps to labelled workers first (answers 5). (4) node02 is a fair canary (1.12.12, no hostNetwork app); try-mode timeout is enough only if `talosctl` from the Mini is the single control path and the Mini address is in ADMIN; the PiKVM node is still unmeasured, so never `block` outside try mode (already in section 6). (5) see (3).
+- Conditions before R3a or R3b: R2 audit finished; change line per step; ops lock `cluster-track-f` free; nothing between 01:00 and 08:00 on 21-12 and 22-12 (F3 windows).
+
+### 9.1 G0 test plan (test cluster), run status
+
+Prerequisites measured 2026-12-21 00:10: no test cluster is running (no qemu-system process; the pid files in `kubernetes/test/qemu` date from May and the qcow2 disks are gone); Docker is not installed on the Mini; QEMU start needs `sudo` for vmnet and `sudo -n` asks for a password; the Mini has 16 GiB RAM against 22 GiB of planned VM memory; the test configs contain no IPsec setting, so IPsec must be added to the test Cilium values first. So G0 **was not run** (a vmnet-shared NAT test net is separate from production, but it cannot be started without Sander's sudo and would compete with the Mini's duties). Plan:
+
+1. Cluster: 1 control plane and 2 workers (not 3: memory), Talos v1.12.12 (the test default says v1.12.6, set it to production's), Cilium v1.19.8 with the production values (`enable-ipsec=true`, native routing, kube-proxy replacement), same Talos kernel. Alternative without sudo and RAM: Talos in Docker on a Linux host with the xfrm and nf_conntrack modules; document that the kernel is the host's, so a pass there is weaker evidence than QEMU.
+2. Baseline before any firewall: pod-to-pod `iperf3` or `curl` across two workers, `cilium-dbg encrypt status`, and `talosctl read /proc/net/xfrm_stat` on both; check there is no protocol 50 entry in `/proc/net/nf_conntrack` (same as production).
+3. Apply the section 3 rules (test addresses) with default `block` to worker-1 only: `talosctl apply-config --mode=try --timeout 10m`.
+4. Read, for 10 minutes: `talosctl get nftableschain -o yaml` (the counters of the policy and of the established rule), pod-to-pod traffic crossing worker-1 (ping, curl, a 100 MB transfer), the delta of every `XfrmIn*` line and of the cilium `Errors` line, `tcpdump -n proto 50` on worker-2 to see ESP leave and whether replies arrive.
+5. Pass = transfer runs, no stall, all XfrmIn deltas 0, nft drop counter not rising on ESP. Expected: fail (ESP dropped, cross-node pod traffic on worker-1 dies); the try timeout reverts it.
+6. Repeat with fallback (d): default `accept` plus the same rules, same checks, plus: from a non-allowed source the sensitive ports time out (`nc -vz`), from allowed ones they answer, ESP and ICMP pass, a NodePort and an L2 LB IP still answer.
+7. Repeat per Talos minor (1.13, 1.14) before F3.1 and F3.2.
+Evidence: `ops/evidence/<chg-id>/argus-hostfw-g0-<UTC>.txt`, fixed fields only.
