@@ -8911,3 +8911,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-20-015","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"tsk-2026-11-23-110: admin user mypka-zones + token for the zones apply job (class H, volsync 09:01Z)"},"resource":"ha.home-assistant","risk":"high","ts":"2026-12-20T09:42:05Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-012","event":"closed","payload":{"note":"dubbel: request ging verloren door een race, zie chg-2026-12-20-013"},"ts":"2026-12-20T09:42:11Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-20-015","event":"executed","payload":{},"ts":"2026-12-20T09:42:12Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-20-015","event":"executed","payload":{},"ts":"2026-12-20T09:42:23Z"}
