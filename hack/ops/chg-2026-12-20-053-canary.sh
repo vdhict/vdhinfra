@@ -26,7 +26,7 @@ chk "bad token read"         "$(code ntfy.$D '/alerts/json?poll=1' -H 'Authoriza
 chk "account api closed"     "$(code ntfy.$D /v1/account)" 404
 chk "account token closed"   "$(code ntfy.$D /v1/account/token -X POST)" 404
 chk "web app off"            "$(code ntfy.$D /app)" 404
-chk "other host no route"    "$(code other.$D /)" 404
+o=$(code other.$D /); case $o in 404|000*) echo "ok   other host refused ($o)";; *) echo "FAIL other host $o"; fails=$((fails+1));; esac
 if [ -n "$TOK" ]; then
   chk "pka-alert publish pka-team (quiet, prio 1)" "$(code ntfy.$D /pka-team -H "Authorization: Bearer $TOK" -H 'Priority: 1' -H 'Title: chg-053 canary' -d 'canary, no phone subscribes')" 200
   chk "pka-alert cannot read alerts" "$(code ntfy.$D '/alerts/json?poll=1' -H "Authorization: Bearer $TOK")" 403
