@@ -31,11 +31,11 @@
     {
       "repo": "VDHICT/passkey-point",
       "key_file": "~/.ssh/forge-passkey-point-push",
-      "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140)",
-      "status": "planned",
-      "public_key_id": null,
-      "deploy_key_id": null,
-      "fingerprint": null,
+      "title": "vdhmini01 passkey-point push (chg-2026-11-13-002 wq-140; chg-2026-12-20-042)",
+      "status": "active",
+      "public_key_id": 110,
+      "deploy_key_id": 102,
+      "fingerprint": "SHA256:PTp5GF2ilJo5L+x+QnA7tFguFl7bC6yj3SEjXR2/D8E",
       "allow_branches": [
         "main"
       ],
@@ -127,6 +127,19 @@
       "public_key_id": 107,
       "deploy_key_id": 101,
       "fingerprint": "SHA256:T9yagv9iWwWhhbRsiflBNqe9OzSkaGXpcCcbR+CJN/g",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/docx-render",
+      "key_file": "~/.ssh/forge-docx-render-push",
+      "title": "vdhmini01 docx-render push (chg-2026-12-20-042)",
+      "status": "active",
+      "public_key_id": 111,
+      "deploy_key_id": 103,
+      "fingerprint": "SHA256:upbhSo6jOoX2lKwk6xl4S7X7Vgoh8Gb1aPG6zdehUv0",
       "allow_branches": [
         "main"
       ],

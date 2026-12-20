@@ -22,15 +22,20 @@ class T(unittest.TestCase):
     def run_(self, items, minutes=20):
         return fs.evaluate(items, minutes, NOW)
 
-    def test_wave_is_not_stuck(self):
-        s, w = self.run_([item("Kustomization", "a", "False", "DependencyNotReady", 90),
-                          item("Kustomization", "b", "Unknown", "Progressing", 90)])
-        self.assertEqual((s, w), ([], 2))
-
-    def test_dependency_message_is_not_stuck(self):
-        s, w = self.run_([item("Kustomization", "a", "False", "ReconciliationFailed", 90,
-                               "dependency 'x/y' is not ready")])
+    def test_waiting_on_parent_is_not_stuck(self):
+        s, w = self.run_([item("Kustomization", "a", "False", "DependencyNotReady", 90)])
         self.assertEqual((s, w), ([], 1))
+
+    def test_progressing_for_long_is_stuck_but_short_is_not(self):
+        s, _ = self.run_([item("Kustomization", "b", "Unknown", "Progressing", 90),
+                          item("Kustomization", "c", "Unknown", "Progressing", 3)])
+        self.assertEqual([x[0] for x in s], ["Kustomization/ns/b"])
+
+    def test_missing_ready_condition_counts_from_creation(self):
+        it = {"kind": "HelmRelease", "metadata": {"namespace": "ns", "name": "n",
+              "creationTimestamp": "2026-12-20T14:00:00Z"}, "spec": {}, "status": {}}
+        s, _ = self.run_([it])
+        self.assertEqual(len(s), 1)
 
     def test_failed_for_long_is_stuck(self):
         s, _ = self.run_([item("HelmRelease", "h", "False", "UpgradeFailed", 30)])

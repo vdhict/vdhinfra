@@ -290,8 +290,8 @@ at once: `flux reconcile source git flux-system`. If `deploy` lags main on a kub
 (`workflow_dispatch`) or push `deploy` by hand: `hack/ops/gh-app-push.sh <repo> push origin <sha>:refs/heads/deploy`.
 Rollback: `sync.ref` back to `refs/heads/main` in the flux-instance HelmRelease.
 
-"Is Flux really stuck": `python3 hack/ops/flux-stuck.py` (mise env loaded, exit 1 = stuck). Not stuck: Progressing,
-DependencyNotReady, anything younger than 20 minutes, suspended. Stuck: Kustomization or HelmRelease Ready False for
+"Is Flux really stuck": `python3 hack/ops/flux-stuck.py` (mise env loaded, exit 1 = stuck). Not stuck: DependencyNotReady (a
+wait on a parent), anything younger than 20 minutes, suspended. Stuck: Kustomization or HelmRelease not Ready for
 20+ minutes with another reason, ExternalSecret not Ready for 20+ minutes. In Prometheus: `FluxResourceStuck` and
 `ExternalSecretSyncError`. Never judge from one `flux get ks -A` snapshot taken right after a merge.
 

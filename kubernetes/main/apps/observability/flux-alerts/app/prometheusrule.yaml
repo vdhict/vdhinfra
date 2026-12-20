@@ -72,21 +72,22 @@ spec:
             description: "More than 5 non-suspended Kustomizations have been False/Unknown for 15 minutes. Check: flux get kustomizations -A --status-selector ready=false. Value 1 with no count means flux_resource_info is absent (flux-operator down)."
         # tsk-2026-12-20-147: one Kustomization or HelmRelease that stays broken. FluxKustomizationsNotReady above only
         # counts more than 5, so a single failed HelmRelease never reached it. Reasons Progressing and
-        # DependencyNotReady are reconcile waves or a wait on a parent (the parent carries the real reason and
-        # fires itself), so they are left out. `max by` drops the ready label, so a False/Unknown flip does not
+        # DependencyNotReady is a wait on a parent (the parent carries the real reason and fires itself), so it is
+        # left out; Progressing counts, because a wave is over in minutes and a retry that flips between Progressing
+        # and a failure reason must not hide behind it. `max by` drops the ready label, so a False/Unknown flip does not
         # restart the 20m. Same rule as hack/ops/flux-stuck.py. ExternalSecrets: ExternalSecretSyncError (30m).
         - alert: FluxResourceStuck
           expr: |
             max by (kind, exported_namespace, name) (
-              flux_resource_info{kind=~"Kustomization|HelmRelease",ready!="True",suspended="False",reason!~"Progressing|DependencyNotReady"}
+              flux_resource_info{kind=~"Kustomization|HelmRelease",ready!="True",suspended="False",reason!="DependencyNotReady"}
             )
           for: 20m
           labels:
             severity: warning
             component: flux-gitops
           annotations:
-            summary: "Flux {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is stuck (not Ready for 20m, not a reconcile wave)"
-            description: "Not Ready for 20 minutes with a reason other than Progressing or DependencyNotReady. Check: flux-stuck.py (hack/ops) or kubectl -n {{ $labels.exported_namespace }} describe {{ $labels.kind }} {{ $labels.name }}."
+            summary: "Flux {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is stuck (not Ready for 20m, not just waiting on a parent)"
+            description: "Not Ready for 20 minutes with a reason other than DependencyNotReady. Check: flux-stuck.py (hack/ops) or kubectl -n {{ $labels.exported_namespace }} describe {{ $labels.kind }} {{ $labels.name }}."
         # Working-set peaks during a full reconcile wave last about one
         # minute, so a sustained "> 85% for 15m" would never fire. The 30m
         # max window turns one peak above 85% of the limit into a 30m-true

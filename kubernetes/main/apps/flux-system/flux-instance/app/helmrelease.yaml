@@ -25,7 +25,9 @@ spec:
       sync:
         kind: GitRepository
         url: "https://github.com/vdhict/vdhinfra.git"
-        ref: "refs/heads/main"
+        # tsk-2026-12-20-147: `deploy` is main promoted only when kubernetes/ or infrastructure/ changed
+        # (.github/workflows/flux-deploy-promote.yaml). Rollback: back to refs/heads/main.
+        ref: "refs/heads/deploy"
         path: kubernetes/main/cluster
       commonMetadata:
         labels:
