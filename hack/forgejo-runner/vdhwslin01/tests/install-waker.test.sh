@@ -49,7 +49,7 @@ EOF
 chmod 755 "$T/bin/launchctl"
 export STUB_LOG="$T/launchctl.log"; : > "$STUB_LOG"
 export PATH="$T/bin:$PATH"
-run() { WAKER_HOME="$T/home" REPO="$T/repo" KUBECTL_SHA_URL="file://$T/official.sha256" "$@"; }
+run() { WAKER_HOME="$T/home" REPO="$T/repo" KUBECTL_SHA_URL="file://$T/official.sha256" KUBECTL_VERSION="${KUBECTL_VERSION:-v1.36.2}" "$@"; }
 
 # P2: no default kubectl, a shim is refused, a missing file is refused
 if run env -u KUBECTL "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "install without KUBECTL succeeded"; fi
@@ -58,9 +58,15 @@ ok "no KUBECTL and a shim path are refused"
 
 # P3: sha differs from the official checksum -> refuse and install nothing
 echo 0000000000000000000000000000000000000000000000000000000000000000 > "$T/official.bad"
-if WAKER_HOME="$T/home" REPO="$T/repo" KUBECTL_SHA_URL="file://$T/official.bad" KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "kubectl with a wrong official sha accepted"; fi
+if WAKER_HOME="$T/home" REPO="$T/repo" KUBECTL_SHA_URL="file://$T/official.bad" KUBECTL_VERSION=v1.36.2 KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "kubectl with a wrong official sha accepted"; fi
 [ ! -e "$T/home/.local/libexec/vdhwslin01-waker/kubectl" ] || bad "kubectl copy exists after a refused install"
 ok "a kubectl whose sha differs from the official checksum is refused, nothing installed"
+
+# no version given, or the binary reports another version: refused before anything is installed
+if WAKER_HOME="$T/home" REPO="$T/repo" KUBECTL_SHA_URL="file://$T/official.sha256" KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "install without KUBECTL_VERSION succeeded"; fi
+if run env KUBECTL_VERSION=v1.36.3 KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "binary reporting another version accepted"; fi
+[ ! -e "$T/home/.local/libexec/vdhwslin01-waker/kubectl" ] || bad "kubectl copy exists after a refused install"
+ok "a missing KUBECTL_VERSION or a binary that reports another version is refused, nothing installed"
 
 # happy path without --load
 out="$(run env KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT")"
@@ -73,8 +79,10 @@ grep -q "^kubectl_version=v1.36.2$" "$D/INSTALLED" || bad "INSTALLED kubectl_ver
 grep -q "^installed_utc=20" "$D/INSTALLED" || bad "INSTALLED installed_utc"
 grep -q "<string>--kubectl-sha256</string><string>$KS</string>" "$D/net.vdhict.vdhwslin01-waker.plist" || bad "plist kubectl pin"
 grep -q "<string>$D/kubectl</string>" "$D/net.vdhict.vdhwslin01-waker.plist" || bad "plist kubectl path"
-[ ! -s "$STUB_LOG" ] || bad "launchctl called without --load"
-echo "$out" | grep -q "not loaded" || bad "install output"
+[ -z "$(find "$D" -maxdepth 1 -name '.stage*')" ] || bad "staging directory left behind"
+launchctl_calls="$(grep -v '^print' "$STUB_LOG" || true)"
+[ -z "$launchctl_calls" ] || bad "launchctl changed something without --load"
+echo "$out" | grep -q "not in LaunchAgents" || bad "install output"
 ok "install writes the pinned copy 0555, INSTALLED (version, sha, installed_utc) and the plist pins; no launchctl without --load"
 
 # the installed waker passes its own self-check with those pins (the exact argv launchd uses)
@@ -91,12 +99,18 @@ print('self-check ok')
 "
 ok "installed waker self-check passes with the installed pins and fails on a wrong kubectl pin"
 
+# a loaded job without --load is refused (its plist pins the old files)
+: > "$STUB_LOG"
+if LOADED=1 run env KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" >/dev/null 2>&1; then bad "install over a loaded job without --load succeeded"; fi
+ok "a loaded job needs --load"
+
 # P4: --load while loaded and the log does not end in action=none -> refuse, no bootout
 LOG="$T/home/Library/Logs/vdhwslin01-waker.log"
 echo "2026-12-20T14:00:00Z waker: box=off jobs=1 oldest=5s wakes_today=0 action=wake: waking" > "$LOG"
 : > "$STUB_LOG"
 if LOADED=1 WAKER_LOG="$LOG" run env KUBECTL="$T/kubectl" "$MINI/install-waker.sh" "$COMMIT" --load >/dev/null 2>&1; then bad "--load while a wake is in progress succeeded"; fi
 ! grep -q bootout "$STUB_LOG" || bad "bootout while a wake was in progress"
+before="$(shasum -a 256 "$D/vdhwslin01-waker.py" | cut -d' ' -f1)"; [ "$before" = "$WSHA" ] || bad "files changed although the install was refused"
 ok "--load refuses (no bootout) when the waker log does not show action=none"
 
 # P4: loaded, action=none -> bootout BEFORE bootstrap (readback is stubbed off by a failing wait; only call order matters)

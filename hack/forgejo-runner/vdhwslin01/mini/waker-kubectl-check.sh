@@ -20,20 +20,22 @@ k="$(meta kubectl)"; ver="$(meta kubectl_version)"; want="$(meta kubectl_sha256)
 [[ -n "$ver" && -n "$want" && -n "$when" ]] || { echo "waker-kubectl: INSTALLED lacks kubectl_version/kubectl_sha256/installed_utc (installed before wq-151)"; exit 1; }
 rc=0
 have="$(shasum -a 256 "$k" | cut -d' ' -f1)"
-if [[ "$have" != "$want" ]]; then echo "waker-kubectl: DEFECT sha256 ${have:0:16} != INSTALLED ${want:0:16}"; rc=1; fi
+hash_ok=1
+if [[ "$have" != "$want" ]]; then echo "waker-kubectl: DEFECT sha256 ${have:0:16} != INSTALLED ${want:0:16}; the binary is not run"; rc=1; hash_ok=0; fi
 age=$(( ( $(date -u +%s) - $(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$when" +%s 2>/dev/null || date -u -d "$when" +%s) ) / 86400 ))
 if (( age > MAX_AGE_DAYS )); then echo "waker-kubectl: DEFECT copy is $age days old (max $MAX_AGE_DAYS)"; rc=1; fi
 minor="${ver#v}"; minor="${minor%.*}"
-srv="$("$k" --context "$CTX" version -o json 2>/dev/null | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print(v["major"]+"."+v["minor"].rstrip("+"))' || true)"
+srv=""
+if (( hash_ok )); then srv="$("$k" --context "$CTX" version -o json 2>/dev/null | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print(v["major"]+"."+v["minor"].rstrip("+"))' || true)"; fi
 if [[ "$srv" =~ ^1\.[0-9]+$ ]]; then
   skew=$(( ${minor#1.} - ${srv#1.} )); (( skew < 0 )) && skew=$(( -skew ))
   if (( skew > 1 )); then echo "waker-kubectl: DEFECT kubectl $minor vs server $srv: skew $skew > 1"; rc=1; fi
-else
+elif (( hash_ok )); then
   echo "waker-kubectl: WARN server version not readable"; [[ $rc -eq 0 ]] && rc=2
 fi
-latest="$(curl -fsS -m 20 "$BASE/stable-$minor.txt" 2>/dev/null | tr -d '[:space:]' || true)"
+latest="$(curl -fsSL -m 20 "$BASE/stable-$minor.txt" 2>/dev/null | tr -d '[:space:]' || true)"
 if [[ "$latest" =~ ^v1\.[0-9]+\.[0-9]+$ ]]; then
-  if [[ "$latest" != "$ver" && "$(printf '%s\n%s\n' "$ver" "$latest" | sort -V | tail -1)" == "$latest" ]]; then
+  if python3 -c 'import sys; k=lambda v: tuple(int(x) for x in v[1:].split(".")); sys.exit(0 if k(sys.argv[2]) > k(sys.argv[1]) else 1)' "$ver" "$latest"; then
     echo "waker-kubectl: DEFECT newer patch of $minor exists: $latest (copy $ver)"; rc=1
   fi
 else

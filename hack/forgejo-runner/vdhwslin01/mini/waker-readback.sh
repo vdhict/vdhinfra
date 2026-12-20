@@ -4,9 +4,9 @@
 #   waker-readback.sh [<commit>]       run after `install-waker.sh <commit> --load`, or any time to re-check
 #
 # Checks (exit 1 on the first failure):
-#   1. launchd: the job is loaded, last exit code 0 once it has run (waits up to 3 minutes for the first run);
-#   2. a fresh waker log line (newer than this script's start) with a normal jobs query: no "query failed",
-#      no "SELF-CHECK FAILED";
+#   1. a fresh waker log line (newer than this script's start; waits up to 3 minutes for the first run) with a normal
+#      jobs query: no "query failed", no "SELF-CHECK FAILED";
+#   2. launchd: the job is loaded and its last exit code is 0 (read after that line);
 #   3. INSTALLED sha256 == sha256 of the installed waker; INSTALLED kubectl_sha256 == sha256 of the kubectl copy;
 #   4. the plist in LaunchAgents holds the pinned kubectl path and its sha256;
 #   5. `vdhwslin01-waker.py --queue-json` (pins from INSTALLED) answers {"ok": true, ...} through the pinned kubectl.
@@ -42,11 +42,9 @@ grep -q "<string>$ksha</string>" "$LA" || fail "plist does not hold the kubectl 
 grep -q "<string>$wsha</string>" "$LA" || fail "plist does not hold the waker sha256"
 echo "ok: plist holds the pinned kubectl path and both sha256 values"
 
-# 1. launchd state
-domain="gui/$(id -u)"
+# 2. a fresh waker log line (newer than the start of this readback) with a plain jobs query
+lepoch=0; last=""
 for _ in $(seq 1 "$WAIT"); do
-  printed="$(launchctl print "$domain/$LABEL" 2>/dev/null)" || fail "job $LABEL is not loaded"
-  # a fresh log line newer than the start of this readback
   last="$(tail -n 1 "$LOG" 2>/dev/null || true)"
   ts="${last%% *}"
   lepoch="$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null || echo 0)"
@@ -60,13 +58,17 @@ case "$last" in
   *) fail "fresh waker line has no box= result: ${last:0:140}";;
 esac
 echo "ok: fresh log line with a plain jobs query: ${last:21:100}"
+
+# 1. launchd state, read AFTER the fresh line so that last exit code belongs to that run
+domain="gui/$(id -u)"
+printed="$(launchctl print "$domain/$LABEL" 2>/dev/null)" || fail "job $LABEL is not loaded"
 state="$(printf '%s\n' "$printed" | sed -n 's/^[[:space:]]*state = //p' | head -1)"
 lexit="$(printf '%s\n' "$printed" | sed -n 's/^[[:space:]]*last exit code = //p' | head -1)"
 [[ "$lexit" == "0" ]] || fail "launchd last exit code is '$lexit' (state '$state')"
 echo "ok: launchd state '$state', last exit code 0"
 
 # 5. queue-json through the pinned kubectl
-out="$(/usr/bin/python3 -I "$DEST/vdhwslin01-waker.py" --queue-json 2>&1 | tail -1)"
+out="$(/usr/bin/python3 -I "$DEST/vdhwslin01-waker.py" --queue-json 2>&1 | tail -n 1 || true)"
 case "$out" in
   '{"ok": true'*) echo "ok: --queue-json answers ok (${out:0:90})";;
   *) fail "--queue-json did not answer ok: ${out:0:140}";;
