@@ -37,9 +37,9 @@ def reg(active=()):
     return {"keys": keys}
 
 
-DK = [  # flux-ro read key on cluster-wires, and a write key on a repo outside the registry
+DK = [  # flux-ro read key on cluster-wires, and a read key on a repo outside the registry
     {"deploy_key_id": 5, "public_key_id": 6, "repo_id": 1, "repo": "vdhict/cluster-wires", "mode": 1},
-    {"deploy_key_id": 9, "public_key_id": 40, "repo_id": 77, "repo": "vdhict/outside-repo", "mode": 2},
+    {"deploy_key_id": 9, "public_key_id": 40, "repo_id": 77, "repo": "vdhict/outside-repo", "mode": 1},
 ]
 
 
@@ -153,9 +153,15 @@ class K1Checks(unittest.TestCase):
         self.assertEqual(inv.inventory_findings(r, dk, RULES + base), [])
         bad = [dict(x, deploy_keys=True) if x["rule_id"] == 71 else x for x in base]
         self.assertEqual(checks(inv.inventory_findings(r, dk, RULES + bad)), [("K1c", "high")])
-        self.assertEqual(checks(inv.inventory_findings(reg(), dk, RULES + base)), [("K1c", "high")])
+        self.assertEqual(checks(inv.inventory_findings(reg(), dk, RULES + base)), [("K1c", "high"), ("K1e", "high")])
         extra = dk + [{"deploy_key_id": 8, "public_key_id": 51, "repo_id": 88, "repo": "vdhict/wire-repo", "mode": 2}]
         self.assertEqual(checks(inv.inventory_findings(r, extra, RULES + base)), [("K1a", "high")])
+
+    def test_k1e_write_key_outside_registry_is_high(self):
+        dk = DK + [{"deploy_key_id": 12, "public_key_id": 41, "repo_id": 78, "repo": "vdhict/stray", "mode": 2}]
+        self.assertEqual(checks(inv.inventory_findings(reg(), dk, RULES)), [("K1e", "high")])
+        r = reg(); r["wire_held"] = [{"repo": "VDHICT/stray", "deploy_key_id": 12, "allow_branches": ["main"]}]
+        self.assertEqual(inv.inventory_findings(r, dk, RULES), [])
 
     def test_k1c_malformed_wire_held_fails_loud_not_crash(self):
         for wb in (None, {"repo": "x"}, [{"repo": "VDHICT/w"}], [{"allow_branches": ["main"]}],

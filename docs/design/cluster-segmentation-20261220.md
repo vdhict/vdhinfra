@@ -101,7 +101,7 @@ listed health check. Rollback = revert the commit and `just main sync-ks`, targe
 | Step | Scope | Canary | Gate to next | Rollback trigger |
 |---|---|---|---|---|
 | S0 (ready now, read only) | Prometheus `hubble_drop_total` plus 7 days of `hubble observe` exports per unpoliced namespace into `docs/design/` data file; draft allow list | none needed | allow list per namespace reviewed by Argus once | n/a |
-| S1 | tools, aiops-selftest: CNP in audit (`policy-audit-mode` per endpoint annotation), 48 h, then enforce | the namespace itself (3 pods) | 0 unexpected drops in 48 h | any Hubble DROPPED to a legit peer |
+| S1 | tools, aiops-selftest: CNP in audit by the route fixed in section 9 condition 1 (not an annotation, none exists), 48 h, then enforce | the namespace itself (3 pods) | 0 unexpected drops in 48 h | any Hubble DROPPED to a legit peer |
 | S2 | media (5 pods) | one pod first by label, then all | Jellyfin playback and dispatcharr reachable | same |
 | S3 | home-automation non-host pods | zigbee2mqtt or mosquitto first; HA is never in the blast radius (host network) | HA 200, zigbee2mqtt online, MQTT messages flowing | HA entity unavailable > 2 min |
 | S4a | devtools (forge) | forge push test from the Mini | push and pull OK, CI runner reaches it | failed push |
@@ -111,3 +111,39 @@ listed health check. Rollback = revert the commit and `just main sync-ks`, targe
 | S6 | decision on host firewall policy and node VLAN | design only | Sander only if a fundamental change is proposed (named stop 6) | n/a |
 
 Earliest sensible start for S1: 2026-12-22 after 08:00, or 21-12 daytime if the Track F lock is free; S0 can start immediately.
+
+## 9. Conditions from the Argus review (GO WITH CONDITIONS, 2026-12-20)
+
+S0 and S1 to S3 may proceed. S4 and S5 start only with all six conditions below in force. Measured by Argus on the live cluster
+(read only): global policy-audit-mode off, host firewall off, hostNetwork pods home-automation 3, kube-system 22, rook-ceph 24,
+observability 6, 2 cluster-wide CNPs, 6 validating webhooks.
+
+1. **Audit mode.** The "policy-audit-mode endpoint annotation" named in section 8 does not exist; that claim is withdrawn. Audit is either
+   global (agent flag `policy-audit-mode`, touches the whole cluster) or per endpoint with `cilium-dbg endpoint config PolicyAuditMode=Enabled`,
+   which does not survive a pod restart. Pick one route per namespace and record it in the change line. Without working audit, "48 hours
+   zero drops" is an empty check: first prove on the canary (`tools`) that an audit verdict shows up in Hubble.
+2. **Allowlist entities.** Audit shows only what the existing policy blocks; a new default deny becomes a deny only on enforce. Every
+   allowlist therefore includes the entities `host`, `remote-node` and `kube-apiserver`, and never leans on pod IP or node IP (Talos
+   upgrades move hostNetwork and node entities).
+3. **Webhook ingress.** `external-secrets-webhook` (security), `cert-manager-webhook`, `cloudnative-pg` and `snapshot-controller` keep ingress
+   from `kube-apiserver`. S4b and S4c gain the test: apply an ExternalSecret and a Cluster change; both must go through.
+4. **DNS, API and Talos.** Every policy has an egress rule to kube-dns (port 53 UDP and TCP, plus the DNS-proxy rule when FQDN rules are used)
+   and to `kube-apiserver`. flux-system, cert-manager and kube-system stay outside this proposal. S4 and S5 never start inside a Talos
+   upgrade window, nor during the rolling node restarts (Postgres, minio and onepassword-connect change node then).
+5. **Secrets path.** `onepassword-connect` needs ingress from external-secrets and egress to the internet on 443; authelia and lldap need
+   ingress from the gateway in `network`. Allowlists only from S0 flows, and the egress of `security` is tested explicitly: ESO without
+   a route to Connect is a silent secrets outage.
+6. **S0 privacy.** Capture flow metadata only (namespace, pod labels, port, verdict); no L7, no payload, no DNS query content. Hubble L7
+   visibility and DNS names stay off. Raw exports are kept private (mode 600, outside this public repo); pod names and destination
+   FQDNs from family-ai, family and mypka are never stored in the repo. family-ai is not among the 14 and is not captured. Commit only
+   the summarised allowlist per unpoliced namespace.
+
+Rollback and order, additions:
+
+- **Snapshot first.** Before S4 and S5 take a snapshot or a VolSync run of the affected data (AGR-082), as the extra read-back.
+- **Emergency path.** A failed allowlist in `security` can block the Flux revert itself if the revert cannot get ESO-fed secrets. Keep a manual
+  route: `kubectl delete cnp <name> -n <ns>` (or delete all CNPs this change added), then revert the commit afterwards.
+- **Order.** Security before database. The forge (S4a) is the CI and Flux source, so the forge push test from the Mini is a hard gate
+  for S4a and stays a gate for every later step. S4a before S4b stays riskier than the reverse; decide at S4 with the push test in hand.
+- **Host firewall.** Node level is the uncovered layer (Ceph msgr2 encrypts; HA, ESPHome and music-assistant are LAN reachable). Accepted
+  for now as ar-026 in `ops/accepted_risks.yaml`; the design is a separate card (S6), first candidate Talos ingress firewall.

@@ -17,6 +17,7 @@ Checks:
   K1c every protection rule with whitelist_deploy_keys on is a registry (repo, allow_branches entry), or an entry of
       the registry section "wire_held" (repos whose write key lives with a cluster wire, not on the Mini; K1a, K1b and
       K1d do not apply to them, only this rule allow-list does).
+  K1e every write deploy key sits on a registry repo (keys or wire_held); anything else is high (chg-2026-12-20-058).
   K1d on each registry repo, a glob rule created at or after that repo's "**" rule is outranked by "**" (Forgejo
       15.0.9 orders globs by CreatedUnix, oldest first): high when it is stricter than "**", else medium.
       Remedy for humans: delete and re-create "**" after the new rule, then read back the order.
@@ -103,6 +104,13 @@ def key_findings(registry: dict, deploy_keys: list[dict]) -> list[dict]:
             out.append(_f("K1b", "high", e["repo"],
                           f"public_key_id {pk} of {e['repo']} is on {len(rows)} deploy_key row(s): {where}",
                           f"one key per repo (K7): revoke per {REVOKE_RUNBOOK}"))
+    known = set(_entries(registry)) | set(_wired(registry)[0])      # K1e: no write key on a repo the registry does not know
+    for d in sorted(deploy_keys, key=lambda d: int(d["deploy_key_id"])):
+        r = (d.get("repo") or "").lower()
+        if int(d["mode"]) >= WRITE_MODE and r and r not in known:
+            out.append(_f("K1e", "high", r, f"write deploy key {d['deploy_key_id']} on {r}, a repo outside deploy-keys.json "
+                          "(keys and wire_held)", f"register it in deploy-keys.json (wire_held when a job holds it) after review, "
+                          f"or revoke it per {REVOKE_RUNBOOK}"))
     return out
 
 
