@@ -178,6 +178,22 @@
         "main"
       ],
       "note": "Write key ~/.ssh/forge-vdh-calendar-push (deploy key 104, tsk-2026-12-20-503, made with create-deploy-key.py). Held here until the owner of that card moves it to keys with the push-script fields (then drop this entry). chg-2026-12-20-058."
+    },
+    {
+      "repo": "mypka/vault-backup",
+      "deploy_key_id": 15,
+      "allow_branches": [
+        "main"
+      ],
+      "note": "Write key of the Mini vault backup job (deploy key 15, vdhmini01 pka-vault-backup), used directly, not through forge-push. Registered as intended by chg-2026-12-20-058 (K1e, tsk-2026-12-20-802)."
+    },
+    {
+      "repo": "mypka/vikunja-intents",
+      "deploy_key_id": 4,
+      "allow_branches": [
+        "main"
+      ],
+      "note": "Write key of the cluster job vikunja-sync (deploy key 4), not on the Mini. Registered as intended by chg-2026-12-20-058 (K1e, tsk-2026-12-20-802)."
     }
   ],
   "identities": [
