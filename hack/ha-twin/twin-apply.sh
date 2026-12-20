@@ -9,6 +9,8 @@ REL=${1:?relative path under /config}; LOCAL=${2:?local file}
 rel_ok "$REL" || { echo "refused path (not on the allowlist): $REL" >&2; exit 2; }
 [ -f "$LOCAL" ] || { echo "no such file" >&2; exit 2; }
 seed_fresh || { echo "twin seed older than 24h or unknown: run seed-export.sh and seed-load.sh first" >&2; exit 2; }
+# A new seed generation has a new baseline: take it on the clean twin BEFORE the change goes in (never after).
+bash "$HERE/twin-check.sh" --baseline-only || { echo "twin is not healthy before the change: nothing applied" >&2; exit 2; }
 NEW=$(sha256sum "$LOCAL" | cut -d' ' -f1)
 BASE=$(live_hash "$REL") || { echo "live base hash unreadable: nothing applied" >&2; exit 2; }
 kubectl -n ha-twin exec -i deploy/ha-twin -- sh -c 'cat > "/config/$0.new" && mv "/config/$0.new" "/config/$0"' "$REL" < "$LOCAL"
@@ -17,7 +19,7 @@ kubectl -n ha-twin rollout status deploy/ha-twin --timeout=300s >/dev/null
 OUT=$(mktemp); trap 'rm -f "$OUT"' EXIT
 ok=0
 for i in $(seq 1 6); do if bash "$HERE/twin-check.sh" >"$OUT" 2>&1; then ok=1; break; fi; sleep 10; done
-tail -4 "$OUT"
+tail -12 "$OUT"
 [ "$ok" = 1 ] || { echo "TWIN FAIL: nothing stamped; live untouched"; exit 1; }
 mkdir -p ~/.ha-twin/pass; chmod 700 ~/.ha-twin/pass
 printf '{"rel":"%s","new_sha":"%s","base_live_sha":"%s","time":%s}\n' "$REL" "$NEW" "$BASE" "$(date +%s)" > ~/.ha-twin/pass/$NEW.json
