@@ -1,11 +1,14 @@
 """Offline tests for pqc_probe.py. Run: /usr/bin/python3 -I -m unittest discover -s hack/pqc-probe -p 'test_*.py'
 No network: run_cmd is replaced by a fake."""
+import contextlib
 import datetime
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pqc_probe as P  # noqa: E402
@@ -191,6 +194,79 @@ class Flow(unittest.TestCase):
                        "--token-file", self.tok, "--evidence-dir", self.ev] + list(extra),
                       now_utc=now, now_local=now)
 
+    def test_tls_requires_conclusive_measurements(self):
+        for expect, default in (("plain", TLS_PLAIN), ("classic-accepted", TLS_CLASSIC)):
+            for bad in ((-1, TLS_FAIL), (-2, ""), (1, "exec failed"), (2, TLS_PQ),
+                        (0, ""), (0, "Protocol: TLSv1.3")):
+                with self.subTest(expect=expect, bad=bad):
+                    with patch.object(P, "run_cmd", side_effect=[(0, ""), (0, default), bad]):
+                        result = P.probe_endpoint(dict(ROWS[0], expect=expect), {"openssl": True})
+                    self.assertEqual(result["verdict"], P.ERROR)
+            with patch.object(P, "run_cmd", side_effect=[(0, ""), (0, default), (1, TLS_FAIL)]):
+                result = P.probe_endpoint(dict(ROWS[0], expect=expect), {"openssl": True})
+            self.assertEqual(result["verdict"], P.PASS)
+
+    def test_ssh_forced_status(self):
+        row = dict(ROWS[1], expect="ssh-classic-accepted")
+        default = (255, SSH_CLASSIC + "Permission denied (publickey).")
+        for rc, text, expected in ((255, SSH_REFUSED, P.PASS), (-1, SSH_REFUSED, P.ERROR),
+                                   (-2, "", P.ERROR), (1, SSH_CLASSIC, P.ERROR),
+                                   (255, SSH_CLASSIC, P.ERROR), (0, "", P.ERROR)):
+            with self.subTest(rc=rc, text=text):
+                with patch.object(P, "run_cmd", side_effect=[(0, ""), default, (rc, text)]):
+                    result = P.probe_endpoint(row, {"ssh_mlkem": True})
+                self.assertEqual(result["verdict"], expected)
+
+    def test_ssh_banner_is_not_classical_kex(self):
+        banner = SSH_CLASSIC.splitlines()[0]
+        with patch.object(P, "run_cmd", side_effect=[(0, banner), (255, SSH_REFUSED)]):
+            default = P.probe_ssh("host", 22)
+            forced = P.probe_ssh("host", 22, forced=True)
+        self.assertEqual(P.judge_ssh("ssh-classic-accepted", default, forced)[0], P.ERROR)
+        self.assertEqual(P.judge_ssh("ssh-classic-accepted", forced, forced)[0], P.FAIL)
+
+    def test_only_confirmed_recoveries_resolve(self):
+        previous = {name: {"since": "earlier"} for name in ("a-tls", "b-ssh", "gone", "discovery")}
+        P.save_state(self.state, {"failing": previous})
+        base = fake_world()
+
+        def missing_openssl(cmd, *args, **kwargs):
+            if cmd[0] == P.OPENSSL:
+                return -2, ""
+            return base(cmd, *args, **kwargs)
+
+        with patch.object(P, "post_card", return_value=(True, "ok")) as post:
+            self.assertEqual(self.go(missing_openssl, ["--no-discovery"]), 1)
+        resolved = [a["labels"]["cause_scope"] for call in post.call_args_list
+                    for a in call.args[0]["alerts"] if a["status"] == "resolved"]
+        self.assertEqual(resolved, ["b-ssh"])
+        remaining = P.load_state(self.state)["failing"]
+        self.assertEqual(set(remaining), {"a-tls", "gone", "discovery", "tooling-openssl"})
+        for scope in ("a-tls", "gone", "discovery"):
+            self.assertEqual(remaining[scope], previous[scope])
+
+    def test_empty_inventory_refused_before_probing(self):
+        for contents in ("", "  # comment\n\n"):
+            with open(self.tsv, "w") as f:
+                f.write(contents)
+            sink = []
+            self.assertEqual(self.go(fake_world(sink=sink)), 2)
+            self.assertFalse(sink)
+            self.assertFalse(os.path.exists(self.state))
+
+    def test_discovery_requires_items_list(self):
+        base = fake_world()
+        for data in ({}, {"items": None}, {"items": {}}, {"items": ""}, []):
+            def malformed(cmd, *args, **kwargs):
+                if cmd[0] == P.KUBECTL:
+                    return 0, json.dumps(data)
+                return base(cmd, *args, **kwargs)
+
+            with self.subTest(data=data), patch.object(P, "run_cmd", malformed):
+                result = P.run_probe(ROWS)
+                self.assertEqual([d[0] for d in result["deviations"]], ["discovery"])
+        self.assertEqual(P.parse_lb_services('{"items": []}'), [])
+
     def test_all_pass_and_unclassified_is_warning(self):
         self.assertEqual(self.go(fake_world()), 0)
         files = os.listdir(self.ev)
@@ -266,6 +342,60 @@ class Flow(unittest.TestCase):
         self.assertFalse(os.path.exists(self.state))
         self.assertFalse([s for s in sink if os.path.basename(s[0][0]) == "curl"])
 
+    def test_quiet_boundary_limits_inflight_command(self):
+        start = datetime.datetime(2026, 12, 21, 22, 59, 59)
+        with patch.object(P.subprocess, "run", side_effect=P.subprocess.TimeoutExpired("nc", 1)) as run:
+            self.assertEqual(P.main(["--endpoints", self.tsv, "--state-file", self.state,
+                                     "--evidence-dir", self.ev], now_local=start), 3)
+        run.assert_called_once()
+        self.assertTrue(0 < run.call_args.kwargs["timeout"] <= 1)
+        self.assertFalse(os.path.exists(self.state))
+
+        elapsed = [0]
+        world = fake_world()
+
+        def cross_boundary(cmd, timeout, **kwargs):
+            if elapsed[0]:
+                self.fail("Command started during quiet hours")
+            if cmd[0] == P.SSH and cmd[1] == "-Q":
+                elapsed[0] = 1
+            return world(cmd, timeout, **kwargs)
+
+        with patch.object(P.time, "monotonic", side_effect=lambda: elapsed[0]), \
+                patch.object(P, "run_cmd", cross_boundary):
+            self.assertEqual(P.main(["--endpoints", self.tsv, "--no-discovery", "--dry-run"],
+                                    now_local=start), 3)
+
+    def test_evidence_not_published_on_flush_failure(self):
+        with patch.object(P.os, "fsync", side_effect=OSError), patch.object(P.os, "link") as link:
+            with self.assertRaises(OSError):
+                P.write_evidence(self.ev, "stamp", "incomplete")
+        link.assert_not_called()
+        self.assertEqual(os.listdir(self.ev), [])
+
+    def test_bad_state_preserved(self):
+        for data in ("{", '{"failing": []}', '{"failing": {"a-tls": null}}'):
+            with open(self.state, "w") as f:
+                f.write(data)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), patch.object(P, "post_card") as post:
+                self.assertEqual(self.go(fake_world(tls_pq=False)), 1)
+            post.assert_not_called()
+            self.assertIn("state load failed", output.getvalue())
+            with open(self.state) as f:
+                self.assertEqual(f.read(), data)
+
+    def test_failed_resolution_changes_final_verdict(self):
+        P.save_state(self.state, {"failing": {"a-tls": {"since": "earlier"}}})
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(self.go(fake_world(curl_rc=7, curl_code="000")), 1)
+        self.assertIn("VERDICT DEVIATION", output.getvalue())
+        with open(os.path.join(self.ev, os.listdir(self.ev)[0])) as f:
+            evidence = f.read()
+        self.assertIn("overall=DEVIATION", evidence)
+        self.assertIn("card endpoint failed", evidence)
+
     def test_evidence_write_once(self):
         p1 = P.write_evidence(self.ev, "20261221T1000Z", "one\n")
         p2 = P.write_evidence(self.ev, "20261221T1000Z", "two\n")
@@ -295,3 +425,12 @@ class Flow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NonTlsServerTest(unittest.TestCase):
+    def test_eof_and_reset_count_as_no_tls_not_error(self):
+        for out in ("error:0A000126:SSL routines::unexpected eof while reading", "write:errno=104", "write:errno=54"):
+            with patch.object(P, "checked_cmd", return_value=(1, "CONNECTED(00000003)\n" + out)):
+                r = P.probe_tls("h", 1, "-")
+            self.assertFalse(r["tls"])
+            self.assertNotIn("error", r)

@@ -34,3 +34,8 @@ studio-ssh	172.16.2.200	22	-	ssh-pq	Mac Studio sshd
 nas-ssh	172.16.2.246	22	-	ssh-classic-accepted	DSM OpenSSH 8.2, curve25519 only (measured)
 envoy-internal-http	172.16.2.241	80	-	plain	HTTP listener, redirect only (measured)
 envoy-external-http	172.16.2.243	80	-	plain	HTTP listener, redirect only (measured)
+postgres-lb	172.16.2.239	5432	-	plain	postgres LB, STARTTLS not detected by the probe (measured 2026-12-20)
+mosquitto	172.16.2.244	1883	-	plain	MQTT plain (measured 2026-12-20)
+music-assistant	172.16.2.238	8095	-	plain	music-assistant plain (measured 2026-12-20)
+plex	172.16.2.236	32400	-	classic-accepted	plex X25519 only (measured 2026-12-20)
+vector-api	172.16.2.235	8686	-	plain	vector API plain (measured 2026-12-20)

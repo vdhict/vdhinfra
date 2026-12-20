@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- chg-2026-12-03-004 item 6: weekly post-quantum probe of the home network (hack/pqc-probe/README.md).
      Mondays 10:00 local (daytime; the job itself also refuses 23:00 to 07:00). Deviation -> alert card + one silent push.
-     NOT installed by the repo: copy to ~/Library/LaunchAgents after the Argus review. -->
+     Deployed copy: ~/pka-pqc-probe (made by deploy-to-mini.sh from this directory), plist in ~/Library/LaunchAgents. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -10,9 +10,11 @@
   <array>
     <string>/usr/bin/python3</string>
     <string>-I</string>
-    <string>/Users/sheijden/Code/homelab-migration/vdhinfra/hack/pqc-probe/pqc_probe.py</string>
+    <string>/Users/sheijden/pka-pqc-probe/pqc_probe.py</string>
+    <string>--evidence-dir</string>
+    <string>/Users/sheijden/.local/state/pqc-probe/evidence</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/sheijden/Code/homelab-migration/vdhinfra</string>
+  <key>WorkingDirectory</key><string>/Users/sheijden/pka-pqc-probe</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key><string>/Users/sheijden</string>

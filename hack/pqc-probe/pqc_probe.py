@@ -9,10 +9,11 @@ expects, writes write-once evidence, and on a deviation opens a card (Alertmanag
 one low-priority team push. LAN probing shells out to openssl, nc and ssh (macOS local-network privacy allows those
 binaries, not Python sockets). See README.md.
 
-Exit codes: 0 all pass, 1 any deviation, 3 refused (quiet hours 23:00 to 07:00 local, unless --force), 2 usage error.
+Exit codes: 0 all pass, 1 any deviation, 3 refused (quiet hours 23:00 to 07:00 local, unless forced), 2 usage error.
 """
 import argparse
 import concurrent.futures
+import contextvars
 import datetime
 import hashlib
 import json
@@ -20,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 
 OPENSSL = "/opt/homebrew/bin/openssl"
 SSH = "/usr/bin/ssh"
@@ -41,10 +44,38 @@ DEFAULT_STATE = "~/.local/state/pqc-probe/state.json"
 EVIDENCE_REL = os.path.join("ops", "evidence", "pqc-probe")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+ERROR = "ERROR"
 PASS, FAIL, UNCLASSIFIED, BLIND = "PASS", "FAIL", "UNCLASSIFIED", "BLIND"
 
 
 # ---------------------------------------------------------------- process helper (patched in tests)
+
+class QuietHours(Exception):
+    pass
+
+
+_local_clock = contextvars.ContextVar("local_clock", default=None)
+
+
+def seconds_available():
+    clock = _local_clock.get()
+    if clock is None:
+        return None
+    now = clock()
+    if quiet_hours(now):
+        raise QuietHours
+    return (now.replace(hour=23, minute=0, second=0, microsecond=0) - now).total_seconds()
+
+
+def checked_cmd(cmd, timeout, **kwargs):
+    remaining = seconds_available()
+    limited = remaining is not None and remaining <= timeout
+    result = run_cmd(cmd, remaining if limited else timeout, **kwargs)
+    if limited and result[0] == -1:
+        raise QuietHours
+    seconds_available()
+    return result
+
 
 def run_cmd(cmd, timeout, input_text=None, merge_stderr=True):
     """Run a command, return (returncode, combined output). rc -1 = timeout, -2 = cannot start."""
@@ -64,15 +95,15 @@ def run_cmd(cmd, timeout, input_text=None, merge_stderr=True):
 
 def parse_tls(text):
     """Parse `openssl s_client` text -> {'tls': bool, 'group': str or None}."""
-    proto = re.search(r"^\s*Protocol\s*:\s*(\S+)", text, re.M)
+    proto = re.search(r"^\s*Protocol[ \t]*:[ \t]*(TLSv[0-9.]+)\b", text, re.M)
     cipher_none = re.search(r"Cipher is \(NONE\)|^\s*Cipher\s*:\s*(0000|\(NONE\))\s*$", text, re.M)
     tls = bool(proto) and not cipher_none
     group = None
-    m = re.search(r"Negotiated TLS1\.3 group:\s*(\S+)", text)
+    m = re.search(r"Negotiated TLS1\.3 group:[ \t]*([A-Za-z0-9_-]+)", text)
     if m:
         group = m.group(1)
     else:
-        m = re.search(r"(?:Peer|Server) Temp Key:\s*([A-Za-z0-9_\-]+)", text)
+        m = re.search(r"(?:Peer|Server) Temp Key:[ \t]*([A-Za-z0-9_\-]+)", text)
         if m:
             group = m.group(1)
     return {"tls": tls, "group": group if tls else None}
@@ -80,7 +111,7 @@ def parse_tls(text):
 
 def parse_ssh_kex(text):
     """Parse `ssh -vv` text -> negotiated kex algorithm, or None."""
-    m = re.search(r"kex: algorithm:\s*([^\s(]\S*)", text)  # "(no match)" on a failed negotiation is not a kex
+    m = re.search(r"kex: algorithm:[ \t]*([A-Za-z0-9][A-Za-z0-9_.@+-]*)[ \t]*$", text, re.M)  # "(no match)" on a failed negotiation is not a kex
     return m.group(1) if m else None
 
 
@@ -117,6 +148,8 @@ def load_endpoints(path):
                 raise ValueError("%s:%d: unknown expect %r" % (path, ln, expect))
             rows.append({"name": name, "host": host, "port": int(port), "sni": sni, "expect": expect,
                          "note": note, "kind": "ssh" if expect in SSH_EXPECTS else "tls"})
+    if not rows:
+        raise ValueError("no endpoints in %s" % path)
     names = [r["name"] for r in rows]
     if len(set(names)) != len(names):
         raise ValueError("duplicate endpoint names in %s" % path)
@@ -126,8 +159,14 @@ def load_endpoints(path):
 # ---------------------------------------------------------------- probes
 
 def tcp_open(host, port, timeout=3):
-    rc, _ = run_cmd([NC, "-z", "-G", str(timeout), "-w", str(timeout), host, str(port)], timeout + 3)
-    return rc == 0
+    rc, _ = checked_cmd([NC, "-z", "-G", str(timeout), "-w", str(timeout), host, str(port)], timeout + 3)
+    return rc == 0 if rc in (0, 1) else None
+
+
+def measurement_error(rc):
+    if rc == -1:
+        return "timeout"
+    return "command exit %s" % rc if rc else "incomplete output"
 
 
 def probe_tls(host, port, sni, groups=None, timeout=10):
@@ -136,8 +175,18 @@ def probe_tls(host, port, sni, groups=None, timeout=10):
         cmd += ["-servername", sni]
     if groups:
         cmd += ["-groups", groups]
-    rc, out = run_cmd(cmd, timeout, input_text="")
-    return parse_tls(out)
+    rc, out = checked_cmd(cmd, timeout, input_text="")
+    result = parse_tls(out)
+    result["rc"] = rc
+    if rc == 0 and result["tls"] and result["group"]:
+        if groups and result["group"] not in groups.split(":"):
+            result["error"] = "unexpected forced group"
+        return result
+    refused = re.search(r"wrong version number|alert handshake failure|alert protocol version|no shared cipher|unexpected eof while reading|errno=(?:104|54)|packet length too long|record layer failure", out, re.I)
+    if rc in (0, 1) and not result["tls"] and refused:
+        return result
+    result["error"] = measurement_error(rc)
+    return result
 
 
 def probe_ssh(host, port, forced=False, timeout=15):
@@ -147,14 +196,27 @@ def probe_ssh(host, port, forced=False, timeout=15):
     if forced:
         cmd += ["-o", "KexAlgorithms=" + SSH_FORCED]
     cmd += ["-vv", "probe@" + host, "true"]
-    rc, out = run_cmd(cmd, timeout)
-    return {"kex": parse_ssh_kex(out), "up": ssh_banner_seen(out)}
+    rc, out = checked_cmd(cmd, timeout)
+    kex = parse_ssh_kex(out)
+    result = {"rc": rc, "kex": kex, "up": ssh_banner_seen(out)}
+    # With authentication disabled, ssh normally exits 255 after key exchange.
+    if kex and (rc == 0 or (rc == 255 and "Permission denied" in out)):
+        if forced and kex != SSH_FORCED:
+            result["error"] = "unexpected forced algorithm"
+        return result
+    if not kex and rc in (0, 255) and "no matching key exchange method found" in out:
+        return result
+    result["error"] = measurement_error(rc)
+    return result
 
 
 def judge_tls(expect, tcp, d, q):
     """(verdict, observed) for a TLS row. d = default-offer result, q = ML-KEM-only result."""
     if not tcp:
         return FAIL, "tcp closed"
+    for label, probe in (("default", d), ("mlkem-only", q)):
+        if probe.get("error"):
+            return ERROR, label + ": " + probe["error"]
     dg = d["group"] if d["tls"] else None
     qg = q["group"] if q["tls"] else None
     obs = "default=%s mlkem-only=%s" % (dg or ("tls-no-group" if d["tls"] else "no-tls"),
@@ -176,6 +238,9 @@ def judge_tls(expect, tcp, d, q):
 
 def judge_ssh(expect, d, f):
     """(verdict, observed) for an SSH row. d = default kex run, f = forced mlkem run."""
+    for label, probe in (("default", d), ("forced", f)):
+        if probe.get("error"):
+            return ERROR, label + ": " + probe["error"]
     dk, fk = d["kex"], f["kex"]
     obs = "default=%s forced=%s" % (dk or ("no-kex" if d["up"] else "no-ssh"), fk or "refused")
     if expect == "ssh-pq":
@@ -183,7 +248,7 @@ def judge_ssh(expect, d, f):
     if expect == "ssh-classic-accepted":
         if dk in PQ_SSH or fk in PQ_SSH:
             return FAIL, obs + " (now PQ)"
-        if not d["up"]:
+        if not d["up"] or not dk:
             return FAIL, obs + " (ssh gone)"
         return PASS, obs
     return FAIL, "unknown expect " + expect
@@ -193,10 +258,12 @@ def probe_endpoint(row, tooling):
     base = {"name": row["name"], "hostport": "%s:%d" % (row["host"], row["port"]), "kind": row["kind"],
             "expect": row["expect"]}
     if row["kind"] == "tls" and not tooling["openssl"]:
-        return dict(base, observed="openssl >= 3.5 missing (tooling)", verdict=FAIL)
+        return dict(base, observed="openssl >= 3.5 missing (tooling)", verdict=ERROR)
     if row["kind"] == "ssh" and not tooling["ssh_mlkem"]:
-        return dict(base, observed="local ssh lacks %s (tooling)" % SSH_FORCED, verdict=FAIL)
+        return dict(base, observed="local ssh lacks %s (tooling)" % SSH_FORCED, verdict=ERROR)
     tcp = tcp_open(row["host"], row["port"])
+    if tcp is None:
+        return dict(base, observed="tcp check failed", verdict=ERROR)
     if row["kind"] == "tls":
         if not tcp:
             v, o = judge_tls(row["expect"], False, None, None)
@@ -215,9 +282,9 @@ def probe_endpoint(row, tooling):
 
 
 def check_tooling():
-    rc, out = run_cmd([OPENSSL, "version"], 5)
+    rc, out = checked_cmd([OPENSSL, "version"], 5)
     ok = rc == 0 and openssl_ok(out)
-    rc2, out2 = run_cmd([SSH, "-Q", "kex"], 5)
+    rc2, out2 = checked_cmd([SSH, "-Q", "kex"], 5)
     return {"openssl": ok, "openssl_text": out.strip().splitlines()[0] if out.strip() else "missing",
             "ssh_mlkem": rc2 == 0 and SSH_FORCED in out2.split()}
 
@@ -228,7 +295,9 @@ def parse_lb_services(kubectl_json):
     """kubectl `get svc -A -o json` text -> list of (ip, port, proto, 'ns/name')."""
     data = json.loads(kubectl_json)
     found = []
-    for it in data.get("items", []):
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        raise ValueError("expected a service list")
+    for it in data["items"]:
         spec = it.get("spec", {})
         if spec.get("type") != "LoadBalancer":
             continue
@@ -255,7 +324,7 @@ def is_covered(ip, port, rows):
 
 def discover(rows):
     """Return (list of UNCLASSIFIED result dicts, error text or None)."""
-    rc, out = run_cmd([KUBECTL, "get", "svc", "-A", "-o", "json"], 30, merge_stderr=False)
+    rc, out = checked_cmd([KUBECTL, "get", "svc", "-A", "-o", "json"], 30, merge_stderr=False)
     if rc != 0:
         return [], "kubectl rc=%s" % rc
     try:
@@ -277,12 +346,19 @@ def measure_unclassified(item):
             "verdict": UNCLASSIFIED}
     if proto != "TCP":
         return dict(base, observed="%s not probed" % proto)
-    if not tcp_open(ip, port):
+    tcp = tcp_open(ip, port)
+    if tcp is None:
+        return dict(base, observed="tcp check failed", verdict=ERROR)
+    if not tcp:
         return dict(base, observed="tcp closed")
     if port == 22:
         d = probe_ssh(ip, port)
+        if d.get("error"):
+            return dict(base, kind="ssh", observed=d["error"], verdict=ERROR)
         return dict(base, kind="ssh", observed="ssh kex=%s" % (d["kex"] or "none"))
     d = probe_tls(ip, port, "-")
+    if d.get("error"):
+        return dict(base, kind="tls", observed=d["error"], verdict=ERROR)
     if d["tls"]:
         return dict(base, kind="tls", observed="tls group=%s" % (d["group"] or "none"))
     return dict(base, kind="tcp", observed="tcp open, no tls")
@@ -339,21 +415,20 @@ def post_card(payload, url, token_file):
     cfg = ('url = "%s"\nrequest = "POST"\nheader = "Content-Type: application/json"\n'
            'header = "Authorization: Bearer %s"\ndata-binary = "@-"\n' % (url, token.replace("\\", "\\\\").replace('"', '\\"')))
     # curl reads the config from stdin, so the body cannot also be stdin: write it to a private temp file.
-    import tempfile
     fd, tmp = tempfile.mkstemp(prefix="pqc-probe-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f)
         os.chmod(tmp, 0o600)
         cfg = cfg.replace('data-binary = "@-"', 'data-binary = "@%s"' % tmp)
-        rc, out = run_cmd([CURL, "-sS", "-K", "-", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10"],
+        rc, out = checked_cmd([CURL, "-sS", "-K", "-", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10"],
                           15, input_text=cfg)
     finally:
         try:
             os.unlink(tmp)
         except OSError:
             pass
-    code = out.strip()[-3:]
+    code = out.strip() if re.fullmatch(r"[0-9]{3}", out.strip()) else "unknown"
     if rc == 0 and code == "200":
         return True, "http 200"
     reason = "curl exit %s" % rc if rc != 0 else "http %s" % code
@@ -364,9 +439,12 @@ def load_state(path):
     try:
         with open(os.path.expanduser(path), encoding="utf-8") as f:
             d = json.load(f)
-        return d if isinstance(d, dict) and isinstance(d.get("failing"), dict) else {"failing": {}}
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {"failing": {}}
+    if (not isinstance(d, dict) or not isinstance(d.get("failing"), dict)
+            or any(not isinstance(entry, dict) for entry in d["failing"].values())):
+        raise ValueError("invalid card state")
+    return d
 
 
 def save_state(path, state):
@@ -403,17 +481,20 @@ def evidence_text(results, stamp, overall, notes):
 
 def write_evidence(dirpath, stamp, text):
     os.makedirs(dirpath, exist_ok=True)
-    n = 0
-    while True:
-        name = "%s%s.txt" % (stamp, "" if n == 0 else "-%d" % (n + 1))
-        try:
-            fd = os.open(os.path.join(dirpath, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-            break
-        except FileExistsError:
-            n += 1
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dirpath) as f:
         f.write(text)
-    return os.path.join(dirpath, name)
+        f.flush()
+        os.fsync(f.fileno())
+        os.fchmod(f.fileno(), 0o644)
+        n = 1
+        while True:
+            name = "%s%s.txt" % (stamp, "" if n == 1 else "-%d" % n)
+            path = os.path.join(dirpath, name)
+            try:
+                os.link(f.name, path)
+                return path
+            except FileExistsError:
+                n += 1
 
 
 def quiet_hours(now_local):
@@ -424,20 +505,25 @@ def quiet_hours(now_local):
 
 def run_probe(rows, discovery=True):
     """Returns dict: verdict (PASS/DEVIATION/BLIND), results, deviations [(scope, text, cardable)], notes."""
-    out = {"results": [], "deviations": [], "notes": [], "blind": False}
+    passed = set()
+    out = {"passed": passed, "results": [], "deviations": [], "notes": [], "blind": False}
     if not tcp_open(*CONTROL):
         out["blind"] = True
         out["deviations"].append(("control", "probe blind: control port %s:%d is closed" % CONTROL, False))
         return out
     tooling = check_tooling()
     out["notes"].append("tooling: " + tooling["openssl_text"])
-    if not tooling["openssl"]:
+    if tooling["openssl"]:
+        passed.add("tooling-openssl")
+    else:
         out["deviations"].append(("tooling-openssl", "openssl 3.5 or newer missing at %s" % OPENSSL, True))
-    if not tooling["ssh_mlkem"] and any(r["kind"] == "ssh" for r in rows):
+    if tooling["ssh_mlkem"]:
+        passed.add("tooling-ssh")
+    elif any(r["kind"] == "ssh" for r in rows):
         out["deviations"].append(("tooling-ssh", "local ssh lacks %s" % SSH_FORCED, True))
     unclassified = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_THREADS) as ex:
-        futs = [ex.submit(probe_endpoint, r, tooling) for r in rows]
+        futs = [ex.submit(contextvars.copy_context().run, probe_endpoint, r, tooling) for r in rows]
         disc_todo = None
         if discovery:
             disc_todo, err = discover(rows)
@@ -445,15 +531,18 @@ def run_probe(rows, discovery=True):
                 out["deviations"].append(("discovery", "discovery unavailable (%s)" % err, True))
                 out["notes"].append("discovery unavailable")
             else:
-                unclassified = [ex.submit(measure_unclassified, it) for it in disc_todo]
+                passed.add("discovery")
+                unclassified = [ex.submit(contextvars.copy_context().run, measure_unclassified, it) for it in disc_todo]
         else:
             out["notes"].append("discovery skipped by option")
         out["results"] = [f.result() for f in futs]
         out["results"] += [f.result() for f in unclassified]
-    tooling_scopes = {d[0] for d in out["deviations"]}
     for r in out["results"]:
-        if r["verdict"] == FAIL and not r["observed"].endswith("(tooling)"):
-            out["deviations"].append((r["name"], "%s %s: %s" % (r["name"], r["hostport"], r["observed"]), True))
+        if r["verdict"] == PASS:
+            passed.add(r["name"])
+        elif r["verdict"] in (FAIL, ERROR) and not r["observed"].endswith("(tooling)"):
+            out["deviations"].append((r["name"], "%s %s: %s" % (r["name"], r["hostport"], r["observed"]),
+                                      r["expect"] != "unclassified"))
     return out
 
 
@@ -461,8 +550,8 @@ def send_push(summary, log):
     if not os.path.exists(PKA_ALERT):
         log("push skipped: %s not found" % PKA_ALERT)
         return
-    rc, _ = run_cmd([PKA_ALERT, "--info", "pqc-probe", "PQ probe deviation", clean_text(summary)[:300]], 30)
-    log("push sent (--info, no sound) rc=%s" % rc)
+    rc, _ = checked_cmd([PKA_ALERT, "--info", "pqc-probe", "PQ probe deviation", clean_text(summary)[:300]], 30)
+    log("push sent (info, no sound) rc=%s" % rc)
 
 
 def main(argv=None, now_utc=None, now_local=None):
@@ -478,11 +567,22 @@ def main(argv=None, now_utc=None, now_local=None):
     ap.add_argument("--no-push", action="store_true", help="never call pka-alert (tests)")
     a = ap.parse_args(argv)
 
-    now_local = now_local or datetime.datetime.now()
-    now_utc = now_utc or datetime.datetime.utcnow()
-    if quiet_hours(now_local) and not a.force:
-        print("pqc-probe: refusing to run between 23:00 and 07:00 (AGR-074); use --force to override")
+    clock = datetime.datetime.now
+    if now_local is not None:
+        start = time.monotonic()
+        clock = lambda: now_local + datetime.timedelta(seconds=time.monotonic() - start)
+    token = _local_clock.set(None if a.force else clock)
+    try:
+        seconds_available()
+        return execute(a, now_utc or datetime.datetime.utcnow())
+    except QuietHours:
+        print("pqc-probe: refusing to run between 23:00 and 07:00 (AGR-074). Force option required to override")
         return 3
+    finally:
+        _local_clock.reset(token)
+
+
+def execute(a, now_utc):
     try:
         rows = load_endpoints(a.endpoints)
     except (OSError, ValueError) as e:
@@ -496,6 +596,45 @@ def main(argv=None, now_utc=None, now_local=None):
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     devs = res["deviations"]
+    extra = []
+    state = None
+    if not a.dry_run and not res["blind"]:
+        try:
+            state = load_state(a.state_file)
+        except (OSError, ValueError) as err:
+            extra.append("card state load failed: %s" % type(err).__name__)
+    if state is not None:
+        prev = set(state["failing"])
+        cardable = {d[0]: d[1] for d in devs if d[2]}
+        firing = []
+        by_name = {r["name"]: r for r in res["results"]}
+        for scope, text in sorted(cardable.items()):
+            r = by_name.get(scope) or {"name": scope, "hostport": "-", "kind": "-", "expect": "-", "observed": text}
+            firing.append(regression_alert(r, now_iso))
+        new_state = state["failing"].copy()
+        if firing:
+            ok, why = post_card(build_payload(firing, "firing"), a.card_url, a.token_file)
+            log("card firing post (%d alert%s): %s" % (len(firing), "" if len(firing) == 1 else "s", why))
+            if not ok:
+                extra.append("card endpoint failed: %s" % why)
+            for s in cardable:
+                new_state[s] = {"since": state["failing"].get(s, {}).get("since", now_iso)}
+        recovered = sorted((prev & res["passed"]) - set(cardable))
+        if recovered and firing:
+            # Keep newly fired scopes if quiet hours interrupt resolution.
+            save_state(a.state_file, {"failing": new_state, "updated": now_iso})
+        if recovered:
+            ok, why = post_card(build_payload([resolved_alert(s, now_iso) for s in recovered], "resolved"),
+                                a.card_url, a.token_file)
+            log("card resolved post (%d): %s" % (len(recovered), why))
+            if not ok:
+                extra.append("card endpoint failed: %s" % why)
+            else:
+                for s in recovered:
+                    del new_state[s]
+        save_state(a.state_file, {"failing": new_state, "updated": now_iso})
+    if extra:
+        devs = devs + [("card", e, False) for e in extra]
     overall = BLIND if res["blind"] else ("DEVIATION" if devs else PASS)
 
     if res["blind"]:
@@ -516,42 +655,7 @@ def main(argv=None, now_utc=None, now_local=None):
         path = write_evidence(ev_dir, stamp, evidence_text(res["results"], stamp, overall, notes))
         log("evidence written: %s" % path)
 
-    if a.dry_run:
-        return 1 if devs else 0
-
-    # card handling (not on BLIND: one notice only, state untouched)
-    extra = []
-    if not res["blind"]:
-        state = load_state(a.state_file)
-        prev = set(state["failing"])
-        cardable = {d[0]: d[1] for d in devs if d[2]}
-        firing = []
-        by_name = {r["name"]: r for r in res["results"]}
-        for scope, text in sorted(cardable.items()):
-            r = by_name.get(scope) or {"name": scope, "hostport": "-", "kind": "-", "expect": "-", "observed": text}
-            firing.append(regression_alert(r, now_iso))
-        new_state = {}
-        if firing:
-            ok, why = post_card(build_payload(firing, "firing"), a.card_url, a.token_file)
-            log("card firing post (%d alert%s): %s" % (len(firing), "" if len(firing) == 1 else "s", why))
-            if not ok:
-                extra.append("card endpoint failed: %s" % why)
-            for s in cardable:
-                new_state[s] = {"since": state["failing"].get(s, {}).get("since", now_iso)}
-        recovered = sorted(prev - set(cardable))
-        if recovered:
-            ok, why = post_card(build_payload([resolved_alert(s, now_iso) for s in recovered], "resolved"),
-                                a.card_url, a.token_file)
-            log("card resolved post (%d): %s" % (len(recovered), why))
-            if not ok:
-                extra.append("card endpoint failed: %s" % why)
-                for s in recovered:
-                    new_state[s] = state["failing"][s]
-        save_state(a.state_file, {"failing": new_state, "updated": now_iso})
-    if extra:
-        devs = devs + [("card", e, False) for e in extra]
-        print("  deviation: " + "; ".join(extra))
-    if devs and not a.no_push:
+    if devs and not a.dry_run and not a.no_push:
         send_push("; ".join(d[1] for d in devs), log)
     return 1 if devs else 0
 
