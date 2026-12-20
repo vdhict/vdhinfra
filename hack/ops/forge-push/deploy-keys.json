@@ -149,6 +149,7 @@
   "wire_held": [
     {
       "repo": "VDHICT/cluster-wires-exchange",
+      "deploy_key_id": 6,
       "allow_branches": ["main"],
       "note": "Write key held by the cluster wire (deploy_key 6), not on the Mini; protection rule on main allows deploy keys by design (chg-2026-12-08-006 F7-1). Only the K1c rule allow-list applies (inc-2026-12-20-002)."
     }

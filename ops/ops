@@ -187,7 +187,7 @@ def _lint_load():
 POSTURE_CHECKS = frozenset({
     "gitleaks", "admin_rbac", "exposed_services", "certs", "ha_tokens", "cursus_gast_access",
     "teamregie_authelia_rules", "teamregie_forged_header", "pin_guard_live", "pin_guard_ci",
-    "forge_push_audit", "forge_inventory", "strip_session_policy",
+    "forge_push_audit", "forge_inventory", "strip_session_policy", "gezin_authelia_rules",
 })
 POSTURE_SEVERITIES = frozenset({"critical", "high", "medium", "low", "info"})
 POSTURE_ACTOR = "security-engineer"

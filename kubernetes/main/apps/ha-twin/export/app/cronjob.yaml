@@ -1,0 +1,94 @@
+---
+# Nightly sanitised seed of the live HA config for the twin (step C1).
+# Pod = three sequential containers over one emptyDir; each holds only its own key:
+#   restore  restic read key + password   (volsync/home-assistant, list+get only)
+#   seed     no credentials               (tar + sanitize.py, fail closed)
+#   upload   seed writer key              (PutObject on ha-twin-seed/* only)
+# Live HA is never contacted: the source is the hourly VolSync snapshot in MinIO.
+# Not built yet: the states container (CNPG role ha_twin_ro), no consumer for it.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ha-twin-export
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ha-twin-export
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 568
+            runAsGroup: 568
+            fsGroup: 568
+            seccompProfile: {type: RuntimeDefault}
+          volumes:
+            - name: scripts
+              configMap: {name: ha-twin-export-scripts, defaultMode: 0555}
+            - name: work
+              emptyDir: {sizeLimit: 3Gi}
+            - name: tmp
+              emptyDir: {sizeLimit: 256Mi}
+          initContainers:
+            - name: restore
+              image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+              command: ["/bin/bash", "/scripts/restore.sh"]
+              env:
+                - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+                - {name: RO_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ha-twin-export, key: RO_ACCESS_KEY}}}
+                - {name: RO_SECRET_KEY, valueFrom: {secretKeyRef: {name: ha-twin-export, key: RO_SECRET_KEY}}}
+                - {name: RESTIC_PASSWORD, valueFrom: {secretKeyRef: {name: ha-twin-export, key: RESTIC_PASSWORD}}}
+              volumeMounts: &mounts
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+              securityContext: &csc
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi}
+            - name: seed
+              # no key; the volsync image carries python 3.9 (stdlib is all sanitize.py needs) and tar,
+              # and avoids a second Home Assistant image occurrence for Renovate
+              image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+              command: ["/bin/bash", "/scripts/seed.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+              volumeMounts: *mounts
+              securityContext: *csc
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi}
+          containers:
+            - name: upload
+              image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+              command: ["/bin/bash", "/scripts/upload.sh"]
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+                - {name: W_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ha-twin-export, key: W_ACCESS_KEY}}}
+                - {name: W_SECRET_KEY, valueFrom: {secretKeyRef: {name: ha-twin-export, key: W_SECRET_KEY}}}
+              volumeMounts: *mounts
+              securityContext: *csc
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
