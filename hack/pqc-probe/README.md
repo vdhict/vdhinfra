@@ -68,3 +68,7 @@ Load the job (Argus review first, AGR-109): copy the plist to `~/Library/LaunchA
 ## Deployment (Mini)
 
 The repo is the source. deploy-to-mini.sh (run on the Mini) copies pqc_probe.py and endpoints.tsv to ~/pka-pqc-probe, runs the tests, and loads the LaunchAgent (Mondays 10:00). Evidence goes to ~/.local/state/pqc-probe/evidence (not into the repo), cards via the alert-cards endpoint, state in ~/.local/state/pqc-probe/state.json. Log: ~/Library/Logs/pka-pqc-probe.log.
+
+## Cluster-inside companion
+
+The probe sees the LAN edge only. Inside the cluster (Cilium IPsec, Ceph msgr2, Envoy to hostNetwork backends) use hack/ops/pqc-residual-check.sh (read-only, tests in hack/ops/test-pqc-residual-check.sh). Not scheduled yet. See docs/design/pqc-residual-gaps-20261221.md.
