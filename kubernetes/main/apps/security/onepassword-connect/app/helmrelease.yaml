@@ -33,7 +33,7 @@ spec:
           api:
             image:
               repository: docker.io/1password/connect-api
-              tag: 1.8.2@sha256:e915c0c843972f02b0e7e2de502bda8bd4a092288b3f1866098a857bd715a281
+              tag: 1.8.5@sha256:9b653c5e6dc66e7cf61f247a27044b8bb2abecc7a55911eb32916d4fbfb3be12
             env:
               OP_BUS_PEERS: localhost:11221
               OP_BUS_PORT: "11220"
@@ -103,7 +103,7 @@ spec:
           sync:
             image:
               repository: docker.io/1password/connect-sync
-              tag: 1.8.4@sha256:ca34850f2a20ca302e688a9347cdb696f29ce3bfc011d2554eff338e315c9089
+              tag: 1.8.5@sha256:3e4210b2fd11871782d4aaf9c46c132787c97456f2c857986b38dd0465527020
             env:
               OP_BUS_PEERS: localhost:11220
               OP_BUS_PORT: "11221"
