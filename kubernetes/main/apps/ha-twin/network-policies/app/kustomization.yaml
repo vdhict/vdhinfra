@@ -8,7 +8,7 @@
 #                 out: nothing (not even DNS)
 #   ha-twin       in:  ha-twin pods + host identity, TCP 8123
 #                 out: DNS (*.ha-twin.svc + minio.storage.svc only),
-#                      twin mosquitto 1883, MinIO pod 9000
+#                      twin mosquitto 1883 (no MinIO: Argus V1)
 # Never: live HA, home-automation, the LAN, the nodes, the API server or
 # the internet.
 apiVersion: kustomize.config.k8s.io/v1beta1
