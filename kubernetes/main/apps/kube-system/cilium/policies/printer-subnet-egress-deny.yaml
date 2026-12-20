@@ -21,9 +21,11 @@
 #     node processes on every node: cilium-config enable-host-firewall=false,
 #     so no CCNP ever selects them. They keep reaching the printer through
 #     the UniFi node-IP allow.
-#   * mypka: print3d is NOT denied here, but the mypka tenant egress boundary
-#     (apps/mypka/boundary, toCIDRSet 172.16.0.0/12) still denies it; that
-#     boundary needs its own carve-out when print3d is deployed.
+#   * mypka: print3d is NOT denied here. The mypka tenant egress boundary
+#     (apps/mypka/boundary, toCIDRSet 172.16.0.0/12) carries the carve-out
+#     `except: [172.16.7.10/32]` since chg-2026-12-20-020, so the pods labelled
+#     print3d can reach the printer once the tenant CNP print3d-printer-egress
+#     allows it; every other mypka pod is denied by rule 2 below.
 #   * The tenant sets its own pod labels, so ANY mypka pod labelled
 #     app.kubernetes.io/name=print3d is exempt from this policy.
 #

@@ -93,7 +93,12 @@ spec:
     #    NAS, the Mac Studio, CGNAT and link-local.
     - toCIDRSet:
         - cidr: 10.0.0.0/8
+        # print3d carve-out (chg-2026-12-20-020, tsk-2026-10-30-010, Heph): the printer 172.16.7.10 alone is outside this
+        # deny. It is still denied to every mypka pod without app.kubernetes.io/name=print3d by the clusterwide policy
+        # printer-subnet-egress-deny (kube-system/cilium/policies), and only the tenant CNP print3d-printer-egress allows
+        # it (TCP 80 and 7125), on top of the namespace default-deny. Rollback: delete the except line.
         - cidr: 172.16.0.0/12
+          except: [172.16.7.10/32]
         - cidr: 192.168.0.0/16
         - cidr: 100.64.0.0/10
         - cidr: 169.254.0.0/16
