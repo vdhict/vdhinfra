@@ -9,6 +9,8 @@ labels:
       app.kubernetes.io/instance: hermes-profiel-2
     includeSelectors: true
     includeTemplates: true
+components:
+  - ../components/start-robust   # tsk-2026-12-20-993, after canary on profiel-4 and test
 resources:
   - ../base
   - ./externalsecret.yaml
