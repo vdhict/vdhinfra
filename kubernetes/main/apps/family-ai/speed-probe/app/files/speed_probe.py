@@ -67,7 +67,8 @@ for i in range(3):
     if first is not None and first > FIRST_WARN_S:
         print("let-op eerste teken boven", FIRST_WARN_S, "s bij chat", i + 1)
 
-png = open("/scripts/proef.png", "rb").read()
+import base64
+png = base64.b64decode(open("/scripts/proef.b64").read())
 req = urllib.request.Request("https://bijlagen.bluejungle.net/transcribe", data=png, method="POST",
                              headers={"Authorization": "Bearer " + tok, "Content-Type": "image/png"})
 t = time.time()
