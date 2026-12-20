@@ -1,0 +1,59 @@
+---
+# Disk check after the Silo run (the mc image has no grep; bash globbing only).
+# Clear marker expected in plain/, never in enc/ (old SSE objects and the one written by Silo).
+# Read: kubectl -n minio-canary logs job/canary-disk
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: canary-disk
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: canary-disk
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: canary-data}
+      containers:
+        - name: disk
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command:
+            - /bin/bash
+            - -c
+            - |
+              shopt -s globstar nullglob dotglob
+              for b in plain enc; do
+                for pat in plain enc new plainnew; do
+                  n=0; t=0
+                  for f in /data/$b/**/*; do
+                    [ -f "$f" ] || continue
+                    t=$((t+1))
+                    c=$(<"$f")
+                    [[ "$c" == *"CANARY-PLAINTEXT-MARKER-$pat"* ]] && n=$((n+1))
+                  done
+                  echo "CANARY-DISK bucket=$b marker=$pat files-with-clear-marker=$n of $t files"
+                done
+              done
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
