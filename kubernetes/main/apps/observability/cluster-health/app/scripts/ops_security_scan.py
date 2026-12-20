@@ -1106,8 +1106,12 @@ def reconcile_forge_pushes(events: list[dict], l4: list[dict], registry: dict, s
             continue
         if s["status"] != 200:
             continue
+        # a hook belongs to the latest receive-pack session on the repo that precedes it: stop at the next
+        # serv receive-pack session of this key on this repo (a dry run seconds before the real push must not claim its hooks)
+        nxt = next((e["ts"] for e in events[i + 1:] if e["kind"] == "serv" and e["verb"] == "git-receive-pack"
+                    and e["repo"] == own and e["key_id"] == s["key_id"] and e["ts"] >= s["ts"]), None)
         hooks = [h for h in events[i + 1:] if h["kind"] in ("pre", "post") and h["repo"] == own
-                 and 0 <= h["ts"] - s["ts"] <= SESSION_S]
+                 and 0 <= h["ts"] - s["ts"] <= SESSION_S and (nxt is None or h["ts"] < nxt)]
         pre = next((h for h in hooks if h["kind"] == "pre"), None)
         post = next((h for h in hooks if h["kind"] == "post"), None)
         when = dt.datetime.fromtimestamp(s["ts"], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

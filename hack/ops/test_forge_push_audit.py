@@ -59,6 +59,18 @@ class ForgePushAudit(unittest.TestCase):
                          ("serv", 31, "vdhict/cluster-wires", 2, 200))
         self.assertEqual((ev[1]["kind"], ev[1]["repo"]), ("post", "vdhict/cluster-wires"))
 
+    def test_dry_run_then_real_push_with_l4_is_clean(self):
+        # deploy-key push script: dry run (receive-pack, no hooks) seconds before the real push
+        entries = [serv(0, 31, "VDHICT/cluster-wires"), serv(15, 31, "VDHICT/cluster-wires"),
+                   hook(16, "pre", "VDHICT/cluster-wires"), hook(17, "post", "VDHICT/cluster-wires")]
+        self.assertEqual(sev(audit(entries, [l4(16)]), "high"), [])
+        self.assertEqual(sev(audit(entries, [l4(16)]), "medium"), [])
+
+    def test_dry_run_then_real_push_without_l4_is_one_high(self):
+        entries = [serv(0, 31, "VDHICT/cluster-wires"), serv(15, 31, "VDHICT/cluster-wires"),
+                   hook(16, "pre", "VDHICT/cluster-wires"), hook(17, "post", "VDHICT/cluster-wires")]
+        self.assertEqual(len(sev(audit(entries), "high")), 1)
+
     def test_push_with_l4_line_is_clean(self):
         f = audit([serv(0, 31, "VDHICT/cluster-wires"), hook(1, "pre", "VDHICT/cluster-wires"),
                    hook(2, "post", "VDHICT/cluster-wires")], [l4(30)])
