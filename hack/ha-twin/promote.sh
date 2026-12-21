@@ -40,8 +40,14 @@ sys.exit(0 if v(sys.argv[2]) > v(sys.argv[1]) else 1)
 PY
 
 # gate 2: the twin runs it
-RUN=$(kubectl -n ha-twin get deploy ha-twin -o jsonpath='{.spec.template.spec.containers[0].image} {.status.readyReplicas}' 2>/dev/null) || no "twin Deployment unreadable"
-case "$RUN" in *":$TWIN_PIN "[1-9]*) ;; *) no "the twin does not run $TV yet (running: ${RUN%% *}); wait for Flux";; esac
+# One object, one read: image, ready, updated and total replicas, generation and observed generation. The image counts
+# only when that same revision is fully rolled out (a rollout in progress has the new image in the spec and the old
+# pods ready).
+RUN=$(kubectl -n ha-twin get deploy ha-twin -o jsonpath='{.spec.template.spec.containers[0].image}|{.status.readyReplicas}|{.status.updatedReplicas}|{.status.replicas}|{.metadata.generation}|{.status.observedGeneration}' 2>/dev/null) || no "twin Deployment unreadable"
+IFS='|' read -r R_IMG R_READY R_UPD R_REPL R_GEN R_OBS <<<"$RUN"
+case "$R_IMG" in *":$TWIN_PIN") ;; *) no "the twin does not run $TV yet (running: ${R_IMG:-unknown}); wait for Flux";; esac
+[[ $R_READY =~ ^[1-9][0-9]*$ ]] && [ "$R_READY" = "$R_UPD" ] && [ "$R_READY" = "$R_REPL" ] && [ -n "$R_GEN" ] && [ "$R_GEN" = "$R_OBS" ] \
+  || no "the twin runs $TV but that revision is not fully rolled out and ready (ready=${R_READY:-0} updated=${R_UPD:-0} replicas=${R_REPL:-0})"
 
 # gate 3: soak
 DEP=$(kubectl -n ha-twin get helmrelease ha-twin -o jsonpath='{.status.history[0].lastDeployed}' 2>/dev/null) || no "twin helm history unreadable"
@@ -59,8 +65,10 @@ PY
 [ "$LEFT" = 0 ] || no "soak: the twin has run $TV for less than ${SOAK}h, $LEFT h to go"
 
 # gate 4: twin-check now
-bash "$TWIN_CHECK" >/tmp/promote-twin-check.$$ 2>&1; crc=$?
-tail -2 /tmp/promote-twin-check.$$; rm -f /tmp/promote-twin-check.$$
+TCOUT=$(mktemp "${TMPDIR:-/tmp}/promote-twin-check.XXXXXX") || no "cannot create a temp file"
+trap 'rm -f "$TCOUT"' EXIT
+bash "$TWIN_CHECK" >"$TCOUT" 2>&1; crc=$?
+tail -2 "$TCOUT"
 [ "$crc" = 0 ] || no "twin-check fails on the twin"
 echo "gates passed: twin runs $TV, soaked at least ${SOAK}h, twin-check PASS"
 
@@ -88,6 +96,8 @@ open(p, "w").write(pat.sub(lambda m: m.group(1) + new + m.group(2), t))
 PY
 git -C "$REPO" diff --stat -- "$LIVE_HR" | tail -1
 if [ "$COMMIT" = 1 ]; then
-  git -C "$REPO" add -- "$LIVE_HR" && git -C "$REPO" commit -q -m "home-assistant: promote $TV from the twin (twin-check PASS, soak ${SOAK}h, storage versions moved: ${MOVED:-unknown})" -- "$LIVE_HR" && echo "committed on $BR (not pushed)"
+  git -C "$REPO" add -- "$LIVE_HR" && git -C "$REPO" commit -q -m "home-assistant: promote $TV from the twin (twin-check PASS, soak ${SOAK}h, storage versions moved: ${MOVED:-unknown})" -- "$LIVE_HR" \
+    || no "git add or commit failed: the live file is rewritten but NOT committed"
+  echo "committed on $BR (not pushed)"
 fi
 echo "NOT APPLIED. Next: open the change, then the upgrade runbook (docs/runbooks/home-assistant-upgrade.md): VolumeSnapshot first, wait loop on /api/config RUNNING, readback."

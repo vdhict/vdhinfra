@@ -27,11 +27,6 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list]
-  # hold Flux's helm-controller off the twin while it is down (the same as `flux suspend hr`, seed-load.sh)
-  - apiGroups: [helm.toolkit.fluxcd.io]
-    resources: [helmreleases]
-    resourceNames: [ha-twin]
-    verbs: [get, patch]
   # the seed age for the gates (gate-lib.sh seed_fresh); created empty below, so no `create` right is needed
   - apiGroups: [""]
     resources: [configmaps]

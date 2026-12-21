@@ -3,6 +3,7 @@
 # shell snippets against a temp dir. Run: bash hack/ha-twin/test-gates.sh   (bash 3.2 and 5 safe)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+ORIG_HOME=$HOME
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOME=$T/home FAKE_CFG=$T/cfg FAKE_LOG=$T/log; mkdir -p "$HOME/.ha-twin/pass" "$FAKE_CFG/packages" "$T/bin"
 cat > "$T/bin/kubectl" <<'FK'
@@ -186,13 +187,13 @@ printf '#!/bin/sh\nexit ${FAKE_TWINCHECK_RC:-0}\n' > "$T/twincheck.sh"
 export PROMOTE_REPO=$T/repo TWIN_CHECK=$T/twincheck.sh
 HOURS_AGO() { python3 -c 'import datetime,sys;print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=float(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
 runp() { : > "$FAKE_LOG"; rc bash "$HERE/promote.sh" "$@"; }
-ready() { export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP 1" FAKE_LASTDEPLOYED=$(HOURS_AGO 30); }
+ready() { export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP|1|1|1|3|3" FAKE_LASTDEPLOYED=$(HOURS_AGO 30); }
 LIVE_SHA=; lsha() { sha "$T/repo/$LIVE_F"; }
 reset; mkrepo "$OLDP" "$OLDP"; ready; L0=$(lsha)
 [ "$(runp)" = 0 ] && grep -q "nothing to promote" "$T/out" && [ "$(lsha)" = "$L0" ]; ok "promote: live and twin on the same pin, nothing to do" $?
 reset; mkrepo "$OLDP" "$NEWP"; ready; L0=$(lsha); T0=$(sha "$T/repo/$TWIN_F")
-FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$OLDP 1" ; [ "$(runp)" = 1 ] && grep -q "does not run" "$T/out" && [ "$(lsha)" = "$L0" ]; ok "promote refused: the twin still runs the old image" $?
-export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP 0"; [ "$(runp)" = 1 ] && [ "$(lsha)" = "$L0" ]; ok "promote refused: twin pod not ready" $?
+FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$OLDP|1|1|1|3|3" ; [ "$(runp)" = 1 ] && grep -q "does not run" "$T/out" && [ "$(lsha)" = "$L0" ]; ok "promote refused: the twin still runs the old image" $?
+export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP|0|1|1|3|3"; [ "$(runp)" = 1 ] && [ "$(lsha)" = "$L0" ]; ok "promote refused: twin pod not ready" $?
 ready; export FAKE_LASTDEPLOYED=$(HOURS_AGO 1); [ "$(runp)" = 1 ] && grep -q "soak" "$T/out" && [ "$(lsha)" = "$L0" ]; ok "promote refused: soak not over (1h of 24h)" $?
 ready; export FAKE_LASTDEPLOYED=; [ "$(runp)" = 1 ] && grep -q "unknown" "$T/out"; ok "promote refused: twin deploy time unknown" $?
 ready; [ "$(PROMOTE_SOAK_HOURS=48 runp)" = 1 ]; ok "promote: soak hours are configurable (30h < 48h)" $?
@@ -226,12 +227,12 @@ nc() { grep -v '^[[:space:]]*#' "$@"; }
 if [ -d "$RS" ]; then
   ! nc "$RS/cronjob.yaml" "$RS/rbac.yaml" "$RS/seed-state.yaml" "$RS"/*.sh "$RC_" | grep -q "home-automation"; ok "reseed: pod, RBAC, scripts and CNP never reference home-automation (the lag alert only reads metrics)" $?
   ! nc "$RS/rbac.yaml" | grep -E "secrets|ClusterRole|\\*|escalate|bind|impersonate|create|delete|update" >/dev/null; ok "reseed RBAC: no secrets, no ClusterRole, no wildcard, no create/delete/update" $?
-  [ "$(nc "$RS/rbac.yaml" | grep -c '^kind: Role$')" = 1 ] && [ "$(nc "$RS/rbac.yaml" | grep -c 'resourceNames: \[ha-twin')" -ge 4 ]; ok "reseed RBAC: one namespaced Role, writes limited by resourceNames" $?
+  [ "$(nc "$RS/rbac.yaml" | grep -c '^kind: Role$')" = 1 ] && [ "$(nc "$RS/rbac.yaml" | grep -c 'resourceNames: \[ha-twin')" -ge 3 ]; ok "reseed RBAC: one namespaced Role, writes limited by resourceNames" $?
   nc "$RS/cronjob.yaml" | grep -q "runAsNonRoot: true" && nc "$RS/cronjob.yaml" | grep -q "seccompProfile: {type: RuntimeDefault}"; ok "reseed pod: PSA restricted fields (runAsNonRoot, seccomp)" $?
   [ "$(nc "$RS/cronjob.yaml" | grep -c 'image:')" = 4 ] && [ "$(nc "$RS/cronjob.yaml" | grep 'image:' | grep -c '@sha256:[0-9a-f]\{64\}')" = 4 ]; ok "reseed pod: all four images pinned by digest" $?
   nc "$RS/cronjob.yaml" | grep -q "allowPrivilegeEscalation: false" && nc "$RS/cronjob.yaml" | grep -q 'drop: \["ALL"\]' && nc "$RS/cronjob.yaml" | grep -q "readOnlyRootFilesystem: true"; ok "reseed pod: no escalation, caps dropped, read-only root" $?
   ! nc "$RS/cronjob.yaml" | grep -qE "hostNetwork|privileged: true|hostPath"; ok "reseed pod: no hostNetwork, no privileged, no hostPath" $?
-  nc "$RS/cronjob.yaml" | grep -q "automountServiceAccountToken: true" && nc "$RS/cronjob.yaml" | grep -q "serviceAccountName: ha-twin-reseed"; ok "reseed pod: the only token user, with its own ServiceAccount" $?
+  nc "$RS/cronjob.yaml" | grep -q "automountServiceAccountToken: false" && nc "$RS/cronjob.yaml" | grep -q "serviceAccountName: ha-twin-reseed"; ok "reseed pod: own ServiceAccount, pod automount off (token only via the projected volume)" $?
   nc "$RS/cronjob.yaml" | grep -q 'app.kubernetes.io/name: ha-twin-reseed'; ok "reseed pod label matches its CNP selector" $?
   nc "$RC_" | grep -q 'app.kubernetes.io/name: ha-twin-reseed' && ! nc "$RC_" | grep -qE "toCIDR|toFQDNs|world|0\\.0\\.0\\.0"; ok "reseed CNP: no CIDR, FQDN or world egress" $?
   [ "$(nc "$RC_" | grep -c 'toEntities')" = 1 ] && nc "$RC_" | grep -A2 toEntities | grep -q kube-apiserver; ok "reseed CNP: the only entity is kube-apiserver" $?
@@ -247,4 +248,71 @@ if [ -d "$RS" ]; then
   mkdir "$T2/src"; echo x > "$T2/src/f"; tar cf "$T2/work/seed.tar" -C "$T2/src" f; mkdir -p "$T2/config/.storage"; (bash "$T2/l.sh" >/dev/null 2>&1); [ "$(cat "$T2/work/status")" = ok ] && [ -f "$T2/config/f" ]; ok "reseed load.sh: a good tar is extracted, status ok" $?
   rm -rf "$T2"
 fi
+
+# --- Argus findings on the reseed (dagploeg 2026-12-21): fail closed, no suspend, staging, token, seed age, promote
+if [ -d "$RS" ]; then
+  T3=$(mktemp -d); mkdir "$T3/bin"
+  cat > "$T3/bin/kubectl" <<'FK'
+#!/usr/bin/env bash
+echo "$*" >> "$KLOG"
+[ "$1" = -n ] && shift 2
+verb=$1
+[ "$verb" = get ] && { [ "${PODS_FAIL:-0}" = 1 ] && exit 1; printf '%s' "${PODS:-}"; exit 0; }
+[ "$verb" = patch ] && [ "${PATCH0_FAIL:-0}" = 1 ] && [[ "$*" == *'"replicas":0'* ]] && exit 1
+exit 0
+FK
+  chmod +x "$T3/bin/kubectl"
+  runstop() { : > "$T3/log"; KLOG=$T3/log PATH=$T3/bin:$PATH STOP_POLL=${STOP_POLL:-0} bash "$RS/stop.sh" >"$T3/out" 2>&1; echo $?; }
+  upped() { grep -q 'replicas":1' "$T3/log"; }
+  # 1 fail closed
+  r=$(PODS_FAIL=1 runstop); [ "$r" != 0 ] && ! grep -q "twin pod gone" "$T3/out"; ok "stop.sh: a failing kubectl get is not read as 'pod gone'" $?
+  PODS_FAIL=1 runstop >/dev/null; upped; ok "stop.sh: a kubectl error scales the twin back up" $?
+  r=$(PODS=pod/ha-twin-x runstop); [ "$r" != 0 ] && upped; ok "stop.sh: pod never goes away: exit 1 and the twin is scaled up again" $?
+  r=$(PATCH0_FAIL=1 runstop); [ "$r" != 0 ]; ok "stop.sh: scale down failing is an error" $?
+  r=$(PODS= runstop); [ "$r" = 0 ] && grep -q "twin pod gone" "$T3/out" && ! upped; ok "stop.sh: pod gone: exit 0, the twin stays down for the load" $?
+  : > "$T3/log"; (KLOG=$T3/log PATH=$T3/bin:$PATH STOP_POLL=1 PODS=pod/x bash "$RS/stop.sh" >/dev/null 2>&1 & p=$!; sleep 1.5; kill -TERM $p; wait $p); upped; ok "stop.sh: SIGTERM (Job deadline) scales the twin back up" $?
+  # 2 no suspend, no patch right on the HelmRelease, and why that is safe
+  ! nc "$RS"/*.sh "$RS/rbac.yaml" "$RS/cronjob.yaml" | grep -qi 'helmrelease\|suspend'; ok "reseed: no HelmRelease suspend or patch right anywhere" $?
+  ! grep -q driftDetection "$HERE/../../kubernetes/main/apps/ha-twin/ha-twin/app/helmrelease.yaml"; ok "twin HelmRelease has no driftDetection (so Flux never undoes the scale, suspend is not needed)" $?
+  HOME=$ORIG_HOME python3 - "$RS/cronjob.yaml" <<'PY'
+import sys
+try:
+    import yaml
+except ImportError:
+    sys.exit(3)
+d = yaml.safe_load(open(sys.argv[1]))
+s = d["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+aff = s["affinity"]["podAffinity"]
+ok = "requiredDuringSchedulingIgnoredDuringExecution" not in aff and aff.get("preferredDuringSchedulingIgnoredDuringExecution")
+ok = ok and s["automountServiceAccountToken"] is False
+users = {c["name"] for c in s["initContainers"] + s["containers"] if any(m["name"] == "kube-api" for m in c.get("volumeMounts", []))}
+ok = ok and users == {"stop", "start"}
+sys.exit(0 if ok else 1)
+PY
+  r=$?; [ "$r" = 3 ] && echo "SKIP cronjob structure checks (no PyYAML)" || ok "reseed pod: affinity preferred (a twin at 0 cannot block the next run), token only in stop and start" $r
+  # 3 staging
+  T4=$(mktemp -d); mkdir "$T4/work" "$T4/config" "$T4/src" "$T4/bin"; sed "s#/work#$T4/work#g; s#/config#$T4/config#g" "$RS/load.sh" > "$T4/l.sh"
+  echo new > "$T4/src/f"; echo new2 > "$T4/src/g"; tar cf "$T4/work/seed.tar" -C "$T4/src" f g; echo old > "$T4/config/f"; echo keep > "$T4/config/own"
+  REALTAR=$(command -v tar); printf '#!/bin/sh\n%s "$@"; rc=$?\n[ "$1" = xf ] && exit 1\nexit $rc\n' "$REALTAR" > "$T4/bin/tar"; chmod +x "$T4/bin/tar"
+  (PATH=$T4/bin:$PATH bash "$T4/l.sh" >/dev/null 2>&1); [ "$(cat "$T4/work/status")" = failed ] && [ "$(cat "$T4/config/f")" = old ] && [ ! -e "$T4/config/g" ]; ok "reseed load.sh: a tar that fails halfway leaves /config untouched (staging)" $?
+  (bash "$T4/l.sh" >/dev/null 2>&1); [ "$(cat "$T4/work/status")" = ok ] && [ "$(cat "$T4/config/f")" = new ] && [ "$(cat "$T4/config/g")" = new2 ] && [ "$(cat "$T4/config/own")" = keep ]; ok "reseed load.sh: a good tar replaces seed files, keeps the twin's own files" $?
+  rm -rf "$T3" "$T4"
+fi
+# 5 seed_fresh: the newest load decides
+reset; . "$HERE/gate-lib.sh"; now=$(date +%s)
+printf '{"time": %s, "loaded": %s}' "$((now-90000))" "$((now-10))" > "$HOME/.ha-twin/seed.json"
+FAKE_CM_TIME=$((now-60)) FAKE_CM_LOADED=$((now-7200)) seed_fresh; [ $? -ne 0 ]; ok "seed_fresh: a fresh manual load of an old seed is not masked by an older nightly seed" $?
+printf '{"time": %s, "loaded": %s}' "$((now-90000))" "$((now-7200))" > "$HOME/.ha-twin/seed.json"
+FAKE_CM_TIME=$((now-60)) FAKE_CM_LOADED=$((now-30)) seed_fresh; ok "seed_fresh: the newer nightly load of a fresh seed wins over an older manual load" $?
+printf '{"time": %s, "loaded": %s}' "$((now-60))" "$((now-30))" > "$HOME/.ha-twin/seed.json"
+FAKE_CM_TIME=$((now-300000)) FAKE_CM_LOADED=$((now-9000)) seed_fresh; ok "seed_fresh: fresh manual load newer than a stale nightly one" $?
+# 6 promote
+grep -q 'mktemp' "$HERE/promote.sh" && ! grep -q '/tmp/promote-twin-check' "$HERE/promote.sh"; ok "promote.sh: twin-check output goes to mktemp, not a guessable /tmp name" $?
+export PROMOTE_REPO=$T/repo TWIN_CHECK=$T/twincheck.sh
+reset; mkrepo "$OLDP" "$NEWP" promo; ready
+export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP|1|1|2|4|4"; [ "$(runp --check-only)" = 1 ] && grep -q "not fully rolled out" "$T/out"; ok "promote refused: new image in the spec but a rollout is in progress (old pod ready, same revision not)" $?
+export FAKE_TWIN_RUN="ghcr.io/home-operations/home-assistant:$NEWP|1|1|1|5|4"; [ "$(runp --check-only)" = 1 ]; ok "promote refused: the Deployment status is of an older generation" $?
+mkrepo "$OLDP" "$NEWP" promo; printf '#!/bin/sh\nexit 1\n' > "$T/repo/.git/hooks/pre-commit"; chmod +x "$T/repo/.git/hooks/pre-commit"; ready
+[ "$(runp --commit)" = 1 ] && grep -q "commit failed" "$T/out"; ok "promote --commit: a failing git commit gives a failure exit code" $?
+unset PROMOTE_REPO TWIN_CHECK
 echo "passed=$pass failed=$failn"; [ "$failn" -eq 0 ]

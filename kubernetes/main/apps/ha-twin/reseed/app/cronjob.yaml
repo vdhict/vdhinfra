@@ -2,12 +2,15 @@
 # Nightly reseed of the twin (design section 2 last paragraph, step 5). Runs after ha-twin-export (09:30, up to 25 min).
 # Flow in ONE pod, in order (initContainers run one by one; each holds only what it needs):
 #   fetch  seed-reader key        latest.tar -> /work           (MinIO 9000 only)
-#   stop   kube API, own SA       suspend HelmRelease, scale 0, wait for the pod to be gone
+#   stop   kube API, own SA       scale 0, wait for the pod to be gone (fails closed; on any error or SIGTERM it scales up again)
 #   load   the twin PVC           tar xf into /config           (always exits 0, result in /work/status)
-#   start  kube API, own SA       scale 1, resume HelmRelease, record seed age, wait Available (red Job if load failed)
-# The pod must share the node of the twin pod: the config PVC is ReadWriteOnce, so the second mount on the same node is
-# the only one that can start while the twin still runs (podAffinity). With the twin already at 0 the pod stays Pending
-# and the Job fails by its deadline, leaving everything as it was.
+#   start  kube API, own SA       scale 1, record seed age, wait Available (red Job if load failed)
+# The pod prefers the node of the twin pod: the config PVC is ReadWriteOnce, so the second mount on the same node is
+# the one that can start while the twin still runs (preferred podAffinity). The affinity is only a preference so that a
+# twin left at 0 by a failed run does not make the next run Pending for ever: with no twin pod the scheduler places
+# the pod anywhere, start.sh scales the twin up again and the next night is normal. The twin HelmRelease is not
+# suspended (it has no driftDetection, so Flux does not undo the scale), so nothing stays held after a failure.
+# Only the stop and start containers hold the ServiceAccount token (projected volume below, pod automount off).
 # Live HA is never contacted (no route, no RBAC in home-automation). Baseline refresh is NOT done here: it needs the
 # twin admin password, which exists only on the Mini. twin-apply.sh refreshes the baseline on the clean twin before it
 # applies a change (hack/ha-twin/twin-check.sh --baseline-only).
@@ -34,7 +37,7 @@ spec:
         spec:
           restartPolicy: Never
           serviceAccountName: ha-twin-reseed
-          automountServiceAccountToken: true
+          automountServiceAccountToken: false
           enableServiceLinks: false
           dnsConfig:
             options:
@@ -47,11 +50,13 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           affinity:
             podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - topologyKey: kubernetes.io/hostname
-                  labelSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: ha-twin
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: ha-twin
           volumes:
             - name: scripts
               configMap: {name: ha-twin-reseed-scripts, defaultMode: 0555}
@@ -61,6 +66,13 @@ spec:
               emptyDir: {sizeLimit: 64Mi}
             - name: config
               persistentVolumeClaim: {claimName: ha-twin-config}
+            - name: kube-api  # the only ServiceAccount token in the pod; mounted in stop and start only
+              projected:
+                defaultMode: 0444
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 3600}
+                  - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+                  - downwardAPI: {items: [{path: namespace, fieldRef: {fieldPath: metadata.namespace}}]}
           initContainers:
             - name: fetch
               image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
@@ -70,7 +82,7 @@ spec:
                 - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
                 - {name: R_AK, valueFrom: {secretKeyRef: {name: ha-twin-seed-reader, key: R_ACCESS_KEY}}}
                 - {name: R_SK, valueFrom: {secretKeyRef: {name: ha-twin-seed-reader, key: R_SECRET_KEY}}}
-              volumeMounts: &mounts
+              volumeMounts:
                 - {name: scripts, mountPath: /scripts, readOnly: true}
                 - {name: work, mountPath: /work}
                 - {name: tmp, mountPath: /tmp}
@@ -86,7 +98,11 @@ spec:
               command: ["/bin/bash", "/scripts/stop.sh"]
               env:
                 - {name: HOME, value: /tmp}
-              volumeMounts: *mounts
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+                - {name: kube-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
               securityContext: *csc
               resources:
                 requests: {cpu: 10m, memory: 32Mi}
@@ -112,7 +128,11 @@ spec:
               command: ["/bin/bash", "/scripts/start.sh"]
               env:
                 - {name: HOME, value: /tmp}
-              volumeMounts: *mounts
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+                - {name: kube-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
               securityContext: *csc
               resources:
                 requests: {cpu: 10m, memory: 32Mi}
