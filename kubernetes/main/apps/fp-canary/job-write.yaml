@@ -1,0 +1,54 @@
+---
+# Writes a 60 MB file to the NFS share fp-canary as uid 1500 (Immich-like, non-root), reads it back and prints
+# owner, mode and hashes. The file stays on the share on purpose: the rollback script must REFUSE a share with data.
+# Read: kubectl -n fp-canary logs job/fp-write
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fp-write
+  namespace: fp-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fp-write
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1500
+        runAsGroup: 1500
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: share
+          nfs: {server: 172.16.2.246, path: /volume1/fp-canary}
+      containers:
+        - name: write
+          image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              dd if=/dev/urandom of=/share/fp-test.bin bs=1M count=60 2>/dev/null
+              sync
+              a=$(sha256sum /share/fp-test.bin | cut -c1-16)
+              sleep 3
+              b=$(sha256sum /share/fp-test.bin | cut -c1-16)
+              echo "FP-CANARY write ok size=$(stat -c %s /share/fp-test.bin) hash1=$a hash2=$b equal=$([ "$a" = "$b" ] && echo yes || echo no)"
+              echo "FP-CANARY id=$(id -u):$(id -g) file-owner=$(stat -c %u:%g /share/fp-test.bin) mode=$(stat -c %a /share/fp-test.bin)"
+              mkdir -p /share/library && echo "FP-CANARY subdir ok" && rmdir /share/library
+          volumeMounts:
+            - {name: share, mountPath: /share}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
