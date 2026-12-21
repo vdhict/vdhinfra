@@ -40,6 +40,10 @@ spec:
             - {name: TMPDIR, value: /tmp}
             # Argus C2: Studio only; the code's cloud-service value is never set here
             - {name: OWUI_ATTACHMENT_VISION_BACKEND, value: local-studio}
+            # tsk-2026-11-28-204 canary 21-12: the new attachment path (describe a photo, HEIC through the Studio worker, hardened
+            # Office reader) for the two test groups plus the owner profile 4 only. p1 to p3 follow after the cloud guard and
+            # Argus. Back = delete this line (the default is the two test groups).
+            - {name: OWUI_ATTACHMENT_NIEUW_GROEPEN, value: "owui-profiel-test,owui-profiel-test-kind,owui-profiel-4"}
             # Caddy on the Studio, LAN-only site bijlagen.* (no DNS record, no Envoy route; hostAlias below; studio-ca
             # trusted), POST /transcribe only, from the node IPs only (Argus addendum A1/A2)
             - {name: OWUI_ATTACHMENT_VISION_URL, value: "https://bijlagen.bluejungle.net/transcribe"}
