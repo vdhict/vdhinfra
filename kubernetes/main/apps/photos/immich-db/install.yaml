@@ -1,0 +1,42 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Own CNPG cluster `immich-pg` (not the shared postgres16): Immich needs the
+# VectorChord extension. One instance (single worker-local volume on Ceph,
+# which is already replicated); PVC immich-pg-1 is hourly-snapshotted by
+# VolSync (components/volsync, crash-consistent, Postgres recovers by WAL replay).
+# suspend: true until the canary (../immich/app/README-canary.md).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app immich-db
+  namespace: flux-system
+spec:
+  suspend: true
+  targetNamespace: photos
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: photos
+  dependsOn:
+    - name: photos-network-policies
+    - name: cloudnative-pg
+    - name: rook-ceph-cluster
+    - name: volsync
+  path: ./kubernetes/main/apps/photos/immich-db/app
+  postBuild:
+    substitute:
+      # components/volsync
+      APP: *app
+      VOLSYNC_CLAIM: immich-pg-1
+      VOLSYNC_CAPACITY: 5Gi
+      # CNPG runs the postgres container as uid/gid 26
+      VOLSYNC_PUID: "26"
+      VOLSYNC_PGID: "26"
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m

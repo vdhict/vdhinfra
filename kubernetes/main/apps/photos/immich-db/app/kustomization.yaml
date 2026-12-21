@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./cluster.yaml
+# Backup of the database PVC immich-pg-1 to MinIO (restic). Variables come
+# from postBuild in ../install.yaml. The namespace enforces PSA restricted:
+# the mover needs runAsNonRoot and a seccompProfile (jellyfin/vikunja pattern).
+components:
+  - ../../../../components/volsync
+patches:
+  - target:
+      group: volsync.backube
+      version: v1alpha1
+      kind: ReplicationSource
+    patch: |-
+      - op: replace
+        path: /spec/trigger/schedule
+        value: "35 * * * *"
+      - op: add
+        path: /spec/restic/moverSecurityContext/runAsNonRoot
+        value: true
+      - op: add
+        path: /spec/restic/moverSecurityContext/seccompProfile
+        value: {type: RuntimeDefault}

@@ -1,0 +1,19 @@
+---
+# photos: the family photo index (Immich). Originals live on the NAS share
+# family-photos (NFS), the database on Ceph. LAN and WireGuard only, no public
+# route, no Cloudflare record. Design: Deliverables/archief/2026-09-15-family-photo-backup-hld.md
+#
+# Pod Security Admission `restricted` is ENFORCED: every container below runs
+# non-root, read-only root, drop ALL, seccomp RuntimeDefault.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: photos
+  labels:
+    # Taking this directory out of Git must NOT delete the namespace and with
+    # it the database PVC. A full removal deletes them BY HAND, as a recorded step.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

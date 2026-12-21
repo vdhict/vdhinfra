@@ -1,0 +1,14 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# Namespace-level resource list for `photos` (Immich phase 1, tsk-2026-09-15-017).
+# Picked up by cluster-apps through the directory scan of ./kubernetes/main/apps.
+# Every Flux Kustomization below is `suspend: true`: merging this creates the
+# empty namespace and the suspended Flux objects, nothing else.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./network-policies/install.yaml
+  - ./immich-db/install.yaml
+  - ./immich/install.yaml
