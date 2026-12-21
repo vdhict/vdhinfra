@@ -11,8 +11,8 @@
 # contents/pull_requests/issues on vdhinfra, checks the returned permissions (fail closed) and writes it to an
 # emptyDir with medium Memory. The renovate container never mounts the key.
 #
-# dryRun: config/config.json has dryRun "full" (writes nothing). It comes off ONLY by the order in
-# docs/runbooks/renovate-selfhost-cutover.md (Argus C5): hosted app off -> readback -> one in-cluster dry run -> off.
+# PRs only since 2026-12-21: dryRun is off, nothing automerges (last packageRule in .renovaterc.json5). Turning
+# automerge back on follows docs/runbooks/renovate-selfhost-cutover.md. Back out: suspend: true below.
 # Keep LOG_LEVEL at info: debug dumps whole commit contents into Loki (Argus answer 3).
 apiVersion: batch/v1
 kind: CronJob

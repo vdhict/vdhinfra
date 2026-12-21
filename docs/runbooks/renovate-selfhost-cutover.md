@@ -1,7 +1,14 @@
 # Runbook: self-hosted Renovate cut-over (tsk-2026-11-20-933, plan F1)
 
-The CronJob `renovate/renovate` (01:30 and 04:30 Europe/Amsterdam) starts in `dryRun: "full"`. `dryRun` comes off
-only in this order (Argus C5). Every step writes its own uniquely named evidence file (UTC stamp in the name, never
+**Stand 2026-12-21, variant "PRs only":** `dryRun` is off, nothing automerges (last packageRule in
+`.renovaterc.json5`), at most 2 new PRs per hour and 10 open. For this variant Argus dropped the order below: the
+hosted app has been silent since 2026-11-25 and there are no `renovate/*` branches. `renovate[bot]` stays in
+`exporter.yaml`, so a hosted app that wakes up is seen; if it does, set `suspend: true` on the CronJob. After the
+first run read back: at most 2 PRs, 0 merges.
+
+The rest of this runbook is the full variant (automerge back on). It still needs step 1 and a new Argus read, and the
+post-merge guard has to be live. The original start: the CronJob `renovate/renovate` (01:30 and 04:30
+Europe/Amsterdam) ran in `dryRun: "full"`, and automerge comes on only in this order (Argus C5). Every step writes its own uniquely named evidence file (UTC stamp in the name, never
 overwritten) under the private evidence folder for tsk-2026-11-20-933. Each step gets one change-log line.
 
 ## Preconditions
@@ -39,13 +46,13 @@ If any criterion fails, stop. `dryRun` stays on, and the cause is fixed first.
 
 ## 4. dryRun off
 
-One commit removes the `"dryRun": "full"` line from `kubernetes/main/apps/renovate/renovate/app/config/config.json`.
-The same commit drops `renovate[bot]` from `RENOVATE_BOT_LOGINS`/`RENOVATE_AUTHOR_EMAILS` in
+The `"dryRun": "full"` line in `kubernetes/main/apps/renovate/renovate/app/config/config.json` is gone since
+2026-12-21. The commit that turns automerge back on (remove the PRs-only rule, raise the caps) drops `renovate[bot]` from `RENOVATE_BOT_LOGINS`/`RENOVATE_AUTHOR_EMAILS` in
 `observability/aiops/app/exporter.yaml`. After the first live run:
 - close the stale hosted dashboard, issue #1 (authored by `renovate[bot]`), with a comment that points to the new one;
 - read back the new dashboard issue and the PRs. Automerged PRs must show all pr-checks jobs green before their merge.
 
-Rollback at any point: set `suspend: true` on the CronJob (git), or put `dryRun` back.
+Rollback at any point: set `suspend: true` on the CronJob (git), or put `"dryRun": "full"` back in `config.json`.
 
 ## family-ai image PRs: test gate and rollback after merge (wq-377)
 

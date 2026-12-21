@@ -60,6 +60,21 @@ class C1GatePathsNeverAutomerge(unittest.TestCase):
                 self.assertNotIn("automerge: true", b)
 
 
+class PrOnly(unittest.TestCase):
+    """Until the post-merge guard is live, the very last rule turns automerge off for every package."""
+
+    def test_last_rule_turns_automerge_off_for_everything(self):
+        last = rules(code(RC.read_text()))[-1]
+        self.assertIn('matchPackageNames: ["*"]', last)
+        self.assertIn("automerge: false", last)
+        self.assertEqual(last.count("match"), 1)  # no AND-narrowing
+
+    def test_caps_stay_low_while_nothing_automerges(self):
+        c = code(RC.read_text())
+        for line in ("prHourlyLimit: 2,", "prConcurrentLimit: 10,", "branchConcurrentLimit: 10,"):
+            self.assertIn(line, c)
+
+
 class C3OldScope(unittest.TestCase):
     def test_no_automerge_rule_widens_beyond_old_scope(self):
         for b in rules(code(RC.read_text())):

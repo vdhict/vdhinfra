@@ -7,7 +7,6 @@
   "username": "sheijden-mac-mini-agent[bot]",
   "gitAuthor": "sheijden-mac-mini-agent[bot] <274214848+sheijden-mac-mini-agent[bot]@users.noreply.github.com>",
   "platformCommit": "enabled",
-  "dryRun": "full",
   "persistRepoData": false,
   "baseDir": "/tmp/renovate",
   "cacheDir": "/tmp/renovate/cache",

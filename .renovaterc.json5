@@ -44,11 +44,12 @@
   // ONE PR. conflicted: a green PR merges even when main moved on, unless it conflicts. Back to the default once
   // the backlog is gone (Argus R3).
   rebaseWhen: "conflicted",
-  // Pacing: 5 new PRs per run. Majors and held core never automerge and stay open, so the concurrent caps sit
-  // above them (40) or they would starve automerge; prPriority -1 (majors, F4 rules) creates them last.
-  branchConcurrentLimit: 40,
-  prConcurrentLimit: 40,
-  prHourlyLimit: 5,
+  // Pacing while nothing automerges (last packageRule): 2 new PRs per hour, at most 10 open, so the team can read
+  // them. When automerge comes back the caps go back up (they were 5 and 40): majors and held core stay open and
+  // would starve automerge. prPriority -1 (majors, F4 rules) creates them last.
+  branchConcurrentLimit: 10,
+  prConcurrentLimit: 10,
+  prHourlyLimit: 2,
   // Renovate 42+ defaults to minimumReleaseAgeBehaviour=timestamp-required:
   // a release WITHOUT a releaseTimestamp never passes minimumReleaseAge.
   // ghcr.io returns no timestamps, so since ~2026-09-03 every ghcr image
@@ -453,6 +454,15 @@
       // Argus C1: two rules, because match* inside one rule is AND.
       description: "github-actions manager: never automerge (Argus C1)",
       matchManagers: ["github-actions"],
+      automerge: false,
+    },
+    {
+      // PRs only (Argus, tsk-2026-11-20-933, 2026-12-21): the self-hosted run writes PRs, a team member merges.
+      // Comes out only after a new Argus read, when the post-merge guard is live
+      // (docs/design/renovate-postmerge-guard.md). Must stay the very LAST rule.
+      // Test: hack/ops/renovate/tests/test_renovate_policy.py (PrOnly).
+      description: "PRs only: nothing automerges until the post-merge guard is live",
+      matchPackageNames: ["*"],
       automerge: false,
     },
   ],
