@@ -31,7 +31,7 @@ F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot e
 | F4-pre | Cilium 1.19.8 to 1.20.x (k8s 1.36 needs it, §2.3) | night Thu 14-01-2027 01:00-03:00 | high | HelmRelease remediation + git revert |
 | F4a | Kubernetes v1.35.12 to v1.36.8 | night Tue 19-01-2027 01:00-03:00 | high | halt automatically; etcd restore is manual (§6.4) |
 | F5b | app-template 3.7.3/4.6.2 to 5.x per app; `it-tools` done 2026-12-21, rest per [[app-template-3-to-5]] (`docs/runbooks/app-template-3-to-5.md`) | `it-tools` done; rest from 04-01-2027 (pause 23-12 to 03-01), day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
-| F5c | weave-gitops to Flux Operator web UI | Thu 28-01-2027 14:00-15:00 | medium (new service) | git revert |
+| F5c | weave-gitops to Flux Operator web UI | DONE 2026-12-21 (PR 170 UI behind Authelia, then weave-gitops removed), slot no longer needed | medium (new service) | git revert |
 | F4b | Kubernetes v1.36.8 to v1.37.x | first Wed night 01:00-03:00 after Cilium 1.21 GA + 7 days, target before 15-02-2027 | high | as F4a |
 
 One production step at a time (ops lock `cluster-track-f`). Sun 13-12 has no production step: the Mini (operator
