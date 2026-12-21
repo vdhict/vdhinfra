@@ -41,3 +41,15 @@ stopwords = [ "REDACTED", "example", "changeme" ]
 
 # Triaged fixtures, digests, fingerprints, GUIDs and evidence captures: one fingerprint each in .gitleaksignore
 # (no path or value-shape allowlists; a new key in the same file is still reported). tsk-2026-12-20-141.
+
+# Judged false positive that moves with the file (tsk-2026-12-21-106): hack/ops/forge-push/deploy-keys.json registers
+# deploy keys by NAME; the generic-api-key rule fires on the long "token_name" strings. A fingerprint pins file:rule:line,
+# so every edit of that file reopened the finding in the nightly scan. Narrow on purpose: this one rule, this one file,
+# and only a line that is exactly a "token_name" member (AND). Any other key or line in the file is still reported.
+[[allowlists]]
+description = "deploy-keys.json token_name values are key names, not secrets"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^hack/ops/forge-push/deploy-keys\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"token_name"\s*:\s*"[A-Za-z0-9._-]{1,80}",?\s*$''']

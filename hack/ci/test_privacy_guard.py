@@ -50,8 +50,9 @@ class T(unittest.TestCase):
     def test_only_added_lines_and_skips(self):
         text = f"+++ b/a.md\n@@ -1 +1 @@\n-{MAC}\n context {PUB4}\n"
         self.assertEqual(pg.scan_diff(text), [])
-        self.assertEqual(self.kinds(MAC, path="ops/changes.jsonl"), [])
-        self.assertEqual(self.kinds(MAC, path="ops/evidence/a.txt"), [])
+        # the ops log and evidence are scanned like everything else (tsk-2026-12-21-118: ops/ops redacts on write)
+        self.assertEqual(self.kinds(MAC, path="ops/changes.jsonl"), ["mac"])
+        self.assertEqual(self.kinds(MAC, path="ops/evidence/a.txt"), ["mac"])
 
     def test_value_never_printed(self):
         buf = io.StringIO()

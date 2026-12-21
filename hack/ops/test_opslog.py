@@ -47,7 +47,7 @@ class Base(unittest.TestCase):
         sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin))
         seed = self.t / "seed"
         sh("git", "init", "-q", "-b", "main", str(seed))
-        for rel in ("ops/ops", "ops/cmdb.yaml", "ops/freeze.yaml", "hack/git-hooks/owner-allow.txt",
+        for rel in ("ops/ops", "ops/privacy_redact.py", "ops/cmdb.yaml", "ops/freeze.yaml", "hack/git-hooks/owner-allow.txt",
                     "hack/git-hooks/term-allow.txt", "hack/ops/opslog.py", "hack/ops/opslog.sh", ".gitleaks.toml",
                     "hack/git-hooks/pre-push", "hack/git-hooks/pre-push-pin-guard.py"):
             src = ROOT / rel

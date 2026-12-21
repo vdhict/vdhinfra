@@ -65,6 +65,11 @@ spec:
                   - ALL
 
     defaultPodOptions:
+      # tsk-2026-11-09-951 B3: reschedule within 60 s of a node going NotReady/unreachable
+      # (default 300 s); canary was ha-twin. Rollback: delete the tolerations block.
+      tolerations:
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
       hostNetwork: true
       securityContext:
         runAsNonRoot: false

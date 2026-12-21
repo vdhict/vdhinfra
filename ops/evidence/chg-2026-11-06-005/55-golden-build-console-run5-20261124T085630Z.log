@@ -663,8 +663,8 @@ Begin: Running /scripts/init-bottom ... done.
 [    3.888543] cloud-init[534]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
 [    3.889159] cloud-init[534]: ci-info: | Device |  Up  |          Address           |      Mask     | Scope  |     Hw-Address    |
 [    3.889769] cloud-init[534]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
-[    3.890371] cloud-init[534]: ci-info: | enp0s2 | True |         10.0.2.15          | 255.255.255.0 | global | 52:54:00:12:34:56 |
-[    3.890976] cloud-init[534]: ci-info: | enp0s2 | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | 52:54:00:12:34:56 |
+[    3.890371] cloud-init[534]: ci-info: | enp0s2 | True |         10.0.2.15          | 255.255.255.0 | global | [mac-redacted] |
+[    3.890976] cloud-init[534]: ci-info: | enp0s2 | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | [mac-redacted] |
 [    3.891578] cloud-init[534]: ci-info: |   lo   | True |         127.0.0.1          |   255.0.0.0   |  host  |         .         |
 [    3.892188] cloud-init[534]: ci-info: |   lo   | True |          ::1/128           |       .       |  host  |         .         |
 [    3.892793] cloud-init[534]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+

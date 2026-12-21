@@ -4,7 +4,7 @@ Measured: 2026-11-28 04:22–04:24Z by udm-engineer (Hermod). No writes to the U
 Sources: UDM 172.16.2.1 legacy API `stat/sta`, `stat/device`, `stat/session` (by MAC), `rest/wlanconf`
 (only band/rate/roaming fields extracted), `stat/rogueap` (24 h); device read-only RPC `Shelly.GetDeviceInfo`,
 `WiFi.GetStatus`, `Sys.GetStatus` (HTTP GET). `rest/dynamicdns` not called. Client found by IP 172.16.4.27 ->
-MAC 34:b7:da:92:6e:64, never by name.
+MAC [mac-redacted], never by name.
 
 ## 1. Device
 
@@ -17,7 +17,7 @@ MAC 34:b7:da:92:6e:64, never by name.
 
 | Field | Value |
 |---|---|
-| AP | AP01 - Trapkast (84:78:48:c8:65:43, UAPA6AC, fw 8.8.14) |
+| AP | AP01 - Trapkast ([mac-redacted], UAPA6AC, fw 8.8.14) |
 | SSID / VLAN | VDHIOT / IOT-VLAN (vlan 250) |
 | Radio / channel / width | ng (2.4 GHz) / 6 / HT20 |
 | Signal / noise | -65 dBm (UDM) / -66 dBm (device); noise -89 dBm, so SNR about 24 dB |

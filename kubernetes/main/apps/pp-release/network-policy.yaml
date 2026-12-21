@@ -1,0 +1,61 @@
+---
+# Every pod in pp-release: nothing in, nothing out, unless a rule below allows it.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: pp-release
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# Release Job: DNS via kube-dns; the internet on 443 only (github.com release assets for the two pinned tools); the
+# forge registry and git over envoy-internal (forge.bluejungle.net resolves to it; CIDR rules never match cluster
+# pods). The deny rules take out the LAN, the cluster ranges, the API server and nodes.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pp-release-job
+  namespace: pp-release
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: pp-release
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+            - {port: "10443", protocol: TCP}
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+  egressDeny:
+    - toEntities:
+        - kube-apiserver
+        - host
+        - remote-node
+    - toCIDRSet:
+        - cidr: 10.0.0.0/8
+        - cidr: 172.16.0.0/12
+        - cidr: 192.168.0.0/16
+        - cidr: 100.64.0.0/10
+        - cidr: 169.254.0.0/16

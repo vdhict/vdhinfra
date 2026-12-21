@@ -140,6 +140,65 @@ class FailClosed(Base):
         self.assertEqual(self.run_rw(self.bare(), self.t / "clean.git").returncode, 0)
 
 
+class Syntax(Base):
+    """Python sources must still parse after the rewrite (invented words only)."""
+
+    def src_py(self, name, text):
+        (self.src / name).write_text(text)
+
+    def rewritten(self, name):
+        self.commit("add")
+        c = self.t / "clean.git"
+        r = self.run_rw(self.bare(), c)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('"py_parse_broken": 0', r.stdout)
+        return git(c, "show", "main:" + name)
+
+    def test_run_over_a_line_break_keeps_lines_and_parses(self):
+        self.src_py("a.py", "def f(a, b=(\"x\",)):\n    # quillfeather\n    # corp\n    return {\"k\": 1,\n            \"j\": 2}\n")
+        out = self.rewritten("a.py")
+        compile(out, "a.py", "exec")
+        self.assertEqual(out.count(b"\n"), 5)
+        self.assertNotIn(b"quillfeather", out.lower())
+
+    def test_run_over_string_quotes_parses(self):
+        self.src_py("b.py", "X = (\"quillfeather\"\n     \"corp\")\nY = 'zorbax'\nZ = [\"quillfeather\", \"corp\"]\n")
+        out = self.rewritten("b.py")
+        compile(out, "b.py", "exec")
+        self.assertNotIn(b"quillfeather", out.lower())
+        self.assertNotIn(b"zorbax", out.lower())
+
+    def test_run_over_escape_and_comma_parses(self):
+        self.src_py("c.py", "S = \"quillfeather\\ncorp\"\nT = (\"x quillfeather\",\n     \"corp y\")\n")
+        compile(self.rewritten("c.py"), "c.py", "exec")
+
+    def test_guard_fails_exit_2_when_a_rewrite_breaks_a_file(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("rh", HERE / "rewrite_history.py")
+        rh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rh)
+        self.src_py("d.py", "A = 1\nB = 'zorbax'\n")
+        self.src_py("e.py", "this is not python (\n")  # never parsed before: not counted
+        self.commit("add")
+        b = self.bare()
+
+        class Breaking:
+            def blob(self, data):
+                return data + b"\nB = (\n"
+
+        self.assertEqual(rh.parse_regressions(Breaking(), str(b)), (1, 1))
+        # whole run: a rewriter that breaks files makes main() return 2 and remove dst
+        orig = rh.Rewriter.blob
+        rh.Rewriter.blob = lambda self, d: d + b"\nB = (\n" if d.startswith(b"A = 1") else orig(self, d)
+        try:
+            argv = [str(b), str(self.t / "clean.git"), "--terms", str(self.t / "terms"), "--filter-dir",
+                    str(self.t / "filter")]
+            self.assertEqual(rh.main(argv), 2)
+        finally:
+            rh.Rewriter.blob = orig
+        self.assertFalse((self.t / "clean.git").exists())
+
+
 class Script(Base):
     def test_clean_repo_sh_prints_counts_only(self):
         (self.src / "a.txt").write_text("hello Zorbax\n")

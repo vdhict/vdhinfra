@@ -10,6 +10,7 @@ Only devices whose flap pattern changes operator behavior belong here.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any
 
@@ -19,17 +20,19 @@ from lib import log, unifi_get  # noqa: E402
 # MACs we actively care about. Keep tight — anything here shows up in the
 # daily report and triage. Add only when an outage of this device would
 # trigger an action.
-WATCH_MACS = {
-    "14:2b:2f:db:ab:17": "slzb-06",            # Zigbee coordinator (recurring flaps)
-    "00:11:32:91:af:61": "synology-nas",       # /home/media NFS source
-    "e4:5f:01:4a:2d:a9": "pikvm",              # bare-metal recovery console
-    "78:55:36:03:d3:ab": "vdhclu01master01",
-    "78:55:36:04:90:19": "vdhclu01master02",
-    "78:55:36:04:97:ce": "vdhclu01master03",
-    "88:ae:dd:62:1b:3c": "vdhclu01node01",
-    "88:ae:dd:62:29:bf": "vdhclu01node02",
-    "88:ae:dd:62:17:a6": "vdhclu01node03",
-}
+# MAC -> friendly name of the devices we watch. The MACs are NOT in this public repo: they arrive in the env var
+# NETWORK_WATCH_MACS ("mac=name,mac=name"), set from the SOPS cluster-secrets by Flux (tsk-2026-12-21-118).
+# Unset or empty means nothing is watched (the collector still runs and reports watched=0).
+def _parse_watch(raw: str) -> dict[str, str]:
+    out = {}
+    for item in (raw or "").split(","):
+        mac, sep, name = item.strip().partition("=")
+        if sep and mac.strip() and name.strip():
+            out[mac.strip().lower()] = name.strip()
+    return out
+
+
+WATCH_MACS = _parse_watch(os.environ.get("NETWORK_WATCH_MACS", ""))
 
 # rx_errors > 0 is suspicious on a healthy LAN; flap_count >= this is too.
 FLAP_THRESHOLD = 5

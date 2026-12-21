@@ -112,6 +112,7 @@ class PushBase(unittest.TestCase):
         self.reg_path.write_text(json.dumps(self.reg))
         (t / "ops").mkdir()
         shutil.copy(REPO_ROOT / "ops" / "ops", t / "ops" / "ops")
+        shutil.copy(REPO_ROOT / "ops" / "privacy_redact.py", t / "ops" / "privacy_redact.py")
         self.changes = t / "ops" / "changes.jsonl"
         (t / "bin").mkdir()
         (t / "bin" / "client_filter.py").write_text(FAKE_FILTER)
