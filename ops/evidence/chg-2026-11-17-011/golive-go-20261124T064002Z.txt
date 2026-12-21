@@ -160,7 +160,7 @@ python (F8): pinned /opt/homebrew/bin/python3 Python 3.15.2; command -v python3 
   ok   R5 no 'calls_while_off=' ERROR line in p2/p3 logs since B (each log read; an empty window = 0 hits, a kubectl error = RED: F5)
   ok   on-transition alerted (FamilyCloudOn since G4)
   ok   R7 no "person" in alert output or in this chg's change-log lines since G4; MONEY_TO_OWNER false
-  Hubble live capture (F8): {"lines":1081,"alive":true,"stderr_lines":0,"flows":1081,"lost_events_info":0,"api_ips":["160.79.104.10","2607:6bc0::10"],"p3_forwarded":14,"p3_in_tcp_test":10,"p3_in_go_turn":4,"p124_forwarded":{},"p124_dropped_info":{},"pass":true}
+  Hubble live capture (F8): {"lines":1081,"alive":true,"stderr_lines":0,"flows":1081,"lost_events_info":0,"api_ips":["[ip-redacted]","[ip-redacted]"],"p3_forwarded":14,"p3_in_tcp_test":10,"p3_in_go_turn":4,"p124_forwarded":{},"p124_dropped_info":{},"pass":true}
   ok   R3 Hubble live capture: alive until the stop, stderr empty, >= 1 line; FORWARDED p3 -> api.anthropic.com in the p3 tcp test AND inside the go turn; 0 FORWARDED from p1/p2/p4 (DROPPED = info)
   ok   R3 p1/p2/p4 unchanged after B
   ok   R1 pins still: Secret p3 tar == A, pod plugin 99fb4183, probe script f1d9aed6

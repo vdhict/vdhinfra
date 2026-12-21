@@ -9,3 +9,7 @@ c89a645117d7561907c2d664ce39eed52602bb8e549ef581efa9216f85c518f1
 9ceac5b695602763383bc8c19640a05fc1d80d845fee97cb29fd4795fbeeb5e0
 # ops/ops graph anchor f-string (single letters joined; false positive, exact line only; Argus F5 review 2026-12-06)
 185f7e2e172c342647e9111422496017ecfb68589148fd41c194d6e4d7844334
+# ops/changes.jsonl lines 1181, 1613, 2043: already public on main before; only MAC / IP placeholders changed (tsk-2026-12-21-118). Flagged to Larry: the client/family term hits in these three lines need a human look.
+6d9d5b7979b6168705e9b91fa2bddad6fa61565d7fe6769e13f7f5edb01974bb
+f2f07fdd4323fc92a92cb7e0169211e57e6867e8f58542759217df4d4954f448
+b65c8e5de2526861623abdf6f56eaa3d7dbd274be970f1f8269a556e0123437b

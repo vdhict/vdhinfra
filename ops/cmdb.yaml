@@ -98,7 +98,7 @@ components:
     type: external-service
     owner_agent: k8s-engineer
     description: >-
-      Cloudflare A record headscale.bluejungle.net -> KPN wan2 86.80.222.126, proxied=false, TTL 300 (chg-2026-11-02-012
+      Cloudflare A record headscale.bluejungle.net -> KPN wan2 [ip-redacted], proxied=false, TTL 300 (chg-2026-11-02-012
       S7, design D4, Argus C10). Created 2026-11-03T12:42Z by a one-shot Job, NOT external-dns: no owner TXT, so
       neither Cloudflare external-dns instance touches it. LAN keeps .249 via external-dns-unifi. Goes stale if the KPN
       PPPoE address changes (R5).
@@ -161,7 +161,7 @@ components:
   net.ap.trapkast:
     type: network-device
     owner_agent: udm-engineer
-    description: "AP01 - Trapkast — U7 Pro XGS, MAC 84:78:48:c8:65:43, integration id 277f773e-276d-3167-bd59-348bb106ac82, IP 172.16.3.173. 10 Gbps SFP+ uplink to UDM Pro Max. Head of Trapkast physical leg."
+    description: "AP01 - Trapkast — U7 Pro XGS, MAC [mac-redacted], integration id 277f773e-276d-3167-bd59-348bb106ac82, IP 172.16.3.173. 10 Gbps SFP+ uplink to UDM Pro Max. Head of Trapkast physical leg."
     depends_on: [net.udm]
     sensitive: false
     tier: 2
@@ -174,7 +174,7 @@ components:
   net.bridge.vdhptp01:
     type: network-device
     owner_agent: udm-engineer
-    description: "vdhptp01 — NanoStation 5AC, Achtertuin end of wireless PtP bridge. MAC fc:ec:da:c4:cd:27, IP 172.16.2.71. airOS WA.v8.7.22. Supersedes CMDB id net.bridge.achtertuin (old IPs 172.16.3.43 / MAC d0:21:f9:93:0f:f6 were cameras, not this device)."
+    description: "vdhptp01 — NanoStation 5AC, Achtertuin end of wireless PtP bridge. MAC [mac-redacted], IP 172.16.2.71. airOS WA.v8.7.22. Supersedes CMDB id net.bridge.achtertuin (old IPs 172.16.3.43 / MAC [mac-redacted] were cameras, not this device)."
     depends_on: [net.udm]
     sensitive: false
     tier: 2
@@ -186,7 +186,7 @@ components:
   net.bridge.vdhptp02:
     type: network-device
     owner_agent: udm-engineer
-    description: "vdhptp02 — NanoStation 5AC, Schuur end of wireless PtP bridge. MAC fc:ec:da:c4:cd:6d, IP 172.16.2.72. airOS WA.v8.7.22. Supersedes CMDB id net.bridge.schuur (old IPs 172.16.3.74 / MAC 1c:6a:1b:80:6d:87 were cameras, not this device)."
+    description: "vdhptp02 — NanoStation 5AC, Schuur end of wireless PtP bridge. MAC [mac-redacted], IP 172.16.2.72. airOS WA.v8.7.22. Supersedes CMDB id net.bridge.schuur (old IPs 172.16.3.74 / MAC [mac-redacted] were cameras, not this device)."
     depends_on: [net.udm]
     sensitive: false
     tier: 2
@@ -198,7 +198,7 @@ components:
   net.ap.slaapkamer:
     type: network-device
     owner_agent: udm-engineer
-    description: "AP03 - Slaapkamer — UAP-AC-Pro, MAC 80:2a:a8:d3:07:b4, UniFi legacy device _id 5e9aff1a4edb2e02cf5295a0, integration id 4f76f094-838b-3e77-b86b-6ccf44f4618e, IP 172.16.2.30"
+    description: "AP03 - Slaapkamer — UAP-AC-Pro, MAC [mac-redacted], UniFi legacy device _id 5e9aff1a4edb2e02cf5295a0, integration id 4f76f094-838b-3e77-b86b-6ccf44f4618e, IP 172.16.2.30"
     depends_on: [net.switch.poesw01]
     sensitive: false
     tier: 2
@@ -211,7 +211,7 @@ components:
   net.ap.keuken:
     type: network-device
     owner_agent: udm-engineer
-    description: "AP06 - Keuken — FlexHD (UAP-FlexHD), MAC 68:d7:9a:4d:ac:52, UniFi legacy device _id 6a04b7546b1132fd4aca3bf6, integration id 6b36d12d-0d25-3617-9db3-02ad0844f05f, IP on IOT/CLIENT. 2.4GHz radio (ra0) + 5GHz (rai0). Serves ~15 household-appliance 2.4GHz clients (HomeWizard sockets, Shelly 1PMs, Siemens dishwasher+coffee, Roborock, Sonos Amp)."
+    description: "AP06 - Keuken — FlexHD (UAP-FlexHD), MAC [mac-redacted], UniFi legacy device _id 6a04b7546b1132fd4aca3bf6, integration id 6b36d12d-0d25-3617-9db3-02ad0844f05f, IP on IOT/CLIENT. 2.4GHz radio (ra0) + 5GHz (rai0). Serves ~15 household-appliance 2.4GHz clients (HomeWizard sockets, Shelly 1PMs, Siemens dishwasher+coffee, Roborock, Sonos Amp)."
     depends_on: [net.udm]
     sensitive: false
     tier: 2
@@ -224,7 +224,7 @@ components:
   net.ap.meterkast:
     type: network-device
     owner_agent: udm-engineer
-    description: "AP05 - Meterkast — U7LR, MAC 78:8a:20:8c:56:e5, UniFi legacy device _id 6a04b7b76b1132fd4aca3d49, IP in CLIENT VLAN. Radios: ng (wifi0) 2.4GHz ch11 ht20 ~2 clients (twc, P115); na (wifi1) 5GHz. 5GHz moved off DFS ch60 -> non-DFS UNII-1 ch36 ht40 on 2026-06-13 (chg-2026-06-13-007, NL/ETSI no-DFS indoor). Write path: PUT /proxy/network/api/s/default/rest/device/<_id> full radio_table, integration X-API-KEY."
+    description: "AP05 - Meterkast — U7LR, MAC [mac-redacted], UniFi legacy device _id 6a04b7b76b1132fd4aca3d49, IP in CLIENT VLAN. Radios: ng (wifi0) 2.4GHz ch11 ht20 ~2 clients (twc, P115); na (wifi1) 5GHz. 5GHz moved off DFS ch60 -> non-DFS UNII-1 ch36 ht40 on 2026-06-13 (chg-2026-06-13-007, NL/ETSI no-DFS indoor). Write path: PUT /proxy/network/api/s/default/rest/device/<_id> full radio_table, integration X-API-KEY."
     depends_on: [net.udm]
     sensitive: false
     tier: 2
@@ -248,13 +248,13 @@ components:
   net.printer-u1:
     type: network-client
     owner_agent: udm-engineer
-    description: "Snapmaker U1 3D printer (Klipper/Moonraker), wireless 2.4GHz client. Identify by MAC 40:d9:5a:7d:2e:06 (OUI AMPAK), never by IP; UniFi alias snapmaker-u1, hostname U1. Home = SSID VDHPRINT (2g only, iot_channel_lock, served only by AP group AP03-printer = AP03 - Slaapkamer) on PRINTER-VLAN (VLAN 70, 172.16.7.0/28, zone Printer), DHCP reservation 172.16.7.10. Serves 80 (web), 7125 (Moonraker), 8883 (MQTT TLS), 1884 (pairing). Zone policy: Internal->U1 only 80,7125,8883 (family) / 80,7125 (HA+cluster nodes .81-.83, Mini); owner VPN peer 80,7125; 1884 policy kept DISABLED; Printer->Internal blocked; Printer->Gateway DNS/DHCP/NTP/ICMP only; Printer->External allowed (cloud/firmware). QUIRK: VDHFEMFLEX is also saved on the printer; when VDHPRINT re-provisions it falls back to VDHFEMFLEX (CLIENT-VLAN, dynamic 172.16.3.x, Internal zone = segmentation bypassed) and STAYS there. Recovery: one cmd/stamgr kick-sta by MAC, back on VDHPRINT in ~70 s. Measured 2026-12-07 (tsk-2026-10-30-010, UniFi system-log): on fallback since 2026-12-03 11:52:00Z, the moment AP03 2.4 GHz radio (wifi0) hung in state INIT (VDHPRINT is broadcast only from AP03), so kick-sta alone cannot bring it back while that radio is down. Watched by UnifiClientOffExpectedSsid."
+    description: "Snapmaker U1 3D printer (Klipper/Moonraker), wireless 2.4GHz client. Identify by MAC [mac-redacted] (OUI AMPAK), never by IP; UniFi alias snapmaker-u1, hostname U1. Home = SSID VDHPRINT (2g only, iot_channel_lock, served only by AP group AP03-printer = AP03 - Slaapkamer) on PRINTER-VLAN (VLAN 70, 172.16.7.0/28, zone Printer), DHCP reservation 172.16.7.10. Serves 80 (web), 7125 (Moonraker), 8883 (MQTT TLS), 1884 (pairing). Zone policy: Internal->U1 only 80,7125,8883 (family) / 80,7125 (HA+cluster nodes .81-.83, Mini); owner VPN peer 80,7125; 1884 policy kept DISABLED; Printer->Internal blocked; Printer->Gateway DNS/DHCP/NTP/ICMP only; Printer->External allowed (cloud/firmware). QUIRK: VDHFEMFLEX is also saved on the printer; when VDHPRINT re-provisions it falls back to VDHFEMFLEX (CLIENT-VLAN, dynamic 172.16.3.x, Internal zone = segmentation bypassed) and STAYS there. Recovery: one cmd/stamgr kick-sta by MAC, back on VDHPRINT in ~70 s. Measured 2026-12-07 (tsk-2026-10-30-010, UniFi system-log): on fallback since 2026-12-03 11:52:00Z, the moment AP03 2.4 GHz radio (wifi0) hung in state INIT (VDHPRINT is broadcast only from AP03), so kick-sta alone cannot bring it back while that radio is down. Watched by UnifiClientOffExpectedSsid."
     depends_on: [net.udm]
     sensitive: false
     tier: 3
     group: clients
     sla_tier: nice-to-have
-    health_source: unifi://client/40:d9:5a:7d:2e:06
+    health_source: unifi://client/[mac-redacted]
     external_id: "d16444f9-d17e-4416-8634-c9afd756a659"
 
   # ── Kubernetes cluster (tier 4) ─────────────────────────────────────
@@ -815,7 +815,7 @@ components:
   hw.mac.mini:
     type: physical-host
     owner_agent: infra-ops
-    description: "Mac mini (Mac16,10, M4), macOS 26.7.3 build 25G342 (measured 2026-11-26). Hostname vdhmini01 / 'Sanders-Mini', 172.16.2.201, wired CLIENT-VLAN sw_port 2, MAC 1c:f6:4c:42:d3:3a, DHCP reservation. 24x7 agent host and Sander's primary Claude Code workstation - Atlas and the myPKA agents all run here as uid 501 sheijden. Holds config/age.key (0600) and config/unifi-api-key (0644)."
+    description: "Mac mini (Mac16,10, M4), macOS 26.7.3 build 25G342 (measured 2026-11-26). Hostname vdhmini01 / 'Sanders-Mini', 172.16.2.201, wired CLIENT-VLAN sw_port 2, MAC [mac-redacted], DHCP reservation. 24x7 agent host and Sander's primary Claude Code workstation - Atlas and the myPKA agents all run here as uid 501 sheijden. Holds config/age.key (0600) and config/unifi-api-key (0644)."
     depends_on: [net.udm]
     sensitive: true
     tier: 1
@@ -840,7 +840,7 @@ components:
     owner_agent: infra-ops
     description: >-
       Mac Studio, hostname vdhllmsrv01, 172.16.2.200, wired CLIENT-VLAN sw_port 24,
-      MAC 9c:76:0e:3b:bc:08 (Apple OUI), DHCP reservation. Household AI platform host
+      MAC [mac-redacted] (Apple OUI), DHCP reservation. Household AI platform host
       for local models, operated by the myPKA agent team, NOT by Atlas. 64 GB RAM is
       reported by myPKA, not verified by us.
       RETRACTED 2026-09-15 by Atlas: an earlier version of this entry said the port

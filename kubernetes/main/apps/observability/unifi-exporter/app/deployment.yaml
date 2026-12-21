@@ -53,7 +53,8 @@ spec:
               value: "9100"
             # wq-196: watch clients by MAC -> UnifiClientOffExpectedSsid (mac,expected_essid,alias;...)
             - name: WATCH_CLIENTS
-              value: "40:d9:5a:7d:2e:06,VDHPRINT,snapmaker-u1"
+              # The leading ";" is an empty entry parse_watch skips: it keeps the value a valid scalar when a CI render has no secrets.
+              value: ";${WATCH_MAC_SNAPMAKER_U1},VDHPRINT,snapmaker-u1"
             - name: UNIFI_API_KEY
               valueFrom:
                 secretKeyRef:
