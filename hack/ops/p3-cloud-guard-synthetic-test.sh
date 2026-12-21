@@ -4,7 +4,7 @@
 # Without it the script exits 2 and proves nothing. It reads the two exprs straight from loki-rules.yaml,
 # starts a throwaway single-binary Loki (auth on, one tenant per case, temp dir), pushes fake lines in the
 # format of hubble-baseline.sh / the router, and runs each expr as an instant query: a non-empty result = fires.
-# Status: written 2026-12-21 WITHOUT a Loki binary to run it on (download was refused), so it is UNTESTED.
+# Status: run 2026-12-21 against a real Loki binary, all cases as expected, also with two runs at once.
 set -u
 here=$(cd "$(dirname "$0")/../.." && pwd)
 RULES=$here/kubernetes/main/apps/observability/loki/app/loki-rules.yaml
