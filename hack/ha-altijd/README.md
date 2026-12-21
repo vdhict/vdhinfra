@@ -82,8 +82,8 @@ silence; see the numbers below.
 | the same plus a new process with the same name is not continuous, no promise right after a blind watcher (8d22bc7b, 6b5e7064) | 0 of 6000 two active; 2 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
 | the same plus main on a promise keeps asking the watcher while its lease is not valid, also with the NAS back (tsk-2026-12-21-122, 21-12) | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (1002540, 1003590, 1005558); every fault 0 of 20000 outside, 508 inside the wake window; new test: a new main process during a NAS outage has 0 s of nobody (was 310 s) |
 | the same after Argus 21-12: the promise needs slim not holding a lease (as before V3) and a fresh record read while the NAS answers; a valid lease ends main's promise and a taken lock stops main without asking | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (the same three seeds); every fault 0 of 20000 outside, 508 inside the wake window (all unchanged); new tests: watcher cannot read with the NAS up and another main takes the lock gives 0 s of two HAs (was: A kept running), 95 tests |
-| after V5 (22-12): main_starting window is wait_s plus takeover_wait_s; lease_rec_read and main_starting added to the unknown probes | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (unchanged); every fault 0 of 20000 outside, 518 inside the wake window (was 508: the new unknown probes) |
-| the triple fault (22-12, V2), the first pod sees the NAS, the watcher and the new main pod do not, 6000 sequences | 1 of 6000 two active (1004462); 42 of 6000 in `promise_overlap`. Named residual risk, see below |
+| after V5 (21-12): main_starting window is wait_s plus takeover_wait_s; lease_rec_read and main_starting added to the unknown probes | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (unchanged); every fault 0 of 20000 outside, 518 inside the wake window (was 508: the new unknown probes) |
+| the triple fault (21-12, V2), the first pod sees the NAS, the watcher and the new main pod do not, 6000 sequences | 1 of 6000 two active (1004462); 42 of 6000 in `promise_overlap`. Named residual risk, see below |
 | with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
@@ -232,7 +232,7 @@ stop_after_s + kill_s + one tick (75 s):
   kept running on its own record, and when the NAS came back it acquired the old own record as continuous
   (`_active_at` in the past) within 10 seconds, while main still lived on the promise. Derived from traces,
   the cause inside the twin's guard is not proven. Likely the same family as the triple fault below.
-- **Triple fault (played since 22-12, V2).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not.
+- **Triple fault (played since 21-12, V2).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not.
   The watcher cannot read, so it promises to pod 2 and two main pods run. Measured with the fault
   `cut_slim_nas` plus `cut_main_nas` and the second pod: 1 of 6000 sequences with two active (1004462), 42 of 6000
   in `promise_overlap`. Chosen, not closed: refusing the promise when the watcher cannot read would stop main in
@@ -249,7 +249,7 @@ stop_after_s + kill_s + one tick (75 s):
   remembers no promise and knows no record, so main's next question gets no answer for wait_s (120 s) and main
   stops for that time. Price of AGR-142 done safely; the adapter must keep the watcher's own restart rare
   (a supervised process, no routine restarts during a NAS outage). Owner: Heph.
-- **V5 (22-12).** `main_starting` counts a pod younger than boot plus wait_s plus `takeover_wait_s`, because a new
+- **V5 (21-12).** `main_starting` counts a pod younger than boot plus wait_s plus `takeover_wait_s`, because a new
   pod waits for the old lock and then the takeover wait. The window was without `takeover_wait_s`, so the
   watcher could count a waiting pod as dead 85 s too early. Test: `test_main_starting_covers_the_lock_wait_and_the_takeover_wait`
   (red with the old window).

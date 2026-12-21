@@ -542,7 +542,7 @@ class RandomSequences(unittest.TestCase):
 
     def test_triple_fault_is_played_and_measured(self):
         """Argus V2: the triple fault is played now (it was not: the second pod always had the NAS and
-        lease_rec_read was never made unknown). Measured 22-12: 1 of 6000 sequences from 1000000 has two
+        lease_rec_read was never made unknown). Measured 21-12: 1 of 6000 sequences from 1000000 has two
         active (1004462) and 42 of 6000 a promise_overlap. That is the named residual risk of the README
         (owner Hestia, closed by the NAS adapter of step 4). The pinned seed must keep showing it: if it
         goes empty the README is out of date. The 150 regular seeds stay clean."""
