@@ -24,14 +24,63 @@ live_hash() {
   printf '%s' "$out"
 }
 
-# Seed age (Argus V5): ~/.ha-twin/seed.json {"time": epoch} is written by seed-load.sh; the twin must be younger than 24h.
+# Seed age (Argus V5): the twin must have been seeded less than 24h ago. Two writers:
+#   ~/.ha-twin/seed.json {"time","loaded"}  by seed-load.sh (manual reseed on the Mini)
+#   ConfigMap ha-twin/ha-twin-seed-state    {"time","loaded"} by the nightly reseed CronJob (cluster side)
+# "time" is the age of the seed content, "loaded" when it went into the twin. The twin holds what the NEWEST load put
+# in, so only that writer's "time" counts: a fresh manual load of an old seed is not masked by an older nightly seed.
+# Only when neither writer has a "loaded" (old files) is either fresh time enough. Unreadable counts as unknown, never fresh.
 seed_fresh() {
-  python3 - "$HOME/.ha-twin/seed.json" <<'PY'
+  python3 - "$HOME/.ha-twin/seed.json" \
+    "$(kubectl -n ha-twin get configmap ha-twin-seed-state -o jsonpath='{.data.time}' 2>/dev/null)" \
+    "$(kubectl -n ha-twin get configmap ha-twin-seed-state -o jsonpath='{.data.loaded}' 2>/dev/null)" <<'PY'
 import json, sys, time
+def fresh(t):
+    return 0 <= time.time() - float(t) < 86400
+e = []  # (loaded, time)
 try:
-    t = json.load(open(sys.argv[1]))["time"]
-    sys.exit(0 if 0 <= time.time() - t < 86400 else 1)
+    d = json.load(open(sys.argv[1]))
+    t = float(d["time"])
+    try:
+        l = float(d["loaded"])
+    except Exception:
+        l = 0.0
+    e.append((l, t))
 except Exception:
+    pass
+try:
+    t = float(sys.argv[2])
+    try:
+        l = float(sys.argv[3])
+    except Exception:
+        l = 0.0
+    e.append((l, t))
+except Exception:
+    pass
+if not e:
     sys.exit(1)
+if max(l for l, _ in e) > 0:
+    ok = fresh(max(e)[1])
+else:
+    ok = any(fresh(t) for _, t in e)
+sys.exit(0 if ok else 1)
+PY
+}
+
+# Identity of the seed generation the twin holds now: the newest "loaded" of the two writers, "none" when unknown.
+# twin-check.sh keeps its baseline per seed generation (a new seed has a new baseline).
+seed_id() {
+  python3 - "$HOME/.ha-twin/seed.json" "$(kubectl -n ha-twin get configmap ha-twin-seed-state -o jsonpath='{.data.loaded}' 2>/dev/null)" <<'PY'
+import json, sys
+c = []
+try:
+    c.append(float(json.load(open(sys.argv[1]))["loaded"]))
+except Exception:
+    pass
+try:
+    c.append(float(sys.argv[2]))
+except Exception:
+    pass
+print("%d" % max(c) if c else "none")
 PY
 }

@@ -1,0 +1,47 @@
+---
+# The reseed pod is the ONLY pod in ha-twin with a ServiceAccount token (every other pod and the namespace default
+# opt out, design C3). The Role is namespaced to ha-twin, names every writable object, and has no access to
+# secrets, to pods other than read, or to any other namespace (no home-automation, no live HA).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ha-twin-reseed
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ha-twin-reseed
+rules:
+  # scale the twin down and up
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [ha-twin]
+    verbs: [get, patch]
+  # wait for it to be Available again
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [ha-twin]
+    verbs: [get]
+  # wait until the twin pod is gone before the PVC is written (list cannot be limited by name)
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  # the seed age for the gates (gate-lib.sh seed_fresh); created empty below, so no `create` right is needed
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [ha-twin-seed-state]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ha-twin-reseed
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ha-twin-reseed
+subjects:
+  - kind: ServiceAccount
+    name: ha-twin-reseed
+    namespace: ha-twin

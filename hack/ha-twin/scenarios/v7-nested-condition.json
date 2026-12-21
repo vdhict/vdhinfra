@@ -1,0 +1,4 @@
+{"id": "v7-lamps-off-run-must-end",
+ "automation": "automation.v7_nested_condition_test",
+ "given": {"sensor.v7_return": "on", "sensor.v7_lamp": "off"},
+ "expect": {"reaches": ["action/0"], "not_reaches": ["action/1"]}}

@@ -1,0 +1,24 @@
+
+# V7 fixed form (as chg-2026-09-05-001 D1 did): an explicit if -> stop instead of a bare nested condition.
+- id: v7_nested_condition_test
+  alias: V7 nested condition test
+  mode: single
+  triggers:
+    - trigger: event
+      event_type: v7_never_fires
+  actions:
+    - if:
+        - condition: state
+          entity_id: sensor.v7_return
+          state: "on"
+      then:
+        - if:
+            - condition: not
+              conditions:
+                - condition: state
+                  entity_id: sensor.v7_lamp
+                  state: "on"
+          then:
+            - stop: lamps are off, nothing may be restored or turned off
+        - event: v7_restore_marker
+    - event: v7_turnoff_marker

@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# HA twin lag check (design step 7, tsk-2026-12-19-109): the twin gets a new Home Assistant image first (Renovate),
+# live gets it only through hack/ha-twin/promote.sh. When the twin has run an image that live does not run for
+# more than 3 days, the promotion is stuck: tell the team. Equal image strings (tag AND digest) = silent.
+# Data source: kube-state-metrics only (kube_pod_container_info), no contact with either pod.
+# Routing: severity warning, component ha-twin = the default silent card receiver (no ntfy, AGR-141).
+# Unit test: hack/promtool-tests/ha-twin-promotion.test.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ha-twin-promotion
+  labels:
+    app.kubernetes.io/name: ha-twin-promotion
+spec:
+  groups:
+    - name: ha-twin-promotion
+      rules:
+        - alert: HaTwinAheadOfLive
+          expr: |
+            kube_pod_container_info{namespace="ha-twin",pod=~"ha-twin-.*",container="app"}
+            unless on(image_spec)
+            kube_pod_container_info{namespace="home-automation",pod=~"home-assistant-.*",container="app"}
+          for: 72h
+          labels:
+            severity: warning
+            component: ha-twin
+          annotations:
+            summary: "Live Home Assistant has lagged the twin's image for more than 3 days"
+            description: "The twin runs {{ $labels.image_spec }}, live does not. Run hack/ha-twin/promote.sh (twin-check, soak, then a git change to the live image) or revert the twin."

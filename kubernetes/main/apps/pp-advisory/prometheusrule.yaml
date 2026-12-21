@@ -1,5 +1,6 @@
 ---
-# INF-SC-09 stoppage alerts (from cluster-wires run510b). Routing and night silence: Alertmanager (AGR-074).
+# INF-SC-09 stoppage alerts (from cluster-wires run510b). component=cronjob-failure puts them on the pka-team route of
+# alertmanager-secret.yaml (silent at night, AGR-074); without it a warning only reaches the silent card receiver.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -11,31 +12,36 @@ spec:
     - name: advisory-check
       rules:
         - alert: AdvisoryCheckRunFailed
-          # a run that failed (check failed, alert not delivered, image pull, OOM, deadline); the job history keeps 3
-          expr: kube_job_status_failed{namespace="pp-advisory", job_name=~"advisory-check-.*"} > 0
+          # a run that failed (check failed, alert not delivered, image pull, OOM, deadline); clears at the next run that
+          # succeeds, not when the failed job object is removed after 7 days
+          expr: |-
+            kube_job_status_failed{namespace="pp-advisory", job_name=~"advisory-check-.*"} > 0
+            unless on (namespace, job_name)
+              (kube_job_created{namespace="pp-advisory", job_name=~"advisory-check-.*"}
+                < on (namespace) group_left () max by (namespace) (kube_cronjob_status_last_successful_time{namespace="pp-advisory", cronjob="advisory-check"}))
           for: 0m
-          labels: { severity: warning, team: pka }
+          labels: { severity: warning, team: pka, component: cronjob-failure }
           annotations: { summary: "passkey-point advisory check run failed (INF-SC-09); the 72 h clock may be unwatched" }
         - alert: AdvisoryCheckStalled
           # no successful run for 36 h (daily schedule, one missed day tolerated)
           expr: time() - kube_cronjob_status_last_successful_time{namespace="pp-advisory", cronjob="advisory-check"} > 36 * 3600
           for: 15m
-          labels: { severity: warning, team: pka }
+          labels: { severity: warning, team: pka, component: cronjob-failure }
           annotations: { summary: "passkey-point advisory check has not completed for 36 h (INF-SC-09, 72 h clock unwatched)" }
         - alert: AdvisoryCheckNeverSucceeded
           # the CronJob exists for over 36 h and has no successful run at all (kube-state-metrics has no last-success series then)
           expr: (time() - kube_cronjob_created{namespace="pp-advisory", cronjob="advisory-check"} > 36 * 3600) unless on(namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="pp-advisory", cronjob="advisory-check"}
           for: 15m
-          labels: { severity: warning, team: pka }
+          labels: { severity: warning, team: pka, component: cronjob-failure }
           annotations: { summary: "passkey-point advisory check has never completed since it was created (INF-SC-09)" }
         - alert: AdvisoryCheckMissing
           # the CronJob object or its metrics are gone (deleted, scrape lost); kube_cronjob_created exists from creation on
           expr: absent(kube_cronjob_created{namespace="pp-advisory", cronjob="advisory-check"})
           for: 1h
-          labels: { severity: warning, team: pka }
+          labels: { severity: warning, team: pka, component: cronjob-failure }
           annotations: { summary: "passkey-point advisory check CronJob is missing from the cluster metrics (INF-SC-09)" }
         - alert: AdvisoryCheckSuspended
           expr: kube_cronjob_spec_suspend{namespace="pp-advisory", cronjob="advisory-check"} == 1
           for: 1h
-          labels: { severity: warning, team: pka }
+          labels: { severity: warning, team: pka, component: cronjob-failure }
           annotations: { summary: "passkey-point advisory check CronJob is suspended (INF-SC-09)" }

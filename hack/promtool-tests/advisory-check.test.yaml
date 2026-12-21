@@ -1,0 +1,127 @@
+---
+# promtool unit tests for PrometheusRule advisory-check (INF-SC-09, tsk-2026-12-02-113, chg-2026-12-21-009).
+# Not deployed; kept outside kubernetes/ so `just validate` does not read it.
+#
+# Run from a scratch dir (annotations stripped):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/pp-advisory/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/advisory-check.test.yaml .
+#   promtool test rules advisory-check.test.yaml
+#
+# T1 a healthy daily run: silent. T2 a failed run: AdvisoryCheckRunFailed at once.
+# T3 last success 36 h and more ago: AdvisoryCheckStalled after 15 m, not before.
+# T4 never a success, 36 h after creation: AdvisoryCheckNeverSucceeded and not Stalled.
+# T5 the CronJob is gone from the metrics: AdvisoryCheckMissing after 1 h.
+# T6 suspended: AdvisoryCheckSuspended after 1 h.
+# T7 a failed run, then a run that succeeds: the alert clears; a failure after that success fires again.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  - name: T1 healthy
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x2400'
+      - series: 'kube_cronjob_spec_suspend{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x2400'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x1439 86400x960'
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '0x2400'
+    alert_rule_test:
+      - {eval_time: 2390m, alertname: AdvisoryCheckRunFailed, exp_alerts: []}
+      - {eval_time: 2390m, alertname: AdvisoryCheckStalled, exp_alerts: []}
+      - {eval_time: 2390m, alertname: AdvisoryCheckNeverSucceeded, exp_alerts: []}
+      - {eval_time: 2390m, alertname: AdvisoryCheckMissing, exp_alerts: []}
+      - {eval_time: 2390m, alertname: AdvisoryCheckSuspended, exp_alerts: []}
+
+  - name: T2 failed run
+    interval: 1m
+    input_series:
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '0x5 1x10'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AdvisoryCheckRunFailed, exp_alerts: []}
+      - eval_time: 6m
+        alertname: AdvisoryCheckRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-1}
+
+  - name: T3 stalled
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x2400'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x2400'
+    alert_rule_test:
+      - {eval_time: 2160m, alertname: AdvisoryCheckStalled, exp_alerts: []}
+      - {eval_time: 2170m, alertname: AdvisoryCheckStalled, exp_alerts: []}
+      - eval_time: 2177m
+        alertname: AdvisoryCheckStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
+      - {eval_time: 2177m, alertname: AdvisoryCheckNeverSucceeded, exp_alerts: []}
+
+  - name: T4 never succeeded
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x2400'
+    alert_rule_test:
+      - {eval_time: 2170m, alertname: AdvisoryCheckNeverSucceeded, exp_alerts: []}
+      - eval_time: 2177m
+        alertname: AdvisoryCheckNeverSucceeded
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
+      - {eval_time: 2177m, alertname: AdvisoryCheckStalled, exp_alerts: []}
+
+  - name: T5 missing
+    interval: 1m
+    input_series:
+      - series: 'up{job="other"}'
+        values: '1x100'
+    alert_rule_test:
+      - {eval_time: 59m, alertname: AdvisoryCheckMissing, exp_alerts: []}
+      - eval_time: 61m
+        alertname: AdvisoryCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
+
+  - name: T6 suspended
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '1x100'
+    alert_rule_test:
+      - {eval_time: 59m, alertname: AdvisoryCheckSuspended, exp_alerts: []}
+      - eval_time: 61m
+        alertname: AdvisoryCheckSuspended
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
+
+  - name: T7 failure clears on the next success
+    interval: 1m
+    input_series:
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '1x60'
+      - series: 'kube_job_created{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '60x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x19 1200x40'
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-3"}'
+        values: '_x39 1x20'
+      - series: 'kube_job_created{namespace="pp-advisory",job_name="advisory-check-3"}'
+        values: '_x39 2400x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AdvisoryCheckRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-1}
+      - {eval_time: 30m, alertname: AdvisoryCheckRunFailed, exp_alerts: []}
+      - eval_time: 50m
+        alertname: AdvisoryCheckRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-3}

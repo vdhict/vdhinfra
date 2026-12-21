@@ -1,0 +1,9 @@
+---
+# Written by the reseed Job (keys time, loaded; epoch seconds). Flux creates it once and never touches it again.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ha-twin-seed-state
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data: {}
