@@ -17,7 +17,7 @@
 #   * volsync v0.13.1 (statemachine/machine.go) observes
 #     volsync_sync_duration_seconds and clears volume_out_of_sync ONLY when a
 #     sync completes; out_of_sync goes 1 once a schedule deadline is missed.
-#   * cnpg_collector_last_available_backup_timestamp is the real value on
+#   * barman_cloud_cloudnative_pg_io_last_available_backup_timestamp is the real value on
 #     the primary and 0 on the replica; archiver series exist on the primary.
 #   * WAL: archive_timeout keeps seconds_since_last_archival under ~7 min
 #     (7-day max 433 s), so 30 min is stale without being twitchy.
@@ -93,11 +93,11 @@ spec:
           expr: |-
             (
               time() - max by (namespace) (
-                max_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[27h])
+                max_over_time(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[27h])
               ) > 26 * 3600
             )
             or
-            absent_over_time(cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[1h])
+            absent_over_time(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"}[1h])
           for: 15m
           labels:
             severity: warning
@@ -108,14 +108,14 @@ spec:
               The newest available barman backup of forge-pg is more than 26h
               old (ScheduledBackup forge-pg-daily is daily).
               Check: kubectl -n devtools get backups.postgresql.cnpg.io
-                     kubectl -n devtools get cluster forge-pg -o jsonpath='{.status.lastSuccessfulBackup}'
+                     kubectl -n devtools get cluster forge-pg -o yaml; kubectl -n devtools get objectstore forge-pg -o jsonpath='{.status.serverRecoveryWindow}'
 
         - alert: ForgePgBackupFailed
           # The newest attempt failed (earlier signal than the 26h stale rule).
           expr: |-
-            max by (namespace) (cnpg_collector_last_failed_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
+            max by (namespace) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
             >
-            max by (namespace) (cnpg_collector_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
+            max by (namespace) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="devtools", job="devtools/forge-pg"})
           for: 15m
           labels:
             severity: warning
