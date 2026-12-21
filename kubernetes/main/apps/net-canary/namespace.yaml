@@ -1,9 +1,0 @@
----
-# Throwaway namespace for the canary of the policy nas-nfs-egress-deny (tsk-2026-12-21-137). No secrets, no service
-# account token, no ingress. Rollback = delete the apps/net-canary directory from git; cluster-apps prunes it.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: net-canary
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
