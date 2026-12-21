@@ -18,31 +18,51 @@ import json, os, sys
 p = os.environ["FAKE_STATE"]; st = json.load(open(p)); a = sys.argv[1:]
 def save(): json.dump(st, open(p, "w"))
 def out(x): print(json.dumps(x))
-st.setdefault("log", []); st["log"].append(a[:4]); 
+st.setdefault("log", []); st["log"].append(a[:4] + [x for x in a[4:] if x.startswith("name=") or x.startswith("share_name=")])
 if a[0] == "login":
     st["logins"] = st.get("logins", 0) + 1; save()
-    out({"login": "success" if st.get("login_ok", True) else "failed", "code": 400}); sys.exit(0 if st.get("login_ok", True) else 1)
+    out({"login": "success" if st.get("login_ok", True) else "failed", "code": st.get("login_code", 400)}); sys.exit(0 if st.get("login_ok", True) else 1)
 if a[0] == "logout": save(); out({"logout": True}); sys.exit(0)
 api, ver, m = a[1], a[2], a[3]; kv = dict(x.split("=", 1) for x in a[4:]); s = st["share"]
 if st.get("fail_at") == m: save(); out({"success": False, "error": {"code": 999}}); sys.exit(0)
+if st.get("fail_list") == api and m == "list": save(); out({"success": False, "error": {"code": 999}}); sys.exit(0)
+s.setdefault("rules", {}); s.setdefault("snaps", [])
 R = {"success": True}
 if m == "list" and api == "SYNO.Core.Storage.Volume":
     R["data"] = {"volumes": [{"display_name": "Volume 1", "status": "normal", "size_free_byte": str(st["free"]), "size_total_byte": "100"}]}
 elif api == "SYNO.Core.FileServ.NFS": R["data"] = {"enable_nfs": True, "enable_nfs_v4": True, "enabled_minor_ver": 1}
 elif m == "list" and api == "SYNO.Core.Share":
-    R["data"] = {"shares": [{"name": n, "share_quota_used": u} for n, u in s["shares"].items()]}
-elif m == "create" and api == "SYNO.Core.Share": s["shares"][kv["name"]] = 0
-elif m == "delete" and api == "SYNO.Core.Share": s["shares"].pop(json.loads(kv["name"])[0], None)
-elif m == "save": s["rule"] = json.loads(kv["rule"])
-elif m == "load": R["data"] = {"rule": s.get("rule", [])}
+    rows = []
+    for n, u in s["shares"].items():
+        row = {"name": n}
+        if not st.get("no_usage_field"): row["share_quota_used"] = u
+        rows.append(row)
+    if "additional" in " ".join(a) and st.get("usage_seq") and "family-photos" not in s["shares"]:
+        i = st.get("quota_calls", 0); st["quota_calls"] = i + 1
+        for r in rows:
+            if r["name"] == "fp-canary": r["share_quota_used"] = st["usage_seq"][min(i, len(st["usage_seq"]) - 1)]
+    R["data"] = {"shares": rows}
+elif m == "create" and api == "SYNO.Core.Share":
+    s["shares"][kv["name"]] = 0
+    if st.get("tamper") == "create": s["rules"]["DATA"] = [{"client": "1.2.3.4"}]
+elif m == "delete" and api == "SYNO.Core.Share":
+    s["shares"].pop(json.loads(kv["name"])[0], None)
+    if st.get("tamper") == "delete": s["rules"]["DATA"] = [{"client": "1.2.3.4"}]
+elif m == "save": s["rules"][kv["share_name"]] = json.loads(kv["rule"])
+elif m == "load": R["data"] = {"rule": s["rules"].get(kv["share_name"], [])}
 elif m == "set_schedule": s["sched"] = True
 elif m == "get_schedule": R["data"] = {"enable_snapshot_schedule": s.get("sched", False), "schedule": {"hour": 4, "min": 55}}
 elif api == "SYNO.DisasterRecovery.Retention" and m == "set": s["ret"] = True
 elif api == "SYNO.DisasterRecovery.Retention" and m == "get":
     R["data"] = {"policyType": 128, "advPolicyType": 12, "advDaily": 14, "advWeekly": 8} if s.get("ret") else {}
-elif m == "create": s.setdefault("snaps", []).append({"time": "GMT+01-2026.12.21-12.00.00", "worm_lock": False})
-elif m == "list": R["data"] = {"snapshots": s.get("snaps", [])}
-elif m == "delete": s["snaps"] = []
+elif m == "create": s["snaps"].append({"time": "GMT+01-2026.12.21-12.00.00", "worm_lock": False, "desc": json.loads(kv["snapinfo"])["desc"]})
+elif m == "list":
+    i = st.get("snap_calls", 0); st["snap_calls"] = i + 1
+    seq = st.get("snaps_seq")
+    R["data"] = {"snapshots": seq[min(i, len(seq) - 1)] if seq else s["snaps"]}
+elif m == "delete":
+    gone = json.loads(kv["snapshots"]); s["snaps"] = [x for x in s["snaps"] if x["time"] not in gone]
+    st["deleted_snaps"] = gone
 save(); out(R)
 '''
 
@@ -86,30 +106,89 @@ check("preflight: rc 0 and no write call", rc == 0 and not writes)
 rc, out, st = run(base(free=20), "--preflight")
 check("preflight: refuses below 25 % free", rc == 1)
 
+
+def wr(st, *m):
+    return [x for x in st["log"] if x[0] == "call" and x[3] in m]
+
+
+OWN = "nas-family-photos-plan: made by this script, unlocked"
 rc, out, st = run(base(), "--share", "fp-canary", "--execute")
 check("execute: 5 steps ok with read-back, share exists, rule per node",
-      rc == 0 and out.count("(read back)") == 5 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rule"]) == 3
-      and all(r["root_squash"] == "all_admin" and r["async"] is False for r in st["share"]["rule"]))
+      rc == 0 and out.count("(read back)") == 5 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
+      and all(r["root_squash"] == "all_admin" and r["async"] is False for r in st["share"]["rules"]["fp-canary"])
+      and "other shares unchanged" in out)
 
 s2 = base(); s2["share"]["shares"]["fp-canary"] = 0
 rc, out, st = run(s2, "--share", "fp-canary", "--execute")
 check("execute on an existing share is refused, nothing written", rc == 1 and "REFUSED" in out
-      and not [x for x in st["log"] if x[0] == "call" and x[3] in ("create", "save")])
+      and not wr(st, "create", "save"))
 
 rc, out, st = run(base(fail_at="save"), "--share", "fp-canary", "--execute")
 check("a failing step stops the run, later steps not attempted",
-      rc == 1 and "STOP step nfs-rule" in out and not [x for x in st["log"] if len(x) > 3 and x[3] in ("set_schedule", "set")])
+      rc != 0 and "STOP step nfs-rule" in out and not [x for x in st["log"] if len(x) > 3 and x[3] in ("set_schedule", "set")])
 
-s3 = base(); s3["share"]["shares"]["fp-canary"] = 0; s3["share"]["snaps"] = [{"time": "t", "worm_lock": False}]
+s3 = base(); s3["share"]["shares"]["fp-canary"] = 0; s3["share"]["snaps"] = [{"time": "t", "worm_lock": False, "desc": OWN}]
 rc, out, st = run(s3, "--share", "fp-canary", "--rollback", "--execute")
-check("rollback removes an empty share and its unlocked snapshot", rc == 0 and "fp-canary" not in st["share"]["shares"])
+check("rollback removes an empty share and its own snapshot", rc == 0 and "fp-canary" not in st["share"]["shares"] and st["deleted_snaps"] == ["t"])
 
 s4 = base(); s4["share"]["shares"]["family-photos"] = 1024
 rc, out, st = run(s4, "--rollback", "--execute")
 check("rollback refuses a share that holds data", rc == 1 and "family-photos" in st["share"]["shares"])
 
 rc, out, st = run(base(login_ok=False), "--preflight")
-check("login failure: exit 2 after exactly 2 attempts", rc == 2 and st["logins"] == 2)
+check("login failure (code 400): exit 2 after ONE attempt, no retry", rc == 2 and st["logins"] == 1)
+rc, out, st = run(base(login_ok=False, login_code=404), "--preflight")
+check("login failure (TOTP reuse 404): exit 2 after exactly 2 attempts", rc == 2 and st["logins"] == 2)
 rc, out, st = run(base(), "--share", "Bad_Name")
 check("bad share name refused", rc == 2)
+
+# 1. name allow-list
+s = base(); s["share"]["shares"]["data"] = 0
+for extra in (["--rollback", "--execute"], ["--execute"], ["--preflight"]):
+    rc, out, st = run(s, "--share", "data", *extra)
+    check(f"name outside the allow-list refused ({' '.join(extra)}), no DSM contact", rc == 2 and "data" in st["share"]["shares"] and not st.get("log"))
+
+# 2. not measured = refuse
+s = base(no_usage_field=True); s["share"]["shares"]["fp-canary"] = 0
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("missing usage field: refused, share kept", rc == 1 and "not measured" in out and "fp-canary" in st["share"]["shares"] and not wr(st, "delete"))
+s = base(fail_list="SYNO.Core.Share.Snapshot"); s["share"]["shares"]["fp-canary"] = 0
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("failed snapshot list: refused, share kept", rc == 1 and "not measured" in out and "fp-canary" in st["share"]["shares"] and not wr(st, "delete"))
+s = base(fail_list="SYNO.Core.Share"); s["share"]["shares"]["fp-canary"] = 0
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("failed share list on rollback: non-zero, not reported as absent", rc != 0 and "absent" not in out and not wr(st, "delete"))
+rc, out, st = run(s, "--share", "fp-canary", "--preflight")
+check("failed share list on preflight: non-zero", rc == 1 and "not measured" in out)
+
+# 3. only own snapshots, recheck
+s = base(); s["share"]["shares"]["fp-canary"] = 0
+s["share"]["snaps"] = [{"time": "own", "worm_lock": False, "desc": OWN}, {"time": "sched", "worm_lock": False, "desc": "schedule"}]
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("rollback refuses when snapshots not made by the script exist, deletes nothing",
+      rc == 1 and "not made by this script" in out and not wr(st, "delete") and len(st["share"]["snaps"]) == 2)
+s = base(usage_seq=[0, 5]); s["share"]["shares"]["fp-canary"] = 0
+s["share"]["snaps"] = [{"time": "own", "worm_lock": False, "desc": OWN}]
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("usage rises between first read and the delete: recheck refuses, nothing deleted",
+      rc == 1 and "RECHECK" in out and not wr(st, "delete", "save") and "fp-canary" in st["share"]["shares"])
+own = [{"time": "own", "worm_lock": False, "desc": OWN}]
+s = base(snaps_seq=[own, own, own + [{"time": "late", "worm_lock": False, "desc": "schedule"}]]); s["share"]["shares"]["fp-canary"] = 0
+s["share"]["snaps"] = list(own)
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("a foreign snapshot appears right before the share delete: refused, share kept",
+      rc == 1 and "RECHECK" in out and "fp-canary" in st["share"]["shares"] and not [x for x in st["log"] if x[:2] == ["call", "SYNO.Core.Share"] and x[3] == "delete"])
+
+# 5. preflight + execute
+rc, out, st = run(base(), "--preflight", "--execute")
+check("--preflight with --execute refused before any DSM contact", rc == 2 and not st.get("log"))
+
+# 6. other shares compared
+rc, out, st = run(base(tamper="create"), "--share", "fp-canary", "--execute")
+check("another share changes during create: loud stop rc 3", rc == 3 and "LOUD STOP" in out)
+s = base(tamper="delete"); s["share"]["shares"]["fp-canary"] = 0
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("another share changes during delete: loud stop rc 3", rc == 3 and "LOUD STOP" in out)
+rc, out, st = run(base(fail_at="load"), "--share", "fp-canary", "--execute")
+check("other shares not readable before create: nothing written", rc == 1 and not wr(st, "create"))
 print("all ok")

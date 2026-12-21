@@ -32,14 +32,17 @@ Steps 1, 3, 4 and 5 are shapes from the DSM web UI and the nas-snapshots runbook
 ## Run order
 
 1. `python3 -I hack/ops/nas-family-photos-plan.py --preflight` (read-only; at most 2 logins).
-2. Canary: `... --share fp-canary --execute`; mount from one node and write and read a file; isolation check:
-   `SYNO.Core.Share.Permission list_by_user` for a non-admin user must not show the share as rw; then
-   `... --share fp-canary --rollback --execute`.
+2. Canary: `... --share fp-canary --execute`; mount from one node and write and read a test file; isolation check:
+   `SYNO.Core.Share.Permission list_by_user` for a non-admin user must not show the share as rw. Rollback proof, in this
+   order: (a) with the test file still there run `... --share fp-canary --rollback --execute` and expect
+   `REFUSED: the share holds data` (exit 1, share kept); (b) remove the test file on the mount and check the share is
+   empty (usage 0); (c) run the rollback again, now it deletes the script's own snapshot, the rules and the share.
+   Only `fp-canary` and `family-photos` are accepted as names; `--preflight` and `--execute` are separate commands.
 3. Real share: `... --execute`, then bind the Immich helmrelease (README-canary points 1 to 3), then add `family-photos` to
    SHARES in `nas-snapshot-lock.py` only after the first scheduled snapshot exists (otherwise the job reports a failure).
 
 ## Way back
 
-`--rollback --execute` removes unlocked manual snapshots, the NFS rules and the share. It refuses a share with data
+`--rollback --execute` removes the manual snapshot the script made itself (never scheduled or other ones; it refuses when those exist), the NFS rules and the share. It refuses a share with data
 (the photos are Sander's data) and one with a worm-locked snapshot (expires after 7 days). Never use
 `synogroup --member` on administrators.
