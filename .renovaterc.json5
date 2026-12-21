@@ -139,7 +139,7 @@
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
       matchUpdateTypes: ["minor", "patch", "digest"],
-      minimumReleaseAge: "1 day",
+      minimumReleaseAge: "2 days",
     },
     {
       description: "Auto-merge home-automation Helm charts",
@@ -148,7 +148,7 @@
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
       matchUpdateTypes: ["minor", "patch"],
-      minimumReleaseAge: "1 day",
+      minimumReleaseAge: "2 days",
     },
     {
       description: "Auto-merge mise dev tool minor/patch/digest updates",

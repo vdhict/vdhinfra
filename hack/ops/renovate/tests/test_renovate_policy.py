@@ -75,6 +75,15 @@ class PrOnly(unittest.TestCase):
             self.assertIn(line, c)
 
 
+class HomeAutomationReleaseAge(unittest.TestCase):
+    def test_automerge_rules_wait_at_least_two_days(self):
+        """AGR-126: 2 days after release. Renovate skips the age where a registry gives no date (ghcr.io)."""
+        hits = [b for b in rules(code(RC.read_text())) if "home-automation/**" in b and "automerge: true" in b]
+        self.assertEqual(len(hits), 2)
+        for b in hits:
+            self.assertGreaterEqual(int(re.search(r'minimumReleaseAge: "(\d+) days"', b).group(1)), 2, b)
+
+
 class C3OldScope(unittest.TestCase):
     def test_no_automerge_rule_widens_beyond_old_scope(self):
         for b in rules(code(RC.read_text())):
