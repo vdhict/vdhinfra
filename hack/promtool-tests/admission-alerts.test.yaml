@@ -1,0 +1,41 @@
+---
+# promtool unit tests for PrometheusRule admission-alerts (tsk-2026-12-21-139).
+# Not deployed; kept outside kubernetes/ so `just validate` does not read it.
+#
+# Run from a scratch dir (annotations stripped):
+#   yq '.spec | del(.groups[].rules[].annotations)' \
+#     <repo>/kubernetes/main/apps/observability/admission-alerts/app/prometheusrule.yaml > rules.yaml
+#   cp <repo>/hack/promtool-tests/admission-alerts.test.yaml .
+#   promtool test rules admission-alerts.test.yaml
+# Mutation control: raise the threshold to 2000 and T1 must FAIL at 3h.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1  the loop as measured: +70 about every 17 minutes -> FIRES.
+  # T2  one deploy that is denied 30 times in a minute -> SILENT (`for`).
+  # T3  audit-only policy with many hits -> SILENT.
+  # T4  a policy that never denies -> SILENT.
+  - interval: 1m
+    input_series:
+      - series: 'apiserver_validating_admission_policy_check_total{policy="loop",enforcement_action="deny",instance="a"}'
+        values: '0x16 70x16 140x16 210x16 280x16 350x16 420x16 490x16 560x16 630x16 700x16 770x16 840x16'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="burst",enforcement_action="deny",instance="a"}'
+        values: '0x60 30x160'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="audit",enforcement_action="audit",instance="a"}'
+        values: '0+10x220'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="quiet",enforcement_action="deny",instance="a"}'
+        values: '0x220'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AdmissionPolicyDenialLoop
+        exp_alerts: []
+      - eval_time: 119m
+        alertname: AdmissionPolicyDenialLoop
+        exp_alerts:
+          - exp_labels: {policy: loop, severity: warning, cause: admission}
+      - eval_time: 3h
+        alertname: AdmissionPolicyDenialLoop
+        exp_alerts:
+          - exp_labels: {policy: loop, severity: warning, cause: admission}
