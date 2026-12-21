@@ -6,6 +6,10 @@ metadata:
   name: &app music-assistant-pqc-proxy
 spec:
   interval: 30m
+  # One tiny nginx pod: up within seconds or broken. The first install failed on the ConfigMap name (PR 179), so the
+  # release had no revision to roll back to and Flux stopped retrying (MissingRollbackTarget). This explicit, shorter
+  # wait is also the spec change that lets it try again.
+  timeout: 3m
   chartRef:
     kind: OCIRepository
     name: music-assistant-pqc-proxy
