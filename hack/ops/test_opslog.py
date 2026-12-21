@@ -8,8 +8,11 @@ Each test builds a temp bare "origin" + clones; no real remote is touched. Cover
 hook refusal. Needs the real client/family lists (ops/ops term lint) and gitleaks, like test-ops-lint.sh.
 """
 import base64
+import contextlib
 import datetime as dt
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -19,6 +22,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "kubernetes/main/apps/observability/cluster-health/app/scripts"
@@ -737,17 +741,14 @@ class TestDataDir(DataDirBase):
 
 
 class TestReadCopy(DataDirBase):
-    """OPS_READ_COPY: readers keep their fixed paths while the logs live in the data repo."""
+    """OPS_READ_COPY: plain files outside git for readers with a fixed path, while the logs live in the data repo."""
 
     def setUp(self):
         super().setUp()
-        self.R = self.clone("R")                       # a code checkout whose ops/ is read by path
-        self.ro = self.R / "ops"
-        for n in NAMES:
-            sh("git", "update-index", "--skip-worktree", f"ops/{n}", cwd=self.R)
-        self.plain = self.t / "plain/ops"              # a directory outside git
+        self.plain, self.second = self.t / "plain/ops", self.t / "second/ops"        # outside git
         self.plain.mkdir(parents=True)
-        self.rc = {**self.dd, "OPS_READ_COPY": f"{self.ro}:{self.plain}", "OPSLOG_SPOOL": str(self.t / "spool")}
+        self.second.mkdir(parents=True)
+        self.rc = {**self.dd, "OPS_READ_COPY": f"{self.second}:{self.plain}", "OPSLOG_SPOOL": str(self.t / "spool")}
 
     def new(self, env=None):
         return self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x",
@@ -766,7 +767,7 @@ class TestReadCopy(DataDirBase):
     def test_write_refreshes_all_copies(self):
         p = self.new()
         self.assertEqual((p.returncode, p.stderr), (0, ""))
-        for d in (self.ro, self.plain):
+        for d in (self.second, self.plain):
             self.assertEqual((d / "changes.jsonl").read_text(), self.data_log())
             self.assertEqual((d / "incidents.jsonl").read_text(), "")
             self.assertEqual((d / "cmdb.yaml").read_text(), TEST_CMDB.read_text())
@@ -775,12 +776,9 @@ class TestReadCopy(DataDirBase):
                 self.assertTrue(stat.S_ISREG(st.st_mode))
                 self.assertEqual(stat.S_IMODE(st.st_mode), 0o444)
             self.assertEqual([n for n in os.listdir(d) if n.startswith(".opslog-copy-")], [])
-        self.assertEqual(sh("git", "status", "--porcelain", cwd=self.R).stdout, "")
 
     def test_off_by_default(self):
-        before = (self.ro / "changes.jsonl").read_text()
         self.assertEqual(self.new(env=self.dd).returncode, 0)
-        self.assertEqual((self.ro / "changes.jsonl").read_text(), before)
         self.assertEqual(os.listdir(self.plain), [])
 
     def test_empty_drain_brings_lines_of_other_writers(self):
@@ -801,21 +799,83 @@ class TestReadCopy(DataDirBase):
         self.assertNotEqual(p.returncode, 0)                                         # says it is not fresh
         self.assertIn(f"chg-{TODAY}-800", (self.plain / "changes.jsonl").read_text())
 
-    def test_file_git_can_see_is_refused(self):
-        sh("git", "update-index", "--no-skip-worktree", "ops/changes.jsonl", cwd=self.R)
-        before = (self.ro / "changes.jsonl").read_text()
-        p = self.new()
-        self.assertEqual(p.returncode, 0, p.stderr)                                  # the line itself is recorded
-        self.assertIn("READ COPY NOT REFRESHED", p.stderr)
-        self.assertEqual((self.ro / "changes.jsonl").read_text(), before)
-        self.assertIn(f"chg-{TODAY}-001", (self.plain / "changes.jsonl").read_text())
-        self.assertEqual(self.opslog("drain-spool", env=self.rc).returncode, 8)
+    def refused(self, target):
+        """Only the copy in target is refused: the line is recorded and the copy outside git is fresh."""
+        before = {n: (target / n).read_text() for n in NAMES if (target / n).exists()}
+        env = {**self.rc, "OPS_READ_COPY": f"{target}:{self.plain}"}
+        p = self.new(env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("lies in the git checkout", p.stderr)
+        self.assertEqual({n: (target / n).read_text() for n in NAMES if (target / n).exists()}, before)
+        self.assertEqual((self.plain / "changes.jsonl").read_text(), self.data_log())
+        self.assertEqual(self.opslog("drain-spool", env=env).returncode, 8)
 
-    def test_ignored_file_is_accepted(self):
-        sh("git", "rm", "-q", "--cached", "--sparse", *(f"ops/{n}" for n in NAMES), cwd=self.R)
-        (self.R / ".gitignore").write_text("".join(f"/ops/{n}\n" for n in NAMES))
+    def test_code_checkout_is_refused_and_still_updates(self):
+        R = self.clone("R")
+        for n in NAMES:
+            sh("git", "update-index", "--skip-worktree", f"ops/{n}", cwd=R)          # hidden from git status
+        self.refused(R / "ops")
+        self.a_push(new=True)                                                        # main gets another log line
+        sh("git", "pull", "-q", "--ff-only", cwd=R)
+        sh("git", "rm", "-q", *(f"ops/{n}" for n in NAMES), cwd=self.A)              # main drops the files
+        sh("git", "commit", "-qm", "drop", cwd=self.A)
+        sh("git", "push", "-q", "origin", "main", cwd=self.A)
+        sh("git", "pull", "-q", "--ff-only", cwd=R)
+        self.assertEqual(self.head(R), self.head(self.origin, "main"))
+
+    def test_ignored_path_in_a_checkout_is_refused(self):
+        R = self.clone("R")
+        sh("git", "rm", "-q", "--cached", *(f"ops/{n}" for n in NAMES), cwd=R)
+        (R / ".gitignore").write_text("".join(f"/ops/{n}\n" for n in NAMES))
+        self.refused(R / "ops")
+
+    def test_symlink_into_a_checkout_and_broken_worktree_are_refused(self):
+        (self.t / "link").mkdir()
+        os.symlink(self.clone("R") / "ops", self.t / "link/ops")
+        self.refused(self.t / "link/ops")
+        w = self.t / "worktree"
+        (w / "ops").mkdir(parents=True)
+        (w / ".git").write_text(f"gitdir: {self.t}/gone\n")
+        self.refused(w / "ops")
+
+    def test_old_temp_files_are_removed(self):
+        old, busy = self.plain / ".opslog-copy-old", self.plain / ".opslog-copy-busy"
+        old.write_text("x")
+        busy.write_text("x")
+        os.utime(old, (1, 1))
         self.assertEqual(self.new().stderr, "")
-        self.assertEqual((self.ro / "changes.jsonl").read_text(), self.data_log())
+        self.assertFalse(old.exists())
+        self.assertTrue(busy.exists())                                               # maybe another run's
+
+    def test_temp_file_is_ignored_by_git(self):
+        repo = self.t / "ign"
+        sh("git", "init", "-q", str(repo))
+        shutil.copy2(ROOT / ".gitignore", repo / ".gitignore")
+        (repo / "ops").mkdir()
+        (repo / "ops/.opslog-copy-abc").write_text("x")
+        sh("git", "add", "-A", cwd=repo)
+        self.assertEqual(sh("git", "ls-files", cwd=repo).stdout, ".gitignore\n")
+
+    def test_git_trouble_keeps_the_exit_code(self):
+        spec = importlib.util.spec_from_file_location("opslog_under_test", ROOT / "hack/ops/opslog.py")
+        mod = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ, {**self.rc, "OPSLOG_WT": str(self.C)}):
+            spec.loader.exec_module(mod)
+        real = subprocess.run
+        for exc in (subprocess.TimeoutExpired("git", 120), OSError("no git")):
+            def fails(on):
+                return lambda a, *r, **k: (_ for _ in ()).throw(exc) if on in a else real(a, *r, **k)
+            for args, on, codes in ((["change", "new"], "show", {0: 0, 4: 4}),
+                                    (["drain-spool"], "show", {0: 8, 4: 4}),
+                                    (["drain-spool"], "status", {0: 8, 4: 4})):      # the refresh before the copy
+                for rc, want in codes.items():
+                    err = io.StringIO()
+                    with self.subTest(exc=type(exc).__name__, args=args, on=on, rc=rc), \
+                            mock.patch.object(mod, "run_command", return_value=rc), \
+                            mock.patch.object(mod.subprocess, "run", fails(on)), \
+                            mock.patch.object(sys, "argv", ["opslog", *args]), contextlib.redirect_stderr(err):
+                        self.assertEqual(mod.main(), want)
+                        self.assertIn("READ COPY NOT REFRESHED", err.getvalue())
 
     def test_symlink_is_replaced_not_followed(self):
         victim = self.t / "victim"

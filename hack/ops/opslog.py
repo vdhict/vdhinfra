@@ -25,9 +25,10 @@ Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renum
       credential at all the commit stays queued (never dropped) and the next run, `opslog.sh flush` or the drain job
       pushes it. A refusal that is not a credential problem (hook, branch rule) still drops the commit (C3).
 Read copy: with a separate data checkout, every run ends by putting the committed changes, incidents and cmdb as plain
-read-only files in the ops/ directories named in OPS_READ_COPY, so readers keep their fixed paths. drain-spool first
+read-only files in the ops/ directories named in OPS_READ_COPY, for readers that need a plain file at a fixed path.
+Such a directory lies outside every git checkout; one inside is refused (see _in_checkout). drain-spool first
 fetches the data checkout, so lines from other writers arrive too. See read_copy().
-Env: OPS_READ_COPY (ops/ directories, separated by ":"; default none; needs OPS_DATA_DIR);
+Env: OPS_READ_COPY (ops/ directories outside git, separated by ":"; default none; needs OPS_DATA_DIR);
 OPS_DATA_DIR (the ops/ directory of a separate data checkout, detached on its origin/main; default
 OPSLOG_WT/ops: code and data in one checkout), OPSLOG_NET_TIMEOUT (seconds per git network call, default 120);
 OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME; GH_APP_ID, GH_APP_INSTALLATION_ID,
@@ -53,6 +54,7 @@ DATA = os.path.dirname(os.path.abspath(os.environ["OPS_DATA_DIR"])) if os.enviro
 LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
 COPIED = (*LOGS, "ops/cmdb.yaml")
 READ_COPY = [d for d in os.environ.get("OPS_READ_COPY", "").split(":") if d]
+TMP_PREFIX = ".opslog-copy-"      # also in .gitignore
 OFFLINE = range(800, 900)   # keep equal to OFFLINE_IDS in ops/ops
 NET = ("fetch", "push", "ls-remote")
 TIMED_OUT = 124
@@ -583,22 +585,24 @@ def drain_spool(args):
     return 0
 
 
-def _copy_refused(target, name):
-    """Why this file may not be written, or None. In a git checkout a copy must be invisible to git: ignored, or
-    tracked with skip-worktree set (the time between the switch and the removal from main). Otherwise it would make
-    the checkout dirty, which stops the fast-forward, or be committed to the public repo."""
-    env = dict(os.environ, LC_ALL="C")
+def _in_checkout(target):
+    """The git checkout that holds target, or None. A copy never goes into one: skip-worktree or an ignore rule hides
+    it from git status, but `git merge --ff-only` still stops on it as soon as main changes or removes the file, and
+    the checkout then gets no code updates. Looks for .git on the real path, so a broken worktree link counts too."""
+    d = os.path.realpath(target)
+    while not os.path.lexists(os.path.join(d, ".git")):
+        if d == os.path.dirname(d):
+            return None
+        d = os.path.dirname(d)
+    return d
 
-    def q(*a):
-        return subprocess.run(["git", "-C", target, *a], capture_output=True, text=True, env=env, timeout=60)
-    inside = q("rev-parse", "--is-inside-work-tree")
-    if inside.returncode:
-        return None if "not a git repository" in inside.stderr else "git cannot read this checkout"
-    if q("ls-files", "-v", "--", name).stdout.startswith("S "):
-        return None
-    if q("check-ignore", "-q", "--", name).returncode == 0:      # never true for a tracked file
-        return None
-    return "git would see it (neither ignored nor skip-worktree)"
+
+def _clean_temp(target):
+    """Temp files of a run that was killed in _place(). Only old ones: another run may be writing now."""
+    for n in os.listdir(target):
+        path = os.path.join(target, n)
+        if n.startswith(TMP_PREFIX) and time.time() - os.lstat(path).st_mtime > 3600:
+            os.unlink(path)
 
 
 def _place(target, name, data):
@@ -609,7 +613,7 @@ def _place(target, name, data):
         with open(path, "rb") as fh:
             if fh.read() == data and not os.stat(path).st_mode & 0o222:
                 return
-    fd, tmp = tempfile.mkstemp(prefix=".opslog-copy-", dir=target)
+    fd, tmp = tempfile.mkstemp(prefix=TMP_PREFIX, dir=target)
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
@@ -644,9 +648,15 @@ def read_copy(refresh=False):
                 bad("data remote unreachable; copying what is here")
     except SystemExit:                             # stop() already said why
         ok = False
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        bad(f"refresh of the data checkout: {type(e).__name__}; copying what is here")
     content = {}
     for f in COPIED:
-        p = subprocess.run(["git", "-C", DATA, "show", f"HEAD:{f}"], capture_output=True, timeout=120)
+        try:
+            p = subprocess.run(["git", "-C", DATA, "show", f"HEAD:{f}"], capture_output=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            bad(f"{f}: {type(e).__name__}")
+            continue
         if p.returncode:
             bad(f"{f} is not in the data checkout")
         else:
@@ -655,17 +665,18 @@ def read_copy(refresh=False):
         if not os.path.isabs(d) or os.path.basename(d.rstrip("/")) != "ops" or not os.path.isdir(d):
             bad(f"{d} is not an existing absolute ops/ directory")
             continue
-        if os.path.realpath(d) == os.path.realpath(os.path.join(DATA, "ops")):
-            bad(f"{d} is the data checkout itself")
+        repo = _in_checkout(d)
+        if repo:
+            bad(f"{d} lies in the git checkout {repo}; use a directory outside git")
             continue
+        try:
+            _clean_temp(d)
+        except OSError as e:
+            bad(f"{d}: old temp files not removed ({type(e).__name__})")
         for name, data in content.items():
             try:
-                why = _copy_refused(d, name)
-                if why:
-                    bad(f"{d}/{name}: {why}")
-                else:
-                    _place(d, name, data)
-            except (OSError, subprocess.SubprocessError) as e:
+                _place(d, name, data)
+            except OSError as e:
                 bad(f"{d}/{name}: {type(e).__name__}")
     return ok
 
