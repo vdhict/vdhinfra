@@ -164,7 +164,7 @@ def main(argv=None, run=subprocess.run):
     s.add_argument("--label", default="snap")
     s.add_argument("--dir", default=STATE)
     s.add_argument("--internal-resolver", default=os.environ.get("DNSSNAP_INTERNAL") or default_internal())
-    s.add_argument("--public-resolver", default=os.environ.get("DNSSNAP_PUBLIC", "1.1.1.1"))
+    s.add_argument("--public-resolver", default=os.environ.get("DNSSNAP_PUBLIC", "1.1.1.1"))  # privacy-ok: public resolver of Cloudflare, not ours
     c = sub.add_parser("compare")
     c.add_argument("--dir", default=STATE)
     c.add_argument("--before")

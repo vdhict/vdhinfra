@@ -23,7 +23,7 @@ def rec(i, p=None, public=False):
 
 
 def snap(**over):
-    base = {"a": rec(["A 1.1.1.1"], ["A 2.2.2.2"], True), "b": rec(["A 1.1.1.2"])}
+    base = {"a": rec(["A 192.0.2.1"], ["A 198.51.100.2"], True), "b": rec(["A 192.0.2.2"])}
     base.update(over)
     return {"names": base}
 
@@ -66,13 +66,13 @@ class T(unittest.TestCase):
         del after["names"]["b"]
         r, rc = ds.compare(snap(), after)
         self.assertEqual((r["lost"], rc), (["b"], 1))
-        r, rc = ds.compare(snap(), snap(a=rec(["A 9.9.9.9"], ["A 2.2.2.2"], True)))
+        r, rc = ds.compare(snap(), snap(a=rec(["A 192.0.2.9"], ["A 198.51.100.2"], True)))
         self.assertEqual((r["changed"], rc), (["a"], 1))
         r, rc = ds.compare(snap(), snap(z=rec([])))
         self.assertEqual((r["added"], rc), (["z"], 0))
 
     def test_public_answer_change_counts(self):
-        self.assertEqual(ds.compare(snap(), snap(a=rec(["A 1.1.1.1"], ["A 3.3.3.3"], True)))[1], 1)
+        self.assertEqual(ds.compare(snap(), snap(a=rec(["A 192.0.2.1"], ["A 198.51.100.3"], True)))[1], 1)
 
     def test_not_measured_is_never_equal(self):
         after = snap(b=rec(ds.NOT_MEASURED))
