@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""The lock with an expiry: at most one Home Assistant may switch (card tsk-2026-12-21-122).
+
+Pure: the caller hands in its own monotonic time and a store. Python 3.9 stdlib only.
+
+One record on the NAS: owner, fence (goes up at every take), beat (goes up at every
+renewal) and its lifetime. Nobody compares clocks between machines. The holder counts
+from the moment BEFORE its last successful write and stops itself at stop_after_s. The
+other side counts from the moment it first SAW the current record, and takes it only when
+nothing changed for ttl_s + margin_s. A clock that is an hour off is harmless; only a
+clock that runs faster or slower matters, that is max_drift.
+
+Main has a second route for when the NAS is gone: a promise of the watcher that slim stays
+off (Promise here, given out by watcher.py). Slim has no second route.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+MAIN, SLIM, FREE = "main", "slim", ""
+
+
+class StoreError(Exception):
+    """NAS not reachable, or the outcome of a write is not known. Never counts as success."""
+
+
+@dataclass(frozen=True)
+class Record:
+    owner: str
+    fence: int
+    beat: int
+    ttl_s: float
+
+
+class Store:
+    """What the NAS adapter must offer. swap() must be atomic: write only if the record is still `old`."""
+
+    def read(self) -> Optional[Record]:
+        raise NotImplementedError
+
+    def swap(self, old: Optional[Record], new: Record) -> bool:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class LeaseRules:
+    ttl_s: float = 90
+    margin_s: float = 30       # the other side waits this much longer
+    stop_after_s: float = 45   # holder without a renewal starts to stop here
+    kill_s: float = 20         # from the decision to stop until it really cannot switch any more
+    tick_s: float = 10         # how often holder and guard look
+    max_drift: float = 0.02    # how much faster or slower a clock may run than real time
+
+    def __post_init__(self):
+        if min(self.ttl_s, self.margin_s, self.stop_after_s, self.tick_s) <= 0 \
+                or self.kill_s < 0 or not 0 <= self.max_drift < 1:
+            raise ValueError("lease times must be positive")
+        if self.latest_off_s() >= self.ttl_s / (1 + self.max_drift):
+            raise ValueError("a holder would stop after its lease has run out")
+
+    def latest_off_s(self) -> float:
+        """Real seconds after the last renewal at which the slowest holder is off."""
+        return (self.stop_after_s + self.tick_s) / (1 - self.max_drift) + self.kill_s
+
+    def wait_s(self) -> float:
+        return self.ttl_s + self.margin_s
+
+
+@dataclass
+class Lease:
+    me: str
+    rules: LeaseRules = field(default_factory=LeaseRules)
+    fence: Optional[int] = None
+    _renewed: Optional[float] = None
+    _looked: bool = False
+    _seen: Optional[Record] = None
+    _seen_at: float = 0.0
+
+    def valid(self, now: float) -> bool:
+        """May I switch and hold the HA address? A clock that went backwards means no."""
+        return self._renewed is not None and 0 <= now - self._renewed < self.rules.stop_after_s
+
+    def observe(self, now: float, store: Store) -> Optional[Record]:
+        """Call every tick, also without wanting the lock: the waiting time runs from here."""
+        rec = store.read()
+        if not self._looked or rec != self._seen or now < self._seen_at:
+            self._looked, self._seen, self._seen_at = True, rec, now
+        return rec
+
+    def free(self, now: float, rec: Optional[Record]) -> bool:
+        """Released, mine, or unchanged for the whole waiting time. A missing record is not free."""
+        if rec is not None and rec.owner in (FREE, self.me):
+            return True
+        wait = max(self.rules.ttl_s, rec.ttl_s if rec else 0) + self.rules.margin_s
+        return now - self._seen_at >= wait
+
+    def acquire(self, now: float, store: Store) -> bool:
+        """now: read the clock before the call, never after it."""
+        try:
+            rec = self.observe(now, store)
+            if not self.free(now, rec):
+                return False
+            new = Record(self.me, (rec.fence if rec else 0) + 1, 0, self.rules.ttl_s)
+            if not store.swap(rec, new):
+                return False
+        except StoreError:
+            return False
+        self.fence, self._renewed = new.fence, now
+        return True
+
+    def renew(self, now: float, store: Store) -> bool:
+        """False: not renewed. The holder goes on until valid() ends, unless the lock was taken."""
+        if not self.valid(now):
+            return False
+        try:
+            rec = self.observe(now, store)
+            if rec is None or rec.owner != self.me or rec.fence != self.fence:
+                self.drop()  # somebody else has it: stop at once
+                return False
+            if not store.swap(rec, Record(self.me, rec.fence, rec.beat + 1, self.rules.ttl_s)):
+                return False
+        except StoreError:
+            return False
+        self._renewed = now
+        return True
+
+    def drop(self) -> None:
+        self.fence = self._renewed = None
+
+    def release(self, now: float, store: Store) -> bool:
+        """Only after this side is measured off. Lets the other side start without waiting."""
+        fence, _ = self.fence, self.drop()
+        try:
+            rec = self.observe(now, store)
+            return bool(rec and rec.owner == self.me and rec.fence == fence
+                        and store.swap(rec, Record(FREE, rec.fence, rec.beat + 1, self.rules.ttl_s)))
+        except StoreError:
+            return False
+
+
+@dataclass
+class MainGuard:
+    """Runs around main: starts it, stops it, and holds the HA address for it.
+
+    `ask` puts the question to the watcher: True only when the watcher promises that slim
+    stays off for wait_s(). No answer is False.
+    """
+    rules: LeaseRules = field(default_factory=LeaseRules)
+    lease: Lease = None
+    _promised: Optional[float] = None
+
+    def __post_init__(self):
+        self.lease = self.lease or Lease(MAIN, self.rules)
+
+    def may_run(self, now: float) -> bool:
+        promised = self._promised is not None and 0 <= now - self._promised < self.rules.stop_after_s
+        return promised or self.lease.valid(now)
+
+    def start(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
+        if not self.lease.acquire(now, store) and ask():
+            self._promised = now
+        return self.may_run(now)
+
+    def keep(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
+        """Every tick while main runs. False: stop main now."""
+        if not self.may_run(now):
+            return False
+        ok = self.lease.renew(now, store) if self.lease.valid(now) else self.lease.acquire(now, store)
+        if not ok and ask():
+            self._promised = now
+        return self.may_run(now)
+
+    def stopped(self, now: float, store: Store) -> None:
+        """Main is measured off."""
+        self._promised = None
+        self.lease.release(now, store)

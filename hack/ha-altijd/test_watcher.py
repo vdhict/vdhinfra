@@ -8,18 +8,19 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watcher import (NODES, Action, Answer, P, Probes, State, Watcher,  # noqa: E402
-                     main_start_decision, proof_main_off)
+                     main_may_ask_for_lease, proof_main_off)
 
 NIGHT, FOUR = datetime(2027, 1, 10, 1, 0), datetime(2027, 1, 10, 4, 0)
 OK = Probes(main_port=P.UP, main_heartbeat=P.UP, router=P.UP, hue=P.UP, nas=P.UP, maintenance=P.DOWN,
-            cluster_api=P.UP, main_scaled_0=P.DOWN, nodes=(P.UP,) * NODES, ceph=P.UP, slim=P.DOWN)
+            cluster_api=P.UP, main_scaled_0=P.DOWN, nodes=(P.UP,) * NODES, ceph=P.UP, slim=P.DOWN, lease=P.DOWN)
 DEAD = replace(OK, main_port=P.DOWN, main_heartbeat=P.UNKNOWN)
-OFF = replace(DEAD, main_scaled_0=P.UP)
+OFF = replace(DEAD, main_scaled_0=P.UP, lease=P.UP)
 GONE = replace(DEAD, cluster_api=P.DOWN, main_scaled_0=P.UNKNOWN, ceph=P.UNKNOWN, nodes=(P.DOWN,) * NODES)
 
 
 def acts(out):
-    return [a for a, _ in out if a is not Action.NOTIFY]
+    quiet = (Action.NOTIFY, Action.CLAIM_ADDRESS, Action.DROP_ADDRESS, Action.RELEASE_LEASE)
+    return [a for a, _ in out if a not in quiet]
 
 
 def active():
@@ -122,18 +123,68 @@ class Active(unittest.TestCase):
         self.assertEqual(acts(active().tick(190, NIGHT, self.RUN, give_back=True)), [Action.STOP_SLIM])
 
 
-class MainGuard(unittest.TestCase):
-    def test_as_designed(self):
-        self.assertTrue(main_start_decision(Answer.GO))
-        self.assertFalse(main_start_decision(Answer.WAIT, 9999))
-        self.assertTrue(main_start_decision(Answer.SILENT))
+class LeaseRules(unittest.TestCase):
+    """What the watcher does with the lease; the lease itself is in test_lease.py."""
 
-    def test_proposals(self):
-        s = Answer.SILENT
-        self.assertFalse(main_start_decision(s, 80, silence_s=90))
-        self.assertTrue(main_start_decision(s, 90, silence_s=90))
-        self.assertFalse(main_start_decision(s, 90, silence_s=90, sees_router=P.DOWN))
-        self.assertFalse(main_start_decision(s, 90, P.UP, 90))
+    def test_proof_is_not_enough_without_the_lease(self):
+        for lease in (P.DOWN, P.UNKNOWN):
+            w = Watcher()
+            w.tick(0, NIGHT, OFF)
+            self.assertEqual(acts(w.tick(180, NIGHT, replace(OFF, lease=lease))), [Action.ACQUIRE_LEASE])
+            self.assertEqual(acts(w.tick(190, NIGHT, OFF)), [Action.START_SLIM])
+
+    def test_lease_is_not_enough_without_proof(self):
+        w = Watcher()
+        w.tick(0, NIGHT, DEAD)
+        self.assertEqual(acts(w.tick(180, NIGHT, replace(DEAD, lease=P.UP))), [Action.SCALE_MAIN_0])
+
+    def test_slim_stops_without_a_valid_lease(self):
+        for lease in (P.DOWN, P.UNKNOWN):
+            self.assertEqual(acts(active().tick(190, NIGHT, replace(OFF, slim=P.UP, lease=lease))),
+                             [Action.STOP_SLIM])
+
+    def test_address_comes_after_the_start_and_goes_before_the_stop(self):
+        w = Watcher()
+        w.tick(0, NIGHT, OFF)
+        out = [a for a, _ in w.tick(180, NIGHT, OFF)]
+        self.assertEqual(out[:2], [Action.START_SLIM, Action.CLAIM_ADDRESS])
+        out = [a for a, _ in w.tick(190, NIGHT, replace(OFF, slim=P.UP, main_port=P.UP))]
+        self.assertEqual(out[:2], [Action.DROP_ADDRESS, Action.STOP_SLIM])
+
+    def test_release_only_after_slim_is_measured_off(self):
+        w = active()
+        for t, slim, want in ((190, P.UP, False), (200, P.UNKNOWN, False), (210, P.DOWN, True)):
+            out = [a for a, _ in w.tick(t, FOUR, replace(OFF, slim=slim))]
+            self.assertEqual(Action.RELEASE_LEASE in out, want)
+
+    def test_a_promise_to_main_delays_the_takeover(self):
+        w = Watcher()
+        w.tick(0, NIGHT, DEAD)
+        w.tick(170, NIGHT, DEAD)
+        self.assertTrue(w.promise_to_main(170))
+        self.assertEqual(acts(w.tick(280, NIGHT, OFF)), [])
+        self.assertFalse(w.promise_to_main(281), "not while a takeover is running")
+        self.assertEqual(acts(w.tick(290, NIGHT, OFF)), [Action.START_SLIM])
+
+    def test_no_promise_before_slim_is_measured_off_or_while_it_has_the_lease(self):
+        w = Watcher()
+        self.assertFalse(w.promise_to_main(0))
+        for p in (replace(OK, slim=P.UNKNOWN), replace(OK, slim=P.UP), replace(OK, lease=P.UP)):
+            w.tick(10, NIGHT, p)
+            self.assertFalse(w.promise_to_main(10))
+        self.assertFalse(active().promise_to_main(181))
+
+    def test_restarted_watcher_honours_forgotten_promises(self):
+        w = Watcher.restore(Watcher().snapshot())
+        w.tick(0, NIGHT, OFF, takeover=True)
+        self.assertEqual(acts(w.tick(110, NIGHT, OFF)), [])
+        self.assertEqual(acts(w.tick(120, NIGHT, OFF)), [Action.START_SLIM])
+
+
+class MainStart(unittest.TestCase):
+    def test_wait_is_the_only_no(self):
+        self.assertEqual([main_may_ask_for_lease(a) for a in (Answer.GO, Answer.WAIT, Answer.SILENT)],
+                         [True, False, True])
 
     def test_restarted_watcher_stops_a_running_slim(self):
         self.assertEqual(acts(Watcher().tick(0, NIGHT, replace(OK, slim=P.UP))), [Action.STOP_SLIM])

@@ -3,18 +3,21 @@
 
 Invariant: main and slim are never active at the same moment.
 
-Tests with @expectedFailure pin the DESIGN GAPS: the rules as written really break the
-invariant there. They are left failing on purpose; when the design changes they turn
-into an "unexpected success", which makes the run red until the mark is removed.
+Every gap is played twice: with the lease it must stay clean, without it (the design before
+the lock had an expiry) or with one of its rules broken the simulator must find two active.
+What is left is the moment after a frozen VM wakes; WakeWindow measures it.
 """
 import os
 import random
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import simworld  # noqa: E402
+from lease import Lease, LeaseRules, MainGuard, Record  # noqa: E402
 from simworld import DT, World  # noqa: E402
-from watcher import Action, State  # noqa: E402
+from watcher import Action, State, Watcher  # noqa: E402
 
 SEEDS = range(20261221, 20261221 + 150)
 HOURS = 6
@@ -35,33 +38,40 @@ FAULTS = {
     "mini off": ({"mini": False}, {"mini": True}),
     "probe unknown": ("unknown", None),
 }
-# These alone or with others break the rules as written (see the pinned gaps).
+# These alone or with others break the design without the lease.
 GAP_FAULTS = {
     "node cut": ("node_cut", True),
     "vm network": ({"vm_net": False}, {"vm_net": True}),
     "router": ({"router": False}, {"router": True}),
     "watcher dead": ({"watcher_alive": False}, {"watcher_alive": True}),
     "mini-cluster cut": ({"cut_mini_cluster": True}, {"cut_mini_cluster": False}),
+    "main-nas cut": ({"cut_main_nas": True}, {"cut_main_nas": False}),
+    "cluster island": ({"cut_mini_cluster": True, "cut_main_nas": True},
+                       {"cut_mini_cluster": False, "cut_main_nas": False}),
+    "nas answer lost": ({"lost_reply": True}, {"lost_reply": False}),
+    "flux sets main to 1": ({"replicas": 1}, {}),
 }
-CUT = "mini-cluster cut"
-EXCLUSIVE = ((CUT, "nas"), (CUT, "main hung"), (CUT, "main hung, port dead"),
-             (CUT, "node cut"))
+FREEZE = {"vm frozen": ({"vm_frozen": True}, {"vm_frozen": False})}
+EVERY = {**FAULTS, **GAP_FAULTS, **FREEZE}
 PROBE_NAMES = ["main_port", "main_heartbeat", "router", "hue", "nas", "maintenance", "cluster_api",
-               "main_scaled_0", "ceph", "slim", "nodes"]
+               "main_scaled_0", "ceph", "slim", "nodes", "lease"]
 
 
-def play(seed, faults, proposals=(), exclusive=()):
-    """Random overlapping faults; exclusive: pairs that never overlap. Returns world and log."""
-    rnd, w, log, running = random.Random(seed), World(proposals), [], {}
-    for _ in range(HOURS * 3600 // DT):
+def play(seed, faults, hours=HOURS, **world):
+    """Random overlapping faults, and per seed other clocks and stop times. Returns world and log."""
+    rnd, log, running = random.Random(seed), [], {}
+    drift = LeaseRules().max_drift
+    w = World(**{**dict(main_drift=rnd.uniform(-drift, drift), vm_drift=rnd.uniform(-drift, drift),
+                        wall_offset=rnd.randint(-3600, 3600), clock_jumps=rnd.random() < 0.5,
+                        kill_s=rnd.choice([0, 10, 20])), **world})
+    for _ in range(hours * 3600 // DT):
         for name in [n for n, (end, _) in running.items() if end <= w.t]:
             undo = running.pop(name)[1]
             undo()
             log.append((w.t, "end " + name))
         if rnd.random() < DT / 900:
             name = rnd.choice(sorted(faults))
-            blocked = any(name in pair and (set(pair) - {name}) & set(running) for pair in exclusive)
-            if name not in running and not blocked:
+            if name not in running:
                 on, off = faults[name]
                 if on == "unknown":
                     probe = rnd.choice(PROBE_NAMES)
@@ -133,7 +143,8 @@ class Failures(unittest.TestCase):
         w = self.world()
         w.node_cut[w.pod] = True
         w.run(3600)
-        self.assertTrue(w.active)
+        self.assertIsNotNone(w.pod)
+        self.assertFalse(w.active, "without NAS and watcher main stops itself")
         self.assertFalse(w.slim)
         self.assertGreaterEqual(w.count(Action.NOTIFY), 1)
 
@@ -202,13 +213,16 @@ class Failures(unittest.TestCase):
         self.assertTrue(w.port_open(), "main must not stay on 0 with nobody active")
 
 
-class DesignGaps(unittest.TestCase):
-    """The strict invariant on the rules as written. See README, Design gaps."""
+def frozen_slim(w):
+    """The Mini freezes the VM with slim active and wakes it when main runs."""
+    w.set(power=False).run(600)
+    assert w.slim
+    w.set(power=True, vm_frozen=True).run(600)
+    w.set(vm_frozen=False).run(120)
 
-    def overlap(self, proposals, story):
-        w = World(proposals).run(300)
-        story(w)
-        self.assertEqual(w.overlap, [], "both active")
+
+class Gaps(unittest.TestCase):
+    """Each known sequence, with the lease and without it."""
 
     @staticmethod
     def gap1(w):
@@ -238,14 +252,6 @@ class DesignGaps(unittest.TestCase):
         w.set(power=True, cut_mini_cluster=True).run(600)
 
     @staticmethod
-    def gap4(w):
-        """The Mini freezes the VM with slim active and wakes it when main runs."""
-        w.set(power=False).run(600)
-        assert w.slim
-        w.set(power=True, vm_frozen=True).run(600)
-        w.set(vm_frozen=False).run(60)
-
-    @staticmethod
     def gap5(w):
         """Slim active, main waits on a node; that one node loses its network."""
         w.set(power=False).run(600)
@@ -257,7 +263,7 @@ class DesignGaps(unittest.TestCase):
 
     @staticmethod
     def gap3_hung(w):
-        """Gap 3 with a main that hangs but still switches: the residual risk the design names."""
+        """Gap 3 with a main that hangs but still switches."""
         w.set(main_hung=True).run(20)
         w.set(cut_mini_cluster=True).run(600)
 
@@ -274,79 +280,183 @@ class DesignGaps(unittest.TestCase):
         w.set(power=False).run(600)
         w.set(power=True, cut_mini_cluster=True, nas=False).run(600)
 
-    @unittest.expectedFailure
-    def test_gap1_vm_network_lost_while_main_asks(self):
-        self.overlap((), self.gap1)
+    @staticmethod
+    def island(w):
+        """The cluster loses Mini and NAS together, and still reaches the devices."""
+        w.set(cut_mini_cluster=True, cut_main_nas=True).run(900)
 
-    @unittest.expectedFailure
-    def test_gap2_watcher_dead_while_slim_active(self):
-        self.overlap((), self.gap2)
+    @staticmethod
+    def flux(w):
+        """Slim active because main was put on 0; Flux puts it back, with the Mini cut off."""
+        w.set(main_broken=True).run(420)
+        assert w.slim and w.replicas == 0
+        w.set(replicas=1, main_broken=False, cut_mini_cluster=True).run(900)
 
-    @unittest.expectedFailure
-    def test_gap3_cut_between_mini_and_cluster(self):
-        self.overlap((), self.gap3)
+    ALL = ("gap1", "gap2", "gap3", "gap3b", "gap5", "gap3_hung", "gap3_node", "gap3_nas", "island", "flux")
 
-    @unittest.expectedFailure
-    def test_gap3b_cut_while_slim_active(self):
-        self.overlap((), self.gap3b)
+    def test_never_two_with_the_lease(self):
+        for name in self.ALL:
+            for kill_s in (0, LeaseRules().kill_s):
+                with self.subTest(name, kill_s=kill_s):
+                    w = World(kill_s=kill_s).run(300)
+                    getattr(self, name)(w)
+                    self.assertEqual(w.overlap + w.wake_overlap, [])
 
-    @unittest.expectedFailure
-    def test_gap4_vm_frozen_open_also_with_proposals(self):
-        self.overlap((1, 2, 3), self.gap4)
+    def test_the_simulator_sees_every_gap_without_the_lease(self):
+        for name in self.ALL:
+            with self.subTest(name):
+                w = World(lease=False).run(300)
+                getattr(self, name)(w)
+                self.assertNotEqual(w.overlap, [])
 
-    @unittest.expectedFailure
-    def test_gap3_with_nas_gone_open_also_with_proposals(self):
-        self.overlap((1, 2, 3), self.gap3_nas)
+    def test_flux_puts_main_back_main_waits_and_slim_keeps_running(self):
+        w = World().run(300).set(main_broken=True).run(420)
+        w.set(replicas=1, main_broken=False).run(1800)
+        self.assertTrue(w.slim)
+        self.assertFalse(w.active)
+        self.assertFalse(w.main_addr())
+        self.assertTrue(w.run_to(4, 10).port_open())
 
-    @unittest.expectedFailure
-    def test_gap5_node_of_waiting_main_cut_off(self):
-        self.overlap((), self.gap5)
+    def test_clock_an_hour_off_changes_nothing(self):
+        for offset in (-3600, 3600):
+            for name in self.ALL:
+                w = World(wall_offset=offset, main_drift=0.02, vm_drift=-0.02, kill_s=20).run(300)
+                getattr(self, name)(w)
+                self.assertEqual(w.overlap + w.wake_overlap, [], name)
 
-    @unittest.expectedFailure
-    def test_gap3_with_hung_main_open_also_with_proposals(self):
-        self.overlap((1, 2, 3), self.gap3_hung)
 
-    @unittest.expectedFailure
-    def test_gap3_with_isolated_main_open_also_with_proposals(self):
-        self.overlap((1, 2, 3), self.gap3_node)
+class NasGone(unittest.TestCase):
+    """The choice for main when its NAS route is gone: run on only with the watcher's promise."""
 
-    def test_gap4_overlap_is_one_tick(self):
-        w = World().run(300)
-        self.gap4(w)
-        self.assertEqual(len(w.overlap), 1, "slim yields at the first tick after waking")
+    def test_only_the_nas_gone_main_runs_on_and_can_restart(self):
+        w = World().run(300).set(nas=False).run(7200)
+        self.assertTrue(w.port_open())
+        self.assertEqual(w.nobody_s, 0)
+        w._main_off()
+        self.assertTrue(w.run(120).port_open())
+        w.set(nas=True).run(600)
+        self.assertEqual(w.nobody_s, 60)  # the 60 seconds of that restart
+        self.assertEqual(w.count(Action.START_SLIM), 0)
 
-    def test_proposals_close_gap_1_2_3_5(self):
-        for n, story in enumerate((self.gap1, self.gap2, self.gap3, self.gap3b, self.gap5)):
-            with self.subTest(n):
-                self.overlap((1, 2, 3), story)
+    def test_nas_and_path_gone_nobody_runs_and_main_returns_with_either(self):
+        for back in ({"nas": True}, {"cut_mini_cluster": False}):
+            w = World().run(300).set(nas=False, cut_mini_cluster=True).run(120)
+            self.assertFalse(w.active or w.slim)
+            self.assertTrue(w.set(**back).run(200).active)
+            self.assertEqual(w.overlap, [])
+
+    def test_running_on_without_a_question_gives_two(self):
+        w = World(without_nas="run").run(300)
+        Gaps.island(w)
+        self.assertNotEqual(w.overlap, [])
+
+    def test_slim_stops_when_the_nas_goes(self):
+        w = World(kill_s=20).run(300).set(power=False).run(300)
+        self.assertTrue(w.slim)
+        self.assertFalse(w.set(nas=False).run(80).slim)
+
+
+class WakeWindow(unittest.TestCase):
+    """A frozen VM can send until its guard looks. Measured with steps of one second."""
+
+    def longest(self, **kw):
+        nas_gone, worst = kw.pop("nas_gone", False), 0
+        for phase in range(DT):
+            w = World(dt=1, phase=phase, **kw).run(300)
+            w.set(power=False).run(600)
+            assert w.slim
+            w.set(power=True, vm_frozen=True).run(600)
+            assert w.active
+            if nas_gone:  # and the VM does not see main either
+                w.slim_store.reachable = lambda: False
+                w.set(cut_mini_cluster=True)
+            w.set(vm_frozen=False).run(200)
+            self.assertEqual(w.overlap, [])
+            self.assertFalse(w.slim)
+            worst = max(worst, len(w.wake_overlap))
+        return worst
+
+    def test_window(self):
+        for kill in (0, 20):
+            self.assertEqual(self.longest(clock_jumps=True, kill_s=kill), 1 + kill)
+            self.assertEqual(self.longest(clock_jumps=False, kill_s=kill), 10 + kill)
+            self.assertEqual(self.longest(clock_jumps=False, kill_s=kill, nas_gone=True), 44 + kill)
+            self.assertEqual(self.longest(clock_jumps=True, kill_s=kill, nas_gone=True), 1 + kill)
+
+    def test_short_freeze_is_harmless(self):
+        w = World(dt=1).run(300).set(power=False).run(600)
+        w.set(power=True, vm_frozen=True).run(30)
+        w.set(vm_frozen=False).run(600)
+        self.assertEqual(w.overlap + w.wake_overlap, [])
+
+
+class BrokenLease(unittest.TestCase):
+    """Take one rule out: the simulator must turn red. Else the green tests prove nothing."""
+
+    def red(self, *patches, story=None, **world):
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        if story:
+            w = World(**world).run(300)
+            story(w)
+            self.assertNotEqual(w.overlap, [])
+        else:
+            self.assertTrue(any(play(s, EVERY)[0].overlap for s in SEEDS))
+
+    def test_no_lease_at_all(self):
+        self.assertTrue(any(play(s, EVERY, lease=False)[0].overlap for s in SEEDS))
+
+    def test_holder_does_not_stop_itself(self):
+        self.red(mock.patch.object(MainGuard, "may_run", lambda *_: True), story=Gaps.island)
+
+    def test_other_side_does_not_wait(self):
+        self.red(mock.patch.object(Lease, "free", lambda *_: True))
+
+    def test_promise_is_not_kept(self):
+        real = Watcher.promise_to_main
+
+        def forget(w, now):
+            ok = real(w, now)
+            w._promised_until = 0
+            return ok
+
+        def story(w):
+            # Main lives on a promise; then the path to the Mini breaks, long after the lease went stale.
+            w.set(main_hung=True, cut_main_nas=True).run(170)
+            w.set(cut_mini_cluster=True).run(200)
+        w = World(kill_s=20).run(300)
+        story(w)
+        self.assertEqual(w.overlap, [])
+        self.red(mock.patch.object(Watcher, "promise_to_main", forget), story=story, kill_s=20)
+
+    def test_write_does_not_check_the_old_record(self):
+        def blind(store, old, new):
+            store.world.record = new
+            return True
+
+        def no_look(lease, now, store):
+            return lease.valid(now) and store.swap(None, Record(lease.me, 1, 0, 90)) \
+                and (setattr(lease, "_renewed", now) or True)
+        self.red(mock.patch.object(simworld.NasStore, "swap", blind),
+                 mock.patch.object(Lease, "renew", no_look))
 
 
 class RandomSequences(unittest.TestCase):
-    def test_same_tick_race_found_by_search(self):
-        # Seed 20261333: main and slim decided in one tick until main marked its start first.
-        w, _ = play(20261333, {**FAULTS, **GAP_FAULTS}, (1, 2, 3), EXCLUSIVE)
-        self.assertEqual(w.overlap, [])
-
-    def check(self, faults, proposals, exclusive=()):
+    def test_every_fault_together(self):
         bad, starts = [], 0
         for seed in SEEDS:
-            w, log = play(seed, faults, proposals, exclusive)
+            w, log = play(seed, EVERY)
             starts += w.count(Action.START_SLIM)
             if w.overlap:
                 bad.append((seed, w.overlap[0], log[-12:]))
         self.assertGreater(starts, len(SEEDS) // 4, "the sequences must really reach a takeover")
         self.assertEqual(bad[:3], [], f"{len(bad)} of {len(SEEDS)} seeds have both active")
 
-    def test_design_without_the_gap_faults(self):
-        self.check(FAULTS, ())
-
-    @unittest.expectedFailure
-    def test_design_with_every_fault(self):
-        self.check({**FAULTS, **GAP_FAULTS}, ())
-
-    def test_proposals_with_every_fault(self):
-        # Double faults that stay open are pinned above and kept apart here.
-        self.check({**FAULTS, **GAP_FAULTS}, (1, 2, 3), exclusive=EXCLUSIVE)
+    def test_strictly_never_two_without_a_frozen_vm(self):
+        for seed in SEEDS:
+            w, log = play(seed, {**FAULTS, **GAP_FAULTS})
+            self.assertEqual(w.overlap + w.wake_overlap, [], (seed, log[-12:]))
 
 
 if __name__ == "__main__":

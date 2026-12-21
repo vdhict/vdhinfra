@@ -138,6 +138,8 @@ jobs:
           persist-credentials: false
       - name: Watcher rules
         run: python3 hack/ha-altijd/test_watcher.py
+      - name: Lease (the lock with an expiry)
+        run: python3 hack/ha-altijd/test_lease.py
       - name: Config filter (and the twin filter it reuses)
         run: python3 hack/ha-altijd/test_confilter.py && python3 hack/ha-twin/test_sanitize.py
       - name: Simulator, never two Home Assistants active

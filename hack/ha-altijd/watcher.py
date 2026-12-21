@@ -14,8 +14,10 @@ Words
 Every probe has three outcomes. UNKNOWN (the probe itself failed) never counts as
 proof, never as healthy, and never as "slim is stopped".
 
-Rules marked PROPOSAL are not in the approved design and are off by default; they
-close the gaps that the simulator found (README, "Design gaps").
+Slim starts only with proof that main is off AND with the lease (lease.py). The caller
+owns the Lease object: every tick it renews the lease while slim runs, observes it
+otherwise, and reports the outcome in Probes.lease. A separate guard beside slim stops it
+when the lease ends, also when this watcher is dead.
 """
 from __future__ import annotations
 
@@ -23,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
+
+from lease import LeaseRules
 
 
 class P(Enum):
@@ -43,6 +47,10 @@ class Action(Enum):
     SCALE_MAIN_1 = "scale_main_1"
     START_SLIM = "start_slim"
     STOP_SLIM = "stop_slim"
+    ACQUIRE_LEASE = "acquire_lease"
+    RELEASE_LEASE = "release_lease"
+    CLAIM_ADDRESS = "claim_address"  # the shared HA address belongs to the lease
+    DROP_ADDRESS = "drop_address"
     NOTIFY = "notify"
 
 
@@ -71,7 +79,7 @@ class Probes:
     nodes: Tuple[P, ...] = (P.UNKNOWN,) * NODES
     ceph: P = P.UNKNOWN
     slim: P = P.UNKNOWN                # UP running, DOWN measured stopped
-    nas_main_mark: P = P.UNKNOWN       # PROPOSAL 3: mark of main on the NAS, UP fresh, DOWN stale
+    lease: P = P.UNKNOWN               # UP: slim holds a valid lease now
 
 
 @dataclass(frozen=True)
@@ -82,8 +90,7 @@ class Rules:
     return_window_min: int = 30    # cluster must be healthy at 04:00 or shortly after
     return_fail_s: float = 600
     notify_blocked_s: float = 300  # say it when a takeover stays blocked
-    # PROPOSAL 3, off by default: with a silent cluster also require a stale mark on the NAS.
-    nas_mark: bool = False
+    lease: LeaseRules = field(default_factory=LeaseRules)
 
 
 @dataclass
@@ -111,37 +118,19 @@ def network_lost(p: Probes) -> bool:
     return p.router is not P.UP or (p.hue is not P.UP and p.nas is not P.UP)
 
 
-def proof_main_off(p: Probes, rules: Rules = Rules()) -> bool:
+def proof_main_off(p: Probes) -> bool:
     if p.main_port is not P.DOWN:
         return False
     if p.cluster_api is P.UP:
         return p.main_scaled_0 is P.UP
     if p.cluster_api is not P.DOWN:
         return False
-    silent = len(p.nodes) == NODES and all(n is P.DOWN for n in p.nodes)
-    if rules.nas_mark:
-        return silent and p.nas_main_mark is P.DOWN
-    return silent
+    return len(p.nodes) == NODES and all(n is P.DOWN for n in p.nodes)
 
 
-def main_start_decision(answer: Answer, silent_for: float = 0.0, slim_mark: P = P.UNKNOWN,
-                        silence_s: float = 0.0, sees_router: P = P.UP) -> bool:
-    """Main's side of the lock: True means start now.
-
-    As designed: GO starts, WAIT waits, SILENT starts at once.
-    PROPOSAL 1: silence_s > 0 starts only after that much unbroken silence, and
-    silence counts only while main's own node sees the router (sees_router).
-    PROPOSAL 3: a fresh mark of slim on the NAS (slim_mark UP) means wait. The caller
-    writes main's own mark from the first silent question on, before it starts: else
-    both sides can decide in the same tick.
-    """
-    if answer is Answer.GO:
-        return True
-    if answer is Answer.WAIT:
-        return False
-    if silence_s > 0 and sees_router is not P.UP:
-        return False
-    return slim_mark is not P.UP and silent_for >= silence_s
+def main_may_ask_for_lease(answer: Answer) -> bool:
+    """Main's first question at a start. Silence is no permission: main still needs the lease."""
+    return answer is not Answer.WAIT
 
 
 @dataclass
@@ -151,11 +140,14 @@ class Watcher:
     state: State = State.STANDBY
     # The last slim probe; UNKNOWN after a (re)start, so main waits until it is measured.
     _slim: P = P.UNKNOWN
+    _leased: P = P.UNKNOWN
     _dead_since: Optional[float] = None
     _net_bad_since: Optional[float] = None
     _claim_since: Optional[float] = None
     _return_since: Optional[float] = None
     _main_up_since: Optional[float] = None  # when main was released during a return
+    # Slim stays off until then. None: just restarted, promises of before are unknown.
+    _promised_until: Optional[float] = 0.0
     _manual: bool = False
     _told: Dict[str, bool] = field(default_factory=dict)
 
@@ -166,7 +158,7 @@ class Watcher:
     @classmethod
     def restore(cls, data: dict, rules: Rules = Rules()) -> "Watcher":
         """Always restarts in STANDBY: a slim found running is stopped, then proof starts over."""
-        return cls(rules=rules, memory=Memory(**data))
+        return cls(rules=rules, memory=Memory(**data), _promised_until=None)
 
     # main's question ----------------------------------------------------------
     def answer_main_start(self) -> Answer:
@@ -176,11 +168,20 @@ class Watcher:
             return Answer.WAIT
         return Answer.GO
 
+    def promise_to_main(self, now: float) -> bool:
+        """Main asks this when it cannot use the NAS. True: slim stays off for wait_s from now."""
+        if self.answer_main_start() is not Answer.GO or self._leased is not P.DOWN:
+            return False
+        self._promised_until = now + self.rules.lease.wait_s()
+        return True
+
     # tick -----------------------------------------------------------------------
     def tick(self, now: float, local: datetime, p: Probes, *, takeover: bool = False,
              give_back: bool = False) -> List[Tuple[Action, str]]:
         """takeover / give_back: the team asks for it. Skips timers, never the proof."""
-        self._slim = p.slim
+        self._slim, self._leased = p.slim, p.lease
+        if self._promised_until is None:
+            self._promised_until = now + self.rules.lease.wait_s()
         self._dead_since = (self._dead_since if self._dead_since is not None else now) \
             if main_dead(p) else None
         self._net_bad_since = (self._net_bad_since if self._net_bad_since is not None else now) \
@@ -196,6 +197,16 @@ class Watcher:
             self._told[key] = True
             out.append((Action.NOTIFY, text))
 
+    @staticmethod
+    def _stop(out, why: str) -> None:
+        out.append((Action.DROP_ADDRESS, why))
+        out.append((Action.STOP_SLIM, why))
+
+    @staticmethod
+    def _release(out, p: Probes) -> None:
+        if p.lease is P.UP:
+            out.append((Action.RELEASE_LEASE, "slim is measured off"))
+
     def _enter(self, state: State) -> None:
         self.state = state
         self._claim_since = self._return_since = self._main_up_since = None
@@ -204,18 +215,21 @@ class Watcher:
 
     def _standby(self, now, local, p, takeover, give_back, out) -> None:
         if p.slim is not P.DOWN:
-            out.append((Action.STOP_SLIM, "slim must be off in standby"))
+            self._stop(out, "slim must be off in standby")
             return
         if main_healthy(p) and not takeover:
             self.memory.owes_scale_up = False
             self._told = {}
+            self._release(out, p)
             return
         dead_long = self._dead_since is not None and now - self._dead_since >= self.rules.dead_s
         if not (dead_long or takeover):
+            self._release(out, p)
             return
         if not vm_sees_home(p) or p.maintenance is not P.DOWN:
             why = ("maintenance flag set or unreadable" if vm_sees_home(p)
                    else "VM does not see router, Hue and NAS")
+            self._release(out, p)
             self._tell(out, "blocked:" + why, "main is dead, no takeover: " + why)
             if self.memory.owes_scale_up and p.cluster_api is P.UP:
                 out.append((Action.SCALE_MAIN_1, "we put main on 0 and cannot take over"))
@@ -227,25 +241,31 @@ class Watcher:
 
     def _claiming(self, now, local, p, takeover, give_back, out) -> None:
         cancelled = (p.maintenance is P.UP or give_back
-                     or (main_healthy(p) and not self._manual))
+                     or (main_healthy(p) and not self._manual)
+                     # main must not stay on 0 behind a claim that cannot succeed
+                     or (not vm_sees_home(p) and now - self._claim_since >= self.rules.notify_blocked_s))
         if cancelled:
             if self.memory.owes_scale_up:
                 if p.cluster_api is not P.UP:
                     return  # keep the claim until main can be put back
                 out.append((Action.SCALE_MAIN_1, "takeover cancelled, main back"))
                 self.memory.owes_scale_up = False
+            self._release(out, p)
             out.append((Action.NOTIFY, "takeover cancelled"))
             self._enter(State.STANDBY)
             return
         if p.slim is not P.DOWN:
-            out.append((Action.STOP_SLIM, "slim must be off before proof"))
+            self._stop(out, "slim must be off before proof")
             return
         if vm_sees_home(p) and p.maintenance is P.DOWN:
-            if proof_main_off(p, self.rules):
-                self._enter(State.ACTIVE)
-                out.append((Action.START_SLIM, "proof that main is off"))
-                out.append((Action.NOTIFY, "slim HA took over"))
-                return
+            if proof_main_off(p) and now >= self._promised_until:
+                if p.lease is P.UP:
+                    self._enter(State.ACTIVE)
+                    out.append((Action.START_SLIM, "proof that main is off, and the lease"))
+                    out.append((Action.CLAIM_ADDRESS, "slim holds the lease"))
+                    out.append((Action.NOTIFY, "slim HA took over"))
+                    return
+                out.append((Action.ACQUIRE_LEASE, "proof that main is off"))
             if p.cluster_api is P.UP and p.main_scaled_0 is not P.UP:
                 self.memory.owes_scale_up = True
                 out.append((Action.SCALE_MAIN_0, "takeover: main must be off"))
@@ -254,12 +274,17 @@ class Watcher:
 
     def _active(self, now, local, p, takeover, give_back, out) -> None:
         if p.main_port is P.UP:
-            out.append((Action.STOP_SLIM, "main answers, slim yields"))
+            self._stop(out, "main answers, slim yields")
             out.append((Action.NOTIFY, "main HA answered while slim was active, slim stopped"))
             self._enter(State.STANDBY)
             return
         if self._net_bad_since is not None and now - self._net_bad_since >= self.rules.net_loss_s:
-            out.append((Action.STOP_SLIM, "VM lost the network"))
+            self._stop(out, "VM lost the network")
+            self._enter(State.STANDBY)
+            return
+        if p.lease is not P.UP:
+            self._stop(out, "slim has no valid lease")
+            out.append((Action.NOTIFY, "slim lost the lease and stopped"))
             self._enter(State.STANDBY)
             return
         healthy = p.cluster_api is P.UP and p.ceph is P.UP and all(n is P.UP for n in p.nodes)
@@ -272,7 +297,7 @@ class Watcher:
                 self.memory.last_return_night = night
             self._enter(State.RETURNING)
             self._return_since = now
-            out.append((Action.STOP_SLIM, "return to main"))
+            self._stop(out, "return to main")
             return
         if p.slim is P.DOWN:
             # Crashed, or the VM came back. Never restart on old proof.
@@ -282,12 +307,13 @@ class Watcher:
     def _returning(self, now, local, p, takeover, give_back, out) -> None:
         if self._main_up_since is None:
             if p.slim is not P.DOWN:
-                out.append((Action.STOP_SLIM, "return to main"))
+                self._stop(out, "return to main")
                 if now - self._return_since >= self.rules.notify_blocked_s:
                     self._tell(out, "nostop", "slim HA does not stop, main is not started")
                 return
             self._main_up_since = now
             self.memory.owes_scale_up = False
+            self._release(out, p)
             out.append((Action.SCALE_MAIN_1, "slim is measured off"))
             return
         if main_healthy(p):

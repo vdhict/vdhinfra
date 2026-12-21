@@ -2,31 +2,72 @@
 
 Pessimistic where the design is unsure: a main HA that lost Ceph, its port or its
 heartbeat still counts as running (its automations may go on). Seconds are simulated.
-Simplified: a pod on a cut-off node is not replaced elsewhere.
+Simplified: a pod on a cut-off node is not replaced elsewhere, and a node never freezes.
+
+World(lease=False) is the design before the lock had an expiry; the tests use it to show
+that the simulator does find two active HAs. Overlaps are kept in two lists: `overlap`,
+and `wake_overlap` for the moments right after a frozen VM wakes, which the lease shortens
+but cannot remove.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from lease import FREE, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
 from watcher import (NODES, Action, Answer, P, Probes, Rules, State, Watcher,
-                     main_start_decision)
+                     main_may_ask_for_lease)
 
 DT = 10
 START = datetime(2027, 1, 10, 0, 30)
 BOOT_S, STOP_S, CLUSTER_BOOT_S, MOVE_S = 60, 20, 180, 120
-LEASE_S = 50  # PROPOSAL 2
 
 
 def b(x):
     return P.UP if x else P.DOWN
 
 
-class World:
-    """proposals: subset of {1, 2, 3}; see README. Empty is the design as written."""
+class NasStore(Store):
+    """The record as one side sees it. lost_reply: the write happens, the answer does not arrive."""
 
-    def __init__(self, proposals=()):
-        self.prop = set(proposals)
-        self.rules = Rules(nas_mark=3 in self.prop)
+    def __init__(self, world, reachable):
+        self.world, self.reachable = world, reachable
+
+    def read(self):
+        if not self.reachable():
+            raise StoreError("NAS not reachable")
+        return self.world.record
+
+    def swap(self, old, new):
+        if self.read() != old:
+            return False
+        self.world.record = new
+        if self.world.lost_reply:
+            raise StoreError("no answer")
+        return True
+
+
+class World:
+    """without_nas: what main does when only its NAS route is gone.
+    "ask" (the choice): run on while the watcher promises that slim stays off
+    "run": run on, no questions; "stop": stop, no second route
+    """
+
+    def __init__(self, lease=True, without_nas="ask", dt=DT, main_drift=0.0, vm_drift=0.0,
+                 wall_offset=0, clock_jumps=True, kill_s=0, phase=0):
+        self.with_lease, self.without_nas, self.dt = lease, without_nas, dt
+        self.main_rate, self.vm_rate = 1 + main_drift, 1 + vm_drift
+        self.wall_offset, self.clock_jumps, self.kill_s, self.phase = wall_offset, clock_jumps, kill_s, phase
+        self.main_clock, self.vm_clock = 5000.0, 90000.0   # monotonic clocks have no common zero
+        self.record = Record(FREE, 7, 0, 90)
+        self.lost_reply = self.cut_main_nas = False
+        self.rules = Rules()
+        self.guard = MainGuard()
+        self.main_store = NasStore(self, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
+        self.slim_lease = Lease(SLIM)
+        self.slim_store = NasStore(self, lambda: self.nas and self.vm_lan())
+        self.main_dying = self.slim_dying = None  # seconds left until really off
+        self.slim_addr = False
+        self.wake_t, self.wake_overlap, self.nobody_s = None, [], 0
         self.w = Watcher(rules=self.rules)
         self.t = 0
         # house and network
@@ -42,16 +83,17 @@ class World:
         # main
         self.replicas, self.main_broken, self.main_hung = 1, False, False
         self.pod, self.active, self.port_age = 2, True, BOOT_S  # pod: node number or None
-        self.ghosts, self.dead_node_s, self.term_s, self.silent_s = [], 0, 0, 0
-        self.nas_main_mark = self.nas_slim_mark = 0             # time of the last write
+        self.ghosts, self.dead_node_s, self.term_s = [], 0, 0
         # slim
-        self.slim, self.lease = False, 0
+        self.slim = False
         self.actions, self.states, self.overlap = [], [], []
+        if lease:
+            self.guard.start(self.main_clock, self.main_store, lambda: False)
 
     # derived ----------------------------------------------------------------
     @property
     def local(self):
-        return START + timedelta(seconds=self.t)
+        return START + timedelta(seconds=self.t + self.wall_offset)
 
     def api(self):
         up = sum(on and not cut for on, cut in zip(self.node_on, self.node_cut))
@@ -76,63 +118,94 @@ class World:
         return (self.active and self.port_age >= BOOT_S and not self.main_broken
                 and not self.ceph_fault and self.pod_lan())
 
+    def main_addr(self):
+        return self.active and self.pod_lan() and self.guard.may_run(self.main_clock)
+
+    def beat(self):
+        """The watcher and the guard of main look every 10 seconds, not every step."""
+        return (self.t + self.phase) % DT < self.dt
+
     # one step -----------------------------------------------------------------
     def step(self):
-        self.t += DT
+        self.t += self.dt
+        self.main_clock += self.dt * self.main_rate
+        if not self.vm_frozen or self.clock_jumps:
+            self.vm_clock += self.dt * self.vm_rate
         self._cluster()
         self._main()
         self._vm()
-        if self.active and self.slim and not self.vm_frozen:
-            self.overlap.append(self.t)
+        both = self.active and self.slim
+        address = self.with_lease and self.main_addr() and self.slim_addr
+        if (both or address) and not self.vm_frozen:
+            woke = self.wake_t is not None and self.t - self.wake_t < LeaseRules().latest_off_s()
+            (self.wake_overlap if woke else self.overlap).append(self.t)
+        self.nobody_s += self.dt * (not self.port_open() and not (self.slim and not self.vm_frozen))
         self.states.append(self.w.state)
 
     def _cluster(self):
         if not self.power:
             self.cluster_boot = CLUSTER_BOOT_S
         else:
-            self.cluster_boot = max(0, self.cluster_boot - DT)
+            self.cluster_boot = max(0, self.cluster_boot - self.dt)
         self.ghosts = [n for n in self.ghosts if not (self.api() and self.node_on[n])]
         if self.pod is not None and not self.node_ok(self.pod):
-            self.active, self.port_age = False, 0
-            self.dead_node_s += DT
+            self._main_off()
+            self.dead_node_s += self.dt
             if self.api() and self.dead_node_s >= MOVE_S:
                 self.ghosts.append(self.pod)
                 self.pod = None
         else:
             self.dead_node_s = 0
         if self.pod is not None and self.replicas == 0 and self.api() and self.pod_lan():
-            self.term_s += DT
+            self.term_s += self.dt
             if self.term_s >= STOP_S:
-                self.pod, self.active, self.port_age = None, False, 0
+                self._main_off()   # the guard releases the lease on a clean stop
+                self.pod = None
         else:
             self.term_s = 0
         if self.pod is None and self.replicas and self.ceph():
             free = [n for n in range(NODES) if self.node_on[n] and not self.node_cut[n]]
-            self.pod, self.port_age, self.silent_s = free[self.t // DT % len(free)], 0, 0
+            self.pod, self.port_age = free[self.t // DT % len(free)], 0
+            self.guard = MainGuard()
+
+    def _main_off(self):
+        if self.active and self.with_lease and self.pod is not None:
+            self.guard.stopped(self.main_clock, self.main_store)
+        self.active, self.port_age, self.main_dying = False, 0, None
+
+    def _ask(self):
+        """Main's guard asks the watcher for a promise, when it has no lease."""
+        if self.without_nas == "stop":
+            return False
+        if self.without_nas == "run":
+            return not self.main_store.reachable()
+        return self._watcher_answers() and self.w.promise_to_main(self.vm_clock)
+
+    def _watcher_answers(self):
+        return (self.vm_to_cluster() and self.pod_lan() and self.watcher_alive and not self.vm_frozen)
 
     def _main(self):
         if self.pod is None or not self.node_ok(self.pod):
             return
         if self.active:
-            self.port_age += DT
-            if self.main_broken and self.port_age >= BOOT_S and not self.main_hung:
-                self.active, self.port_age = False, 0   # crash loop: asks again at the next start
-            elif self.pod_lan() and self.nas and not self.main_hung:
-                self.nas_main_mark = self.t
+            self.port_age += self.dt
+            if self.main_dying is not None:
+                self.main_dying -= self.dt
+                if self.main_dying <= 0:
+                    self._main_off()
+            elif self.main_broken and self.port_age >= BOOT_S and not self.main_hung:
+                self._main_off()   # crash loop: asks again at the next start
+            elif self.with_lease and self.beat() \
+                    and not self.guard.keep(self.main_clock, self.main_store, self._ask):
+                self.main_dying = self.kill_s
+                if not self.kill_s:
+                    self._main_off()
             return
-        if not self.ceph():
+        if not self.ceph() or not self.beat():
             return
-        reach = (self.vm_to_cluster() and self.pod_lan() and self.watcher_alive and not self.vm_frozen)
-        answer = self.w.answer_main_start() if reach else Answer.SILENT
-        sees = b(self.pod_lan() and self.router)
-        counts = answer is Answer.SILENT and not (1 in self.prop and sees is not P.UP)
-        self.silent_s = self.silent_s + DT if counts else 0
-        if counts and 3 in self.prop and self.nas:
-            self.nas_main_mark = self.t  # announces the start, see main_start_decision
-        mark = P.UNKNOWN
-        if 3 in self.prop and self.nas and self.pod_lan():
-            mark = b(self.t - self.nas_slim_mark < 120 and self.nas_slim_mark > 0)
-        if main_start_decision(answer, self.silent_s, mark, 90 if 1 in self.prop else 0, sees):
+        answer = self.w.answer_main_start() if self._watcher_answers() else Answer.SILENT
+        if main_may_ask_for_lease(answer) and (
+                not self.with_lease or self.guard.start(self.main_clock, self.main_store, self._ask)):
             self.active, self.port_age = True, 0
 
     def probes(self):
@@ -147,7 +220,7 @@ class World:
                               if api else P.UNKNOWN),
             "ceph": b(self.ceph()) if api else P.UNKNOWN,
             "slim": b(self.slim),
-            "nas_main_mark": (b(self.t - self.nas_main_mark < 180) if lan and self.nas else P.UNKNOWN),
+            "lease": b(not self.with_lease or self.slim_lease.valid(self.vm_clock)),
         }
         v.update({k: P.UNKNOWN for k in self.unknown if k in v})
         nodes = tuple(b(cl and self.node_ok(n) and not self.node_cut[n]) for n in range(NODES))
@@ -155,41 +228,70 @@ class World:
             nodes = nodes[:-1] + (P.UNKNOWN,)
         return Probes(nodes=nodes, **v)
 
+    def _slim_off(self):
+        self.slim, self.slim_addr, self.slim_dying = False, False, None
+
+    def _slim_stop(self):
+        if self.slim and self.slim_dying is None:
+            self.slim_dying = self.kill_s
+            if not self.kill_s:
+                self._slim_off()
+
     def _vm(self):
         if not self.mini:
-            self.slim = False
+            self._slim_off()
+            self.slim_lease = Lease(SLIM)
             self.w = Watcher.restore(self.w.snapshot(), self.rules)
             return
         if self.vm_frozen:
             self.waking = True
             return
-        if self.waking:  # slim runs again before the watcher's next tick
-            self.waking = False
+        if self.waking:  # slim runs again before anything in the VM looks at the clock
+            self.waking, self.wake_t = False, self.t
             return
+        if self.slim_dying is not None:
+            self.slim_dying -= self.dt
+            if self.slim_dying <= 0:
+                self._slim_off()
+        if self.with_lease and self.slim and not self.slim_lease.valid(self.vm_clock):
+            self._slim_stop()   # the guard beside slim, looks every second, needs no watcher
         if not self.watcher_alive:
             self.w = Watcher.restore(self.w.snapshot(), self.rules)
-            self.lease += DT
-            if 2 in self.prop and self.lease >= LEASE_S:
-                self.slim = False
-        else:
-            self.lease = 0
-            for act, _ in self.w.tick(self.t, self.local, self.probes()):
-                self.do(act)
-        if self.slim and self.vm_lan() and self.nas:
-            self.nas_slim_mark = self.t
+            return
+        if not self.beat():
+            return
+        if self.with_lease:
+            now = self.vm_clock
+            if self.slim_lease.valid(now):
+                self.slim_lease.renew(now, self.slim_store)
+            else:
+                try:
+                    self.slim_lease.observe(now, self.slim_store)
+                except StoreError:
+                    pass
+        for act, _ in self.w.tick(self.vm_clock, self.local, self.probes()):
+            self.do(act)
 
     def do(self, act):
         self.actions.append((self.t, act))
         if act is Action.START_SLIM:
-            self.slim = True
+            self.slim, self.slim_dying = True, None
         elif act is Action.STOP_SLIM:
-            self.slim = False
+            self._slim_stop()
+        elif act is Action.ACQUIRE_LEASE:
+            self.slim_lease.acquire(self.vm_clock, self.slim_store)
+        elif act is Action.RELEASE_LEASE:
+            self.slim_lease.release(self.vm_clock, self.slim_store)
+        elif act is Action.CLAIM_ADDRESS:
+            self.slim_addr = True
+        elif act is Action.DROP_ADDRESS:
+            self.slim_addr = False
         elif act in (Action.SCALE_MAIN_0, Action.SCALE_MAIN_1) and self.vm_to_cluster() and self.api():
             self.replicas = int(act is Action.SCALE_MAIN_1)
 
     # helpers for tests -----------------------------------------------------------
     def run(self, seconds):
-        for _ in range(int(seconds // DT)):
+        for _ in range(int(seconds // self.dt)):
             self.step()
         return self
 
