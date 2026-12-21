@@ -203,6 +203,8 @@ jobs:
         env:
           GITLEAKS_IMAGE: ${{ env.GITLEAKS_IMAGE }}
         run: python3 hack/ci/test_gitleaks_judged_check.py
+      - name: Posture scan dedup and baseline file stay valid (every baseline span still matches its file)
+        run: python3 hack/ops/test_posture_dedup.py
       - name: Every hit of the nightly scan's working-tree mode is judged (rule, file, line only, never a value)
         env:
           GITLEAKS_IMAGE: ${{ env.GITLEAKS_IMAGE }}
