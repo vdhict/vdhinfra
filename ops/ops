@@ -22,6 +22,9 @@ Usage:
   ops lock list
   ops cmdb show <id>
   ops cmdb owner <id>
+  ops cmdb show <id> --private                        # also the real identifiers from ops/cmdb-devices.sops.yaml
+                                                      # (needs sops and the cluster age key; never in logs)
+  ops redact [--in-place] [FILE ...]                  # MAC / public IP -> placeholder (stdin to stdout if no FILE)
   ops freeze status                                   # any active blocks?
   ops digest [--days N]                               # daily/weekly digest
   ops dashboard [--html PATH]                         # render web dashboard
@@ -324,7 +327,27 @@ def lint_event(evt: dict) -> None:
         sys.exit(1)
 
 
+def _redactor():
+    """The shared detector (ops/privacy_redact.py, also used by the CI privacy-guard). None if the file is absent."""
+    try:
+        if str(OPS_DIR) not in sys.path:
+            sys.path.insert(0, str(OPS_DIR))
+        import privacy_redact
+        return privacy_redact
+    except ImportError:
+        return None
+
+
 def append_event(log: Path, evt: dict) -> None:
+    # tsk-2026-12-21-118: this log is in a PUBLIC repo; a raw MAC or public IP never reaches it. Redact on write.
+    # The fixed-field posture events (validated, no free text) cannot carry one, so they skip the module.
+    if not posture_fixed_fields(evt):
+        pr = _redactor()
+        if pr is None:
+            sys.exit("REFUSED (fail closed): ops/privacy_redact.py missing, cannot redact the event")
+        evt, n = pr.redact_obj(evt)
+        if n:
+            print(f"ops: redacted {n} device identifier(s) (MAC / public IP) before writing {log.name}", file=sys.stderr)
     line = json.dumps(evt, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
     with log.open("a") as f:
         f.write(line + "\n")
@@ -704,6 +727,19 @@ def cmd_lock_list(args):
             print(f"{p.name}  {p.read_text().strip()}")
 
 
+def _private_overlay(cid: str):
+    """Real identifiers of a CMDB entry from the SOPS overlay (tsk-2026-12-21-118). Returns a list of original lines."""
+    f = CMDB.parent / "cmdb-devices.sops.yaml"
+    if not f.exists():
+        sys.exit("no overlay file ops/cmdb-devices.sops.yaml")
+    try:
+        out = subprocess.run(["sops", "-d", "--output-type", "json", str(f)], capture_output=True, text=True,
+                             check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        sys.exit("cannot decrypt ops/cmdb-devices.sops.yaml (needs sops and the cluster age key)")
+    return (json.loads(out).get("components") or {}).get(cid) or []
+
+
 def cmd_cmdb_show(args):
     db = load_cmdb()
     c = db["components"].get(args.id)
@@ -711,6 +747,32 @@ def cmd_cmdb_show(args):
         sys.exit(f"no such component: {args.id}")
     for k, v in c.items():
         print(f"  {k}: {v}")
+    if getattr(args, "private", False):
+        print("  -- private overlay (original lines that were redacted in the public tree) --")
+        for ln in _private_overlay(args.id):
+            print(f"  {ln}")
+
+
+def cmd_redact(args):
+    pr = _redactor()
+    if pr is None:
+        sys.exit("ops/privacy_redact.py missing")
+    if not args.files:
+        text, n = pr.redact_text(sys.stdin.read())
+        sys.stdout.write(text)
+        print(f"ops redact: {n} identifier(s) replaced", file=sys.stderr)
+        return
+    total = 0
+    for name in args.files:
+        p = Path(name)
+        text, n = pr.redact_text(p.read_text(errors="replace"))
+        total += n
+        if args.in_place:
+            if n:
+                p.write_text(text)
+        else:
+            sys.stdout.write(text)
+    print(f"ops redact: {total} identifier(s) replaced in {len(args.files)} file(s)", file=sys.stderr)
 
 
 def cmd_cmdb_owner(args):
@@ -2114,10 +2176,16 @@ def main():
     cm_sub = cm.add_subparsers(dest="cm_cmd", required=True)
     cms = cm_sub.add_parser("show")
     cms.add_argument("id")
+    cms.add_argument("--private", action="store_true", help="also print the redacted original lines (SOPS overlay)")
     cms.set_defaults(fn=cmd_cmdb_show)
     cmo = cm_sub.add_parser("owner")
     cmo.add_argument("id")
     cmo.set_defaults(fn=cmd_cmdb_owner)
+
+    rd = sub.add_parser("redact", help="replace MAC addresses and public IPs by placeholders (evidence files)")
+    rd.add_argument("files", nargs="*")
+    rd.add_argument("--in-place", action="store_true")
+    rd.set_defaults(fn=cmd_redact)
 
     fr = sub.add_parser("freeze")
     fr_sub = fr.add_subparsers(dest="fr_cmd", required=True)

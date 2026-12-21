@@ -32,7 +32,7 @@ nodes:
       node.kubernetes.io/exclude-from-external-load-balancers: ""
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "78:55:36:03:d3:ab"
+          hardwareAddr: "${NODE_MAC_VDHCLU01MASTER01}"
         dhcp: false
         addresses:
           - "172.16.2.84/23"
@@ -52,7 +52,7 @@ nodes:
       node.kubernetes.io/exclude-from-external-load-balancers: ""
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "78:55:36:04:90:19"
+          hardwareAddr: "${NODE_MAC_VDHCLU01MASTER02}"
         dhcp: false
         addresses:
           - "172.16.2.85/23"
@@ -72,7 +72,7 @@ nodes:
       node.kubernetes.io/exclude-from-external-load-balancers: ""
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "78:55:36:04:97:ce"
+          hardwareAddr: "${NODE_MAC_VDHCLU01MASTER03}"
         dhcp: false
         addresses:
           - "172.16.2.86/23"
@@ -92,7 +92,7 @@ nodes:
     controlPlane: false
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "88:ae:dd:62:1b:3c"
+          hardwareAddr: "${NODE_MAC_VDHCLU01NODE01}"
         dhcp: false
         addresses:
           - "172.16.2.81/23"
@@ -109,7 +109,7 @@ nodes:
     controlPlane: false
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "88:ae:dd:62:29:bf"
+          hardwareAddr: "${NODE_MAC_VDHCLU01NODE02}"
         dhcp: false
         addresses:
           - "172.16.2.82/23"
@@ -129,7 +129,7 @@ nodes:
     controlPlane: false
     networkInterfaces:
       - deviceSelector:
-          hardwareAddr: "88:ae:dd:62:17:a6"
+          hardwareAddr: "${NODE_MAC_VDHCLU01NODE03}"
         dhcp: false
         addresses:
           - "172.16.2.83/23"

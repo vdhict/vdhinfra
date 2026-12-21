@@ -32,7 +32,7 @@ PY
 OWN=$(grep -v '^#' "$repo/hack/git-hooks/owner-allow.txt" | head -1)
 [ -n "$FAM" ] && [ -n "$OWN" ] || { echo "STOP: no family term / owner token"; exit 1; }
 cp "$repo/ops/ops" "$T/ops/ops"; cp "$repo/hack/git-hooks/owner-allow.txt" "$repo/hack/git-hooks/term-allow.txt" "$T/hack/git-hooks/"
-cp "$repo/ops/cmdb.yaml" "$repo/ops/freeze.yaml" "$T/ops/" 2>/dev/null
+cp "$repo/ops/cmdb.yaml" "$repo/ops/freeze.yaml" "$repo/ops/privacy_redact.py" "$T/ops/" 2>/dev/null
 mkdir -p "$T/ops/locks"
 # existing-log fixture: the repo's own changes.jsonl / incidents.jsonl
 cp "$repo/ops/changes.jsonl" "$T/ops/changes.jsonl"; cp "$repo/ops/incidents.jsonl" "$T/ops/incidents.jsonl"

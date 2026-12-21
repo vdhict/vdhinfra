@@ -102,3 +102,20 @@ freezes:
 ```
 
 The OPS Manager refuses any change in `blocks` tiers during an active freeze. Low-risk changes still flow.
+
+
+## No device identifiers in this public repo (tsk-2026-12-21-118)
+
+The repo is PUBLIC. A raw MAC address or public IP never goes into the ops tree:
+
+- `ops/ops` redacts every change and incident event on write (`[mac-redacted]`, `[ip-redacted]`); the detector is
+  `ops/privacy_redact.py`, shared with the CI `privacy-guard`.
+- Evidence files: pipe them through `ops/ops redact` (stdin to stdout, or `--in-place FILE...`) before saving. The CI
+  job `privacy-guard` scans `ops/evidence/` and both logs, and `hack/ops/test_ops_redact.py` fails if any identifier is
+  in `ops/` (changes, incidents, cmdb, evidence).
+- CMDB devices: the real MAC / IP lines of `ops/cmdb.yaml` are kept in the SOPS file `ops/cmdb-devices.sops.yaml`
+  (same age key as the cluster); `ops cmdb show <id> --private` prints them. Nothing else reads them.
+- The files were redacted on 2026-12-21. An `evidence_sha256` in an event older than that refers to the file as it was
+  before (git history), none of the files that carry a cited hash was redacted (measured when redacting).
+- Functional MACs: talconfig.yaml (via talhelper env `NODE_MAC_*` in talenv.sops.yaml), the unifi-exporter watch list and the
+  collect_network.py watch list (Flux substitution from cluster-secrets, `WATCH_MAC_SNAPMAKER_U1`, `NETWORK_WATCH_MACS`).
