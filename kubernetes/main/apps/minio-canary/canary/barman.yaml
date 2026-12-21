@@ -1,0 +1,294 @@
+---
+# Barman-cloud canary (tsk-2026-12-20-121): CNPG's own backup tools (barman-cloud-*, from the CNPG postgresql image,
+# the exact tool set a CNPG Cluster runs for barmanObjectStore) against MinIO 2024-09-09 and then Silo 2026-12-16,
+# on a FRESH datadir. A Job and not a CNPG Cluster: a Cluster needs the operator, three PVCs and a Pooler for
+# one proof, and the object-store side is what is under test, not the operator. Throwaway Postgres in an emptyDir,
+# synthetic rows only (no link to postgres16 or production data).
+# Job barman-seed1 (MinIO 2024-09-09): initdb, 10000 rows, barman-cloud-backup, 2000 more rows, WAL switch and archive,
+# stop. Job barman-silo1 (Silo 2026-12-16) opens the same datadir: list, restore base backup, WAL replay, rows plus
+# md5 compared with an independent generate_series, new rows, new backup, WAL archive on Silo.
+# Read: kubectl -n minio-canary logs job/barman-silo1 -c postgres | grep BARMAN-RESULT
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: barman-canary-data
+  namespace: minio-canary
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: barman-canary-scripts
+  namespace: minio-canary
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled # shell variables in the scripts
+data:
+  seed.sh: |
+    #!/bin/bash
+        set -u
+        export PATH=/usr/lib/postgresql/16/bin:$PATH
+        R() { echo "BARMAN-RESULT $*"; }
+        EP=http://127.0.0.1:9000
+        until wget -q -O /dev/null $EP/minio/health/live; do sleep 2; done
+        PGC="-h /tmp/sock -U postgres"
+        BC="--endpoint-url $EP"
+        SQL() { psql $PGC -d postgres -At -c "$1"; }
+        SUM() { SQL "select count(*)||' '||md5(string_agg(id||':'||v, ',' order by id)) from canary_rows"; }
+        EXPECT() { SQL "select 12000||' '||md5(string_agg(g||':'||md5(g::text), ',' order by g)) from generate_series(1,12000) g"; }
+        PGOPTS="-c unix_socket_directories=/tmp/sock -c listen_addresses= -c archive_mode=on -c archive_command='barman-cloud-wal-archive $BC s3://barman canary %p' -c archive_timeout=30"
+        mkdir -p /tmp/sock
+        until [ -e /done/bucket-ready ]; do sleep 2; done
+        barman-cloud-wal-archive --version >/tmp/v.log 2>&1; R "barman-cloud-version=$(head -1 /tmp/v.log)"
+        initdb -D /pgdata -U postgres -E UTF8 --locale=C --auth=trust >/tmp/initdb.log 2>&1 && R "initdb=ok" || { R "initdb=FAIL"; tail -5 /tmp/initdb.log; }
+        pg_ctl -D /pgdata -w -l /tmp/pg.log -o "$PGOPTS" start >/dev/null 2>&1 && R "postgres-start=ok" || { R "postgres-start=FAIL"; tail -10 /tmp/pg.log; }
+        SQL "create table canary_rows(id int primary key, v text)" >/dev/null
+        SQL "insert into canary_rows select g, md5(g::text) from generate_series(1,10000) g" >/dev/null
+        barman-cloud-backup $BC $PGC -d postgres s3://barman canary >/tmp/bk1.log 2>&1 && R "backup-old-minio=ok" || { R "backup-old-minio=FAIL"; tail -8 /tmp/bk1.log; }
+        SQL "insert into canary_rows select g, md5(g::text) from generate_series(10001,12000) g" >/dev/null
+        W=$(SQL "select pg_walfile_name(pg_switch_wal())")
+        n=0; until [ "$(SQL "select last_archived_wal from pg_stat_archiver")" = "$W" ] || [ $n -ge 60 ]; do sleep 2; n=$((n+1)); done
+        R "wal-archived-after-batch2=$(SQL "select last_archived_wal from pg_stat_archiver") failed=$(SQL "select failed_count from pg_stat_archiver")"
+        R "seed-rows-checksum=$(SUM)"
+        R "independent-expected=$(EXPECT)"
+        barman-cloud-backup-list $BC s3://barman canary 2>&1 | tail -5
+        pg_ctl -D /pgdata -m fast stop >/dev/null 2>&1
+        R "seed-done"
+        touch /done/finished
+  verify.sh: |
+    #!/bin/bash
+        set -u
+        export PATH=/usr/lib/postgresql/16/bin:$PATH
+        R() { echo "BARMAN-RESULT $*"; }
+        EP=http://127.0.0.1:9000
+        until wget -q -O /dev/null $EP/minio/health/live; do sleep 2; done
+        PGC="-h /tmp/sock -U postgres"
+        BC="--endpoint-url $EP"
+        SQL() { psql $PGC -d postgres -At -c "$1"; }
+        SUM() { SQL "select count(*)||' '||md5(string_agg(id||':'||v, ',' order by id)) from canary_rows"; }
+        EXPECT() { SQL "select 12000||' '||md5(string_agg(g||':'||md5(g::text), ',' order by g)) from generate_series(1,12000) g"; }
+        PGOPTS="-c unix_socket_directories=/tmp/sock -c listen_addresses= -c archive_mode=on -c archive_command='barman-cloud-wal-archive $BC s3://barman canary %p' -c archive_timeout=30"
+        mkdir -p /tmp/sock
+        mkdir -p /pgdata/restored
+        barman-cloud-backup-list $BC s3://barman canary >/tmp/list.log 2>&1 && R "silo-lists-old-backups=ok" || { R "silo-lists-old-backups=FAIL"; tail -5 /tmp/list.log; }
+        R "backup-count-before=$(grep -c . /tmp/list.log) lines"
+        B=$(barman-cloud-backup-list $BC --format json s3://barman canary 2>/dev/null | grep -o '"backup_id": *"[0-9T]*"' | head -1 | grep -o '[0-9]\{8\}T[0-9]\{6\}')
+        R "backup-id-written-by-old-minio=$B"
+        barman-cloud-restore $BC s3://barman canary $B /pgdata/restored >/tmp/rs.log 2>&1 && R "restore-base-from-silo=ok" || { R "restore-base-from-silo=FAIL"; tail -8 /tmp/rs.log; }
+        chmod 700 /pgdata/restored
+        touch /pgdata/restored/recovery.signal
+        echo "restore_command = 'barman-cloud-wal-restore $BC s3://barman canary %f %p'" >> /pgdata/restored/postgresql.auto.conf
+        pg_ctl -D /pgdata/restored -w -t 120 -l /tmp/pg.log -o "$PGOPTS" start >/dev/null 2>&1 && R "postgres-start-recovery=ok" || { R "postgres-start-recovery=FAIL"; tail -15 /tmp/pg.log; }
+        n=0; until [ "$(SQL "select pg_is_in_recovery()")" = "f" ] || [ $n -ge 60 ]; do sleep 2; n=$((n+1)); done
+        R "recovery-finished=$(SQL "select not pg_is_in_recovery()")"
+        GOT=$(SUM); EXP=$(EXPECT)
+        R "restored-rows-checksum=$GOT"
+        R "independent-expected=$EXP"
+        [ "$GOT" = "$EXP" ] && R "restore-rows-and-checksum=match" || R "restore-rows-and-checksum=MISMATCH"
+        SQL "insert into canary_rows select g, md5(g::text) from generate_series(12001,12500) g" >/dev/null
+        barman-cloud-backup $BC $PGC -d postgres s3://barman canary >/tmp/bk2.log 2>&1 && R "backup-after-switch-on-silo=ok" || { R "backup-after-switch-on-silo=FAIL"; tail -8 /tmp/bk2.log; }
+        W=$(SQL "select pg_walfile_name(pg_switch_wal())")
+        n=0; until [ "$(SQL "select last_archived_wal from pg_stat_archiver")" = "$W" ] || [ $n -ge 60 ]; do sleep 2; n=$((n+1)); done
+        R "wal-archive-on-silo=$(SQL "select last_archived_wal from pg_stat_archiver") failed=$(SQL "select failed_count from pg_stat_archiver")"
+        barman-cloud-backup-list $BC s3://barman canary 2>&1 | tail -5
+        R "backup-count-after=$(barman-cloud-backup-list $BC --format json s3://barman canary 2>/dev/null | grep -c '"backup_id"') (expect 2)"
+        barman-cloud-check-wal-archive $BC s3://barman canary >/tmp/chk.log 2>&1; R "check-wal-archive-exit=$? (nonzero is fine: archive in use)"
+        pg_ctl -D /pgdata/restored -m fast stop >/dev/null 2>&1
+        R "verify-done"
+        touch /done/finished
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: barman-seed1
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: barman-seed1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: barman-canary-data}
+        - name: scripts
+          configMap: {name: barman-canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-pg
+          emptyDir: {sizeLimit: 512Mi}
+        - name: pgdata
+          emptyDir: {sizeLimit: 1Gi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      containers:
+        - name: server
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: postgres
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/scripts/seed.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PGDATA, value: /pgdata}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-pg, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 768Mi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; do sleep 2; done; mc mb --ignore-existing s/barman >/dev/null; touch /done/bucket-ready; until [ -e /done/finished ]; do sleep 2; done; echo seed | mc pipe s/barman/seed-done >/dev/null; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: barman-silo1
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: barman-silo1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: barman-canary-data}
+        - name: scripts
+          configMap: {name: barman-canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-pg
+          emptyDir: {sizeLimit: 512Mi}
+        - name: pgdata
+          emptyDir: {sizeLimit: 1Gi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      initContainers:
+        - name: wait-for-seed
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "until [ -e /data/barman/seed-done ]; do sleep 3; done; sleep 30; echo seed-marker-seen"]
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: server
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          args: ["silo", "server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: postgres
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/scripts/verify.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PGDATA, value: /pgdata}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-pg, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 768Mi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; do sleep 2; done; touch /done/bucket-ready; until [ -e /done/finished ]; do sleep 2; done;  mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
