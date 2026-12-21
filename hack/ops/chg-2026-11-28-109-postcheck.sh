@@ -57,14 +57,21 @@ log "$vs"
 echo "$vs" | grep -q " bad=0 " || { log "FAIL: VolSync source not successful within 26h"; fail=1; }
 echo "$vs" | grep -q "synced_ok_after_change=0" && { log "INCONCLUSIVE: no VolSync sync after the change yet (re-run after the next hourly sync)"; inconclusive=1; }
 
-pg=$(kubectl get clusters.postgresql.cnpg.io -A -o json | py '
-import json,sys,datetime as d
+stores=$(kubectl get objectstores.barmancloud.cnpg.io -A -o json 2>/dev/null || echo '{"items":[]}')
+pg=$(kubectl get clusters.postgresql.cnpg.io -A -o json | STORES="$stores" py '
+import json,os,sys,datetime as d
+# plugin clusters keep their backup times on the ObjectStore; the Cluster status freezes (tsk-2026-12-21-960)
+W={(s["metadata"]["namespace"],s["metadata"]["name"]):s.get("status",{}).get("serverRecoveryWindow",{}) for s in json.loads(os.environ["STORES"])["items"]}
 ch=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); now=d.datetime.now(d.timezone.utc)
 P=lambda t: d.datetime.fromisoformat(t.replace("Z","+00:00")) if t else None
 bad=0
 for i in json.load(sys.stdin)["items"]:
-  if not i["spec"].get("backup"): continue
+  plug=[x.get("parameters",{}) for x in i["spec"].get("plugins") or [] if x.get("name")=="barman-cloud.cloudnative-pg.io"]
+  if not (plug or i["spec"].get("backup")): continue
   s=i.get("status",{}); name=i["metadata"]["namespace"]+"/"+i["metadata"]["name"]
+  if plug:
+    w=W.get((i["metadata"]["namespace"],plug[0].get("barmanObjectName")),{}).get(plug[0].get("serverName") or i["metadata"]["name"],{})
+    s=dict(s,lastSuccessfulBackup=w.get("lastSuccessfulBackupTime"),lastFailedBackup=w.get("lastFailedBackupTime"))
   arch={c["type"]:c["status"] for c in s.get("conditions",[])}.get("ContinuousArchiving")
   lsb=P(s.get("lastSuccessfulBackup")); lfb=P(s.get("lastFailedBackup"))
   ok = arch=="True" and lsb and now-lsb < d.timedelta(hours=26) and not (lfb and lfb>ch)
