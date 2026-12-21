@@ -168,6 +168,24 @@ class LeaseRules(unittest.TestCase):
         r.tick(500, NIGHT, DEAD)
         self.assertFalse(r.promise_to_main(510, "main/b"), "restarted: whom it promised is unknown")
 
+    def test_no_promise_while_another_main_instance_renews_the_lock(self):
+        from lease import Record
+        rec = lambda beat, owner="main/a": replace(OK, lease_rec_read=P.UP,
+                                                    lease_rec=Record(owner, 3, beat, 90))
+        w = Watcher()
+        w.tick(0, NIGHT, rec(1))
+        self.assertFalse(w.promise_to_main(5, "main/b"), "a renews within wait_s")
+        self.assertTrue(w.promise_to_main(5, "main/a"), "the holder itself may ask")
+        w.tick(10, NIGHT, rec(2))
+        self.assertFalse(w.promise_to_main(125, "main/b"))
+        self.assertTrue(w.promise_to_main(10 + w.rules.lease.wait_s(), "main/b"), "unchanged for wait_s")
+        w.tick(300, NIGHT, rec(3, "slim"))
+        self.assertTrue(w.promise_to_main(301, "main/b"), "slim's record is no main")
+        w.tick(310, NIGHT, rec(4, "main/a"))
+        self.assertFalse(w.promise_to_main(311, "main/b"))
+        w.tick(320, NIGHT, replace(OK, lease_rec_read=P.UNKNOWN))
+        self.assertTrue(w.promise_to_main(321, "main/b"), "the watcher cannot read the NAS either")
+
     def test_a_promise_to_main_delays_the_takeover(self):
         w = Watcher()
         w.tick(0, NIGHT, DEAD)

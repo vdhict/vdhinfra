@@ -26,7 +26,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
-from lease import LeaseRules
+from lease import MAIN, LeaseRules, Record
 
 
 class P(Enum):
@@ -83,6 +83,10 @@ class Probes:
     # UP: the API shows a main pod younger than wait_s + boot, Running, not yet Ready. Its guard
     # waits out the lock of a lost pod (Argus B1); that is a start, not a dead main.
     main_starting: P = P.UNKNOWN
+    # The watcher's own read of the lock record, with its own NAS view. lease_rec_read UP: lease_rec
+    # is what it read (None: no record); anything else: it could not read the NAS either.
+    lease_rec_read: P = P.UNKNOWN
+    lease_rec: Optional[Record] = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +157,11 @@ class Watcher:
     _promised_until: Optional[float] = 0.0
     # The main instance that holds the promise. "?" after a restart: whom it promised is unknown.
     _promised_to: Optional[str] = None
+    # The watcher's own view of the lock: last record read, when it first saw that version,
+    # and whether the last read worked. Same rule as Lease.observe: the clock runs from the change.
+    _rec_ok: bool = False
+    _rec: Optional[Record] = None
+    _rec_at: float = 0.0
     _manual: bool = False
     _told: Dict[str, bool] = field(default_factory=dict)
 
@@ -182,17 +191,33 @@ class Watcher:
         """
         if self.answer_main_start() is not Answer.GO or self._leased is not P.DOWN:
             return False
+        if self._other_main_renewed(now, instance):
+            return False   # another main instance holds the lock and renews it: no promise
         if self._promised_to not in (None, instance) and (
                 self._promised_until is None or now < self._promised_until):
             return False
         self._promised_until, self._promised_to = now + self.rules.lease.wait_s(), instance
         return True
 
+    def _other_main_renewed(self, now: float, instance: str) -> bool:
+        """The watcher read the lock itself and another main instance changed it within wait_s.
+
+        If the watcher cannot read the NAS either, this is False: main then keeps running for
+        everyone during a NAS outage (AGR-142). Residual risk: see README, triple fault.
+        """
+        rec = self._rec
+        if not self._rec_ok or rec is None or not rec.owner.startswith(MAIN) or rec.owner == instance:
+            return False
+        return 0 <= now - self._rec_at < self.rules.lease.wait_s()
+
     # tick -----------------------------------------------------------------------
     def tick(self, now: float, local: datetime, p: Probes, *, takeover: bool = False,
              give_back: bool = False) -> List[Tuple[Action, str]]:
         """takeover / give_back: the team asks for it. Skips timers, never the proof."""
         self._slim, self._leased = p.slim, p.lease
+        self._rec_ok = p.lease_rec_read is P.UP
+        if self._rec_ok and (p.lease_rec != self._rec or now < self._rec_at or self._rec_at == 0.0):
+            self._rec, self._rec_at = p.lease_rec, now
         if self._promised_until is None:
             self._promised_until = now + self.rules.lease.wait_s()
         self._dead_since = (self._dead_since if self._dead_since is not None else now) \

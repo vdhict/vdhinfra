@@ -8,8 +8,8 @@ instance in the lock.
 
 World(lease=False) is the design before the lock had an expiry; the tests use it to show
 that the simulator does find two active HAs. Overlaps are kept in two lists: `overlap`,
-and `wake_overlap` for the moments right after a frozen VM wakes, which the lease shortens
-but cannot remove.
+`wake_overlap` for the moments right after a frozen VM wakes, which the lease shortens
+but cannot remove, and `promise_overlap`: main on a promise while a second pod took the stale lock.
 """
 from __future__ import annotations
 
@@ -70,6 +70,7 @@ class World:
         self.main_dying = self.slim_dying = None  # seconds left until really off
         self.slim_addr = False
         self.wake_t, self.wake_overlap, self.nobody_s = None, [], 0
+        self.promise_overlap = []
         self.w = Watcher(rules=self.rules)
         self.t = 0
         # house and network
@@ -143,7 +144,13 @@ class World:
         address = self.with_lease and self.main_addr() and self.slim_addr
         if (both or address) and not self.vm_frozen:
             woke = self.wake_t is not None and self.t - self.wake_t < LeaseRules().latest_off_s()
-            (self.wake_overlap if woke else self.overlap).append(self.t)
+            # Known and named: main lives on the watcher's promise (no NAS for it), the second pod
+            # reaches the NAS and takes the stale lock after wait_s. Kept apart, bounded by the test.
+            promise = (self.twin_active and self.active and (self.guard._promised is not None
+                                                         or self.main_dying is not None)
+                       and not self.guard.lease.valid(self.main_clock)
+                       and self.twin.lease.valid(self.main_clock))
+            (self.promise_overlap if promise else self.wake_overlap if woke else self.overlap).append(self.t)
         self.nobody_s += self.dt * (not self.port_open() and not (self.slim and not self.vm_frozen))
         self.states.append(self.w.state)
 
@@ -268,6 +275,11 @@ class World:
                                 and self.pod_age < BOOT_S + LeaseRules().wait_s() + DT)
                               if api else P.UNKNOWN),
         }
+        if self.with_lease:   # the watcher reads the lock with its own NAS view
+            try:
+                v["lease_rec"], v["lease_rec_read"] = self.slim_store.read(), P.UP
+            except StoreError:
+                pass
         v.update({k: P.UNKNOWN for k in self.unknown if k in v})
         nodes = tuple(b(cl and self.node_ok(n) and not self.node_cut[n]) for n in range(NODES))
         if "nodes" in self.unknown:

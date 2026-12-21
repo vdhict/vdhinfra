@@ -72,8 +72,10 @@ silence; see the numbers below.
 | without the lock, every fault | 3482 of 6000 |
 | without the lock, no frozen VM | 3523 of 6000 |
 | with the lock, no frozen VM | 0 of 20000 |
-| with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix) |
-| with the lock, no frozen VM, plus a second main pod (open, see B1) | 226 of 6000 |
+| with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix; re-measured 21-12 after the promise rule: the same) |
+| with the lock, no frozen VM, plus a second main pod, watcher promises without reading the lock | 226 of 6000 |
+| the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap`) |
+| with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
 
@@ -131,9 +133,10 @@ node freezes has the same window; the simulator does not model a frozen node.
   the lock of 841e8d56 counted as free for anyone with the same role, so the two took it from each other at
   every tick (Argus B1; `TwoMains` on the old `lease.py`: overlap in 360 of 360 ticks). Now every pod is its own
   instance in the lock, a second instance waits out the lock like slim does, and the watcher promises to one
-  instance at a time. Still open: one pod holds the lock on the NAS while the other cannot reach the NAS and
-  lives on the watcher's promise, which only says that slim stays off
-  (`test_second_main_pod_with_other_faults`, a known red test; see "Price and open points of B1").
+  instance at a time. The watcher also reads the lock itself (own NAS view, `lease_rec` in the probes) and
+  refuses its promise when another main instance renewed the record within wait_s; where it cannot read the NAS
+  either it does promise, so main runs on for everyone in a NAS outage (AGR-142). Residual risks below
+  ("Residual risk of the promise rule").
 - A cut path between Mini and cluster: the Mini then sees every node DOWN. That is no proof that main is off;
   only the lock and main's self stop stand between the two HAs then.
 - The guard beside slim and around main must be something that fails closed (it dies, HA dies). Step 5.
@@ -163,11 +166,29 @@ The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red.
   it out like a stranger (240 s without HA instead of 60; no return within 200 s). Choice: keep the fence
   until the NAS confirms the release. Safe: only the same instance with the same fence counts its record as
   free, and no one else can have taken it without changing the record.
-- Open, found by the new random fault "second main pod" (7 of 150 seeds with two active): one pod holds the
-  lock, the other cannot reach the NAS and gets the watcher's promise. Closing it means the watcher promises
-  only after its own fresh read of the lock shows it free, the asker's, or unchanged for wait_s. With the NAS
-  gone for everyone that means no promise, so main stops: that conflicts with the choice above for AGR-142
-  and is a decision for Larry and Argus, not taken here.
+- Found by the random fault "second main pod" (7 of 150 seeds with two active, 226 of 6000), closed in part
+  by the promise rule: see the next section.
+
+### Residual risk of the promise rule (21-12)
+
+Rule: the watcher refuses the promise when it reads the lock itself and sees another main instance (owner
+`main/...`, not the asker) whose record changed within wait_s. A watcher that cannot read the NAS promises, so
+a NAS outage does not stop main. A restarted watcher counts the first record it sees as a change.
+`test_no_promise_while_another_main_instance_renews_the_lock` covers the rule.
+
+Measured (6000 sequences, seeds from 1000000, no frozen VM, plus the second pod): before 226 two active,
+after 0 in the strict sense. What is left, in `World.promise_overlap` and bounded by the test to
+stop_after_s + kill_s + one tick (75 s):
+
+- **Promise first, second pod later (184 of 6000 sequences).** Pod 1 has no NAS and runs on a promise that
+  was given while the record was its own or stale. Pod 2 reaches the NAS, waits out the stale record
+  (wait_s) and takes it. Both run until pod 1's promise lapses: the watcher now sees pod 2 renewing and
+  refuses, but a promise already given runs on for up to 45 s plus the stop time. Not closed. Closing it
+  needs the second pod to ask the watcher before it takes a stale record ("is a main living on a promise?")
+  or a promise shorter than the lock wait; both change the protocol, so a choice for Larry and Argus.
+- **Triple fault (not simulated).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not. The
+  watcher cannot read, so it promises to pod 2 and two main pods run. The simulator's second pod always has the
+  NAS, so this case is not played.
 
 Open choice, decided later: after step 5 an expired lock may count as proof that a cut-off main is off, only
 if the lock was seen unchanged for wait_s, main_port is DOWN, the API reports the node of the main pod

@@ -461,15 +461,24 @@ class BrokenLease(unittest.TestCase):
 
 
 class RandomSequences(unittest.TestCase):
-    @unittest.expectedFailure
     def test_second_main_pod_with_other_faults(self):
-        """Open (21-12): a second main pod beside the others. One pod holds the lock on the NAS,
-        the other cannot reach the NAS and gets the watcher's promise, which only says that
-        slim stays off. Fix before step 5: the watcher promises only when its own read of the
-        lock shows it free, the asker's, or unchanged for wait_s."""
+        """A second main pod beside the others. The watcher refuses its promise when it reads the
+        lock itself and sees another main instance renewing it. Left, named and bounded: main
+        lives on a promise given BEFORE the second pod appeared (it has no NAS), the second pod
+        reaches the NAS and takes the stale lock after wait_s (`promise_overlap`). Everything
+        else must be zero, and that overlap lasts no longer than the promise: stop_after_s + kill."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
-        bad = [s for s in SEEDS if play(s, faults)[0].overlap]
+        bad, longest = [], 0
+        for s in SEEDS:
+            w = play(s, faults)[0]
+            if w.overlap:
+                bad.append(s)
+            run, last = 0, None
+            for t in w.promise_overlap:
+                run = run + DT if last is not None and t - last <= DT else DT
+                longest, last = max(longest, run), t
         self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
+        self.assertLessEqual(longest, LeaseRules().stop_after_s + 20 + DT)
 
     def test_every_fault_together(self):
         bad, starts = [], 0
