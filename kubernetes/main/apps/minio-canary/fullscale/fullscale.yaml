@@ -1,0 +1,501 @@
+---
+# Full-scale proof (tsk-2026-12-20-121, step 3): ~60 GiB of synthetic, deterministic objects. NOT wired into
+# ../kustomization.yaml: merging this file does nothing. Enable by adding ./fullscale/fullscale.yaml to that list,
+# only when `ceph status` is HEALTH_OK (all 3 OSDs up) and no node upgrade runs. Runbook: docs/runbooks/minio-to-silo-swap.md.
+# Order (marker files, one datadir on one CephFS PVC): fullscale-seed1 (MinIO 2024-09-09 writes 12 big and 3000 small
+# objects, 2 big ones SSE-S3) -> fullscale-silo1 (Silo reads and sha256-verifies all, writes new objects) ->
+# fullscale-back1 (old MinIO reads ALL, including the Silo-written ones = the rollback proof, then deletes everything).
+# Hard bounds: PVC 80Gi (CephFS quota), writes stop above 66 GiB used, activeDeadlineSeconds per Job.
+# Cleanup: back1 deletes all objects; then remove ./fullscale from the kustomization (Flux prunes the PVC, reclaim Delete).
+# Read: kubectl -n minio-canary logs job/<name> -c load | grep FULLSCALE-RESULT
+# Ceph cost: replication 3 => ~180 GiB raw for 60 GiB (up to 240 GiB at the 80Gi quota).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fullscale-data
+  namespace: minio-canary
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 80Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fullscale-scripts
+  namespace: minio-canary
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  load.py: |
+    # Full-scale object-store proof (tsk-2026-12-20-121). Synthetic, deterministic data only.
+    # Modes: write (old MinIO 2024-09-09), silo (Silo reads, verifies, writes new), back (old MinIO reads all, cleans up).
+    import hashlib, os, random, sys, time
+    from concurrent.futures import ThreadPoolExecutor
+    import boto3
+    from botocore.config import Config
+    from boto3.s3.transfer import TransferConfig
+
+    GiB = 1 << 30
+    MiB = 1 << 20
+    EP = "http://127.0.0.1:9000"
+    GUARD = 66 * GiB  # no new writes above this; the PVC quota (80Gi) is the hard wall
+    s3 = boto3.client("s3", endpoint_url=EP, region_name="us-east-1",
+                      config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
+                                    retries={"max_attempts": 5}, max_pool_connections=32))
+
+
+    def R(*a):
+        print("FULLSCALE-RESULT", *a, flush=True)
+
+
+    PLAN = [("big-plain", f"big-{i:02d}", 4 * GiB, False) for i in range(10)]
+    PLAN += [("big-enc", f"big-{i:02d}", 4 * GiB, True) for i in range(2)]
+    PLAN += [("small", f"s-{i:04d}", 4 * MiB, False) for i in range(3000)]  # 40 + 8 + 12 = 60 GiB
+    NEW = [("silo-new", "plain-01", 1 * GiB, False), ("silo-new", "enc-01", 1 * GiB, True)]
+    NEW += [("silo-new", f"n-{i:03d}", 1 * MiB, i % 2 == 0) for i in range(200)]
+
+
+    def stream(b, k, size):
+        rng = random.Random(f"{b}/{k}")
+        left = size
+        while left > 0:
+            n = min(MiB, left)
+            yield rng.randbytes(n)
+            left -= n
+
+
+    class Gen:
+        def __init__(self, b, k, size):
+            self.it = stream(b, k, size)
+            self.buf = bytearray()
+            self.h = hashlib.sha256()
+
+        def read(self, n=-1):
+            if n is None or n < 0:
+                for c in self.it:
+                    self.buf += c
+                out, self.buf = bytes(self.buf), bytearray()
+            else:
+                while len(self.buf) < n:
+                    try:
+                        self.buf += next(self.it)
+                    except StopIteration:
+                        break
+                out = bytes(self.buf[:n])
+                del self.buf[:n]
+            self.h.update(out)
+            return out
+
+
+    def du():
+        t = 0
+        for d, _, fs in os.walk("/data"):
+            for f in fs:
+                try:
+                    t += os.lstat(os.path.join(d, f)).st_size
+                except OSError:
+                    pass
+        return t
+
+
+    def wait_up():
+        for _ in range(300):
+            try:
+                s3.list_buckets()
+                return True
+            except Exception:
+                time.sleep(2)
+        return False
+
+
+    def put(b, k, size, sse):
+        extra = {"ServerSideEncryption": "AES256"} if sse else {}
+        g = Gen(b, k, size)
+        if size >= 64 * MiB:
+            s3.upload_fileobj(g, b, k, ExtraArgs=extra,
+                              Config=TransferConfig(multipart_threshold=64 * MiB, multipart_chunksize=32 * MiB, max_concurrency=2))
+        else:
+            s3.put_object(Bucket=b, Key=k, Body=g.read(size), **extra)
+        return f"{b}/{k} {size} {g.h.hexdigest()}"
+
+
+    def check(b, k, size, sse):
+        exp = hashlib.sha256()
+        for c in stream(b, k, size):
+            exp.update(c)
+        r = s3.get_object(Bucket=b, Key=k)
+        h = hashlib.sha256()
+        n = 0
+        for c in r["Body"].iter_chunks(MiB):
+            h.update(c)
+            n += len(c)
+        return n == size and h.digest() == exp.digest(), (r.get("ServerSideEncryption") == "AES256") == sse
+
+
+    def write_all(items, label):
+        t0 = time.time()
+        lines, bad = [], 0
+        with ThreadPoolExecutor(4) as ex:
+            futs = []
+            for i, it in enumerate(items):
+                if i % 20 == 0 and du() > GUARD:
+                    R(f"{label}-guard-abort=disk-over-limit at item {i}")
+                    bad += 1
+                    break
+                while sum(not f.done() for f in futs) >= 8:
+                    time.sleep(0.5)
+                futs.append(ex.submit(put, *it))
+            for f in futs:
+                try:
+                    lines.append(f.result())
+                except Exception as e:
+                    bad += 1
+                    R(f"{label}-put-error={type(e).__name__}")
+        total = sum(int(x.split()[1]) for x in lines)
+        dt = time.time() - t0
+        mf = hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()
+        R(f"{label}-written objects={len(lines)} errors={bad} bytes={total} seconds={dt:.0f} MiB/s={total / MiB / max(dt, 1):.0f} manifest-sha256={mf}")
+        return bad == 0
+
+
+    def verify_all(items, label):
+        t0 = time.time()
+        bad = sse_bad = 0
+        with ThreadPoolExecutor(4) as ex:
+            for ok, sok in ex.map(lambda it: check(*it), items):
+                bad += (not ok)
+                sse_bad += (not sok)
+        R(f"{label}-verified objects={len(items)} content-mismatch={bad} sse-flag-mismatch={sse_bad} seconds={time.time() - t0:.0f}")
+        want = {}
+        for b, k, _, _ in items:
+            want.setdefault(b, set()).add(k)
+        miss = 0
+        for b, ks in want.items():
+            have = set()
+            for p in s3.get_paginator("list_objects_v2").paginate(Bucket=b):
+                have |= {o["Key"] for o in p.get("Contents", [])}
+            miss += len(ks - have)
+        R(f"{label}-listing missing-from-list={miss}")
+        return bad == 0 and sse_bad == 0 and miss == 0
+
+
+    def cleanup():
+        for bk in s3.list_buckets()["Buckets"]:
+            b = bk["Name"]
+            for p in s3.get_paginator("list_objects_v2").paginate(Bucket=b):
+                objs = [{"Key": o["Key"]} for o in p.get("Contents", [])]
+                if objs:
+                    s3.delete_objects(Bucket=b, Delete={"Objects": objs, "Quiet": True})
+            s3.delete_bucket(Bucket=b)
+        time.sleep(5)
+        R(f"cleanup-done file-bytes-left={du()}")
+
+
+    mode = sys.argv[1]
+    if not wait_up():
+        R("server-up=FAIL")
+        sys.exit(2)
+    R(f"mode={mode} server-up=ok disk-bytes-at-start={du()}")
+    ok = True
+    if mode == "write":
+        for b in ("big-plain", "big-enc", "small", "ctl"):
+            s3.create_bucket(Bucket=b)
+        ok = write_all(PLAN, "plain-minio")
+        if ok:
+            s3.put_object(Bucket="ctl", Key="seed-done", Body=b"x")
+    elif mode == "silo":
+        ok = verify_all(PLAN, "silo-reads-old")
+        s3.create_bucket(Bucket="silo-new")
+        ok = write_all(NEW, "silo-new") and ok
+        ok = verify_all(NEW, "silo-reads-own") and ok
+        if ok:
+            s3.put_object(Bucket="ctl", Key="silo-done", Body=b"x")
+    elif mode == "back":
+        ok = verify_all(PLAN + NEW, "old-minio-reads-all")
+        cleanup()
+    R(f"{mode}-overall={'PASS' if ok else 'FAIL'} disk-bytes-at-end={du()}")
+    sys.exit(0 if ok else 1)
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fullscale-seed1
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  # No ttlSecondsAfterFinished on purpose: Flux would re-create a TTL-deleted Job and run 60 GB again.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fullscale-seed1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: fullscale-data}
+        - name: scripts
+          configMap: {name: fullscale-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-py
+          emptyDir: {sizeLimit: 512Mi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      containers:
+        - name: server
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: load
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "-c", "python3 /scripts/load.py write; rc=$?; echo FULLSCALE-RESULT exit-code=$rc; touch /done/finished; exit $rc"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-py, mountPath: /tmp}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {memory: 2Gi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; do sleep 2; done; until [ -e /done/finished ]; do sleep 2; done; sleep 3; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fullscale-silo1
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  # No ttlSecondsAfterFinished on purpose: Flux would re-create a TTL-deleted Job and run 60 GB again.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fullscale-silo1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: fullscale-data}
+        - name: scripts
+          configMap: {name: fullscale-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-py
+          emptyDir: {sizeLimit: 512Mi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      initContainers:
+        - name: wait-for-previous
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "n=0; until [ -e /data/ctl/seed-done ]; do sleep 5; n=$((n+1)); [ $n -ge 1440 ] && exit 1; done; sleep 45; echo marker-seen"]
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: server
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          args: ["silo", "server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: load
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "-c", "python3 /scripts/load.py silo; rc=$?; echo FULLSCALE-RESULT exit-code=$rc; touch /done/finished; exit $rc"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-py, mountPath: /tmp}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {memory: 2Gi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; do sleep 2; done; until [ -e /done/finished ]; do sleep 2; done; sleep 3; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fullscale-back1
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 10800
+  # No ttlSecondsAfterFinished on purpose: Flux would re-create a TTL-deleted Job and run 60 GB again.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fullscale-back1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: fullscale-data}
+        - name: scripts
+          configMap: {name: fullscale-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-py
+          emptyDir: {sizeLimit: 512Mi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      initContainers:
+        - name: wait-for-previous
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "n=0; until [ -e /data/ctl/silo-done ]; do sleep 5; n=$((n+1)); [ $n -ge 2160 ] && exit 1; done; sleep 45; echo marker-seen"]
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: server
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: load
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "-c", "python3 /scripts/load.py back; rc=$?; echo FULLSCALE-RESULT exit-code=$rc; touch /done/finished; exit $rc"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-py, mountPath: /tmp}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {memory: 2Gi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; do sleep 2; done; until [ -e /done/finished ]; do sleep 2; done; sleep 3; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
