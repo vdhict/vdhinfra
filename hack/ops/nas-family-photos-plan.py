@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""tsk-2026-09-26-005 / tsk-2026-09-15-017 - change plan for the NAS share `family-photos` (Immich originals).
+
+NOT EXECUTED YET. Dry-run is the default and touches nothing, not even DSM. Writes need `--execute`.
+
+What it plans (one share, exactly these DSM API calls, in this order):
+  1 SYNO.Core.Share 1 create            the share on /volume1 (Btrfs, no recycle bin, no quota)
+  2 SYNO.Core.FileServ.NFS.SharePrivilege 1 save   NFS rule per node IP, rw, squash all_admin, sync
+  3 SYNO.Core.Share.Snapshot 1 set_schedule        daily 04:55, same as the other shares
+  4 SYNO.DisasterRecovery.Retention 1 set           14 daily + 8 weekly (policyType 128, advPolicyType 12)
+  5 SYNO.Core.Share.Snapshot 1 create               one manual snapshot, NOT locked (so the canary can be undone)
+Each step has a read-back; the first failing step stops the run (nothing later is attempted) and is reported.
+`--rollback --execute` undoes in reverse order. It refuses to delete a share that holds data (photos are Sander's data).
+
+Hard limits (this morning a group change locked the team out of DSM): the script can only call the APIs in ALLOWED.
+No user, group, ACL, firewall, task-scheduler or package API is reachable; test-nas-family-photos-plan.py asserts that.
+Login goes through chg-2026-10-21-001-dsm.sh (password/OTP/sid never printed): at most 2 attempts (the second after one
+TOTP window, DSM refuses a reused code with 404), then exit 2.
+
+Squash choice: `all_admin` maps every client uid to DSM admin, so the pod uid is irrelevant on the server and the
+placeholder uid 1500 in the Immich helmrelease needs no matching DSM user (no user creation = no lockout class of risk).
+Derived from DSM's NFS options and the existing MULTIMEDIA rule; the effective uid on the NAS is admin (uid not read).
+`async=false` (sync) because photos are irreplaceable; the other rules use async.
+
+Verified shapes: step 2 (evidence ops/evidence/chg-2026-11-26-004). UNVERIFIED shapes: steps 1, 3, 4, 5 (taken from the
+DSM web UI and the nas-snapshots runbook). That is why the first run is the canary: `--share fp-canary --execute`, read
+back, `--rollback --execute`, and only then the real share name.
+
+usage:
+  nas-family-photos-plan.py                              # dry-run: print the plan, no DSM contact
+  nas-family-photos-plan.py --preflight                  # login + read-only checks (free space, share absent, NFS global)
+  nas-family-photos-plan.py --share fp-canary --execute  # canary
+  nas-family-photos-plan.py --share fp-canary --rollback --execute
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DSM = os.environ.get("NAS_FP_DSM") or os.path.join(HERE, "chg-2026-10-21-001-dsm.sh")  # override: tests only
+NODES = ["172.16.2.81", "172.16.2.82", "172.16.2.83"]  # Talos workers, same as the minio and cluster rules
+MIN_FREE_PCT = 25.0  # nas-capacity-rules warns at 20 %
+NAME_RE = re.compile(r"^[a-z][a-z0-9-]{2,30}$")
+NFS_FLAVOR = {"kerberos": False, "kerberos_integrity": False, "kerberos_privacy": False, "sys": True}
+ALLOWED = {  # (api, method); everything else is refused before it is sent
+    ("SYNO.Core.Storage.Volume", "list"), ("SYNO.Core.FileServ.NFS", "get"), ("SYNO.Core.Share", "list"),
+    ("SYNO.Core.Share", "create"), ("SYNO.Core.Share", "delete"),
+    ("SYNO.Core.FileServ.NFS.SharePrivilege", "load"), ("SYNO.Core.FileServ.NFS.SharePrivilege", "save"),
+    ("SYNO.Core.Share.Snapshot", "get_schedule"), ("SYNO.Core.Share.Snapshot", "set_schedule"),
+    ("SYNO.Core.Share.Snapshot", "list"), ("SYNO.Core.Share.Snapshot", "create"), ("SYNO.Core.Share.Snapshot", "delete"),
+    ("SYNO.DisasterRecovery.Retention", "get"), ("SYNO.DisasterRecovery.Retention", "set"),
+}
+
+
+def j(x):
+    return json.dumps(x, separators=(",", ":"))
+
+
+def nfs_rules():
+    return [{"async": False, "client": ip, "crossmnt": False, "insecure": True, "privilege": "rw",
+             "root_squash": "all_admin", "security_flavor": NFS_FLAVOR} for ip in NODES]
+
+
+SCHEDULE = {"date_type": 0, "hour": 4, "min": 55, "repeat": 0, "week_name": "0,1,2,3,4,5,6"}
+
+
+def steps(share):
+    """(name, api, version, method, args, readback_fn_name, undo or None)."""
+    return [
+        ("create-share", "SYNO.Core.Share", "1", "create",
+         [f"name={share}", "shareinfo=" + j({"name": share, "vol_path": "/volume1", "desc": "Immich originals (family photos)",
+                                              "enable_recycle_bin": False, "enable_share_cow": True,
+                                              "enable_share_compress": False, "share_quota": 0, "hidden": False})]),
+        ("nfs-rule", "SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save",
+         [f"share_name={share}", "rule=" + j(nfs_rules())]),
+        ("snapshot-schedule", "SYNO.Core.Share.Snapshot", "1", "set_schedule",
+         [f"name={share}", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
+        ("retention", "SYNO.DisasterRecovery.Retention", "1", "set",
+         [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advDaily=14", "advWeekly=8"]),
+        ("manual-snapshot", "SYNO.Core.Share.Snapshot", "1", "create",
+         [f"name={share}", "snapinfo=" + j({"desc": "family-photos canary, unlocked", "lock": False})]),
+    ]
+
+
+def _dsm(*args):
+    if len(args) >= 3 and args[0] == "call" and (args[1], args[3] if len(args) > 3 else "") not in ALLOWED:
+        return {"success": False, "error": f"refused: {args[1:4]} is not in ALLOWED"}
+    try:
+        p = subprocess.run([DSM, *args], capture_output=True, text=True, timeout=180)
+        r = json.loads(p.stdout.strip().splitlines()[-1])
+    except Exception as e:  # noqa: BLE001
+        return {"success": False, "error": f"dsm.sh {type(e).__name__}"}
+    return r if isinstance(r, dict) else {"success": False, "error": "reply is not an object"}
+
+
+def login():
+    """At most two attempts: the second one window later (DSM answers 404 to a reused TOTP code). Then stop."""
+    for i in range(2):
+        r = _dsm("login")
+        if r.get("login") == "success":
+            return True
+        print(f"login attempt {i + 1} failed code={r.get('code')}")
+        if i == 0:
+            time.sleep(float(os.environ.get("NAS_FP_RETRY_S", "31")))
+    return False
+
+
+def call(api, ver, method, *kv):
+    return _dsm("call", api, ver, method, *kv)
+
+
+def data(r):
+    return r.get("data") if r.get("success") and isinstance(r.get("data"), dict) else None
+
+
+def preflight(share):
+    """Read-only. Returns (ok, lines)."""
+    out, ok = [], True
+    vol = data(call("SYNO.Core.Storage.Volume", "1", "list", "offset=0", "limit=-1", "location=internal"))
+    v = (vol or {}).get("volumes") or []
+    if not v:
+        return False, ["FAIL volume list"]
+    free = 100.0 * int(v[0]["size_free_byte"]) / int(v[0]["size_total_byte"])
+    out.append(f"volume {v[0].get('display_name')} status={v[0].get('status')} free={free:.1f}% (min {MIN_FREE_PCT}%)")
+    ok &= v[0].get("status") == "normal" and free >= MIN_FREE_PCT
+    nfs = data(call("SYNO.Core.FileServ.NFS", "1", "get")) or {}
+    out.append(f"nfs enabled={nfs.get('enable_nfs')} v4={nfs.get('enable_nfs_v4')} minor={nfs.get('enabled_minor_ver')}")
+    ok &= bool(nfs.get("enable_nfs"))
+    shares = [s["name"] for s in (data(call("SYNO.Core.Share", "1", "list", "offset=0", "limit=-1")) or {}).get("shares", [])]
+    out.append(f"shares={len(shares)} {share} exists={share in shares}")
+    return ok, out
+
+
+def readback(share, name):
+    if name == "create-share":
+        return share in [s["name"] for s in (data(call("SYNO.Core.Share", "1", "list", "offset=0", "limit=-1")) or {}).get("shares", [])]
+    if name == "nfs-rule":
+        rules = (data(call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "load", f"share_name={share}")) or {}).get("rule") or []
+        return sorted((r["client"], r["privilege"], r["root_squash"], bool(r["async"])) for r in rules) == \
+            sorted((ip, "rw", "all_admin", False) for ip in NODES)
+    if name == "snapshot-schedule":
+        d = data(call("SYNO.Core.Share.Snapshot", "1", "get_schedule", f"name={share}")) or {}
+        s = d.get("schedule") or {}
+        return bool(d.get("enable_snapshot_schedule")) and (s.get("hour"), s.get("min")) == (4, 55)
+    if name == "retention":
+        d = data(call("SYNO.DisasterRecovery.Retention", "1", "get", "type=Share", f"name={share}")) or {}
+        return (d.get("policyType"), d.get("advPolicyType"), d.get("advDaily"), d.get("advWeekly")) == (128, 12, 14, 8)
+    if name == "manual-snapshot":
+        sn = (data(call("SYNO.Core.Share.Snapshot", "2", "list", f"name={share}", "offset=0", "limit=-1",
+                        'additional=["desc","worm_lock"]')) or {}).get("snapshots") or []
+        return len(sn) >= 1
+    return False
+
+
+def execute(share):
+    for name, api, ver, method, args in steps(share):
+        r = call(api, ver, method, *args)
+        if not r.get("success"):
+            print(f"STOP step {name}: {r.get('error')}; later steps NOT attempted; run --rollback to undo")
+            return 1
+        if not readback(share, name):
+            print(f"STOP step {name}: write ok but read-back differs; later steps NOT attempted; run --rollback")
+            return 1
+        print(f"ok {name} (read back)")
+    return 0
+
+
+def rollback(share):
+    shares = {s["name"]: s for s in (data(call("SYNO.Core.Share", "1", "list", "offset=0", "limit=-1",
+                                               'additional=["share_quota"]')) or {}).get("shares", [])}
+    if share not in shares:
+        print("share absent: nothing to undo")
+        return 0
+    if float(shares[share].get("share_quota_used") or 0) > 0:
+        print("REFUSED: the share holds data (Sander's photos); rollback never deletes data")
+        return 1
+    sn = (data(call("SYNO.Core.Share.Snapshot", "2", "list", f"name={share}", "offset=0", "limit=-1",
+                    'additional=["worm_lock"]')) or {}).get("snapshots") or []
+    if any(s.get("worm_lock") for s in sn):
+        print("REFUSED: a locked snapshot exists; it expires by itself, then run the rollback again")
+        return 1
+    if sn:
+        r = call("SYNO.Core.Share.Snapshot", "1", "delete", f"name={share}", "snapshots=" + j([s["time"] for s in sn]))
+        print(f"delete manual snapshots success={r.get('success')}")
+    r = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=[]")
+    print(f"nfs rules removed success={r.get('success')}")
+    r = call("SYNO.Core.Share", "1", "delete", "name=" + j([share]))
+    print(f"share deleted success={r.get('success')}")
+    return 0 if r.get("success") else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--share", default="family-photos")
+    ap.add_argument("--preflight", action="store_true")
+    ap.add_argument("--execute", action="store_true")
+    ap.add_argument("--rollback", action="store_true")
+    a = ap.parse_args()
+    if not NAME_RE.match(a.share):
+        print("bad share name")
+        return 2
+    print(f"mode={'EXECUTE' if a.execute else 'DRY-RUN'} share={a.share} action={'rollback' if a.rollback else 'apply'}")
+    if not (a.execute or a.preflight):
+        for name, api, ver, method, args in steps(a.share):
+            print(f"would {name}: {api} {ver} {method} " + " ".join(x if len(x) < 70 else x[:67] + "..." for x in args))
+        print("nothing sent. Next: --preflight, then --share fp-canary --execute, then rollback, then the real share.")
+        return 0
+    if not login():
+        print("FAIL login; stopped after 2 attempts")
+        return 2
+    try:
+        ok, lines = preflight(a.share)
+        print("\n".join(lines))
+        if a.preflight and not a.execute:
+            return 0 if ok else 1
+        if a.rollback:
+            return rollback(a.share)
+        if not ok or any("exists=True" in x for x in lines):
+            print("REFUSED: preflight not ok or the share already exists")
+            return 1
+        return execute(a.share)
+    finally:
+        _dsm("logout")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
