@@ -10,8 +10,8 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 RULES=$here/kubernetes/main/apps/observability/loki/app/loki-rules.yaml
 LOKI_BIN=${LOKI_BIN:-}
 [ -x "$LOKI_BIN" ] || { echo "NOT PROVEN: set LOKI_BIN to a real loki binary"; exit 2; }
-T=$(mktemp -d); PORT=${PORT:-13199}; trap 'kill $LP 2>/dev/null; rm -rf "$T"' EXIT
-EXPRS=$(python3 -I - "$RULES" <<'PY'
+LP=; T=$(mktemp -d); PORT=${PORT:-13199}; trap 'kill $LP 2>/dev/null; rm -rf "$T"' EXIT
+EXPRS=$(python3 - "$RULES" <<'PY'
 import sys,yaml,json
 cm=yaml.safe_load(open(sys.argv[1])); g=yaml.safe_load(cm["data"]["family-cloud.yaml"])
 r={x["alert"]:x["expr"] for grp in g["groups"] for x in grp["rules"]}
