@@ -10,6 +10,7 @@ export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$ROOT/age.key}"
 PATH="/opt/homebrew/bin:$PATH"
 [ -f "$SOPS_AGE_KEY_FILE" ] || { echo "no age key on this host" >&2; exit 3; }
 command -v sops >/dev/null || { echo "sops missing" >&2; exit 3; }
+[ -z "$(git -C "$ROOT" status --porcelain -- kubernetes/main/apps/family-ai)" ] || { echo "family-ai bundles are dirty in git, refused" >&2; exit 4; }
 TMP="$(mktemp -d)"; chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 OUT="$ROOT/hack/ops/chg-2026-11-28-114-expected.env"
@@ -34,6 +35,7 @@ for l in L[i+1:]:
 print(",".join(out))' "$1"; }
 {
   echo "# derived from the SOPS bundles in git by chg-2026-11-28-114-expected.sh; hashes and toolset names only"
+  echo "GIT_HEAD=$(git -C "$ROOT" rev-parse --short=12 HEAD)"
   echo "SOUL_TEST=$(sha "$TMP/test/SOUL.md")"
   echo "SOUL_TEST_KIND=$(sha "$TMP/test-kind/SOUL.md")"
   echo "CLOUD_SOUL_TEST_KIND=$(sha "$TMP/test-kind/plugins/model-providers/family-cloud/cloud-SOUL.md")"
@@ -45,5 +47,6 @@ print(",".join(out))' "$1"; }
   echo "TOOLSETS_TEST=$(ts "$TMP/test/config.yaml")"
   echo "TOOLSETS_TEST_KIND=$(ts "$TMP/test-kind/config.yaml")"
 } > "$OUT.new"
+[ "$(grep -c '=.' "$OUT.new")" = "$(grep -c '=' "$OUT.new")" ] || { echo "an expected value is empty, refused" >&2; rm -f "$OUT.new"; exit 5; }
 chmod 600 "$OUT.new"; mv "$OUT.new" "$OUT"
 echo "expected.env: $(grep -c '=' "$OUT") values, files $(find "$TMP" -type f | wc -l), exit 0"

@@ -61,13 +61,17 @@ chk_b1() { # deploy path want_sha
   [ "$rc" = 0 ] && echo "PASS B1 $1 $2 sha ${got:0:8} exit 0 ($out)" || { echo "FAIL B1 $1 $2 exit $rc ($out)"; B1FAIL=1; FAIL=1; }
 }
 # expected values come from the bundles in git (chg-2026-11-28-114-expected.sh writes them; tsk-2026-12-20-991)
-. "$HERE/chg-2026-11-28-114-expected.env" 2>/dev/null || { echo "FAIL no chg-2026-11-28-114-expected.env (run chg-2026-11-28-114-expected.sh on the key host)"; FAIL=1; }
+# strict parse (Argus, PR 247): KEY=value lines only, never sourced as code
+EXPF="$HERE/chg-2026-11-28-114-expected.env"
+if [ -f "$EXPF" ] && ! grep -v -E '^(#.*|[A-Z0-9_]+=[0-9a-z_,.-]*)$' "$EXPF" | grep -q .; then
+  while IFS='=' read -r k v; do case "$k" in ''|'#'*) ;; *) printf -v "$k" '%s' "$v";; esac; done < "$EXPF"
+else echo "FAIL no valid chg-2026-11-28-114-expected.env (run chg-2026-11-28-114-expected.sh on the key host)"; FAIL=1; fi
 chk_b1 hermes-profiel-test /opt/data/SOUL.md "${SOUL_TEST:-missing}"
 chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md "${SOUL_TEST_KIND:-missing}"
 chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md "${CLOUD_SOUL_TEST_KIND:-missing}"
 # SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
 # Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
-skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
 for p in test test-kind; do
   a="$(skset hermes-profiel-$p)"; b="$(skset hermes-profiel-1)"
   [ -n "$a" ] && [ "$a" = "$b" ] && ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)" || bad "B1 hermes-profiel-$p SKILL.md set $a != profiel-1 $b"
@@ -105,6 +109,8 @@ for l in L[i+1:]:
     if not l.startswith("    - "): break
     out.append(l.strip()[2:].strip("\""))
 print(",".join(out))')"
+  # hard deny, independent of expected.env (Argus, PR 247)
+  case ",$got," in *,terminal,*|*,file,*|*,code*|*,code_execution,*) bad "B5 $1 toolsets '$got' carry terminal/file/code"; return;; esac
   [ "$got" = "$2" ] && ok "B5 $1 toolsets == $2 (no terminal/file/code)" || bad "B5 $1 toolsets '$got' != $2"
 }
 want_ts hermes-profiel-test "${TOOLSETS_TEST:-missing}"
