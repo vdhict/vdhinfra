@@ -81,8 +81,12 @@ expect_denied() { # id, description, mc args...
   local id="$1" d="$2"; shift 2
   call_http "$@"
   echo "RAW[$id] rc=$RC http=[$HTTP] $(redact "$ERRLINE")"
-  case ",$HTTP," in
-    *,2[0-9][0-9],*) bad "$id" "$d -> a 2xx response was returned";;
+  # Leading 2xx = the bucket-level GetBucketLocation that every scoped policy allows and mc
+  # sends first (same-bucket tests). Drop them; any 2xx after that, or no 403, is a failure.
+  local H=",$HTTP,"
+  while case "$H" in ,2[0-9][0-9],*) true;; *) false;; esac; do H=",${H#,*,}"; done
+  case "$H" in
+    *,2[0-9][0-9],*) bad "$id" "$d -> a 2xx response was returned (http=[$HTTP])";;
     *,403,*) ok "$id" "$d -> 403 AccessDenied";;
     *) bad "$id" "$d -> no 403 seen (http=[$HTTP])";;
   esac
@@ -139,6 +143,7 @@ call rm --recursive --force "$A/$OWN/_iam-verify/"; raw "P10-cleanup"
 call ls "$A"; raw "I1-listbuckets"
 leak=""
 for b in "$@"; do
+  [ "$b" = "${OWN%%/*}" ] && continue   # the identity may see its own bucket name
   case "$OUT" in *"\"key\":\"$b/\""*) leak="$leak $b";; esac
 done
 if [ -z "$leak" ]; then ok "I1-listbuckets" "no foreign bucket name visible in ListBuckets"

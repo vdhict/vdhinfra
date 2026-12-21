@@ -47,7 +47,7 @@ def prefix_rw(bucket, prefix):
         "Statement": [
             {"Effect": "Allow", "Action": ["s3:GetBucketLocation"],
              "Resource": [f"arn:aws:s3:::{bucket}"]},
-            {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+            {"Effect": "Allow", "Action": ["s3:ListBucket"],  # no ListBucketMultipartUploads: MinIO rejects the s3:prefix condition on it
              "Resource": [f"arn:aws:s3:::{bucket}"],
              "Condition": {"StringLike": {"s3:prefix": [f"{prefix}/*"]}}},  # "esphome/*", never the bare name: no prefix bleed into e.g. "esphome-x/"
             {"Effect": "Allow",
