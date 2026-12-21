@@ -511,7 +511,7 @@ def parse_wg_counters(text):
 def parse_allow_classic(spec):
     """'NAME@YYYY-MM-DD' -> (name, date). Raises ValueError on anything else (so a typo never silently widens)."""
     name, sep, d = (spec or "").partition("@")
-    if not sep or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+    if not sep or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d, re.ASCII):
         raise ValueError("expected NAME@YYYY-MM-DD")
     return name, datetime.date.fromisoformat(d)
 
@@ -687,7 +687,7 @@ def execute(a, now_utc):
         return 2
 
     allow = None
-    if a.tailnet_allow_classic:
+    if a.tailnet_allow_classic is not None:
         try:
             allow = parse_allow_classic(a.tailnet_allow_classic)
         except ValueError as e:

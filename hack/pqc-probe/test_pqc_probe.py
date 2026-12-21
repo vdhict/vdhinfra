@@ -60,9 +60,19 @@ class Tailnet(unittest.TestCase):
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 5))[0], P.FAIL)
         self.assertEqual(P.judge_tailnet(0, METRICS(ci=1), al, d(2026, 12, 21))[0], P.FAIL)
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), None, d(2026, 12, 21))[0], P.FAIL)
-        for bad in ("vdhnblin01", "x@2027-13-01", "@2027-01-04"):
-            with self.assertRaises(ValueError):
+        # the end date itself is still tolerated
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 4))[0], P.PASS)
+        for bad in ("", "vdhnblin01", "x@2027-13-01", "@2027-01-04", "x@", "x@20270104", "x@2027-W01-1",
+                    "x@2027-1-4", "x@2027-01-04T00:00", "x@2027-01-04\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
                 P.parse_allow_classic(bad)
+
+    def test_empty_allow_classic_flag_is_an_error(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = P.main(["--force", "--no-push", "--dry-run", "--tailnet-allow-classic", ""])
+        self.assertEqual(rc, 2)
+        self.assertIn("bad --tailnet-allow-classic", out.getvalue())
 
     def test_classic_planted_fault(self):
         v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1))
