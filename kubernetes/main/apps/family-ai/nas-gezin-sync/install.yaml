@@ -1,6 +1,6 @@
 ---
 # tsk-2026-09-26-005 (design 2026-12-20, option B): per-person NAS sync job. This is the TEST profile only; the CronJob
-# lands suspended. Not listed in ../kustomization.yaml until the canary is approved (see README-canary.md).
+# lands suspended. Canary order and way back: README-canary.md.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

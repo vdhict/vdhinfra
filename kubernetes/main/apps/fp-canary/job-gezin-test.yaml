@@ -1,11 +1,10 @@
 ---
-# Second step of the NFS proof: after the share permissions were tightened and the rollback refusal was proved, read
-# the 60 MB file again (hash must equal the write job, f5b7cc9beffaf578), then remove it so the share is empty.
-# Read: kubectl -n fp-canary logs job/fp-clean
+# Canary of nas-gezin-sync (tsk-2026-09-26-005, step 1.2 of its README): puts a file, a subfolder and a symlink on the
+# share gezin-test while its NFS rule is rw. Taken out of git again once it has run (this directory is applied by scan).
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: fp-clean
+  name: gezin-test-put
   namespace: fp-canary
 spec:
   backoffLimit: 0
@@ -14,7 +13,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: fp-clean
+        app.kubernetes.io/name: gezin-test-put
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -26,20 +25,22 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: share
-          nfs: {server: 172.16.2.246, path: /volume1/fp-canary}
+          nfs: {server: 172.16.2.246, path: /volume1/gezin-test}
       containers:
-        - name: clean
+        - name: put
           image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
           command:
             - /bin/sh
             - -c
             - |
               set -eu
-              a=$(sha256sum /share/fp-test.bin | cut -c1-16)
-              echo "FP-CANARY read-after-permission-change hash=$a want=f5b7cc9beffaf578 equal=$([ "$a" = "f5b7cc9beffaf578" ] && echo yes || echo no)"
-              rm /share/fp-test.bin
+              cd /share
+              mkdir -p sub
+              echo "nas-gezin-sync canary" > proef.txt
+              echo "in a subfolder" > "sub/met spatie.txt"
+              ln -sf /etc/passwd link
               sync
-              echo "FP-CANARY removed, files left=$(ls -A /share | wc -l)"
+              echo "GEZIN-TEST put, entries=$(find . -mindepth 1 | grep -v @eaDir | wc -l)"
           volumeMounts:
             - {name: share, mountPath: /share}
           securityContext:

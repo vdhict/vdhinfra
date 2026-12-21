@@ -3,13 +3,14 @@
 # pair in ../gezin, so the canary never touches a real share.
 # Same mount options as minio-nfs (nfsvers=3, hard, nolock, ...) plus `ro`. Static binding by claimRef: only the
 # PVC named here can bind, and only the sync job mounts that PVC; the hermes pod never does (design option B).
+# The size means nothing for NFS; 1Gi keeps the namespace storage quota free for the backups.
 # A per-person PV pair is needed because a PV binds to one claim: the next person gets their own pair.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: nas-gezin-test-nfs-ro
 spec:
-  capacity: {storage: 10Gi}
+  capacity: {storage: 1Gi}
   volumeMode: Filesystem
   accessModes: [ReadOnlyMany]
   storageClassName: ""
@@ -30,4 +31,4 @@ spec:
   accessModes: [ReadOnlyMany]
   storageClassName: ""
   volumeName: nas-gezin-test-nfs-ro
-  resources: {requests: {storage: 10Gi}}
+  resources: {requests: {storage: 1Gi}}
