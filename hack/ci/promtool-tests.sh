@@ -14,6 +14,7 @@ apps=kubernetes/main/apps
 # test name | PrometheusRule (or plain rules file) | mode
 # mode: strip = annotations removed, keep = annotations kept, group:<name> = only that group, stripped, plain = copy as is
 table="
+advisory-check|$apps/pp-advisory/prometheusrule.yaml|strip
 afvalkalender-bron|$apps/home-automation/home-assistant/app/prometheusrule-afval.yaml|strip
 aiops-mac-heartbeat|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-pka-checker|$apps/observability/aiops/app/prometheusrule.yaml|strip
