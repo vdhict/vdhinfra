@@ -5,17 +5,23 @@ Flux follows branch `deploy`, which .github/workflows/flux-deploy-promote.yaml m
 infrastructure/ or .sourceignore changed (tsk-2026-12-20-147). If that workflow fails, only GitHub shows red and
 every cluster deploy stops silently. This CronJob (observability, every 10 min) fails its Job when:
   LAG    main differs from the revision the GitRepository flux-system applied in a watched path (net file diff, so a
-         change plus its revert is no lag), and the oldest main commit after the applied revision is older than MINUTES
-         (default 30; a new commit does not reset the clock);
+         change plus its revert is no lag), and the oldest main commit after the applied revision (author date, merge
+         commits not counted) is older than MINUTES (default 30; a new commit does not reset the clock) or unknown;
   PROMOTE the newest completed run of flux-deploy-promote.yaml ended failure or timed_out.
 A failed Job reaches the team route through FluxDeployLag (flux-alerts). Exit 0 in sync, 1 lag or failed promote,
-2 cannot read GitHub or the cluster (same alert, "could not check"). Unauthenticated GitHub API (public repo):
-2 to 4 calls per run, at most 24 per hour of the 60 allowed; a low x-ratelimit-remaining is reported as exit 2.
+2 cannot read GitHub or the cluster (same alert, "could not check").
+LAG reads github.com itself (git refs of main, then compare/A...B.diff and .patch), not api.github.com: the
+unauthenticated API allows 60 calls per hour for the whole home IP address, and other users of that address can use
+them up. Only PROMOTE needs the API, 1 call per run. When that limit is used up the run prints "promote status not
+read" and goes by LAG alone, which also catches a failed promote once a watched change is older than MINUTES. So a
+used-up limit is no alert, and a check that cannot read LAG still fails its Job every run until it can.
 Usage: flux-deploy-lag.py [--minutes N]   Env: REPO (default vdhict/vdhinfra)
 """
 import datetime as dt
+import email.utils
 import json
 import os
+import re
 import ssl
 import sys
 import urllib.error
@@ -39,18 +45,43 @@ def is_watched(path):
     return path == ".sourceignore" or any(path.startswith(w + "/") for w in WATCH if w != ".sourceignore")
 
 
-def watched_changed(files):
-    """files: compare API file entries; a rename counts through its old name too."""
-    return [f["filename"] for f in files if is_watched(f["filename"]) or is_watched(f.get("previous_filename", ""))]
+def main_sha(refs):
+    """info/refs advertisement (bytes) -> sha of refs/heads/main."""
+    m = re.search(rb"([0-9a-f]{40}) refs/heads/main\n", refs)
+    if not m:
+        raise Fail("github refs: no refs/heads/main in the answer")
+    return m.group(1).decode()
+
+
+def watched_changed(diff):
+    """Watched files in a git diff (bytes); a rename counts through its old name too."""
+    if diff and not diff.startswith(b"diff --git "):
+        raise Fail("github compare: the answer is not a diff")
+    pairs = re.findall(r'^diff --git "?a/(.*?)"? "?b/(.*?)"?$', "\n".join(
+        x.decode("utf-8", "replace") for x in re.findall(rb"^diff --git .*$", diff, re.M)), re.M)
+    return [new for old, new in pairs if is_watched(new) or is_watched(old)]
+
+
+def oldest_date(patch):
+    """compare .patch (bytes), oldest commit first -> its date as ISO UTC. None when GitHub gives no patch: with more
+    than about 250 commits in between it answers with an HTML page (measured 2026-12-21)."""
+    m = re.search(rb"^Date: (.+)$", patch, re.M) if patch.startswith(b"From ") else None
+    if not m:
+        return None
+    return email.utils.parsedate_to_datetime(m.group(1).decode().strip()).astimezone(dt.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
 
 
 def judge(status, changed, oldest_iso, last_run_conclusion, now, minutes=30.0):
-    """Pure lag logic. status: compare(applied...main) status; changed: watched files that differ; oldest_iso: date of
-    the oldest main commit after the applied revision. Returns a list of problem strings."""
+    """Pure lag logic. status: identical, ahead (main is ahead) or diverged; changed: watched files that differ;
+    oldest_iso: date of the oldest main commit after the applied revision, None if unknown. Returns a list of problem strings."""
     problems = []
-    if status in ("behind", "diverged"):
+    if status == "diverged":
         problems.append("LAG: applied revision is not an ancestor of main (status %s): history rewritten?" % status)
-    elif changed and oldest_iso:
+    elif changed and not oldest_iso:
+        problems.append("LAG: %d watched file(s) differ from the applied revision (e.g. %s), age unknown: GitHub gives "
+                        "no patch, probably more than 250 commits behind" % (len(changed), changed[0]))
+    elif changed:
         age = (now - parse_ts(oldest_iso)).total_seconds() / 60
         if age > minutes:
             problems.append("LAG: %d watched file(s) differ from the applied revision (e.g. %s), %d min since the "
@@ -72,21 +103,46 @@ class Fail(Exception):
     pass
 
 
-def gh(path, repo):
-    req = urllib.request.Request("https://api.github.com/repos/%s/%s" % (repo, path),
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "flux-deploy-lag"})
+class RateLimited(Fail):
+    pass
+
+
+def fetch(url, limit=None, accept="*/*"):
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "flux-deploy-lag"})
+    what = "github " + url.split("?")[0].split("github.com/", 1)[-1]
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
-            left = r.headers.get("x-ratelimit-remaining")
-            body = json.load(r)
+            return r.read(limit)
     except urllib.error.HTTPError as e:
-        raise Fail("github %s: HTTP %s (rate-limit remaining %s)" % (path.split("?")[0], e.code,
-                                                                    e.headers.get("x-ratelimit-remaining")))
+        left = e.headers.get("x-ratelimit-remaining")
+        limited = e.code == 429 or (e.code == 403 and left == "0")
+        raise (RateLimited if limited else Fail)("%s: HTTP %s (rate-limit remaining %s)" % (what, e.code, left))
     except Exception as e:
-        raise Fail("github %s: %s" % (path.split("?")[0], type(e).__name__))
-    if left is not None and int(left) < 5:
-        raise Fail("github rate limit nearly used up (remaining %s)" % left)
-    return body
+        raise Fail("%s: %s" % (what, type(e).__name__))
+
+
+def compare(applied, repo):
+    """(status, watched files, date of the oldest unapplied commit) of applied against main, without the API."""
+    web = "https://github.com/" + repo
+    main = main_sha(fetch(web + ".git/info/refs?service=git-upload-pack"))
+    if main == applied:
+        return "identical", [], None
+    if fetch("%s/compare/%s...%s.diff" % (web, main, applied), limit=1):
+        return "diverged", [], None  # the applied revision holds changes that main does not
+    span = "%s/compare/%s...%s" % (web, applied, main)
+    changed = watched_changed(fetch(span + ".diff"))
+    return "ahead", changed, oldest_date(fetch(span + ".patch", limit=4096)) if changed else None
+
+
+def promote_conclusion(repo):
+    """Conclusion of the last promote run; None when there is none or the API limit is used up."""
+    try:
+        return last_conclusion(json.loads(fetch(
+            "https://api.github.com/repos/%s/actions/workflows/%s/runs?status=completed&per_page=5" % (repo, WORKFLOW),
+            accept="application/vnd.github+json")).get("workflow_runs", []))
+    except RateLimited as e:
+        print("promote status not read, going by LAG alone: %s" % e)
+        return None
 
 
 def cluster_revision():
@@ -111,18 +167,8 @@ def main(argv):
         sha = applied_sha(rev)
         if not sha:
             raise Fail("cluster: GitRepository has no artifact revision")
-        status, changed, oldest = "identical", [], None
-        for page in (1, 2, 3):
-            cmp = gh("compare/%s...main?per_page=100&page=%d" % (sha, page), repo)
-            status = cmp.get("status")
-            commits = cmp.get("commits") or []
-            oldest = commits[0]["commit"]["committer"]["date"] if commits else None
-            files = cmp.get("files") or []
-            changed += watched_changed(files)
-            if changed or len(files) < 100:
-                break
-        runs = gh("actions/workflows/%s/runs?status=completed&per_page=5" % WORKFLOW, repo).get("workflow_runs", [])
-        problems = judge(status, changed, oldest, last_conclusion(runs), dt.datetime.now(dt.timezone.utc), minutes)
+        status, changed, oldest = compare(sha, repo)
+        problems = judge(status, changed, oldest, promote_conclusion(repo), dt.datetime.now(dt.timezone.utc), minutes)
     except Fail as e:
         print("could not check: %s" % e)
         return 2

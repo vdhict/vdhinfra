@@ -112,8 +112,8 @@ spec:
         # tsk-2026-12-20-501: Flux follows branch `deploy`; flux-deploy-promote (GitHub Actions) moves it. When that
         # workflow fails, GitHub shows red and nothing else: every cluster deploy stops. The CronJob flux-deploy-lag
         # (every 10 min, flux-deploy-lag.py) fails its Job when deploy lags main for kubernetes/, infrastructure/ or
-        # .sourceignore for more than 30 min, when the last promote run failed, or when it could not check (GitHub
-        # rate limit, API down). The rule: the newest failed Job is newer than the last success (as
+        # .sourceignore for more than 30 min, when the last promote run failed, or when it could not check (github.com
+        # or the cluster API unreachable; a used-up GitHub API rate limit alone does not fail it). The rule: the newest failed Job is newer than the last success (as
         # cronjob-failure-team), held 15m so one blip in a 10-minute loop stays quiet.
         - alert: FluxDeployLag
           expr: |
