@@ -17,6 +17,8 @@
 # Topic `pka-team` (team channel of pka-alert; no phone subscribes, ever):
 #   pka-alert     read-write   (publish + --selftest/--pending poll; Mack 2026-10-14)
 #   alertmanager  write-only   (Mac host alerts, chg-2026-10-24-003, Larry 24-10)
+# Topic `team-test-d95c24b3` (team test, tsk-2026-12-21-913; no subscriber, ever):
+#   pka-alert     write-only
 # Nobody else, and no anonymous read or write.
 #
 # Deliberately OFF:
