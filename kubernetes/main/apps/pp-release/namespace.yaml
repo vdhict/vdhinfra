@@ -1,0 +1,11 @@
+---
+# PSA restricted enforced: the release Job runs non-root, no privilege escalation, all capabilities dropped,
+# RuntimeDefault seccomp, read-only root filesystem.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pp-release
+  labels:
+    vdhinfra.io/tenant: pp-release
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

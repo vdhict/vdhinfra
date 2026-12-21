@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# pp-release-cluster <commit> <suffix> [--dry]: unattended Passkey Point release with the signing on the cluster (AGR-087).
+# Runs on the Mini. Stage 1: the build on vdhwslin01 (pp-release-build, rootless podman, no key). Stage 2: the Job in
+# namespace pp-release (key from 1Password Connect by ExternalSecret, forge login in Secret pp-release-registry).
+# --dry skips stage 1 and re-checks an existing release on the cluster without writing a signature or a tag.
+# Same result as ~/bin/pp-release (the build-on-wslin01 and sign-on-wslin01 path), without the key leaving the cluster.
+# Log: ~/pp-release-cluster-<suffix>.log
+set -euo pipefail
+export PATH=$PATH:$HOME/.local/share/mise/shims
+COMMIT=${1:?commit}; SUFFIX=${2:?suffix}; MODE=release; [ "${3-}" = --dry ] && MODE=dry
+VDIR=$HOME/Code/homelab-migration/vdhinfra
+LOG=$HOME/pp-release-cluster-$SUFFIX.log; exec > >(tee "$LOG") 2>&1
+FULL=$(curl -fsS -H "Authorization: token $(cat ~/.config/pka-forge/pr-token)" \
+  "https://forge.bluejungle.net/api/v1/repos/VDHICT/passkey-point/git/commits/$COMMIT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])')
+echo "commit $FULL, mode $MODE"
+ARGS=()
+if [ "$MODE" = release ]; then
+  OUT=$(ssh -o BatchMode=yes vdhwslin01 "~/bin/pp-release-build $FULL $SUFFIX" | tee /dev/stderr)
+  ARGS=(--started "$(sed -n 's/^BUILD_STARTED //p' <<<"$OUT")" --finished "$(sed -n 's/^BUILD_FINISHED //p' <<<"$OUT")" \
+        --builder-podman-version "$(sed -n 's/^BUILD_PODMAN //p' <<<"$OUT")")
+else
+  ARGS=(--started 1970-01-01T00:00:00Z --finished 1970-01-01T00:00:00Z)
+fi
+git -C "$VDIR" fetch -q origin main
+S=$(mktemp); trap 'rm -f "$S"' EXIT
+git -C "$VDIR" show origin/main:hack/ops/pp-release-cluster.sh > "$S"
+bash "$S" "$FULL" "$SUFFIX" "$MODE" "${ARGS[@]}"
