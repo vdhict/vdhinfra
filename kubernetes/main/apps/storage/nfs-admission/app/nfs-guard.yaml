@@ -17,6 +17,7 @@
 #     home-automation|nas.vdh.lan|/volume1/cluster/scrypted        scrypted (server by host name, as in its manifest)
 #   PersistentVolumes (name|claimRef namespace or '-'|server|path):
 #     minio-nfs|-|NFS_SERVER|/volume1/minio                (static PV, no claimRef; the PVC is in namespace storage)
+#     minio-nfs|storage|NFS_SERVER|/volume1/minio          (the same PV once bound: the PV controller fills in claimRef)
 #     immich-library-nfs|photos|NFS_SERVER|/volume1/family-photos
 #   To add when branch heph/2026-12-21-family-shares merges (do not add earlier): the nas-gezin-sync CronJob mounts
 #   two read-only static PVs (claimRef namespace family-ai, paths /volume1/gezin-test and /volume1/gezin), so two
@@ -28,7 +29,7 @@
 #   Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob:
 #     volumes[].nfs not on the list; volumes[].csi whose driver name contains "nfs" (CSI inline ephemeral volumes, for
 #     example nfs.csi.k8s.io, take server and share in volumeAttributes; none are allowed).
-#   PersistentVolume: spec.nfs not on the list; spec.csi with an nfs driver (none allowed).
+#   PersistentVolume: spec.nfs not on the list; spec.csi with an nfs driver (none allowed, except rook-ceph.* as below).
 #   StorageClass: provisioner containing "nfs" (except rook-ceph.*, the Ceph NFS gateway, not the NAS) or a
 #     `server` parameter (csi-driver-nfs): a class like that lets any PVC create an NFS volume dynamically.
 # Ephemeral containers cannot add volumes (they only mount volumes the pod already has, and pod volumes are
@@ -126,6 +127,7 @@ spec:
       expression: >-
         [
           'minio-nfs|-|${NFS_SERVER}|/volume1/minio',
+          'minio-nfs|storage|${NFS_SERVER}|/volume1/minio',
           'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos'
         ]
     - name: isPv
@@ -144,7 +146,8 @@ spec:
         '(name, claim namespace, server and path must all match; tsk-2026-12-21-137)'
       reason: Forbidden
     - expression: >-
-        !variables.isPv || !has(dyn(object).spec.csi) || !dyn(object).spec.csi.driver.contains('nfs')
+        !variables.isPv || !has(dyn(object).spec.csi) || !dyn(object).spec.csi.driver.contains('nfs') ||
+        dyn(object).spec.csi.driver.startsWith('rook-ceph.')
       message: "nfs-guard: a PersistentVolume with an NFS CSI driver is not allowed (tsk-2026-12-21-137)"
       reason: Forbidden
     - expression: >-

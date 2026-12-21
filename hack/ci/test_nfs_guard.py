@@ -65,7 +65,9 @@ class Structure(unittest.TestCase):
         docs = {d['metadata']['name']: d for d in build() if d['kind'] == 'ValidatingAdmissionPolicy'}
         workloads, pvs = repo_inventory()
         self.assertEqual(listed(docs['nfs-guard-workloads'], 'allowed'), workloads)
-        self.assertEqual(listed(docs['nfs-guard-storage'], 'allowedPvs'), pvs)
+        # a PV without a claimRef in git gets one from the PV controller when it binds, so the bound form is listed too
+        bound = {f'minio-nfs|storage|{NFS_SERVER}|/volume1/minio'}
+        self.assertEqual(listed(docs['nfs-guard-storage'], 'allowedPvs'), pvs | bound)
 
     def test_no_namespace_only_entries(self):
         for d in build():
@@ -75,27 +77,91 @@ class Structure(unittest.TestCase):
                         self.assertGreaterEqual(entry.count('|'), 2, entry)
 
 
+def verdict(policy, obj, namespace=''):
+    """True when every validation of the policy passes: the expressions from the manifest itself, in order."""
+    env = celpy.Environment()
+    cel = celpy.json_to_cel
+    variables = celpy.celtypes.MapType()
+    act = {'object': cel(obj), 'request': cel({'namespace': namespace}), 'variables': variables}
+
+    def evaluate(expr):
+        return env.program(env.compile(expr)).evaluate(act)
+    for v in policy['spec'].get('variables', []):
+        variables[celpy.celtypes.StringType(v['name'])] = evaluate(v['expression'])
+    results = []
+    for v in policy['spec']['validations']:
+        ok = bool(evaluate(v['expression']))
+        if not ok and 'messageExpression' in v:
+            assert 'nfs-guard' in str(evaluate(v['messageExpression']))
+        results.append(ok)
+    return all(results)
+
+
 @unittest.skipIf(celpy is None, 'celpy not installed: CEL not evaluated')
 class Cel(unittest.TestCase):
-    """Runs refused and allowed manifests through the workload expressions with cel-python (kubernetes functions such
-    as startsWith/contains/filter are standard CEL, so the library is enough)."""
+    """Runs the real expressions with cel-python. That is not the API server: its type check is not covered."""
 
-    def evaluate(self, expr, activation):
-        env = celpy.Environment()
-        return env.program(env.compile(expr)).evaluate(celpy.json_to_cel(activation))
+    def setUp(self):
+        docs = {d['metadata']['name']: d for d in build() if d['kind'] == 'ValidatingAdmissionPolicy'}
+        self.workloads, self.storage = docs['nfs-guard-workloads'], docs['nfs-guard-storage']
 
-    def test_refused_and_allowed_pod(self):
-        policy = next(d for d in build() if d['metadata']['name'] == 'nfs-guard-workloads')
-        allowed = sorted(listed(policy, 'allowed'))
-        refused = "variables.volumes.filter(v, has(v.nfs) && !((request.namespace + '|' + v.nfs.server + '|' + v.nfs.path) in variables.allowed))"
+    def wrap(self, kind, spec):
+        if kind == 'CronJob':
+            spec = {'jobTemplate': {'spec': {'template': {'spec': spec}}}}
+        elif kind != 'Pod':
+            spec = {'template': {'spec': spec}}
+        return {'kind': kind, 'metadata': {'name': 'x'}, 'spec': spec}
 
-        def run(ns, server, path):
-            act = {'request': {'namespace': ns},
-                   'variables': {'allowed': allowed, 'volumes': [{'nfs': {'server': server, 'path': path}}]}}
-            return len(self.evaluate(refused, act))
-        self.assertEqual(run('media', NFS_SERVER, '/volume1/MULTIMEDIA/CalibreBooks'), 0)
-        self.assertEqual(run('media', NFS_SERVER, '/volume1/MULTIMEDIA/MUSIC'), 1)  # right path, wrong namespace
-        self.assertEqual(run('default', NFS_SERVER, '/volume1/family-photos'), 1)
+    def test_workloads(self):
+        def nfs(server, path):
+            return [{'name': 'a', 'emptyDir': {}}, {'name': 'b', 'nfs': {'server': server, 'path': path}}]
+        cases = [
+            ('media', nfs(NFS_SERVER, '/volume1/MULTIMEDIA'), True),
+            ('home-automation', nfs('nas.vdh.lan', '/volume1/cluster/scrypted'), True),
+            ('media', nfs(NFS_SERVER, '/volume1/MULTIMEDIA/MUSIC'), False),  # right path, wrong namespace
+            ('media', nfs(NFS_SERVER, '/volume1/MULTIMEDIA/'), False),
+            ('media', nfs(NFS_SERVER, '/volume1'), False),
+            ('media', nfs('nas.vdh.lan', '/volume1/MULTIMEDIA'), False),  # server under another name
+            ('default', nfs(NFS_SERVER, '/volume1/family-photos'), False),
+            ('media', [{'name': 'c', 'csi': {'driver': 'nfs.csi.k8s.io'}}], False),
+            ('media', [{'name': 'c', 'csi': {'driver': 'secrets-store.csi.k8s.io'}}], True),
+            ('default', [{'name': 'c', 'persistentVolumeClaim': {'claimName': 'x'}}], True),
+            ('default', [], True),
+        ]
+        for kind in ('Pod', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'ReplicationController', 'Job',
+                     'CronJob'):
+            for ns, volumes, ok in cases:
+                with self.subTest(kind=kind, ns=ns, volumes=volumes):
+                    self.assertEqual(verdict(self.workloads, self.wrap(kind, {'volumes': volumes}), ns), ok)
+            self.assertTrue(verdict(self.workloads, self.wrap(kind, {'containers': []}), 'default'))
+
+    def test_storage(self):
+        def pv(name, spec):
+            return {'kind': 'PersistentVolume', 'metadata': {'name': name}, 'spec': spec}
+
+        def nfs(path, ns=None):
+            claim = {'claimRef': {'namespace': ns, 'name': 'c'}} if ns else {}
+            return {'nfs': {'server': NFS_SERVER, 'path': path}, **claim}
+
+        def sc(provisioner, **kw):
+            return {'kind': 'StorageClass', 'metadata': {'name': 's'}, 'provisioner': provisioner, **kw}
+        for obj, ok in [
+            (pv('minio-nfs', nfs('/volume1/minio')), True),
+            (pv('minio-nfs', nfs('/volume1/minio', 'storage')), True),  # after binding
+            (pv('minio-nfs', nfs('/volume1/minio', 'default')), False),
+            (pv('immich-library-nfs', nfs('/volume1/family-photos', 'photos')), True),
+            (pv('immich-library-nfs', nfs('/volume1/family-photos')), False),
+            (pv('other', nfs('/volume1/family-photos', 'photos')), False),
+            (pv('c', {'csi': {'driver': 'nfs.csi.k8s.io'}}), False),
+            (pv('c', {'csi': {'driver': 'rook-ceph.nfs.csi.ceph.com'}}), True),
+            (pv('c', {'csi': {'driver': 'rook-ceph.rbd.csi.ceph.com'}}), True),
+            (sc('nfs.csi.k8s.io'), False),
+            (sc('example.com/x', parameters={'server': 'a'}), False),
+            (sc('rook-ceph.nfs.csi.ceph.com', parameters={'clusterID': 'a'}), True),
+            (sc('rook-ceph.rbd.csi.ceph.com'), True),
+        ]:
+            with self.subTest(obj=obj):
+                self.assertEqual(verdict(self.storage, obj), ok)
 
 
 if __name__ == '__main__':
