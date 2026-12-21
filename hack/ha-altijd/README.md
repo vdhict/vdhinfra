@@ -1,0 +1,249 @@
+# ha-altijd: the slim Home Assistant that takes over (card tsk-2026-12-21-122)
+
+Build step 1: decision logic and config filter, code only. Nothing here talks to Home Assistant, the
+cluster or a VM, and nothing is deployed. Python stdlib only.
+
+| File | Does |
+|---|---|
+| `watcher.py` | the state machine: `Probes` in, actions out; gives main its promise when the NAS is gone |
+| `lease.py` | the lock with an expiry on the NAS (`Lease`), and the guard that runs around main (`MainGuard`) |
+| `simworld.py`, `test_simulator.py` | a model of both HAs, the cluster, the NAS, the network and both clocks; plays every failure, random sequences, and broken copies of the lock |
+| `confilter.py` | main's config tar to the slim config tar, allowlist only, SQLite, fails closed |
+| `test_watcher.py`, `test_lease.py`, `test_confilter.py` | one rule at a time; made-up fixtures |
+
+Run: `for t in watcher lease confilter simulator; do python3 hack/ha-altijd/test_$t.py; done` (about 10 seconds).
+
+## States
+
+`standby` (main in charge) > `claiming` (main dead 3 minutes, collect proof) > `active` (slim in charge) >
+`returning` (04:00 to 04:30, one attempt per night) > `standby`, or back to `claiming` when main is not healthy
+within 10 minutes. The caller stores `snapshot()` after every tick and calls `restore()` at a start.
+
+Choices the design leaves open:
+
+- "On 0" means replicas 0 and no pod object left, also not one that is Terminating on a lost node.
+- Slim stops after 30 seconds without network, so it stays below a minute with a tick of 10 seconds.
+  Lost means no router, or neither Hue nor NAS. One silent device is not a lost network.
+- Main answers while slim is active: slim stops at once.
+- We put main on 0 but cannot take over: main goes back to 1.
+- The team can ask for a takeover or a return. That skips the timers, never the proof.
+
+For the adapters (step 4 and 5): probe main on its own address, not on the shared HA address, because slim
+answers there during a cluster outage.
+
+## The lock (lease)
+
+One record on the NAS: owner (`main`, `slim` or free), fence (up at every take), beat (up at every renewal)
+and its lifetime. The NAS adapter must offer one atomic write: "replace the record only if it is still the
+one I read". A write without an answer counts as failed.
+
+- **Holder.** Renews every 10 seconds. It counts from the moment before its last successful write, on its own
+  monotonic clock, and starts to stop at 45 seconds. It is off at the latest after 45 + 10 + 20 seconds (look,
+  stop), corrected for a clock that runs 2% slow. A renewal that finds another fence stops it at once.
+- **The other side** takes the lock only when the record is free, or when it saw no change for lifetime plus
+  margin (90 + 30 seconds) on its own clock. Nobody compares clocks, so a clock that is an hour off does nothing;
+  the rate (`max_drift`) is a parameter and `LeaseRules` refuses timings that could overlap.
+- **Slim** starts only with proof that main is off AND the lock. A guard beside slim, not the watcher, stops it
+  when the lock ends, so a dead watcher also stops slim. The watcher releases the lock only after slim is
+  measured off. The shared HA address goes with the lock: claimed after the start, dropped before the stop, and
+  main holds it only while its guard may run.
+- **Main** asks the watcher first (WAIT means wait; silence is not a yes any more), then takes the lock.
+
+### Main when only the NAS is gone (choice)
+
+Main runs on, and may start, with a **promise** of the watcher instead of the lock: the watcher says slim is
+measured off, holds no lock, and keeps slim off for 120 seconds from that answer. Main asks for it only when it
+cannot use the lock, every 10 seconds. A restarted watcher keeps slim off for 120 seconds, because it forgot what
+it promised. Slim has no second route: without the NAS it stops and does not start.
+
+Why: AGR-142 (HA always runs) asks that a NAS reboot or outage does not stop the house. Running on without any
+question looks like the obvious answer, but the simulator shows it gives two active HAs when the cluster loses the
+NAS and the Mini at the same time and still reaches the devices (`NasGone.test_running_on_without_a_question_gives_two`).
+With the promise main still runs through every single fault. What it costs: NAS gone together with the Mini, or
+together with the path between Mini and cluster, stops main within about a minute, and nobody runs until one of
+the two is back (`test_nas_and_path_gone_nobody_runs_and_main_returns_with_either`). In random sequences main
+without the NAS and without questions ("run") gives two active in some seeds, "stop" gives no overlap but longer
+silence; see the numbers below.
+
+### Numbers (random sequences, six hours each, seeds from 1000000)
+
+| Run | Sequences with two active |
+|---|---|
+| without the lock, every fault | 3482 of 6000 |
+| without the lock, no frozen VM | 3523 of 6000 |
+| with the lock, no frozen VM | 0 of 20000 |
+| with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix; re-measured 21-12 after the promise rule: the same) |
+| with the lock, no frozen VM, plus a second main pod, watcher promises without reading the lock | 226 of 6000 |
+| the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap` (two HAs switch at the same time, up to 75 s)) |
+| the same, plus a main that takes over from another main waits out the promise TTL (45 s) plus 10 s (21-12) | 0 of 6000 two active; 76 of 6000 in `promise_overlap` (was 184). With the lock, every fault: 0 of 20000 outside the wake window, 697 inside it (unchanged) |
+| the same, plus every main activation waits out the promise TTL (45 s) plus 10 s, also after slim or on an empty record (21-12) | 0 of 6000 two active; 64 of 6000 in `promise_overlap` (was 76). With the lock, every fault: 0 of 20000 outside the wake window, 670 of 20000 inside it (was 697); no frozen VM 0 of 20000 |
+| the same with margin 40 s (85 s wait) | 0 of 6000 two active; 13 of 6000 in `promise_overlap`; every fault 0 outside, 515 of 20000 inside the wake window |
+| the same plus an own record after a stop is no continuous record (seed 1000348 closed) | 0 of 6000 two active; 11 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
+| the same plus a new process with the same name is not continuous, no promise right after a blind watcher (8d22bc7b, 6b5e7064) | 0 of 6000 two active; 2 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
+| the same plus main on a promise keeps asking the watcher while its lease is not valid, also with the NAS back (tsk-2026-12-21-122, 21-12) | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (1002540, 1003590, 1005558); every fault 0 of 20000 outside, 508 inside the wake window; new test: a new main process during a NAS outage has 0 s of nobody (was 310 s) |
+| the same after Argus 21-12: the promise needs slim not holding a lease (as before V3) and a fresh record read while the NAS answers; a valid lease ends main's promise and a taken lock stops main without asking | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (the same three seeds); every fault 0 of 20000 outside, 508 inside the wake window (all unchanged); new tests: watcher cannot read with the NAS up and another main takes the lock gives 0 s of two HAs (was: A kept running), 95 tests |
+| with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
+| with the lock, main runs on without NAS and without question | 1967 of 6000 |
+| with the lock, main stops without NAS | 0 of 6000 |
+
+Time without any HA, one fault at a time (300 sequences each): the lock adds one tick (10 s) to every
+takeover, and about 6 minutes per sequence for the cluster island, where main now stops on purpose. Over
+combined faults the runs are not comparable: a run without the lock ends at its first overlap.
+
+## What the simulator plays
+
+Every failure of the design table, plus: a frozen VM that wakes (with a clock that jumps forward, or one that
+stood still), the NAS gone, the NAS gone for main only, a write whose answer is lost, the path between Mini and
+cluster, the cluster cut off from Mini and NAS together, Flux putting main back to 1, clocks that run up to 2%
+apart and an hour apart, stop times of 0 to 20 seconds, the watcher dead, a node cut off, probes that fail. Random
+sequences: six simulated hours, faults that overlap, fixed seeds.
+
+Invariant: never two HAs that can switch at the same moment, and never two holding the HA address.
+
+| Gap (the old names) | Without the lock | With the lock |
+|---|---|---|
+| 1 VM loses its network while main asks | two active | slim stops at 45 s, main waits 120 s |
+| 2 watcher dies while slim is active | two active | the guard beside slim stops it |
+| 3, 3b only the path between Mini and cluster breaks | two active | main holds the lock, slim cannot take it |
+| 3 with main hanging, or main on a node without network | two active | the lock, held or expired, decides |
+| 3 with the NAS gone | two active | nobody active until NAS or path is back |
+| 5 node of a waiting main cut off | two active | main has no lock, does not start |
+| cluster island (loses Mini and NAS) | two active | main stops itself |
+| Flux puts main back while slim is active | two active | main waits for the lock |
+
+A copy of `lease.py` with `free()` always true turned 10 of the 32 simulator tests red (measured 21-12).
+`BrokenLease` takes out one rule at a time (no self stop, no waiting, a promise not kept, a write that does not
+check the old record, no lock at all) and requires that the simulator then finds two active.
+
+### What is left: the frozen VM
+
+A frozen VM does not know it was frozen until something in it looks at a clock or at the NAS. If main took the
+lock meanwhile, slim can still switch in that moment. Measured with steps of one second (`WakeWindow`), stop time
+`k` (0 to 20 seconds, cut the output first):
+
+| After waking | Window |
+|---|---|
+| the VM's clock jumped forward | 1 s + k: the guard looks every second and sees the lock ended |
+| the clock stood still, NAS reachable | 10 s + k: the next renewal finds another fence |
+| the clock stood still, NAS not reachable, main not visible | 44 s + k: the rest of the lock as the VM believes it |
+
+This is not closed. Devices do not check the fence, so it cannot be closed from the HA side; it can only be made
+short. Step 2 must measure which clock behaviour the VM really has on the Mini after a host sleep. A main whose
+node freezes has the same window; the simulator does not model a frozen node.
+
+### Other limits
+
+- A node that is cut off: main stops itself, its pod cannot be removed, so there is no proof and slim does not
+  take over. The house has no HA until the node is back or the pod is gone. Taking an expired lock as proof
+  would close this; that is a choice for the Argus check, not made here.
+- Two main pods at once (an old one that comes back on a half cut-off node). The fence alone did not stop this:
+  the lock of 841e8d56 counted as free for anyone with the same role, so the two took it from each other at
+  every tick (Argus B1; `TwoMains` on the old `lease.py`: overlap in 360 of 360 ticks). Now every pod is its own
+  instance in the lock, a second instance waits out the lock like slim does, and the watcher promises to one
+  instance at a time. The watcher also reads the lock itself (own NAS view, `lease_rec` in the probes) and
+  refuses its promise when another main instance renewed the record within wait_s; where it cannot read the NAS
+  either it does promise, so main runs on for everyone in a NAS outage (AGR-142). Residual risks below
+  ("Residual risk of the promise rule").
+- A cut path between Mini and cluster: the Mini then sees every node DOWN. That is no proof that main is off;
+  only the lock and main's self stop stand between the two HAs then.
+- The guard beside slim and around main must be something that fails closed (it dies, HA dies). Step 5.
+- The NAS adapter is not built; the tests use an in-memory store. Conditions for it:
+  - The NAS can lose a record or put an old one back. Write with fsync, keep the lock file outside snapshot
+    restore, and let only the two guards write it.
+  - Real compare-and-swap does not exist on an SMB or NFS share. So a small CAS endpoint with If-Match on a
+    version, tested against the real NAS before step 5.
+  - `promise_to_main()` and `tick()` serialised with a lock in the watcher.
+  - Lock and question channel authenticated and write-restricted.
+
+### Price and open points of B1 (21-12)
+
+The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red. Causes and choices:
+
+- `test_node_lost_main_moves`: the lost pod cannot release its lock, so the new pod waits it out (wait_s,
+  120 s from its first look). Meanwhile the watcher counted main as dead from the first missing port and
+  started a takeover at dead_s (180 s), put main on 0 and removed the waiting pod. Choice: a new probe
+  `main_starting` (the API shows a main pod younger than wait_s plus boot, Running, not Ready); `main_dead()`
+  does not count such a pod. It only delays a takeover, the lock still decides who may switch, and it is
+  bounded by the age of the pod, so a crash loop in an old pod still counts as dead. Raising dead_s instead
+  would slow every takeover. Price: main's port opens about 400 s (21-12, takeover wait 85 s; 360 s with 55 s, 310 s before) after the node is lost, it was open within
+  290 s before; the test checks that it is still closed at 330 s and open at 400 s.
+- `test_only_the_nas_gone_main_runs_on_and_can_restart` and
+  `test_nas_and_path_gone_nobody_runs_and_main_returns_with_either`: `release()` forgot its fence before the
+  NAS confirmed. When the NAS did not answer, the same instance no longer knew its own record and had to wait
+  it out like a stranger (240 s without HA instead of 60; no return within 200 s). Choice: keep the fence
+  until the NAS confirms the release. Safe: only the same instance with the same fence counts its record as
+  free, and no one else can have taken it without changing the record.
+- Found by the random fault "second main pod" (7 of 150 seeds with two active, 226 of 6000), closed in part
+  by the promise rule: see the next section.
+
+### Residual risk of the promise rule (21-12)
+
+Rule: the watcher refuses the promise when it reads the lock itself and sees another main instance (owner
+`main/...`, not the asker) whose record changed within wait_s. A watcher that cannot read the NAS promises, so
+a NAS outage does not stop main. A restarted watcher counts the first record it sees as a change.
+`test_no_promise_while_another_main_instance_renews_the_lock` covers the rule.
+
+Measured (6000 sequences, seeds from 1000000, no frozen VM, plus the second pod): before 226 two active,
+after 0 in the strict sense. What is left, in `World.promise_overlap` and bounded by the test to
+stop_after_s + kill_s + one tick (75 s):
+
+- **Takeover wait (21-12, tsk-2026-12-21-122).** A main instance that takes over a record whose previous
+  owner was another main waits `stop_after_s + takeover_margin_s` (55 s at first, 85 s since margin 40; `LeaseRules.takeover_wait_s`) on its own
+  monotonic clock before it goes active. Fresh, empty, slim or own record: no extra wait. Why it works:
+  the watcher stops promising the moment the record changes, so the last promise of pod 1 lapses within its
+  TTL; waiting it out closes the overlap without a protocol round trip. A shorter promise would make main
+  stop more often in real NAS blips. `release()` now writes `prev` (who held it), because a released record
+  has no owner. Also: the watcher counts the last record it read, also when the NAS is gone now, so a NAS
+  outage that starts while another main holds the lock gives no promise until the record was unchanged for
+  wait_s. Price: main recovery after node loss about 360 s (was 310 s).
+- **Every main activation waits (21-12).** The wait now also applies after `prev='slim'`, after a released
+  or empty record: a main on a promise leaves no trace, so only waiting out the promise TTL proves that no
+  other main runs. Only an own continuous record (same instance, same fence) skips it. A holder in its wait
+  still renews the record (`Lease.held`), it just is not `valid` yet. Price: every main start or recovery is
+  55 s slower (measured: restart of the same main after a clean stop 70 s before, 130 s now; main recovery
+  after node loss 360 s, unchanged because that path already waited; new pod after replicas 0 to 1 130 s,
+  unchanged). The simulator starts with a main that has been running longer than the wait.
+- **Margin 40 s and the own-record rule (21-12, tsk-2026-12-21-122).** `takeover_margin_s` is 40, so a main
+  start waits `stop_after_s + 40 s` = 85 s on its own clock. Why 40: the watcher reads the record with a lag
+  and main stops up to `kill_s` (20 s) after its last promise, so 45 s plus 10 s was too short. Price in
+  seconds, measured in the simulator: restart of the same main 160 s (was 130 s, 70 s before the wait),
+  main recovery after node loss about 400 s (was 360 s). Seed 1000348 (still open at margin 40, 70 and 120)
+  had another cause, found with a trace: pod 2 stopped while the NAS did not confirm the release, so its old
+  record stayed; main started on the watcher's promise; when the NAS came back pod 2 took its own old record
+  as an own continuous record, skipped the takeover wait and went active at once. Fix: an own record counts as
+  continuous only if the instance did not stop since (`Lease._stopped`, cleared again by a successful acquire
+  or by an own start on a promise). Price: a restart after an unconfirmed release waits the 85 s again.
+- **Blind watcher and new process with an old name (21-12, tsk-2026-12-21-122).** Two fixes found with traces.
+  (1) Seed 1000880 and 9 more: the watcher was blind (router not UP, so it read nothing) and the record it
+  remembered was old, so it saw no renewal and promised. Now `Watcher._blind`: after a tick without router there
+  is no promise until the record was read on two ticks in a row; a NAS that fails while the router is UP is no
+  blindness, main goes on (AGR-142). (2) Seeds 1002497, 1005192 and 1 more: the second pod comes back as a new
+  process with the same instance name; it saw an old own record and skipped the takeover wait. Now an own record
+  is continuous only if this object holds that fence (`Lease.acquire`). Measured (6000 sequences from 1000000,
+  second main pod): strict 0; `promise_overlap` 11 became 5 after (1) and 2 after (2); every fault, 20000
+  sequences: 0 outside the wake window, 516 inside (unchanged). Price in seconds, unchanged: restart of the
+  same main 160, main recovery after node loss 400. The 15 seeds closed are in
+  `test_second_main_pod_promise_overlap_known_seeds`.
+- **Main on a promise and the NAS comes back (21-12, tsk-2026-12-21-122, AGR-142).** A new main process with the same name finds its own old record with an unknown fence and waits 85 s; the promise lasted 45 s, so main stopped for about 310 s. Now `MainGuard.keep` asks the watcher at every tick while main lives on a promise and the lease is not valid, and `Watcher.promise_to_main` also answers while the NAS is up, but only to the instance it already promised; it still reads the record itself and refuses when another main renewed. Price: seed 1005558 became a `promise_overlap` of one step (10 s), 3 of 6000 now (was 2).
+- **Still left (3 of 6000 after the change above, `promise_overlap`: 1002540, 1003590 and 1005558; open).** Common trace: the NAS was gone for the
+  watcher and for main (pod 2), so the watcher promised (AGR-142) while the record stood still; the second pod
+  kept running on its own record, and when the NAS came back it acquired the old own record as continuous
+  (`_active_at` in the past) within 10 seconds, while main still lived on the promise. Derived from traces,
+  the cause inside the twin's guard is not proven. Likely the same family as the triple fault below.
+- **Triple fault (not simulated).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not. The
+  watcher cannot read, so it promises to pod 2 and two main pods run. The simulator's second pod always has the
+  NAS, so this case is not played.
+
+Open choice, decided later: after step 5 an expired lock may count as proof that a cut-off main is off, only
+if the lock was seen unchanged for wait_s, main_port is DOWN, the API reports the node of the main pod
+NotReady for at least dead_s, and B1 and the CAS are solved with a self stop that provably fails closed.
+Remaining risk: a frozen node that wakes.
+
+## Config filter
+
+Unknown integration means dropped. Kept: the lists at the top of `confilter.py`. MQTT and Z-Wave JS come with
+step 7. Cloud: only Nabu Casa. Automations, scripts and scenes only by name from `KEEP.json`; without it none.
+The output holds real keys of local devices: mode 600, never in a shared place. It reuses
+`../ha-twin/sanitize.py`, so a change there runs these tests too.
+
+Not tested yet: a start of a real Home Assistant with the filtered config (step 3).
