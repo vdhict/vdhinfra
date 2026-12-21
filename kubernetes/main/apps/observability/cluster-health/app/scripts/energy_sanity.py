@@ -66,7 +66,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, "/scripts")
-from lib import RAW_DIR, ha_get, http_post_json, log, now_iso, write_json  # noqa: E402
+from lib import RAW_DIR, ha_get, log, now_iso, write_json  # noqa: E402
 
 # A backward jump smaller than this is noise (rounding, a small genuine swap).
 RESET_MIN_KWH = 5.0
@@ -137,8 +137,17 @@ def is_corrupting(worst: float, landed: float) -> bool:
     return worst > RESET_MIN_KWH and landed > NEAR_ZERO_KWH
 
 
-def history(entity_id: str, start: datetime, end: datetime) -> list[float]:
-    """State history. end_time is mandatory, see the footgun note."""
+def too_many_unreadable(unreadable: int, total: int) -> bool:
+    """More than half of the sensors had no readable history: the run is blind."""
+    return total > 0 and unreadable * 2 > total
+
+
+def history(entity_id: str, start: datetime, end: datetime) -> list[float] | None:
+    """State history, or None when the request failed or the answer was not a list.
+
+    An empty answer is not a failure (a sensor with fewer than two points is
+    simply skipped by the caller). end_time is mandatory, see the footgun note.
+    """
     qs = urllib.parse.urlencode(
         {
             "filter_entity_id": entity_id,
@@ -148,7 +157,9 @@ def history(entity_id: str, start: datetime, end: datetime) -> list[float]:
     )
     path = f"/api/history/period/{start.strftime('%Y-%m-%dT%H:%M:%SZ')}?{qs}"
     h = ha_get(path)
-    if not (isinstance(h, list) and h and h[0]):
+    if not isinstance(h, list):
+        return None
+    if not (h and h[0]):
         return []
     return [v for v in (num(p.get("state")) for p in h[0]) if v is not None]
 
@@ -157,8 +168,8 @@ def main() -> int:
     base = os.environ.get("HA_URL", "")
     token = os.environ.get("HA_TOKEN", "")
     if not base or not token:
-        log("energy_sanity: missing HA_URL/HA_TOKEN, skipping")
-        return 0
+        log("energy_sanity: missing HA_URL/HA_TOKEN, cannot check anything")
+        return 1
 
     states = ha_get("/api/states")
     if not isinstance(states, list):
@@ -194,9 +205,13 @@ def main() -> int:
     start = end - timedelta(hours=24)
     resets: list[str] = []
     impossible_energy: list[str] = []
+    unreadable = 0
 
     for eid, name in candidates:
         vals = history(eid, start, end)
+        if vals is None:
+            unreadable += 1
+            continue
         if len(vals) < 2:
             continue
 
@@ -218,6 +233,7 @@ def main() -> int:
     findings = {
         "ts": now_iso(),
         "scanned": len(candidates),
+        "history_unreadable": unreadable,
         "resets": resets,
         "impossible_energy": impossible_energy,
         "impossible_power": impossible_power,
@@ -225,10 +241,15 @@ def main() -> int:
     }
     write_json(RAW_DIR / "energy_sanity.json", findings)
 
+    blind = too_many_unreadable(unreadable, len(candidates))
+    if unreadable:
+        log(f"energy_sanity: history unreadable for {unreadable} of {len(candidates)} sensors"
+            + (", more than half: this run is blind, exit 1" if blind else ""))
+
     total = len(resets) + len(impossible_energy) + len(impossible_power) + len(dead_nodes)
     if total == 0:
         log(f"energy_sanity: clean, {len(candidates)} sensors scanned, no resets, no dead nodes")
-        return 0
+        return 1 if blind else 0
 
     lines: list[str] = []
     if resets:
@@ -250,7 +271,7 @@ def main() -> int:
     # (loki-rules.yaml) turns it into one team card. No push, no write to HA.
     print(f"ENERGY_SANITY findings={total} resets={len(resets)} impossible_energy={len(impossible_energy)} "
           f"impossible_power={len(impossible_power)} dead_nodes={len(dead_nodes)}", flush=True)
-    return 0
+    return 1 if blind else 0
 
 
 # Regression pins. These exercise the REAL selection function and the REAL rule,
@@ -285,6 +306,30 @@ def selftest() -> int:
     for worst, landed, want, what in cases:
         if is_corrupting(worst, landed) != want:
             bad.append(f"rule: expected flag={want} for {what}")
+
+    # Blind runs must fail: missing credentials, and more than half unreadable.
+    saved = {k: os.environ.pop(k, None) for k in ("HA_URL", "HA_TOKEN")}
+    try:
+        if main() != 1:
+            bad.append("main: missing HA credentials must exit 1")
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+    for unread, total, want in ((0, 10, False), (5, 10, False), (6, 10, True), (1, 1, True), (0, 0, False)):
+        if too_many_unreadable(unread, total) != want:
+            bad.append(f"too_many_unreadable({unread},{total}) expected {want}")
+    global ha_get
+    real_get, ha_get = ha_get, lambda path: None
+    try:
+        now = datetime.now(timezone.utc)
+        if history("sensor.x", now, now) is not None:
+            bad.append("history: a failed request must return None")
+        ha_get = lambda path: []
+        if history("sensor.x", now, now) != []:
+            bad.append("history: an empty answer must return [] (not a failure)")
+    finally:
+        ha_get = real_get
 
     # Selection: against the live entity set when HA_URL/HA_TOKEN are set (read only),
     # otherwise against a small synthetic set that holds the pinned ids.
