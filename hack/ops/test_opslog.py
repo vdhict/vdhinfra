@@ -201,7 +201,7 @@ class TestOpslog(Base):
 
     def test_c5_offline_queue_then_flush(self):
         sh("git", "remote", "set-url", "origin", str(self.t / "nowhere.git"), cwd=self.C)
-        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x")
+        p = self.opslog("incident", "new", "sev3", "--actor", "infra-ops", "--summary", "x")
         self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("offline", p.stderr)
         p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
@@ -506,6 +506,174 @@ class TestDrainSpool(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(self.main_log().endswith(a + b))
         self.assertEqual(self.files("pending-"), [])
+
+
+class TestOffline(Base):
+    """Offline numbers (800-899) and a remote that is gone, hangs or comes back."""
+    NEW = ("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "offline work")
+
+    def remote(self, url):
+        sh("git", "remote", "set-url", "origin", str(url), cwd=self.C)
+
+    def hang(self):
+        """An ssh remote whose ssh never answers; returns the env that selects it."""
+        fake = self.t / "hang.sh"
+        fake.write_text(f"#!/bin/bash\necho $$ >> '{self.t}/hang.pids'\nexec sleep 600\n")
+        fake.chmod(0o755)
+        self.remote("ssh://git@forge.invalid/x.git")
+        return {"GIT_SSH_COMMAND": str(fake), "OPSLOG_NET_TIMEOUT": "2"}
+
+    def today(self, log=None):
+        return [json.loads(x)["chg"][-3:] for x in (log or self.main_log()).splitlines() if f"chg-{TODAY}" in x]
+
+    def test_remote_gone_new_event_then_back(self):
+        self.remote(self.t / "nowhere.git")
+        for want in ("800", "801"):
+            p = self.opslog(*self.NEW)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(f"chg-{TODAY}-{want}", p.stdout)
+        p = self.opslog("change", "event", f"chg-{TODAY}-800", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), [])
+        self.a_push(new=True)                       # meanwhile another writer goes on online
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), ["001", "800", "801", "800"])
+        p = self.opslog(*self.NEW)                  # the online series ignores the offline numbers
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today()[-1], "002")
+
+    def test_remote_hangs_is_offline(self):
+        slow = self.hang()
+        t0 = dt.datetime.now()
+        p = self.opslog(*self.NEW, env=slow)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertIn("treated as offline", p.stderr)
+        self.assertIn(f"chg-{TODAY}-800", p.stdout)
+        self.assertLess((dt.datetime.now() - t0).total_seconds(), 60)
+        for pid in (self.t / "hang.pids").read_text().split():      # nothing left behind
+            self.assertNotEqual(subprocess.run(["kill", "-0", pid], capture_output=True).returncode, 0)
+        self.assertEqual(list((self.C / ".git").rglob("*.lock")), [])
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), ["800"])
+
+    def test_push_hangs_is_queued(self):
+        self.hooks(self.C, "#!/bin/bash\nexec sleep 600\n")
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_NET_TIMEOUT": "4"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("QUEUED", p.stdout)
+        self.hooks(self.C, None)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+
+    def test_spool_kept_when_remote_hangs(self):
+        spool = self.t / "spool/ops/changes.jsonl"
+        spool.parent.mkdir(parents=True)
+        spool.write_text(line("chg-2026-12-01-001", "executed"))
+        p = self.opslog("drain-spool", env={**self.hang(), "OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.remote(self.origin)
+        p = self.opslog("drain-spool", env={"OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+
+    def test_offline_number_taken_is_renumbered_in_series(self):
+        self.remote(self.t / "nowhere.git")
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.a_push(mutate=lambda r: (r / "ops/changes.jsonl").write_text(
+            (r / "ops/changes.jsonl").read_text() + line(f"chg-{TODAY}-800") + line(f"chg-{TODAY}-926")))
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"RENUMBERED to chg-{TODAY}-801", p.stderr)
+        self.assertEqual(self.today(), ["800", "926", "801"])
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.assertEqual(self.today()[-1], "927")   # real 9xx numbers keep counting
+
+    def test_series_edges(self):
+        def seed(n):
+            return lambda r: (r / "ops/changes.jsonl").write_text(
+                (r / "ops/changes.jsonl").read_text() + line(f"chg-{TODAY}-{n}"))
+        self.a_push(mutate=seed(799))
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.assertEqual(self.today(), ["799", "900"])              # online steps over 800-899
+        self.a_push(mutate=seed(899))
+        self.assertEqual(self.opslog("flush").returncode, 0)
+        self.remote(self.t / "nowhere.git")
+        p = self.opslog(*self.NEW)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("used up", p.stderr)
+
+    def test_ssh_limits(self):
+        shim = self.t / "bin/ssh"
+        shim.parent.mkdir()
+        shim.write_text(f"#!/bin/bash\necho \"$*\" >> '{self.t}/ssh.args'\nexit 255\n")
+        shim.chmod(0o755)
+        self.remote("ssh://git@forge.invalid/x.git")
+        sh("git", "config", "core.sshCommand", f"{shim} -i /nokey", cwd=self.C)
+        p = self.opslog(*self.NEW)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        args = (self.t / "ssh.args").read_text()
+        self.assertIn("-i /nokey -o ConnectTimeout=10", args)
+
+
+class TestDataDir(Base):
+    """OPS_DATA_DIR: code from one checkout, logs and cmdb from another repo."""
+
+    def setUp(self):
+        super().setUp()
+        self.code_head = self.head(self.C)
+        self.data_origin = self.t / "data.git"
+        sh("git", "init", "-q", "--bare", "-b", "main", str(self.data_origin))
+        seed = self.t / "dseed"
+        sh("git", "init", "-q", "-b", "main", str(seed))
+        (seed / "ops").mkdir()
+        shutil.copy2(ROOT / "ops/cmdb.yaml", seed / "ops/cmdb.yaml")
+        (seed / "ops/changes.jsonl").write_text(line("chg-2026-12-02-001"))
+        (seed / "ops/incidents.jsonl").write_text("")
+        sh("git", "add", "-A", cwd=seed)
+        sh("git", "commit", "-qm", "seed", cwd=seed)
+        sh("git", "push", "-q", str(self.data_origin), "main", cwd=seed)
+        self.D = self.t / "D"
+        sh("git", "clone", "-q", str(self.data_origin), str(self.D))
+        sh("git", "checkout", "-q", "--detach", "origin/main", cwd=self.D)
+        sh("git", "config", "user.email", "t@t.invalid", cwd=self.D)
+        self.hooks(self.D, None)
+        self.dd = {"OPS_DATA_DIR": str(self.D / "ops")}
+
+    def data_log(self):
+        return sh("git", "show", "main:ops/changes.jsonl", cwd=self.data_origin).stdout
+
+    def test_writes_only_the_data_repo(self):
+        before = self.main_log()
+        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x", env=self.dd)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"chg-{TODAY}-001", self.data_log())
+        self.assertEqual(self.main_log(), before)
+        self.assertEqual(self.head(self.C), self.code_head)
+        self.assertEqual(sh("git", "status", "--porcelain", "-uno", cwd=self.C).stdout, "")
+        p = self.opslog("change", "show", "chg-2026-12-02-001", env=self.dd)     # reads follow too
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_spool_drains_to_the_data_repo(self):
+        spool = self.t / "spool/ops/changes.jsonl"
+        spool.parent.mkdir(parents=True)
+        spool.write_text(line("chg-2026-12-02-001", "executed"))
+        p = self.opslog("drain-spool", env={**self.dd, "OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('"executed"', self.data_log())
+
+    def test_wrong_data_dir_stops(self):
+        for bad in (self.D, self.t / "missing/ops"):
+            p = self.opslog("change", "list", env={"OPS_DATA_DIR": str(bad)})
+            self.assertEqual(p.returncode, 2, p.stderr)
+            self.assertIn("OPS_DATA_DIR", p.stderr)
 
 
 if __name__ == "__main__":
