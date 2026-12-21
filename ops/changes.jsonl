@@ -9418,3 +9418,5 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 6% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 6% free"},"ts":"2026-12-21T22:54:41Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-001","event":"requested","payload":{"reason":"","requested_by":"k8s-engineer","summary":"temporary proof namespace cnpg-proef-e (tsk-2026-12-21-960): own MinIO, own empty CNPG cluster; created 2026-12-21 and deleted same night"},"resource":"k8s/cnpg-proef-e","risk":"low","ts":"2026-12-21T23:04:33Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-001","event":"closed","payload":{},"ts":"2026-12-21T23:04:57Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 6% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 6% free"},"ts":"2026-12-21T23:24:45Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-24-002","event":"executed","payload":{"step":"team-trash vdhllmsrv01","summary":"removed 1 ~/.team-trash/<date> folder(s) older than 7 days"},"ts":"2026-12-21T23:24:46Z"}
