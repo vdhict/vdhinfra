@@ -1,0 +1,104 @@
+---
+# INF-SC-09: daily advisory scan of the released Passkey Point image SBOMs against a fresh grype database, 72 h clock.
+# From cluster-wires run510b (22ce31f), filled in: namespace, image by digest, scripts ConfigMap (kustomize generator),
+# seed initContainer. 08:15 Europe/Amsterdam, outside the 23:00-07:00 silence (AGR-074). No ntfy token: an open advisory
+# ends the job with exit 1 and AdvisoryCheckRunFailed alerts through Alertmanager.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: advisory-check
+  namespace: pp-advisory
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: advisory-check-wire
+  namespace: pp-advisory
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 256Mi } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: advisory-check
+  namespace: pp-advisory
+  labels: { app.kubernetes.io/name: advisory-check, app.kubernetes.io/part-of: passkey-point }
+spec:
+  schedule: "15 8 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: advisory-check, app.kubernetes.io/part-of: passkey-point }
+        spec:
+          restartPolicy: Never
+          serviceAccountName: advisory-check
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            # Seeds the wire volume once (config and SBOMs of release a184498); never touches state/ and never overwrites
+            # an existing config. After a new release: update seed.tgz (node scripts/release/advisory-check.ts --make-config).
+            - name: seed
+              image: docker.io/library/node@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+              command: ["sh", "-c", "test -f /wire/advisory-config.json || tar xzf /seed/seed.tgz -C /wire"]
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { cpu: 200m, memory: 128Mi }
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+              volumeMounts:
+                - { name: seed, mountPath: /seed, readOnly: true }
+                - { name: wire, mountPath: /wire }
+          containers:
+            - name: check
+              image: docker.io/library/node@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+              command: ["node", "/opt/pp/scripts/release/advisory-job.ts", "--dir", "/wire"]
+              env:
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 100m, memory: 512Mi }
+                limits: { cpu: "1", memory: 2Gi }
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+              volumeMounts:
+                - { name: scripts, mountPath: /opt/pp/scripts, readOnly: true }
+                - { name: wire, mountPath: /wire }
+                - { name: grype-tools, mountPath: /wire/tools }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: scripts
+              configMap:
+                name: advisory-check-scripts
+                items:
+                  - { key: advisory-check.ts, path: release/advisory-check.ts }
+                  - { key: advisory-job.ts, path: release/advisory-job.ts }
+                  - { key: ntfy-alert.ts, path: compliance/ntfy-alert.ts }
+            - name: seed
+              configMap:
+                name: advisory-check-seed
+            - name: wire
+              persistentVolumeClaim: { claimName: advisory-check-wire }
+            # grype binary and database: 2.79 GB unpacked, about 5.8 GB at the peak of an update, so 8Gi, created and
+            # deleted with the pod (fresh, verified database every run).
+            - name: grype-tools
+              ephemeral:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: [ReadWriteOnce]
+                    resources: { requests: { storage: 8Gi } }
+            - name: tmp
+              emptyDir: { sizeLimit: 256Mi }

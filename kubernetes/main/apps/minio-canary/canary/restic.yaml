@@ -1,0 +1,262 @@
+---
+# Restic canary (tsk-2026-12-20-121): restic repo in a bucket on a FRESH datadir.
+# Job restic-seed (MinIO 2024-09-09): init, backup x2, check --read-data, restore, sha256 compare,
+# then a third (marker) snapshot, then MinIO stops. Job restic-silo (Silo 2026-12-16) opens the same
+# datadir: check --read-data, restore of the old snapshots, sha256 compare, new backup, check again.
+# Throwaway credentials protect nothing. Read: kubectl -n minio-canary logs job/restic-silo -c restic
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: restic-canary-data
+  namespace: minio-canary
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: restic-canary-scripts
+  namespace: minio-canary
+data:
+  seed.sh: |
+    #!/bin/sh
+    set -u
+    R() { echo "RESTIC-RESULT $*"; }
+    until restic cat config >/dev/null 2>&1 || restic init >/tmp/init.log 2>&1; do sleep 3; done
+    R "init=ok"
+    mkdir -p /tmp/src/a /tmp/src/b
+    head -c 8388608 /dev/urandom > /tmp/src/a/big.bin
+    head -c 1048576 /dev/urandom > /tmp/src/b/mid.bin
+    for i in 1 2 3 4 5 6 7 8; do echo "restic canary file $i $(date +%s%N)" > /tmp/src/b/f$i.txt; done
+    (cd /tmp/src && find . -type f | sort | xargs sha256sum) > /tmp/manifest-1.txt
+    restic backup --tag seed1 /tmp/src >/tmp/b1.log 2>&1 && R "backup-1=ok" || { R "backup-1=FAIL"; tail -5 /tmp/b1.log; }
+    head -c 2097152 /dev/urandom > /tmp/src/a/second.bin
+    echo changed > /tmp/src/b/f1.txt
+    (cd /tmp/src && find . -type f | sort | xargs sha256sum) > /tmp/manifest-2.txt
+    restic backup --tag seed2 /tmp/src >/tmp/b2.log 2>&1 && R "backup-2=ok" || { R "backup-2=FAIL"; tail -5 /tmp/b2.log; }
+    restic check --read-data >/tmp/c.log 2>&1 && R "check-read-data-old-minio=ok" || { R "check-read-data-old-minio=FAIL"; tail -8 /tmp/c.log; }
+    restic snapshots --compact 2>&1 | tail -6
+    mkdir -p /tmp/r2 && restic restore latest --target /tmp/r2 >/tmp/r.log 2>&1
+    (cd /tmp/r2/tmp/src && sha256sum -c /tmp/manifest-2.txt >/tmp/s.log 2>&1) && R "restore-old-minio-sha256=match" || { R "restore-old-minio-sha256=MISMATCH"; tail -5 /tmp/s.log; }
+    cp /tmp/manifest-1.txt /tmp/manifest-2.txt /tmp/src/b/ 2>/dev/null
+    mkdir -p /tmp/m && cp /tmp/manifest-1.txt /tmp/manifest-2.txt /tmp/m/
+    restic backup --tag seedmarker /tmp/m >/tmp/b3.log 2>&1 && R "marker-snapshot=ok" || R "marker-snapshot=FAIL"
+    R "seed-done"
+    touch /done/finished
+  verify.sh: |
+    #!/bin/sh
+    set -u
+    R() { echo "RESTIC-RESULT $*"; }
+    until restic cat config >/dev/null 2>&1; do sleep 3; done
+    R "silo-opens-old-repo=ok"
+    restic snapshots --compact 2>&1 | tail -6
+    R "snapshot-count=$(restic snapshots --json 2>/dev/null | grep -o '"short_id"' | wc -l) (expect 3)"
+    restic check --read-data >/tmp/c.log 2>&1 && R "check-read-data-on-silo=ok" || { R "check-read-data-on-silo=FAIL"; tail -8 /tmp/c.log; }
+    mkdir -p /tmp/rm && restic restore latest --target /tmp/rm >/tmp/r0.log 2>&1
+    # the marker snapshot carries both manifests
+    M=$(find /tmp/rm -name manifest-1.txt | head -1); D=$(dirname "$M")
+    for s in seed1 seed2; do
+      n=${s#seed}
+      rm -rf /tmp/rs; mkdir -p /tmp/rs
+      restic restore latest --tag $s --target /tmp/rs >/tmp/rs.log 2>&1
+      (cd /tmp/rs/tmp/src && sha256sum -c $D/manifest-$n.txt >/tmp/s.log 2>&1) && R "restore-$s-written-by-old-minio-sha256=match" || { R "restore-$s-written-by-old-minio-sha256=MISMATCH"; tail -5 /tmp/s.log; }
+    done
+    head -c 1048576 /dev/urandom > /tmp/new.bin
+    restic backup --tag aftersilo /tmp/new.bin >/tmp/b4.log 2>&1 && R "backup-after-switch=ok" || { R "backup-after-switch=FAIL"; tail -5 /tmp/b4.log; }
+    restic check --read-data >/tmp/c2.log 2>&1 && R "check-read-data-after-new-backup=ok" || { R "check-read-data-after-new-backup=FAIL"; tail -8 /tmp/c2.log; }
+    R "verify-done"
+    touch /done/finished
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: restic-seed
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: restic-seed
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: restic-canary-data}
+        - name: scripts
+          configMap: {name: restic-canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-restic
+          emptyDir: {sizeLimit: 512Mi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      containers:
+        - name: server
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: restic
+          image: docker.io/restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76
+          command: ["/bin/sh", "/scripts/seed.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_REPOSITORY, value: "s3:http://127.0.0.1:9000/restic"}
+            - {name: RESTIC_PASSWORD, value: canary-restic-throwaway-0001}
+            - {name: RESTIC_CACHE_DIR, value: /tmp/cache}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-restic, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until [ -e /done/finished ]; do sleep 2; done; mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: restic-silo
+  namespace: minio-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: restic-silo
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: restic-canary-data}
+        - name: scripts
+          configMap: {name: restic-canary-scripts, defaultMode: 0555}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-mc
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-restic
+          emptyDir: {sizeLimit: 512Mi}
+        - name: done
+          emptyDir: {sizeLimit: 8Mi}
+      initContainers:
+        - name: wait-for-seed
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "until [ \"$(ls /data/restic/snapshots 2>/dev/null | wc -l)\" -ge 3 ]; do sleep 3; done; sleep 60; echo seed-marker-seen"]
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: server
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          args: ["silo", "server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: restic
+          image: docker.io/restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76
+          command: ["/bin/sh", "/scripts/verify.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_REPOSITORY, value: "s3:http://127.0.0.1:9000/restic"}
+            - {name: RESTIC_PASSWORD, value: canary-restic-throwaway-0001}
+            - {name: RESTIC_CACHE_DIR, value: /tmp/cache}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp-restic, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+        - name: stopper
+          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          command: ["/bin/bash", "-c", "export MC_CONFIG_DIR=/tmp/mc; until [ -e /done/finished ]; do sleep 2; done; mc alias set s http://127.0.0.1:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null; mc admin service stop s || true; sleep 5"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: tmp-mc, mountPath: /tmp}
+            - {name: done, mountPath: /done}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}

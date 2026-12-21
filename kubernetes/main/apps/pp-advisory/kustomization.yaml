@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# pp-advisory: INF-SC-09 scheduled advisory check for Passkey Point (tsk-2026-12-02-113, from cluster-wires run510b
+# 22ce31f). Own namespace, PSA restricted, default-deny, egress 443 to the internet only, no SA token, no secret.
+# The scripts are copies of passkey-point scripts/release/advisory-{check,job}.ts and scripts/compliance/ntfy-alert.ts
+# (hash suffix on the ConfigMap rolls the job on change). seed.tgz = output of `--make-config` for release a184498.
+# Teardown = remove this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./network-policy.yaml
+  - ./cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: advisory-check-scripts
+    namespace: pp-advisory
+    options:
+      # the scripts contain JS template literals (dollar-brace); Flux envsubst must leave them alone
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - advisory-check.ts=scripts/advisory-check.ts
+      - advisory-job.ts=scripts/advisory-job.ts
+      - ntfy-alert.ts=scripts/ntfy-alert.ts
+  - name: advisory-check-seed
+    namespace: pp-advisory
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - seed.tgz

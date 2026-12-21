@@ -1,0 +1,11 @@
+---
+# Passkey Point advisory check (INF-SC-09, tsk-2026-12-02-113). PSA restricted enforced: the job runs non-root, no
+# privilege escalation, all capabilities dropped, RuntimeDefault seccomp.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pp-advisory
+  labels:
+    vdhinfra.io/tenant: pp-advisory
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

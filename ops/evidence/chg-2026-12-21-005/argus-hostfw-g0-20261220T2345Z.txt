@@ -1,0 +1,15 @@
+argus-hostfw-g0 (tsk-2026-12-20-506, chg-2026-12-21-005), run by heph 2026-12-20T23:15Z to 23:45Z, measured
+host        vdhnblin01 (Linux 7.3.10, 16 cpu, 30 GiB, docker 29.10.1 without sudo, /dev/kvm rw), cluster in Docker, torn down afterwards
+cluster     Talos v1.12.12 (docker provisioner, host kernel, NOT the Talos kernel), 1 control plane + 2 workers, Kubernetes 1.35.8
+cni         Cilium 1.19.8, production values subset: enable ipsec (AES-GCM, key id 3), routingMode native, kubeProxyReplacement, bpf.masquerade, socketLB hostNamespaceOnly, endpointRoutes, autoDirectNodeRoutes
+baseline    pod-to-pod 100 MB curl across the two workers 200 OK 0.33 s; xfrm state bytes counted (109 MB in); cilium encrypt status Errors 0; XfrmIn* all 0 on all nodes
+conntrack   0 entries for ip protocol 50 on all three nodes while ESP carried the traffic (same as production: untracked)
+outer addr  ESP outer src/dst = cilium_host addresses inside the pod CIDR (10.244.x.x here). Production node02 (read-only ip xfrm state): src/dst 10.42.x.x, pod CIDR 10.42.0.0/16
+block       worker-1: NetworkDefaultActionConfig ingress block + apid, kubelet and cilium rules, try mode 6m: chain ingress policy drop present on the node
+block run   100 MB pod-to-pod transfers 26 of 26 OK, ping OK, XfrmIn* delta 0 on all nodes, cilium Errors delta 0; xfrm state byte counter on worker-1 kept rising (ESP decapsulated)
+block why   ESP is dropped only if its outer addresses are outside the chain's accept rule "pod/service CIDR to pod/service CIDR"; Cilium native routing uses cilium_host addresses, which are in the pod CIDR
+revert      try timer ended: chain absent on the node, no NetworkDefaultActionConfig left (auto-revert works)
+(d) run     default accept + apid restricted to the control plane /32 + kubelet 10250 restricted: from the host (not allowed) 50000 and 10250 time out, unlisted 4240 open, allowed source answers talosctl; 15 of 15 transfers OK; deltas 0
+verdict     G0 PASS for default block beside Cilium IPsec in this setup (docker, host kernel). Argus section 9 finding 1 (ESP dropped by policy DROP) is not reproduced.
+not shown   ESP behaviour on the Talos kernel and with the production node-IP layout (outer addresses are in the pod CIDR on production, measured), Talos 1.13 and 1.14 (repeat before F3.1 and F3.2), the PiKVM node
+would change the verdict  an ESP outer address outside 10.42.0.0/16 on any production node (ip xfrm state src/dst), or a stall under block on the QEMU test cluster

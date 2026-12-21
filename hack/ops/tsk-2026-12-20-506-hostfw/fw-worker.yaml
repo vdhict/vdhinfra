@@ -1,0 +1,33 @@
+# fallback (d), worker additions (append to fw-common.yaml). Ceph and the three hostNetwork apps run on workers.
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-w-ceph  # 7000 mgr dashboard is inside 6800-7568
+portSelector: {ports: [3300, 6800-7568, 9283, 9926], protocol: tcp}
+ingress:
+  - {subnet: 172.16.2.81/32}
+  - {subnet: 172.16.2.82/32}
+  - {subnet: 172.16.2.83/32}
+  - {subnet: 172.16.2.84/32}
+  - {subnet: 172.16.2.85/32}
+  - {subnet: 172.16.2.86/32}
+  - {subnet: 10.42.0.0/16}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-w-apps-tcp
+portSelector: {ports: [8123, 8095, 8097, 8927, 1400, 6052, 6054, 6055, 18554, 18555], protocol: tcp}
+ingress:   # HA, music-assistant, Sonos callback, ESPHome, go2rtc
+  - {subnet: 10.42.0.0/16}
+  - {subnet: 172.16.2.0/23}
+  - {subnet: 172.16.10.0/23}
+  - {subnet: 172.16.4.0/23}
+---
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: hostfw-w-apps-udp
+portSelector: {ports: [5353, 1900], protocol: udp}
+ingress:   # mDNS and SSDP; the 32768-60999 reply range is NOT opened here and also not blocked: (d) is default accept, only listed ports are filtered
+  - {subnet: 172.16.2.0/23}
+  - {subnet: 172.16.10.0/23}
+  - {subnet: 172.16.4.0/23}

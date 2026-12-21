@@ -1087,8 +1087,17 @@ def reconcile_forge_pushes(events: list[dict], l4: list[dict], registry: dict, s
         return []
     findings: list[dict] = []
     used: set[int] = set()
+    seen_l4: set[tuple] = set()      # identical L4 lines (same chg, repo, key, ts, new) count once
+    uniq = []
+    for l in l4:
+        sig = (l.get("chg"), l["repo"], str(l["key_id"]), l["ts"], l.get("new"))
+        if sig not in seen_l4:
+            seen_l4.add(sig)
+            uniq.append(l)
+    l4 = uniq
     revoke = f"revoke the key per {REVOKE_RUNBOOK}, open an incident, then find the actor"
     probes = 0
+    pending: list[tuple[dict, str, str]] = []
     for i, s in enumerate(events):
         if s["kind"] != "serv" or s["key_id"] not in keys or not (start <= s["ts"] < end):
             continue
@@ -1122,15 +1131,32 @@ def reconcile_forge_pushes(events: list[dict], l4: list[dict], registry: dict, s
             continue
         if not post:
             continue      # session without a ref update (up to date or dry run)
-        match = next((j for j, l in enumerate(l4) if j not in used and l["repo"] == own
-                      and str(l["key_id"]) == str(s["key_id"]) and abs(l["ts"] - s["ts"]) <= L4_MATCH_S), None)
-        if match is None:
+        pending.append((s, own, when))
+    # maximum matching (augmenting paths, nearest line first): file order is not time order and a greedy pick
+    # can strand a push whose only line was taken by a neighbour; the forge log carries no sha to match on
+    cand = [[j for _, j in sorted((abs(l["ts"] - s["ts"]), j) for j, l in enumerate(l4)
+                                  if l["repo"] == own and str(l["key_id"]) == str(s["key_id"])
+                                  and abs(l["ts"] - s["ts"]) <= L4_MATCH_S)] for s, own, _ in pending]
+    owner: dict[int, int] = {}
+
+    def augment(i: int, seen: set[int]) -> bool:
+        for j in cand[i]:
+            if j in seen:
+                continue
+            seen.add(j)
+            if j not in owner or augment(owner[j], seen):
+                owner[j] = i
+                return True
+        return False
+
+    matched = {i for i in range(len(pending)) if augment(i, set())}
+    used = set(owner)
+    for i, (s, own, when) in enumerate(pending):
+        if i not in matched:
             findings.append(_sev_finding(f"forge push audit: push by deploy key {s['key_id']} without an L4 line",
                                          "high", own, f"{when} receive-pack + post-receive on {own}; no "
                                          "forge-deploy-key-push line within 15 min in ops/changes.jsonl on main",
                                          "if the line exists locally, push ops/changes.jsonl; otherwise " + revoke))
-        else:
-            used.add(match)
     for j, l in enumerate(l4):
         if j not in used and start <= l["ts"] < end and l["key_id"] and int(l["key_id"]) in keys:
             findings.append(_sev_finding("forge push audit: L4 line without a forge push record", "medium", l["repo"],

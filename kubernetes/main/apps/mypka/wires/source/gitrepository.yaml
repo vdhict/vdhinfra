@@ -83,7 +83,11 @@ spec:
     # CronJob travel-vdh suspend false (WIRE_MODE shadow, schedule 5 7-21/2, Forbid unchanged), WIRE_IMAGE label v13 to v15-4c360f1, test allowlist
     # SHADOW_RUNNING {weerbutler, travel-vdh}. Rendered /deploy diff = those three things only, image digest unchanged (v15 index 6cef1817).
     # Rollback: this block back to commit 7f7a65a, or set suspend true on CronJob travel-vdh.
-    commit: 422b9b8f08f042b8b67b5cc3f6f767ec5cd2e83d
+    # runner unsuspend (chg-2026-12-21-004, tsk-2026-11-03-048, Heph 2026-12-21, Argus GO F1-F3 + fence): range 422b9b8..f0642db = CronJob
+    # mypka-runner suspend false (sync only: RUNNER_PUBLISH_URL empty, no exchange key, egress DNS + forge 2222 + api.anthropic.com 443) plus
+    # the already-published v16-7f7a65a image digest (67ef763, chg-2026-12-20-042; index f739ab04, overview page) and bin/ only. Rendered /deploy diff = those two.
+    # Rollback: this block back to commit 422b9b8, or suspend true on CronJob mypka-runner.
+    commit: f0642db776de6d4205381e77dd74fa2f9f8fae4c
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*

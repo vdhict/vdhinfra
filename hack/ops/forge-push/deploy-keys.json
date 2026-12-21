@@ -172,14 +172,6 @@
       "note": "Write key ~/.ssh/forge_mypka_vault_deploy (deploy key 1, Mini vault projection) is used by the projection job directly, not through forge-push. Rule on main allows deploy keys by design (chg-2026-12-20-058, tsk-2026-12-20-802). Only the K1c rule allow-list and the pinned write key apply."
     },
     {
-      "repo": "VDHICT/vdh-calendar",
-      "deploy_key_id": 104,
-      "allow_branches": [
-        "main"
-      ],
-      "note": "Write key ~/.ssh/forge-vdh-calendar-push (deploy key 104, tsk-2026-12-20-503, made with create-deploy-key.py). Held here until the owner of that card moves it to keys with the push-script fields (then drop this entry). chg-2026-12-20-058."
-    },
-    {
       "repo": "mypka/vault-backup",
       "deploy_key_id": 15,
       "allow_branches": [
