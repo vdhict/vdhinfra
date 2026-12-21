@@ -15,7 +15,7 @@
 #     leaves `jellyfin` on restricted.
 # warn/audit stay at restricted so every deviation stays visible.
 #
-# Holds the provider credential: Secret dispatcharr-provider, and
+# Holds the provider credential: Secret dispatcharr-provider-account, and
 # Dispatcharr's own postgres in /data (PVC dispatcharr-data).
 apiVersion: v1
 kind: Namespace
