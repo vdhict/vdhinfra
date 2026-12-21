@@ -46,6 +46,10 @@ spec:
       # components/volsync
       APP: *app
       VOLSYNC_CLAIM: dispatcharr-data
+      VOLSYNC_S3_STORE: minio-keys
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_AK_FIELD: VS_DISPATCHARR_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_DISPATCHARR_SECRET_KEY
       VOLSYNC_CAPACITY: 10Gi
       # PUID/PGID the entrypoint chowns /data and /data/db to
       VOLSYNC_PUID: "1000"

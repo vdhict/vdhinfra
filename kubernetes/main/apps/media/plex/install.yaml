@@ -24,6 +24,10 @@ spec:
       # components/volsync (chg-2026-10-26-001)
       APP: *app
       VOLSYNC_CLAIM: plex
+      VOLSYNC_S3_STORE: minio-keys
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_AK_FIELD: VS_PLEX_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_PLEX_SECRET_KEY
       VOLSYNC_CAPACITY: 5Gi
       # Plex's uid/gid, so the mover can read the clone
       VOLSYNC_PUID: "1000"
