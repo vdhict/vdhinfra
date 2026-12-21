@@ -53,10 +53,12 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           initContainers:
             # Seeds the wire volume once (config and SBOMs of release a184498); never touches state/ and never overwrites
-            # an existing config. After a new release: update seed.tgz (node scripts/release/advisory-check.ts --make-config).
+            # an existing config. After a new release: update seed.tgz (node scripts/release/advisory-check.ts --make-config),
+            # packed on a Mac with COPYFILE_DISABLE=1. The rm drops the "._*" files that macOS tar added to the first seed:
+            # the check read them as SBOMs and failed the first run (2026-12-21).
             - name: seed
               image: docker.io/library/node@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
-              command: ["sh", "-c", "test -f /wire/advisory-config.json || tar xzf /seed/seed.tgz -C /wire"]
+              command: ["sh", "-c", "rm -f /wire/._* /wire/sbom/._* && { test -f /wire/advisory-config.json || tar xzf /seed/seed.tgz -C /wire; }"]
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { cpu: 200m, memory: 128Mi }

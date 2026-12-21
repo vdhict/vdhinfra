@@ -13,6 +13,7 @@
 # T4 never a success, 36 h after creation: AdvisoryCheckNeverSucceeded and not Stalled.
 # T5 the CronJob is gone from the metrics: AdvisoryCheckMissing after 1 h.
 # T6 suspended: AdvisoryCheckSuspended after 1 h.
+# T7 a failed run, then a run that succeeds: the alert clears; a failure after that success fires again.
 rule_files:
   - rules.yaml
 evaluation_interval: 1m
@@ -100,3 +101,27 @@ tests:
         alertname: AdvisoryCheckSuspended
         exp_alerts:
           - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, cronjob: advisory-check}
+
+  - name: T7 failure clears on the next success
+    interval: 1m
+    input_series:
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '1x60'
+      - series: 'kube_job_created{namespace="pp-advisory",job_name="advisory-check-1"}'
+        values: '60x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="pp-advisory",cronjob="advisory-check"}'
+        values: '0x19 1200x40'
+      - series: 'kube_job_status_failed{namespace="pp-advisory",job_name="advisory-check-3"}'
+        values: '_x39 1x20'
+      - series: 'kube_job_created{namespace="pp-advisory",job_name="advisory-check-3"}'
+        values: '_x39 2400x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AdvisoryCheckRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, job_name: advisory-check-1}
+      - {eval_time: 30m, alertname: AdvisoryCheckRunFailed, exp_alerts: []}
+      - eval_time: 50m
+        alertname: AdvisoryCheckRunFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, job_name: advisory-check-3}
