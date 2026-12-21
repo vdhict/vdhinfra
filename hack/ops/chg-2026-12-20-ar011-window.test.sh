@@ -18,8 +18,9 @@ case "$*" in
   *"get job -l"*) echo "${STUB_ACTIVE:-}";;
   *"delete job"*) exit 0;;
   *"create configmap"*) exit 0;;
+  *"apply -f -"*) y="$(cat)"; if [ -n "${STUB_APPLY_FAIL:-}" ] && grep -q "$STUB_APPLY_FAIL" <<<"$y"; then exit 1; fi; n=$(ls "$T"/applied-* 2>/dev/null | wc -l | tr -d ' '); printf '%s\n' "$y" > "$T/applied-$((n+1)).yaml";;
   *"apply"*) n=$(ls "$T"/applied-* 2>/dev/null | wc -l | tr -d ' '); cat > "$T/applied-$((n+1)).yaml";;
-  *"get job"*) if [ "${STUB_JOB:-ok}" = ok ]; then echo "1,"; else echo ",1"; fi;;
+  *"get job"*) case "${STUB_JOB:-ok}" in ok) echo "1,";; hang) echo ",";; *) echo ",1";; esac;;
   *"logs job/"*) all="$*"; m="${all#*job/ar011-}"; m="${m%%-*}"; f="$T/logs.$m"; [ -f "$f" ] && cat "$f" || true;;
 esac
 exit 0
@@ -307,19 +308,30 @@ grep -q 'args: \["--window-id", "'"$LCHG"'", "--yes", "--plan-sha256", "'"$PSHA"
 LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "second write with the same plan (plan used up)" run step link-owners --plan-sha "$PSHA" --expect-links 3
 ok "link-owners write: night gate, CronJob suspended, plan-sha and count from this window's dry run, --yes only then; plan is single use"
 
-# non-zero evidence or failed Job is a stop; close still ends the window with the key out
+# every failure of a link-owners step closes the window itself: exit 6, logged, final readback, key out, window gone
+key_out() { tail -1 "$T/keyout.log" | grep -qx remove || bad "$1: the key was not removed"; [ ! -e "$T/state/window" ] || bad "$1: the window is still open"; }
+lo6() { local why="$1" rc; shift; set +e; "$@" >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 6 ] || bad "$why must stop (6), got $rc"; key_out "$why"; }
 newwin; ev_dry 0; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null
 ev_write 2
-set +e; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners --plan-sha "$PSHA" --expect-links 3 >/dev/null 2>&1; rc=$?; set -e
-[ "$rc" = 6 ] || bad "evidence exit 2 must stop (6), got $rc"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 lo6 "evidence exit 2" run step link-owners --plan-sha "$PSHA" --expect-links 3
 grep -q 'ar011 link-owners' "$T/ops.log" || bad "failure not logged"
 grep 'ar011 link-owners"' "$T/ops.log" | tail -1 | grep -q '"written":"3"' || bad "the number of links written is not in the change log"
-readback_log "$K4SHA" true; STUB_HOUR=02 run close >/dev/null
-tail -1 "$T/keyout.log" | grep -qx remove || bad "close after a failed link-owners did not remove the key"
+grep -q 'ar011 final readback' "$T/ops.log" || bad "no final readback after a failed link-owners"
 newwin; ev_dry 0
-set +e; STUB_JOB=failed LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null 2>&1; rc=$?; set -e
-[ "$rc" = 6 ] || bad "failed dry Job must stop, got $rc"
-ok "a refused or failed link-owners step stops (exit 6), is logged, and close still removes the key"
+STUB_JOB=failed LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 lo6 "a failed dry Job" run step link-owners-dry
+newwin; ev_dry 0
+STUB_JOB=hang LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 lo6 "a hung dry Job" run step link-owners-dry
+newwin; ev_dry 0; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null
+STUB_APPLY_FAIL=ar011-lo-write LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 lo6 "a Job that cannot be created" run step link-owners --plan-sha "$PSHA" --expect-links 3
+newwin; rm -f "$T/logs.lo"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 lo6 "a dry Job without evidence" run step link-owners-dry
+newwin; ev_dry 1
+set +e; STUB_REMOVE_RC=1 LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" = 6 ] && [ -e "$T/state/window" ] || bad "a failed key removal must keep the window open for a second close (rc $rc)"
+ok "a refused, failed, hung or uncreatable link-owners Job closes the window itself: exit 6, logged, key out"
+
+reset; CHG='chg-x|e id' STUB_HOUR=12 must_fail "dry with a malformed CHG" run dry
+ok "dry refuses a malformed CHG"
 
 # evidence is parsed as fixed fields only: free text in the result never reaches the change log unsanitized
 newwin

@@ -33,7 +33,7 @@
 # LINK_OWNERS_IMAGE=<repo>@sha256:<64 hex> in the environment (a tag is refused, unset refuses both link-owners steps and
 # the render check in `dry` is skipped). It never runs as the first step (V3), needs CHG=chg-YYYY-MM-DD-NNN, and the write
 # step needs the night gate plus the plan-sha and link count that the dry run of THIS window stored (anything else is
-# refused); the image repeats those checks. A non-zero Job result is a stop: active Jobs deleted, run close.
+# refused); the image repeats those checks. A failed step closes the window itself: active Jobs deleted, final readback, key out.
 # Never prints Secret data or the key; only names, hashes and RESULT lines (which the image already keeps secret-free).
 set -euo pipefail
 NS=devtenant-build
@@ -140,6 +140,14 @@ mode = d.get("mode", "-"); mode = mode if mode in ("dry-run", "write") else "-"
 print("|".join([mode, str(d.get("exit", "-")) if isinstance(d.get("exit"), int) else "-", sha, str(d.get("links")) if isinstance(d.get("links"), int) else "-", (res or "-").replace("|", ""), str(d.get("written")) if isinstance(d.get("written"), int) else "-"]))
 PYEND
 }
+# Any failure of a link-owners step ends the window at once (Argus 2026-12-21): do_close deletes active Jobs, reads back and
+# takes the key out, so the key never waits for a hand or the morning reap. Always exits 6.
+lo_fail() {
+  echo "ar011-window: $1; closing the window" >&2
+  log_event "{\"step\":\"ar011 link-owners stop\",\"result\":\"window closes now\"}" || true
+  ( do_close ) || true
+  stop "$1; the window was closed, check above that the key is out"
+}
 lo_step() { # mode flags...; called from cmd_step after the window, first-step, gate and suspend checks
   local mode="$1"; shift
   [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]] || die "link-owners needs CHG=chg-YYYY-MM-DD-NNN"
@@ -157,7 +165,7 @@ lo_step() { # mode flags...; called from cmd_step after the window, first-step, 
   if [[ "$mode" == link-owners ]]; then name="ar011-lo-write-$(date -u +%H%M%S)"; else name="ar011-lo-dry-$(date -u +%H%M%S)"; fi
   lo_render "$name" "$args" | $KC apply --dry-run=server -f - >/dev/null || die "server dry-run refused the Job"
   [[ "$mode" != link-owners ]] || state_set wrote 1
-  lo_render "$name" "$args" | $KC apply -f - >/dev/null
+  lo_render "$name" "$args" | $KC apply -f - >/dev/null || lo_fail "$mode: the Job could not be created"
   res="$(wait_job "$name")"
   file="$STATE/$name.log"
   $KC -n "$NS" logs "job/$name" 2>/dev/null | grep '^window-evidence ' > "$file" || true
@@ -165,15 +173,14 @@ lo_step() { # mode flags...; called from cmd_step after the window, first-step, 
   IFS='|' read -r emode ecode esha elinks eres ewritten < <(lo_parse "$file")
   log_event "{\"step\":\"ar011 $mode\",\"job\":\"$name\",\"job_result\":\"$res\",\"mode\":\"$emode\",\"exit\":\"$ecode\",\"links\":\"$elinks\",\"written\":\"$ewritten\",\"planSha256_prefix\":\"${esha:0:8}\",\"result\":\"$eres\"}"
   if [[ "$res" != ok || "$ecode" != 0 ]]; then
-    stop_active_jobs
-    stop "$mode: job $name ended $res, evidence exit $ecode ($eres), links written $ewritten; see $file; run close"
+    lo_fail "$mode: job $name ended $res, evidence exit $ecode ($eres), links written $ewritten; see $file"
   fi
   if [[ "$mode" == link-owners-dry ]]; then
-    [[ "$emode" == dry-run && "$esha" != - && "$elinks" != - ]] || stop "link-owners-dry gave no usable plan evidence; run close"
+    [[ "$emode" == dry-run && "$esha" != - && "$elinks" != - ]] || lo_fail "link-owners-dry gave no usable plan evidence"
     state_set lo_plan "$esha"; state_set lo_links "$elinks"
     echo "ar011-window: link-owners-dry ok: $elinks link(s), plan-sha256 $esha (use both on the write step)"
   else
-    [[ "$emode" == write ]] || stop "link-owners gave no write evidence; run close"
+    [[ "$emode" == write ]] || lo_fail "link-owners gave no write evidence"
     state_set lo_plan ""; state_set lo_links ""
     echo "ar011-window: link-owners ok (job $name); run close for the final readback"
   fi
@@ -239,6 +246,7 @@ PY
 }
 
 cmd_dry() {
+  [[ "$CHG" =~ ^chg-[A-Za-z0-9-]+$ ]] || die "CHG must be a change id"
   local args
   args="$(args_for readback)"
   render "ar011-readback-dry" "chg-2026-11-18-001-ar011-k4-dry" "$args" 0 | $KC apply --dry-run=server -f - >/dev/null
