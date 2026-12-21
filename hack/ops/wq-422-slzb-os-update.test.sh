@@ -104,7 +104,11 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(reply)
     do_GET = do_POST = _answer
     def log_message(self, *a): pass
-s = http.server.HTTPServer(("127.0.0.1", 0), H)
+import socketserver
+class S(http.server.HTTPServer):
+    def server_bind(self):   # HTTPServer.server_bind does a reverse DNS lookup (35 s measured on the Mini): skip it
+        socketserver.TCPServer.server_bind(self); self.server_port = self.server_address[1]
+s = S(("127.0.0.1", 0), H)
 open(work + "/fake-port", "w").write(str(s.server_address[1]))
 s.serve_forever()
 ' "$WORK" &
@@ -136,6 +140,7 @@ if fake_slzb; then
     echo "$1" > "$WORK/fake-code"; : > "$WORK/fake-req"; : > "$WORK/esp"; : > "$WORK/z2m"; : > "$WORK/kc"
     ( load; SLZB="$FAKE"; sleep() { :; }
       slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.7'; }
+      slzb_uptime_min() { :; }
       z2m_restart() { echo x >> "$WORK/z2m"; return 0; }
       kubectl() { echo "$*" >> "$WORK/kc"; }
       OLD_WD=aan; WD_SET=1; trap cleanup EXIT
@@ -144,7 +149,7 @@ if fake_slzb; then
   }
   check "S HTTP 500 -> exit 3, 1 POST, no wait, no Z2M restart, watchdog restored" '[ "$(u 500)" = "3 1 0 0 1" ]'
   check "S HTTP 404 -> exit 3, same"                                                '[ "$(u 404)" = "3 1 0 0 1" ]'
-  check "S HTTP 200 -> continues (exit 0), waits on espRev, no Z2M restart here"    '[ "$(u 200)" = "0 1 1 0 1" ]'
+  check "S HTTP 200 -> continues (exit 0), download check + wait read espRev, no Z2M restart here" '[ "$(u 200)" = "0 1 2 0 1" ]'
   # a real 500 still logs status refused + "nothing flashed" (C7 only changes 000)
   echo 500 > "$WORK/fake-code"
   R5=$( ( load; SLZB="$FAKE"; sleep() { :; }; ops() { printf '%s\n' "$2"; }; update_step ) 2>/dev/null )
@@ -174,6 +179,115 @@ RBR=$( ( load; slzb_param() { printf 'v3.4.7'; }; flash() { OTA_CODE=500; return
 check "S refused downgrade -> 'downgrade OTA refused (HTTP 500)', exit 1" \
   'printf "%s" "$RBR" | grep -q "downgrade OTA refused (HTTP 500)" && printf "%s" "$RBR" | grep -q "rc=1"'
 
+# ---------------------------------------------------------------- 2026-12-21: device log, download start, restart phase
+# All HTTP answers are stubbed (slzb_param, slzb_log_fetch, slzb_uptime_min, curl); sleep is a stub that plays
+# the background log copier, so nothing waits in real time. Times are knobs: DL_START_S / DL_POLL_S count polls.
+
+# --- log capture: new lines only, no duplicates, empty log is counted not fatal
+( PASS=0; FAIL=0; load
+  SLZB_LOG_DIR="$WORK/logs"; CHG=chg-test; SLZB_LOG_FILE=""; slzb_log_init
+  LOGV=$'[a] one\n[b] two'; slzb_log_fetch() { printf '%s\n' "$LOGV"; }
+  check "L first snap copies 2 lines"                 '[ "$(slzb_log_snap)" = 2 ]'
+  check "L same buffer again copies nothing"          '[ "$(slzb_log_snap)" = 0 ]'
+  LOGV=$'[b] two\n[c] three'
+  check "L only the new line is appended"             '[ "$(slzb_log_snap)" = 1 ] && [ "$(wc -l < "$SLZB_LOG_FILE" | tr -d " ")" = 3 ]'
+  check "L capture file is mode 600"                  '[ "$(stat -f %Lp "$SLZB_LOG_FILE" 2>/dev/null || stat -c %a "$SLZB_LOG_FILE")" = 600 ]'
+  slzb_log_fetch() { :; }
+  check "L empty device log: snap prints 0, no error" '[ "$(slzb_log_snap)" = 0 ]'
+  slzb_log_init; slzb_log_fetch() { :; }; slzb_log_snap >/dev/null; slzb_log_snap >/dev/null
+  check "L empty reads are counted"                   '[ "$LOG_EMPTY_READS" = 2 ]'
+  LOGL=$( log() { printf '%s\n' "$*"; }; slzb_log_stop )
+  check "L empty capture at the end is reported (warn)" 'printf "%s" "$LOGL" | grep -q "capture is EMPTY"'
+  slzb_log_init; slzb_log_fetch() { printf '[x] hello\n'; }
+  LOGL=$( log() { printf '%s\n' "$*"; }; slzb_log_stop )
+  check "L stop makes a last copy and reports the size" 'printf "%s" "$LOGL" | grep -q "capture: 1 lines"'
+  D2="$WORK/logs2"; mkdir -p "$D2"; chmod 755 "$D2"
+  ( SLZB_LOG_DIR="$D2"; SLZB_LOG_FILE=""; slzb_log_init; echo "$SLZB_LOG_FILE" > "$WORK/lf1"; echo keep >> "$SLZB_LOG_FILE" )
+  sleep 1.1
+  ( SLZB_LOG_DIR="$D2"; SLZB_LOG_FILE=""; slzb_log_init; echo "$SLZB_LOG_FILE" > "$WORK/lf2" )
+  check "L state dir is chmod 700 even when it existed"   '[ "$(stat -f %Lp "$D2" 2>/dev/null || stat -c %a "$D2")" = 700 ]'
+  check "L file name has a timestamp"                     'grep -Eq "chg-test-[0-9]{8}T[0-9]{6}Z-slzb-device.log" "$WORK/lf1"'
+  check "L a second attempt does not wipe the first log"  '[ "$(cat "$WORK/lf1")" != "$(cat "$WORK/lf2")" ] && grep -q keep "$(cat "$WORK/lf1")"'
+  SLZB_LOG_FILE=""; slzb_log_init; slzb_log_fetch() { printf '[x] a\n'; }; slzb_log_stop >/dev/null 2>&1
+  check "L .seen is removed at the end"                   '[ ! -e "$SLZB_LOG_FILE.seen" ]'
+  echo "$PASS $FAIL" > "$WORK/l1" )
+read -r p f < "$WORK/l1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# --- download start (flash/update_step with CHECK_DL): sleep plays the log copier
+dl() {  # dl <scenario>: prints "<exit> <z2m restarts> <downgrade flashes> <esp reads> <signal>"
+  : > "$WORK/z2m1"; : > "$WORK/esp1"; : > "$WORK/fl1"; : > "$WORK/ops1"
+  ( load; DL_START_S=20; DL_POLL_S=5; SLZB_LOG_DIR="$WORK/logs1"; CHG=chg-dl; SLZB_LOG_FILE=""; slzb_log_init
+    WAIT_TRIES=2; WAIT_FIRST_S=0; WAIT_STEP_S=0; NO_DL_WATCH_TRIES=3; NO_DL_WATCH_STEP_S=0
+    SC="$1"; N=0
+    ota_post() { OTA_CODE=200; return 0; }
+    z2m_restart() { echo x >> "$WORK/z2m1"; }
+    ops() { printf '%s\n' "$2" >> "$WORK/ops1"; }
+    slzb_log_fetch() { case "$SC" in
+        logline) [ "$N" -ge 2 ] && printf '[t] SocketServer | New client, id: 1\n[t] OTA | download started fw\n' ;;
+        updline) printf '[t] Cloud | update check ok\n[t] SocketServer | New client, id: 1\n' ;;
+        noise)   printf '[t] SocketServer | New client, id: 1\n[t] SocketServer | New client, id: %s\n' "$N" ;;
+        *) : ;; esac; }
+    sleep() { N=$((N + 1)); slzb_log_snap >/dev/null; }
+    slzb_uptime_min() { case "$SC" in reboot) [ "$N" -ge 2 ] && echo 1 || echo 5000 ;; *) echo 5000 ;; esac; }
+    slzb_param() { echo x >> "$WORK/esp1"
+      case "$SC" in unreach) [ "$N" -ge 1 ] && return 0; printf 'v3.2.8' ;;
+                    blip)    [ "$N" = 2 ] && return 0; printf 'v3.2.8' ;;
+                    late)    [ "$N" -ge 6 ] && printf 'v3.4.7' || printf 'v3.2.8' ;;
+                    newver)  printf 'v3.4.7' ;; *) printf 'v3.2.8' ;; esac; }
+    update_step ) >/dev/null 2>&1
+  echo "$? $(wc -l < "$WORK/z2m1" | tr -d ' ') $(grep -c . "$WORK/fl1") $(jq -r .status "$WORK/ops1" 2>/dev/null | paste -sd, -)"
+}
+dl_reads() { dl noise >/dev/null; wc -l < "$WORK/esp1" | tr -d ' '; }
+dl_ops() { dl noise >/dev/null; cat "$WORK/ops1"; }
+check "D download line in the new device log -> continues (exit 0)"      '[ "$(dl logline | cut -d" " -f1)" = 1 ]'   # wait_version then fails (device stays v3.2.8): exit 1 is rollback of the next step
+check "D reboot seen (uptime reset) -> download started"                 '[ "$(dl reboot | cut -d" " -f1)" != 4 ] && ! dl reboot | grep -q no_download'
+check "D no sign for the whole window (log noise only) -> exit 4, Z2M untouched" '[ "$(dl noise)" = "4 0 0 no_download" ]'
+check "D no sign and empty device log -> exit 4, Z2M untouched"          '[ "$(dl none)" = "4 0 0 no_download" ]'
+check "D device unreachable twice -> download started (not exit 4)"      '[ "$(dl unreach | cut -d" " -f1)" != 4 ]'
+check "D already on the new version -> exit 0"                           '[ "$(dl newver | cut -d" " -f1)" = 0 ]'
+check "D bare 'update' word in a non-OTA log line does not count -> exit 4" '[ "$(dl updline)" = "4 0 0 no_download" ]'
+check "D unreachable once then reachable again -> download started"      '[ "$(dl blip | cut -d" " -f1)" != 4 ]'
+check "D exit 4 only after the read-only watch (esp reads > poll reads)" '[ "$(dl_reads)" -gt 4 ]'
+check "D exit 4 note: a flash may still run, power warning in the record" 'dl_ops | grep -q "do not power"'
+check "D late start during the watch -> continues, no exit 4"            '[ "$(dl late | cut -d" " -f1)" != 4 ]'
+check "D exit 4 never writes a rollback or restarts Z2M"                 '! dl noise | grep -q rolled_back'
+
+# download_started alone: the window is counted in polls, not seconds
+( PASS=0; FAIL=0; load; DL_START_S=20; DL_POLL_S=5; : > "$WORK/dsl"; sleep() { echo x >> "$WORK/dsl"; }
+  slzb_param() { printf 'v3.2.8'; }; slzb_uptime_min() { echo 5000; }; SLZB_LOG_FILE=""
+  download_started 5000 0; rc=$?
+  check "D window 20s / 5s = 4 polls, rc 1 without a sign"  '[ "$rc" = 1 ] && [ "$(wc -l < "$WORK/dsl" | tr -d " ")" = 4 ]'
+  echo "$PASS $FAIL" > "$WORK/d2" )
+read -r p f < "$WORK/d2"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# --- slzb_uptime_min parser and restart_step
+( PASS=0; FAIL=0; load
+  curl() { printf 'HTTP/1.1 200 OK\r\nrespValuesArr: {"uptime":"[U_time]^ 37^17^45"}\r\n\r\n'; }
+  check "U uptime 37d17h45m -> 54345 min"   '[ "$(slzb_uptime_min)" = 54345 ]'
+  curl() { printf 'HTTP/1.1 200 OK\r\nrespValuesArr: {"uptime":"[U_time]^ 0^0^08"}\r\n\r\n'; }
+  check "U uptime 0d0h08m (leading zero) -> 8 min" '[ "$(slzb_uptime_min)" = 8 ]'
+  curl() { :; }
+  check "U unreadable -> prints nothing"    '[ -z "$(slzb_uptime_min)" ]'
+  echo "$PASS $FAIL" > "$WORK/u1" )
+read -r p f < "$WORK/u1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+rs() {  # rs <scenario>: prints "<restart_step rc>"
+  ( load; sleep() { :; }; REBOOT_TRIES=8; REBOOT_STEP_S=0; SC="$1"; K=0
+    curl() { case "$SC" in refused) printf 'error';; *) printf 'ok';; esac; }
+    slzb_param() { K=$((K + 1)); case "$SC" in gone) ;; *) printf 'v3.2.8';; esac; }
+    : > "$WORK/upc"
+    slzb_uptime_min() { echo x >> "$WORK/upc"; local c; c=$(wc -l < "$WORK/upc" | tr -d ' ')
+      case "$SC" in good) [ "$c" -le 1 ] && echo 5000 || echo 1 ;;
+                    higher) [ "$c" -le 1 ] && echo 5 || echo 9 ;;     # below 15 min but NOT lower than before
+                    *) echo 54000 ;; esac; }
+    restart_step >/dev/null 2>&1; echo $? )
+}
+check "R restart reply ok + uptime reset -> 0"                       '[ "$(rs good)" = 0 ]'
+check "R restart refused (reply not ok) -> 3, nothing changed"       '[ "$(rs refused)" = 3 ]'
+check "R accepted but uptime never resets -> 5"                      '[ "$(rs noreboot)" = 5 ]'
+check "R uptime < 15 min but not lower than before -> 5 (no proof of reboot)" '[ "$(rs higher)" = 5 ]'
+check "R never answers again -> 1 (state unknown)"                   '[ "$(rs gone)" = 1 ]'
+
 # ---------------------------------------------------------------- argument parsing (wq-423)
 pa() {  # pa <args...>: prints "<rc> <MODE> <CHG> <WINDOW> <OWNER_HOME>"
   ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc ${MODE:--} ${CHG:--} $WINDOW $OWNER_HOME" )
@@ -191,6 +305,9 @@ check "A --window without a value -> 2"                        '[ "$(pa --dry-ru
 check "A unknown option -> 2"                                  '[ "$(pa --dry-run --yes | cut -d" " -f1)" = 2 ]'
 check "A no mode -> 2"                                         '[ "$(pa --window day | cut -d" " -f1)" = 2 ]'
 check "A both modes -> 2"                                      '[ "$(pa --dry-run --go chg-2026-12-18-001 | cut -d" " -f1)" = 2 ]'
+check "A --phase restart"                                      '[ "$(pa --dry-run --phase restart | cut -d" " -f1)" = 0 ]'
+check "A --phase bogus -> 2"                                   '[ "$(pa --dry-run --phase reboot | cut -d" " -f1)" = 2 ]'
+check "A --phase without a value -> 2"                         '[ "$(pa --dry-run --phase | cut -d" " -f1)" = 2 ]'
 check "A script exits 2 on bad args before any work"           '"$HERE/wq-422-slzb-os-update.sh" --go >/dev/null 2>&1; [ $? = 2 ]'
 
 echo "RESULT: $PASS passed, $FAIL failed"

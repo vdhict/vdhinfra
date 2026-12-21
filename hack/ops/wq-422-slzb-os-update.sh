@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
-# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--window day|night] [--confirm-owner-home]
+# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home]
 #                                                 preflight + baseline only, no writes (no chg id)
-#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--window day|night] [--confirm-owner-home]
+#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]
 #         Options may come in any order; only --go takes a value (the chg id).
+#           --phase update   (default) the OS update, flow below
+#           --phase restart  a separate first phase (chg-2026-12-21-920 follow-up): restart the SLZB itself
+#                            (ESP reboot, GET /api2?action=4&cmd=3 as pysmlight reboot(); NOT the Zigbee restart
+#                            button), confirm it really rebooted (uptime reset), Z2M rollout restart, 30 min
+#                            canary. No OTA. Run it as its own change, then the update phase as another.
 #           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home AND the owner's
 #                          HA person entity = home (entity id from a private local file, never in
 #                          this repo), because a rollback without hands on the SLZB is not certain
@@ -17,6 +22,10 @@
 #      Reply 4xx/5xx -> stop, exit 3: no wait, no reflash, Z2M untouched, watchdog restored by the trap.
 #      No reply (HTTP 000, Argus C6) -> poll espRev read-only for the same 10 min: v3.4.7 = continue the
 #      normal path; still v3.2.8 = stop exit 3; unreadable/other = stop (exit 1) for a hands-on check.
+#      Since 2026-12-21: the SLZB log (GET /api2?action=5) is copied to a private file every LOG_POLL_S s
+#      from just before the POST until the end; within DL_START_S (120 s) after the POST a sign that the device
+#      really started (reboot seen by uptime, version already new, 2 unreachable reads, or an OTA/download line
+#      in the new device log) must show up, else stop exit 4: Z2M NOT restarted, no reflash, no rollback.
 #   -> wait espRev == v3.4.7 -> check radio fw unchanged
 #   -> Z2M rollout restart -> 30 min canary
 #   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
@@ -32,7 +41,9 @@ set -uo pipefail
 SLZB="http://slzb.vdh.lan"
 OS_NEW="v3.4.7";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin"
 OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin"
-# Pinned 2026-12-15 from two separate downloads each (identical); SMLIGHT publishes no hash manifest.
+# SMLIGHT publishes no hash manifest. v3.2.8 pinned 2026-12-15, v3.4.7 pinned 2026-12-15 and re-checked 2026-12-21: each computed by
+# this team with shasum -a 256 over two separate downloads of the vendor URL (identical; size = wc -c, equal
+# to the server Content-Length; Last-Modified of v3.4.7 on the server: 2026-12-01 17:30:12 GMT).
 SHA_NEW="7c36239a2ee86cd4855262eebbefef1efa4f1fbfd47ce7cd30dea54da96b55e6"; SIZE_NEW=2860752
 SHA_OLD="2d884f900650e681cab8b3a6fb898496741fd5a78d24fc9a1f65db1fce41a214"; SIZE_OLD=2654592
 ZB_FW="20260311"                                  # radio firmware must NOT change in this change
@@ -45,14 +56,28 @@ MIN_BASE_LINES=200                                # 30 min norm is ~550; below =
 MIN_BASE_DEV=5                                    # 30 min norm is ~11 reporting devices
 DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
 STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
-PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""
+PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""; PHASE=update
+LOGPID=""
+# Timing knobs (seconds / counts): tests shrink them, a real run keeps the defaults.
+LOG_POLL_S=${LOG_POLL_S:-5}                       # SLZB log copy interval during the OTA
+DL_START_S=${DL_START_S:-120}                     # download must show a sign within this time after the POST
+DL_POLL_S=${DL_POLL_S:-5}
+WAIT_FIRST_S=${WAIT_FIRST_S:-60}; WAIT_TRIES=${WAIT_TRIES:-54}; WAIT_STEP_S=${WAIT_STEP_S:-10}   # version wait ~10 min
+REBOOT_TRIES=${REBOOT_TRIES:-60}; REBOOT_STEP_S=${REBOOT_STEP_S:-10}   # restart phase: back within ~10 min
+REBOOT_MAX_UPTIME_MIN=${REBOOT_MAX_UPTIME_MIN:-15}   # "really rebooted" = uptime below this afterwards
+# Log pattern: a guess (no successful OTA log seen yet); anchored on whole words, never on a bare "update".
+OTA_LOG_RE=${OTA_LOG_RE:-'(^|[^a-z])(ota|fota|downloading|firmware (update|download))([^a-z]|$)'}
+NO_DL_WATCH_TRIES=${NO_DL_WATCH_TRIES:-60}; NO_DL_WATCH_STEP_S=${NO_DL_WATCH_STEP_S:-10}   # exit-4 read-only watch ~10 min
+SLZB_LOG_DIR=${SLZB_LOG_DIR:-${HOME}/.local/state/slzb}
 
 # ================================================================ functions
 log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 die() { log "RED: $*"; exit 1; }
 stop() { local rc="$1"; shift; log "RED: $*"; exit "$rc"; }   # stop <exit code> <message>
 EXIT_OTA_REFUSED=3                                # SLZB did not accept the OTA command: nothing changed
-USAGE="usage: $0 --dry-run [--window day|night] [--confirm-owner-home] | --go <chg-id> [--window day|night] [--confirm-owner-home]"
+EXIT_NO_DOWNLOAD=4                                # SLZB said ok but showed no sign of a download: Z2M untouched
+EXIT_RESTART_FAILED=5                             # restart phase: SLZB did not (visibly) reboot
+USAGE="usage: $0 --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] | --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]"
 isnum() { [[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 int() { printf '%s' "${1%%.*}"; }
 ops() {  # ops <event> <json>
@@ -60,6 +85,72 @@ ops() {  # ops <event> <json>
   "$OPSLOG" change event "$CHG" "$1" --actor ha-engineer --payload-json "$2" >/dev/null 2>&1 || log "warn: opslog $1 not written"
 }
 slzb_param() { curl -s -m8 "$SLZB/api2?action=1&param=$1"; }
+slzb_log_fetch() { curl -s -m8 "$SLZB/api2?action=5"; }   # the device's own log buffer (a few minutes, probe-noise heavy)
+# slzb_uptime_min: SLZB uptime in minutes from the dashboard page header ("[U_time]^ 37^17^45" = days^hours^min);
+# prints nothing when unreadable. Read-only.
+slzb_uptime_min() {
+  local u re='\^[[:space:]]*([0-9]+)\^([0-9]+)\^([0-9]+)'
+  u=$(curl -s -m8 -o /dev/null -D - "$SLZB/api2?action=0&page=0" | tr -d '\r' \
+        | sed -n 's/^[Rr]esp[Vv]alues[Aa]rr: //p' | head -1 | jq -r '.uptime // empty' 2>/dev/null)
+  [[ "$u" =~ $re ]] || return 0
+  echo $(( 10#${BASH_REMATCH[1]} * 1440 + 10#${BASH_REMATCH[2]} * 60 + 10#${BASH_REMATCH[3]} ))
+}
+# Device log capture (2026-12-21: the run of chg-2026-12-21-920 lost the log, the buffer keeps minutes and the
+# 6638 probe fills it). SLZB_LOG_FILE (mode 600) gets every line once; SEEN is the set already copied.
+slzb_log_init() {
+  install -d -m 700 "$SLZB_LOG_DIR"; chmod 700 "$SLZB_LOG_DIR"
+  SLZB_LOG_FILE="${SLZB_LOG_FILE:-$SLZB_LOG_DIR/${CHG:-dry-run}-$(date -u +%Y%m%dT%H%M%SZ)-slzb-device.log}"
+  : > "$SLZB_LOG_FILE"; chmod 600 "$SLZB_LOG_FILE"
+  SLZB_LOG_SEEN="$SLZB_LOG_FILE.seen"; : > "$SLZB_LOG_SEEN"; chmod 600 "$SLZB_LOG_SEEN"
+  LOG_EMPTY_READS=0
+}
+slzb_log_snap() {   # one copy: append the lines not seen before; prints how many were new
+  local snap new
+  snap=$(slzb_log_fetch 2>/dev/null)
+  if [ -z "$snap" ]; then LOG_EMPTY_READS=$((LOG_EMPTY_READS + 1)); echo 0; return 0; fi
+  new=$(printf '%s\n' "$snap" | grep -vxFf "$SLZB_LOG_SEEN")
+  [ -n "$new" ] || { echo 0; return 0; }
+  printf '%s\n' "$new" >> "$SLZB_LOG_FILE"; printf '%s\n' "$new" >> "$SLZB_LOG_SEEN"
+  printf '%s\n' "$new" | wc -l | tr -d ' '
+}
+slzb_log_start() {  # background copier every LOG_POLL_S s until slzb_log_stop
+  slzb_log_init
+  ( while :; do slzb_log_snap >/dev/null; sleep "$LOG_POLL_S"; done ) & LOGPID=$!
+}
+slzb_log_stop() {   # one last copy, then report the size (an empty capture is a finding, not an error)
+  [ -n "$LOGPID" ] && { kill "$LOGPID" 2>/dev/null; wait "$LOGPID" 2>/dev/null; LOGPID=""; }
+  [ -n "${SLZB_LOG_FILE:-}" ] || return 0
+  slzb_log_snap >/dev/null
+  local n; n=$(wc -l < "$SLZB_LOG_FILE" | tr -d ' ')
+  if [ "$n" = 0 ]; then log "warn: SLZB log capture is EMPTY (device log unreadable or empty; $SLZB_LOG_FILE)"
+  else log "SLZB log capture: $n lines in $SLZB_LOG_FILE"; fi
+  rm -f "${SLZB_LOG_SEEN:-}"
+}
+# download_started <uptime-min before the POST> <capture line count at the POST>: did the device start the OTA?
+# Polls DL_START_S/DL_POLL_S times. Signs (any one): reboot seen (uptime lower than before), espRev already
+# the new version, unreachable then reachable again, 3 unreachable reads in a row, or a NEW non-SocketServer
+# device-log line matching OTA_LOG_RE. Sets DL_SIGNAL. The log pattern is a best guess: no successful OTA
+# log has been seen on this device yet.
+download_started() {
+  local pre_up="$1" from="$2" tries i up esp bad=0 had_bad=0
+  tries=$(( DL_START_S / DL_POLL_S )); [ "$tries" -ge 1 ] || tries=1
+  for i in $(seq 1 "$tries"); do
+    sleep "$DL_POLL_S"
+    esp=$(slzb_param espRev)
+    if [ "$esp" = "$OS_NEW" ]; then DL_SIGNAL="espRev already $OS_NEW"; return 0; fi
+    if [ -z "$esp" ]; then bad=$((bad + 1)); had_bad=1
+    else
+      if [ "$had_bad" = 1 ]; then DL_SIGNAL="device unreachable, then reachable again (rebooted)"; return 0; fi
+      bad=0
+    fi
+    if [ "$bad" -ge 3 ]; then DL_SIGNAL="device unreachable 3 reads in a row (busy or rebooting)"; return 0; fi
+    up=$(slzb_uptime_min)
+    if isnum "$up" && isnum "$pre_up" && [ "$up" -lt "$pre_up" ]; then DL_SIGNAL="uptime reset ($pre_up -> $up min)"; return 0; fi
+    if [ -n "${SLZB_LOG_FILE:-}" ] && tail -n +"$((from + 1))" "$SLZB_LOG_FILE" 2>/dev/null \
+         | grep -v 'SocketServer |' | grep -Eiq "$OTA_LOG_RE"; then DL_SIGNAL="OTA line in the device log"; return 0; fi
+  done
+  DL_SIGNAL=""; return 1
+}
 
 loki_up() {   # (re)start the Loki port-forward until /ready answers; return 1 if it never does
   curl -s -m3 "localhost:${LOKI_PORT}/ready" 2>/dev/null | grep -q ready && return 0
@@ -117,16 +208,24 @@ ota_post() {
   log "OTA reply: HTTP ${OTA_CODE:-none} body: '${body}'"
   [ "$OTA_CODE" = 200 ]
 }
-flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused
+flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused,
+           # 4 accepted but no sign of a download within DL_START_S (only when CHECK_DL=1, the update step)
   log "OTA -> $2"
+  local pre_up from; pre_up=$(slzb_uptime_min)
+  [ -n "${SLZB_LOG_FILE:-}" ] && slzb_log_snap >/dev/null   # bring the capture level, then fix the start point
+  from=$( [ -n "${SLZB_LOG_FILE:-}" ] && wc -l < "$SLZB_LOG_FILE" 2>/dev/null | tr -d ' ' ); from=${from:-0}
   ota_post "$1" || return $EXIT_OTA_REFUSED
+  if [ "${CHECK_DL:-0}" = 1 ]; then
+    if download_started "$pre_up" "$from"; then log "download started: $DL_SIGNAL"
+    else log "no sign of a download within ${DL_START_S}s after the POST"; return $EXIT_NO_DOWNLOAD; fi
+  fi
   wait_version "$2"
 }
 wait_version() {  # wait_version <version>: read-only espRev poll, up to ~10 min; sets LAST_ESP (last read)
-  sleep 60
-  for _ in $(seq 1 54); do
+  sleep "$WAIT_FIRST_S"
+  for _ in $(seq 1 "$WAIT_TRIES"); do
     LAST_ESP=$(slzb_param espRev)
-    [ "$LAST_ESP" = "$1" ] && return 0; sleep 10
+    [ "$LAST_ESP" = "$1" ] && return 0; sleep "$WAIT_STEP_S"
   done
   return 1
 }
@@ -164,9 +263,27 @@ rollback() {  # C4: read the running version first; only a device that really ru
 # reflash, no Z2M restart; the EXIT trap restores the watchdog. HTTP 000 = no reply (Argus C6/C7): the
 # device MAY have started, so poll espRev read-only for the same 10 min and decide on what it runs.
 update_step() {
-  flash "$URL_NEW" "$OS_NEW"; local rc=$?
+  CHECK_DL=1 flash "$URL_NEW" "$OS_NEW"; local rc=$?
   case "$rc" in
     0) return 0 ;;
+    "$EXIT_NO_DOWNLOAD")
+       # The SLZB answered 200 but nothing shows it started (chg-2026-12-21-920: no connection, no reboot).
+       # Do NOT restart Z2M and do NOT reflash; read the state once for the log; the EXIT trap restores the watchdog.
+       # A flash may still be running: watch espRev read-only for NO_DL_WATCH_TRIES x NO_DL_WATCH_STEP_S; the log
+       # copy and the watchdog mode stay as they are until the EXIT trap. The device must not lose power meanwhile.
+       log "no sign of a download; a flash may STILL be running: do not power the SLZB off. Watching espRev read-only (${NO_DL_WATCH_TRIES}x${NO_DL_WATCH_STEP_S}s), log copy and watchdog mode stay"
+       LAST_ESP=""
+       for _ in $(seq 1 "$NO_DL_WATCH_TRIES"); do
+         LAST_ESP=$(slzb_param espRev)
+         if [ "$LAST_ESP" = "$OS_NEW" ]; then
+           log "SLZB-OS is now $OS_NEW after all (late start): continuing the normal path"
+           ops executed "{\"step\":\"ota_reply\",\"status\":\"late_start\",\"os\":\"$OS_NEW\"}"
+           return 0
+         fi
+         sleep "$NO_DL_WATCH_STEP_S"
+       done
+       ops executed "{\"step\":\"ota_reply\",\"status\":\"no_download\",\"http\":\"${OTA_CODE}\",\"os\":\"${LAST_ESP:-unreadable}\",\"rollback\":\"none, Z2M not restarted\",\"note\":\"a flash may still be running after the watch; do not power the SLZB off\"}"
+       stop $EXIT_NO_DOWNLOAD "SLZB answered HTTP $OTA_CODE but showed no sign of a download within ${DL_START_S}s (SLZB-OS '${LAST_ESP:-unreadable}' after the ${NO_DL_WATCH_TRIES}x${NO_DL_WATCH_STEP_S}s watch; a late flash cannot be excluded, do not power the SLZB off): Z2M NOT restarted, no reflash, no rollback; check by hand with the owner" ;;
     "$EXIT_OTA_REFUSED")
        if [ "${OTA_CODE:-000}" = 000 ]; then
          ops executed "{\"step\":\"ota_reply\",\"status\":\"unknown\",\"http\":\"000\",\"why\":\"no HTTP reply; the device may have started\",\"next\":\"poll espRev 10 min\"}"
@@ -187,15 +304,40 @@ update_step() {
     *) rollback "SLZB not back on $OS_NEW within 10 min" ;;
   esac
 }
+# restart_step: the restart phase. GET /api2?action=4&cmd=3 (CMD_ESP_RES, pysmlight reboot()); the reply must be
+# "ok". Then wait until the SLZB answers again (REBOOT_TRIES x REBOOT_STEP_S) AND its uptime is below
+# REBOOT_MAX_UPTIME_MIN (it really rebooted). Returns 0 ok; EXIT_OTA_REFUSED (3) command refused, nothing changed;
+# EXIT_RESTART_FAILED (5) it answered again but did not reboot; 1 never came back (state unknown).
+# Never restarts Z2M itself (the caller does that only after a confirmed reboot).
+restart_step() {
+  local rep up i
+  RS_UP_BEFORE=$(slzb_uptime_min)
+  rep=$(curl -s -m10 "$SLZB/api2?action=4&cmd=3" 2>/dev/null)
+  log "SLZB restart command reply: '$(printf '%s' "$rep" | tr -cd '[:print:]' | cut -c1-60)' (uptime before: ${RS_UP_BEFORE:-?} min)"
+  [ "$rep" = ok ] || return $EXIT_OTA_REFUSED
+  sleep "$REBOOT_STEP_S"
+  for i in $(seq 1 "$REBOOT_TRIES"); do
+    if [ -n "$(slzb_param espRev)" ]; then
+      up=$(slzb_uptime_min)
+      if isnum "$up" && isnum "$RS_UP_BEFORE" && [ "$up" -lt "$REBOOT_MAX_UPTIME_MIN" ] && [ "$up" -lt "$RS_UP_BEFORE" ]; then log "SLZB rebooted: uptime now $up min"; return 0; fi
+      if isnum "$up" && [ "$i" -ge 6 ]; then log "SLZB answers but uptime is $up min: it did not reboot"; return $EXIT_RESTART_FAILED; fi
+    fi
+    sleep "$REBOOT_STEP_S"
+  done
+  return 1
+}
 # parse_args "$@": sets MODE CHG WINDOW OWNER_HOME; prints usage and returns 2 on any error.
 parse_args() {
-  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0
+  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0; PHASE=update
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) [ -z "$MODE" ] || { echo "$USAGE"; return 2; }; MODE=--dry-run; shift ;;
       --go)      [ -z "$MODE" ] && [ $# -ge 2 ] || { echo "$USAGE"; return 2; }; MODE=--go; CHG="$2"; shift 2 ;;
       --window)  [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
                  case "$2" in day|night) WINDOW="$2" ;; *) echo "--window must be day or night"; echo "$USAGE"; return 2 ;; esac
+                 shift 2 ;;
+      --phase)   [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
+                 case "$2" in update|restart) PHASE="$2" ;; *) echo "--phase must be update or restart"; echo "$USAGE"; return 2 ;; esac
                  shift 2 ;;
       --confirm-owner-home) OWNER_HOME=1; shift ;;
       *) echo "unknown option $1"; echo "$USAGE"; return 2 ;;
@@ -208,6 +350,8 @@ parse_args() {
   return 0
 }
 cleanup() {
+  slzb_log_stop 2>/dev/null
+  [ -n "${FWDIR:-}" ] && rm -rf "$FWDIR"
   if [ "$WD_SET" = 1 ]; then
     kubectl -n observability patch cm aiops-mode --type merge \
       -p "{\"data\":{\"runbook.z2m_watchdog\":\"${OLD_WD}\"}}" >/dev/null 2>&1 \
@@ -262,10 +406,13 @@ ZB_AUTO=$(curl -s -m10 -o /dev/null -D - "$SLZB/api2?action=0&page=7" | tr -d '\
 log "radio auto-update enabled: ${ZB_AUTO:-unreadable}"
 [ "$ZB_AUTO" = "false" ] || die "SLZB 'Zigbee automatic update' is '${ZB_AUTO:-unreadable}', must be false (switch it off in the UI first)"
 # C1: both firmware files downloaded and compared against the pinned size + SHA-256, BEFORE any backup or write.
-FWDIR=$(mktemp -d "${TMPDIR:-/tmp}/wq422-fw.XXXXXX")
-fw_check "$URL_NEW" "$SHA_NEW" "$SIZE_NEW" "$FWDIR" || die "firmware $OS_NEW does not match the pinned hash/size"
-fw_check "$URL_OLD" "$SHA_OLD" "$SIZE_OLD" "$FWDIR" || die "firmware $OS_OLD does not match the pinned hash/size"
-log "firmware pinned: $OS_NEW + $OS_OLD size and SHA-256 match ($FWDIR)"
+log "phase: $PHASE; SLZB uptime $(slzb_uptime_min) min"
+if [ "$PHASE" = update ]; then
+  FWDIR=$(mktemp -d "${TMPDIR:-/tmp}/wq422-fw.XXXXXX")
+  fw_check "$URL_NEW" "$SHA_NEW" "$SIZE_NEW" "$FWDIR" || die "firmware $OS_NEW does not match the pinned hash/size"
+  fw_check "$URL_OLD" "$SHA_OLD" "$SIZE_OLD" "$FWDIR" || die "firmware $OS_OLD does not match the pinned hash/size"
+  log "firmware pinned: $OS_NEW + $OS_OLD size and SHA-256 match ($FWDIR)"
+fi
 PROBE=$(kubectl get --raw "/api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/query?query=min_over_time(probe_success%7Btarget_friendly%3D%22slzb-06%22%7D%5B15m%5D)" 2>/dev/null \
         | jq -r '.data.result[0].value[1] // "?"')
 [ "$PROBE" = "1" ] || die "blackbox probe slzb-06 not green for 15 min ($PROBE)"
@@ -273,7 +420,7 @@ B_LINES=$(dev_lines $CANARY_MIN); B_DEV=$(dev_count $CANARY_MIN)
 log "baseline: device lines ${CANARY_MIN}m=${B_LINES:-unreadable}, reporting devices ${CANARY_MIN}m=${B_DEV:-unreadable}"
 baseline_ok || die "baseline not usable: radio silent or Loki unreadable; fix first, do not update"
 if [ "$MODE" = "--dry-run" ]; then log "RESULT dry-run GREEN (no writes)"; exit 0; fi
-ops executed "{\"step\":\"preflight\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"firmware_pinned\":true,\"window\":\"$WINDOW\",\"owner_home_confirmed\":$OWNER_HOME,\"baseline_lines_30m\":$B_LINES,\"baseline_devices_30m\":$B_DEV}"
+ops executed "{\"step\":\"preflight\",\"phase\":\"$PHASE\",\"os\":\"$ESP\",\"radio\":\"$ZB\",\"probe\":1,\"firmware_pinned\":true,\"window\":\"$WINDOW\",\"owner_home_confirmed\":$OWNER_HOME,\"baseline_lines_30m\":$B_LINES,\"baseline_devices_30m\":$B_DEV}"
 
 # ---------------------------------------------------------------- 1. backups
 install -d -m 700 "$PRIV"
@@ -302,6 +449,37 @@ kubectl -n observability patch cm aiops-mode --type merge -p '{"data":{"runbook.
 WD_SET=1
 [ "$(kubectl -n observability get cm aiops-mode -o jsonpath='{.data.runbook\.z2m_watchdog}')" = alleen-melden ] || die "watchdog readback"
 ops executed "{\"step\":\"watchdog\",\"runbook.z2m_watchdog\":\"alleen-melden\",\"restore_to\":\"$OLD_WD\"}"
+
+# ---------------------------------------------------------------- 2b. device log capture (every LOG_POLL_S s until the end)
+slzb_log_start
+log "SLZB log capture to $SLZB_LOG_FILE every ${LOG_POLL_S}s"
+
+# ---------------------------------------------------------------- 3a. restart phase: SLZB restart + Z2M restart + canary
+if [ "$PHASE" = restart ]; then
+  ops executed "{\"step\":\"slzb_restart\",\"os\":\"$ESP\"}"
+  restart_step; rc=$?
+  case "$rc" in
+    0) ;;
+    "$EXIT_OTA_REFUSED") ops executed "{\"step\":\"slzb_restart\",\"status\":\"refused\",\"rollback\":\"none needed, nothing changed\"}"
+                         stop $EXIT_OTA_REFUSED "SLZB did not accept the restart command: nothing changed, Z2M untouched" ;;
+    "$EXIT_RESTART_FAILED") ops executed "{\"step\":\"slzb_restart\",\"status\":\"no_reboot\",\"rollback\":\"none, Z2M not restarted\"}"
+                         stop $EXIT_RESTART_FAILED "SLZB accepted the restart but did not reboot: Z2M NOT restarted; check by hand with the owner" ;;
+    *) ops executed "{\"step\":\"slzb_restart\",\"status\":\"unknown\",\"why\":\"SLZB not back within the wait\"}"
+       die "SLZB did not come back after the restart within the wait: state unknown, Z2M NOT restarted; check by hand with the owner" ;;
+  esac
+  [ "$(radio_after_flash)" = SAME ] || die "radio firmware unreadable or changed after the SLZB restart: state unknown, check by hand with the owner"
+  z2m_restart || die "Z2M rollout after the SLZB restart failed: check by hand"
+  ops executed "{\"step\":\"z2m_restart\",\"os\":\"$ESP\"}"
+  canary
+  case "$VERDICT" in
+    GREEN) ops validated "{\"status\":\"pass\",\"phase\":\"restart\",\"os\":\"$ESP\",\"radio\":\"$ZB_FW\",\"canary\":{\"lines_30m\":$C_LINES,\"baseline_lines_30m\":$B_LINES,\"devices\":$C_DEV,\"baseline_devices\":$B_DEV,\"invalid_param\":0}}"
+           log "RESULT GREEN: SLZB restarted, Z2M healthy (no OS change); watchdog mode restored by the trap"; exit 0 ;;
+    RED)   ops rolled_back "{\"why\":\"canary RED after the SLZB restart\",\"rollback\":\"none possible (no OS change)\"}"
+           die "canary RED after the SLZB restart (lines $C_LINES/$B_LINES, devices $C_DEV/$B_DEV, invalid $C_INV, radio $C_ZB): check by hand with the owner" ;;
+    *)     ops executed "{\"step\":\"canary\",\"status\":\"unknown\",\"why\":\"canary unreadable\"}"
+           die "canary UNREADABLE: state unknown; check by hand with the owner" ;;
+  esac
+fi
 
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
 ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
