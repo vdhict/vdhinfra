@@ -1,13 +1,13 @@
 ---
 # Restic canary (tsk-2026-12-20-121): restic repo in a bucket on a FRESH datadir.
-# Job restic-seed2 (MinIO 2024-09-09): init, backup x2, check --read-data, restore, sha256 compare,
-# then a third (marker) snapshot, then MinIO stops. Job restic-silo2 (Silo 2026-12-16) opens the same
+# Job restic-seed3 (MinIO 2024-09-09): init, backup x2, check --read-data, restore, sha256 compare,
+# then a third (marker) snapshot, then MinIO stops. Job restic-silo3 (Silo 2026-12-16) opens the same
 # datadir: check --read-data, restore of the old snapshots, sha256 compare, new backup, check again.
-# Throwaway credentials protect nothing. Read: kubectl -n minio-canary logs job/restic-silo2 -c restic
+# Throwaway credentials protect nothing. Read: kubectl -n minio-canary logs job/restic-silo3 -c restic
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: restic-canary-data2
+  name: restic-canary-data3
   namespace: minio-canary
 spec:
   accessModes: [ReadWriteMany]
@@ -29,8 +29,7 @@ data:
     set -u
     R() { echo "RESTIC-RESULT $*"; }
     until wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live; do sleep 2; done
-    restic init >/tmp/init.log 2>&1
-    restic cat config >/dev/null 2>&1
+    until restic init >/tmp/init.log 2>&1; do sleep 3; done
     R "init=ok"
     mkdir -p /tmp/src/a /tmp/src/b
     head -c 8388608 /dev/urandom > /tmp/src/a/big.bin
@@ -79,7 +78,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: restic-seed2
+  name: restic-seed3
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -88,7 +87,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: restic-seed2
+        app.kubernetes.io/name: restic-seed3
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -101,7 +100,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: restic-canary-data2}
+          persistentVolumeClaim: {claimName: restic-canary-data3}
         - name: scripts
           configMap: {name: restic-canary-scripts, defaultMode: 0555}
         - name: tmp-server
@@ -169,7 +168,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: restic-silo2
+  name: restic-silo3
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -178,7 +177,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: restic-silo2
+        app.kubernetes.io/name: restic-silo3
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -191,7 +190,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: restic-canary-data2}
+          persistentVolumeClaim: {claimName: restic-canary-data3}
         - name: scripts
           configMap: {name: restic-canary-scripts, defaultMode: 0555}
         - name: tmp-server
