@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./networkpolicy.yaml
+  - ./deployment.yaml
+configMapGenerator:
+  - name: hubble-baseline-script
+    files:
+      - files/hubble-baseline.sh
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled # the script uses shell and jq text, see tsk-2026-12-21-104

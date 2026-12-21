@@ -81,6 +81,46 @@ class C3OldScope(unittest.TestCase):
         self.assertNotIn(":automergeBranch", c)
 
 
+class HaTwinPromotion(unittest.TestCase):
+    """tsk-2026-12-19-109 step 7: the HA image is tracked on the twin only; live is promoted by hack/ha-twin/promote.sh."""
+
+    LIVE = "kubernetes/main/apps/home-automation/home-assistant/**"
+    TWIN = "kubernetes/main/apps/ha-twin/ha-twin/**"
+    IMG = '"ghcr.io/home-operations/home-assistant"'
+
+    def setUp(self):
+        self.c = code(RC.read_text())
+        self.r = rules(self.c)
+
+    def _rule(self, path):
+        hits = [i for i, b in enumerate(self.r) if path in b and self.IMG in b]
+        self.assertEqual(len(hits), 1, path)
+        return hits[0]
+
+    def test_twin_path_is_not_ignored(self):
+        ign = re.search(r"ignorePaths: \[([^\]]*)\]", self.c).group(1)
+        self.assertNotIn("ha-twin", ign)
+
+    def test_live_occurrence_disabled_and_twin_not(self):
+        self.assertIn("enabled: false", self.r[self._rule(self.LIVE)])
+        self.assertNotIn("enabled: false", self.r[self._rule(self.TWIN)])
+
+    def test_twin_rule_waits_two_days_and_never_automerges(self):
+        b = self.r[self._rule(self.TWIN)]
+        self.assertIn('minimumReleaseAge: "2 days"', b)
+        self.assertIn("automerge: false", b)
+        self.assertNotIn("automerge: true", self.r[self._rule(self.LIVE)])
+
+    def test_both_rules_after_the_home_automation_automerge_rules(self):
+        last_auto = max(i for i, b in enumerate(self.r) if "automerge: true" in b)
+        self.assertGreater(self._rule(self.LIVE), last_auto)
+        self.assertGreater(self._rule(self.TWIN), last_auto)
+
+    def test_live_helmrelease_image_is_pinned_with_digest(self):
+        hr = (REPO_ROOT / "kubernetes/main/apps/home-automation/home-assistant/app/helmrelease.yaml").read_text()
+        self.assertRegex(hr, r"tag: 20\d\d\.\d+\.\d+@sha256:[0-9a-f]{64}")
+
+
 class PassKeyPointPaths(unittest.TestCase):
     """chg-2026-12-15-015: third-party images under the Passkey Point paths never automerge."""
 

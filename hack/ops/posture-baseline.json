@@ -1,6 +1,6 @@
 {
  "about": "wq-341 known-finding baseline for the argus-posture-scan. A gitleaks finding whose finding_id (sha256('gitleaks|key|<rule>|<repo-relative file>|<line>|<span>')[:12]; span = sha256 of the flagged lines line..end_line, first 16 hex) is listed here opens no incident; it still appears in the scan record and the pod log. Only reviewed false positives / historic evidence; never a secret value. A moved line or changed content on the line gets a new id and opens an incident again (fail-safe). Other checks: ops/accepted_risks.yaml.",
- "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids); 2026-12-20 heph (chg-2026-12-20-058, tsk-2026-12-20-802): 4 entries, masked-line review, values not printed",
+ "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids); 2026-12-20 heph (chg-2026-12-20-058, tsk-2026-12-20-802): 4 entries, masked-line review, values not printed; 2026-12-21 argus (tsk-2026-12-21-106): 2 deploy-keys.json entries moved with their line, canary key added, masked-line review, values not printed",
  "findings": [
   {
    "finding_id": "f603b320436d",
@@ -443,24 +443,34 @@
    "reason": "canary fixture value in a sanitizer unit test (fake key the test asserts is removed), not a credential"
   },
   {
-   "finding_id": "c1b24c198945",
+   "finding_id": "f8e11964ae0c",
    "check": "gitleaks",
    "rule": "generic-api-key",
    "file": "hack/ops/forge-push/deploy-keys.json",
-   "line": 211,
-   "end_line": 211,
+   "line": 203,
+   "end_line": 203,
    "span": "90569e00731db827",
    "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
   },
   {
-   "finding_id": "e7d2c90d15a6",
+   "finding_id": "29c6840e37bd",
    "check": "gitleaks",
    "rule": "generic-api-key",
    "file": "hack/ops/forge-push/deploy-keys.json",
-   "line": 226,
-   "end_line": 226,
+   "line": 218,
+   "end_line": 218,
    "span": "fc36b73257e0c25e",
    "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
+  },
+  {
+   "finding_id": "bc9ad681ec00",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "kubernetes/main/apps/minio-canary/canary/canary.yaml",
+   "line": 19,
+   "end_line": 19,
+   "span": "723cf16dcae3b83a",
+   "reason": "throwaway KMS key of the synthetic minio-canary namespace, protects no data; remove this entry with the canary"
   }
  ]
 }

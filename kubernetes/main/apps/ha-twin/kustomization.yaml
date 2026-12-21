@@ -21,3 +21,4 @@ resources:
   - ./mosquitto/install.yaml
   - ./ha-twin/install.yaml
   - ./export/install.yaml
+  - ./reseed/install.yaml

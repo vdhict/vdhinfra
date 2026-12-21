@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-# pka:summary=Every 5 min: find 30B+ loads on the household Ollama :11434 (its log since the last run + /api/ps), unload what is still loaded (keep_alive 0), one silent team alert
+# pka:summary=Every 60 s: find 30B+ loads on the household Ollama :11434 (its log since the last run + /api/ps), unload what is still loaded (keep_alive 0), one silent team alert
 # tsk-2026-11-22-121 (Larry 093452): all 35B work runs on local-bench :11435; :11434 keeps only smaller models.
 # wq-441 (2026-12-17): the 5-min /api/ps poll alone was blind to short loads (13 household-chat loads of ~60 s each on
 # 16-12 19:23-19:58 all read "ok none"), so the household Ollama log is now scanned from a stored byte offset too.

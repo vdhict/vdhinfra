@@ -53,10 +53,19 @@ Exit codes: 0 all pass, 1 any deviation, 3 refused (quiet hours), 2 bad endpoint
 - Push: on any deviation, `~/pka-alert/bin/pka-alert --info pqc-probe ...` (low priority, no sound). Skipped if the tool is absent.
   `--no-push` suppresses it. The change-log line is the launchd wrapper's job.
 
+## Tailnet check (`--tailnet`)
+
+Reads the local tailscaled counters with `tailscale debug metrics` and adds one row `tailnet-wireguard` (kind `tailnet`,
+expect `hybrid`): the sum of `wireguard_handshake_hybrid_{initiator,responder}_completed` against the classic
+`wireguard_handshake_{initiator,responder}_completed`. Any classic handshake counted: `classic` (FAIL). Hybrid only: PASS.
+A stopped tailscaled, a missing counter, a missing binary or no handshake counted yet is `not measurable` (ERROR, a
+deviation), never a pass. The counters count since tailscaled started, so a classic count stays until a restart. The
+launchd job does not pass the flag yet.
+
 ## Options
 
 `--endpoints FILE`, `--dry-run` (no card, no push, no state change; evidence only if `--evidence-dir` is given), `--force`,
-`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`.
+`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`, `--tailnet`.
 
 ## Run
 
@@ -68,3 +77,7 @@ Load the job (Argus review first, AGR-109): copy the plist to `~/Library/LaunchA
 ## Deployment (Mini)
 
 The repo is the source. deploy-to-mini.sh (run on the Mini) copies pqc_probe.py and endpoints.tsv to ~/pka-pqc-probe, runs the tests, and loads the LaunchAgent (Mondays 10:00). Evidence goes to ~/.local/state/pqc-probe/evidence (not into the repo), cards via the alert-cards endpoint, state in ~/.local/state/pqc-probe/state.json. Log: ~/Library/Logs/pka-pqc-probe.log.
+
+## Cluster-inside companion
+
+The probe sees the LAN edge only. Inside the cluster (Cilium IPsec, Ceph msgr2, Envoy to hostNetwork backends) use hack/ops/pqc-residual-check.sh (read-only, tests in hack/ops/test-pqc-residual-check.sh). Not scheduled yet. See docs/design/pqc-residual-gaps-20261221.md.

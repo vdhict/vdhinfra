@@ -1,0 +1,5 @@
+name: geheugen
+version: 0.1.0
+description: "Memory for the family chat, in code. When a message asks to remember, forget, correct or recall something (onthoud, vergeet, corrigeer, weet je nog, and natural variants), the plugin calls Hermes' own memory store itself before the answer and hands the true outcome to the model. Honesty guard: an answer that claims 'opgeslagen/onthouden/vergeten' while no memory write succeeded in that turn is corrected. Content is never logged."
+author: myPKA (Mack)
+kind: standalone

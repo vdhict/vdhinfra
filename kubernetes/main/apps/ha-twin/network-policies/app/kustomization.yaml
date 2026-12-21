@@ -19,3 +19,4 @@ resources:
   - ./ha-twin.yaml
   - ./ha-twin-export.yaml
   - ./ha-twin-seed-fetch.yaml
+  - ./ha-twin-reseed.yaml

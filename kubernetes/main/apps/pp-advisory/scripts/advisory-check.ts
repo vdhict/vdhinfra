@@ -111,6 +111,9 @@ export function appendLedger(path: string, entries: Ledger) {
   appendFileSync(path, lines, { flag: 'a' });
 }
 
+/** An SBOM in sbom/ is a plain *.cdx.json; macOS AppleDouble (._*) and other stray files are not SBOMs. */
+export function isSbomFile(name: string): boolean { return name.endsWith('.cdx.json') && !name.startsWith('.'); }
+
 /** null when the SBOM is a CycloneDX document with components; otherwise why a scan of it proves nothing. */
 export function sbomProblem(name: string, text: string): string | null {
   let d: any;
@@ -186,7 +189,7 @@ async function check(dir: string) {
   if (up.status !== 0) throw new Error(`grype db update: ${(up.stderr || '').slice(-400)}`);
   const st = spawnSync(grype, ['db', 'status', '-o', 'json'], { encoding: 'utf8', env });
   const db = JSON.parse(st.stdout || '{}');
-  const sboms = readdirSync(join(dir, 'sbom')).filter((f) => f.endsWith('.cdx.json')).sort();
+  const sboms = readdirSync(join(dir, 'sbom')).filter(isSbomFile).sort();
   if (!sboms.length) throw new Error('no SBOMs in sbom/');
   for (const f of sboms) { const p = sbomProblem(f, readFileSync(join(dir, 'sbom', f), 'utf8')); if (p) throw new Error(`SBOM ${p}; a scan of it would prove nothing`); }
   const findings: Finding[] = [];

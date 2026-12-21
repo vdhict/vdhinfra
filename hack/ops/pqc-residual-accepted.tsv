@@ -1,0 +1,5 @@
+# Accepted PQC residuals: Envoy backends on hostNetwork pods (plain HTTP, outside pod-to-pod IPsec). Column 1 = namespace/service.
+# Measured plaintext on the LAN 2026-12-21 when an Envoy replica runs on another node. Decision: docs/design/pqc-residual-gaps-20261221.md
+home-automation/home-assistant	hostNetwork pod, plain HTTP 8123
+home-automation/esphome	hostNetwork pod, plain HTTP 6052
+home-automation/music-assistant	hostNetwork pod, plain HTTP 8095

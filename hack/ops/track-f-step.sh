@@ -255,6 +255,9 @@ slot_class() {  # day|night for this step
 
 check_window() {
   local cls h today why=""; cls="$(slot_class)"; h="$(local_hour)"; today="$(TZ=Europe/Amsterdam date +%Y%m%d)"
+  # TRACKF_DAY_APPROVED="<who, when>": Sander approved this night-class step in daytime (AGR-082, user impact asked);
+  # it then runs under the day window (07:00-19:59). The freeze still applies.
+  if [ "$cls" = night ] && [ -n "${TRACKF_DAY_APPROVED:-}" ]; then info "window: night class run by day, approved: $TRACKF_DAY_APPROVED"; cls=day; fi
   local ok=1
   if [ "$today" -ge $FREEZE_FROM ] && [ "$today" -le $FREEZE_TO ]; then ok=0; why="holiday freeze $FREEZE_FROM-$FREEZE_TO"; fi
   if [ $ok = 1 ] && [ "$cls" = night ] && { [ "$h" -lt 1 ] || [ "$h" -gt 4 ]; }; then ok=0; why="night step, start must be 01:00-04:59 (now $h h)"; fi

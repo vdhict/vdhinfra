@@ -52,11 +52,13 @@ spec:
             fsGroup: 10001
             seccompProfile: { type: RuntimeDefault }
           initContainers:
-            # Seeds the wire volume once (config and SBOMs of release a184498); never touches state/ and never overwrites
-            # an existing config. After a new release: update seed.tgz (node scripts/release/advisory-check.ts --make-config).
+            # Seeds the wire volume when seed.tgz differs from the one unpacked last (its sha256 is kept on the volume):
+            # config and sbom/ are replaced, state/ (the 72 h clock) is never touched. The sum is written last, so a crash
+            # halfway unpacks again. After a new release: update seed.tgz (node scripts/release/advisory-check.ts
+            # --make-config; on a Mac pack it with COPYFILE_DISABLE=1).
             - name: seed
               image: docker.io/library/node@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
-              command: ["sh", "-c", "test -f /wire/advisory-config.json || tar xzf /seed/seed.tgz -C /wire"]
+              command: ["sh", "-c", "sha256sum -c /wire/.seed.sha256 >/dev/null 2>&1 || { rm -rf /wire/sbom /wire/advisory-config.json && tar xzf /seed/seed.tgz -C /wire && sha256sum /seed/seed.tgz > /wire/.seed.sha256; }"]
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { cpu: 200m, memory: 128Mi }

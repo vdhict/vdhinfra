@@ -40,6 +40,33 @@ while IFS= read -r f; do
   esac
 done <<<"$files"
 
+# tsk-2026-12-20-509 (AGR-044, 2026-12-21: "vangnet mag uit"): a bundle that brings the safety net back fails the build. Any
+# delivery (v0.23.6 line, older lines) goes through hack/family-ai/vangnet-uit-bundle.sh or is refused here: plugin gezin
+# enabled, webeerlijk enabled without "filter": false or without the register guard, or a SOUL naming the gezin tools.
+# VANGNET_AAN=1 builds one on purpose (Sander's decision to put it back).
+if [ "${VANGNET_AAN:-0}" != 1 ]; then
+python3 -I - "$P" <<'GUARDPY' || die "vangnet is back on in profiel-$N: run hack/family-ai/vangnet-uit-bundle.sh on it (VANGNET_AAN=1 only to build it on purpose)"
+import json, os, re, sys
+d = sys.argv[1]; bad = []
+cfg = open(os.path.join(d, "config.yaml"), encoding="utf-8").read().split("\n")
+if any(l.strip() == '- "gezin"' for l in cfg):
+    bad.append("gezin plugin or toolset enabled")
+if any(l.strip() == '- "webeerlijk"' for l in cfg):
+    try:
+        ok = json.load(open(os.path.join(d, "plugins/webeerlijk/instellingen.json"), encoding="utf-8")).get("filter") is False
+    except (OSError, ValueError):
+        ok = False
+    guard = '_instellingen().get("filter") is not False' in open(os.path.join(d, "plugins/webeerlijk/__init__.py"), encoding="utf-8").read()
+    if not (ok and guard):
+        bad.append("webeerlijk answer filter on (instellingen filter false: %s, register guard: %s)" % (ok, guard))
+soul = os.path.join(d, "SOUL.md")
+if os.path.exists(soul) and re.search(r"gedragslog|knop vergeet|veiligheidssignaal", open(soul, encoding="utf-8").read()):
+    bad.append("SOUL.md names a gezin tool")
+if bad:
+    print("; ".join(bad))
+sys.exit(1 if bad else 0)
+GUARDPY
+fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # chg-2026-11-13-004 (Argus C1) + chg-2026-10-20-010 (Argus N3): a live profile's bundle never changes silently.
 # Compared with the LIVE bundle (decrypted from Git), every file that is new, removed or different - config.yaml,

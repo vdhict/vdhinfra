@@ -580,7 +580,7 @@ spec:
             fsGroup: 1000
           containers:
             - name: argus
-              image: ghcr.io/vdhict/cluster-health:sha-de00b79
+              image: ghcr.io/vdhict/cluster-health:sha-061825e@sha256:ccd6f58fd7037b7464ad8e5149adde23268364eed70265178d00221dfe13d0b4
               imagePullPolicy: IfNotPresent
               command: ["python3", "/scripts/ops_security_scan.py"]
               env:

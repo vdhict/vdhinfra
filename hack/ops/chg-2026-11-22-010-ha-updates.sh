@@ -382,11 +382,17 @@ state_json() { api "$HA_BASE/api/states/$1"; }
 st()   { state_json "$1" | jq -r .state; }
 attr() { state_json "$1" | jq -r --arg a "$2" '.attributes[$a] // "null" | tostring'; }
 ha_started() { st sensor.uptime; }
+# The HA line a batch was reviewed for. The code batches (b1 and up) stay pinned to HA_TARGET; b4 only installs Shelly/Sonos
+# device firmware through update.install and does not depend on the HA line, so it also runs on 2026.12.x
+# (night 21-12 stopped here after the core update of 12-12).
+ha_line_ok() { # ha_line_ok <batch> <ha version>
+  case "$2" in "$HA_TARGET".*) return 0 ;; 2026.12.*) [ "$1" = b4 ] ;; *) return 1 ;; esac
+}
 ha_preflight() {
   local cfg ver state
   cfg="$(api "$HA_BASE/api/config")"; ver="$(jq -r .version <<<"$cfg")"; state="$(jq -r .state <<<"$cfg")"
   log "HA version $ver state $state"
-  case "$ver" in "$HA_TARGET".*) ;; *) die "HA is $ver, expected $HA_TARGET.x" ;; esac
+  ha_line_ok "$BATCH" "$ver" || die "HA is $ver, not a line batch $BATCH was reviewed for ($HA_TARGET.x)"
   [ "$state" = RUNNING ] || die "HA not RUNNING"
 }
 restart_guard() { # no restart while a backup runs or within 15 min of the next scheduled automatic backup
@@ -1713,6 +1719,21 @@ JSON
   fw_selftest
   if b4_member "${B4_ENTITIES[0]}" && ! b4_member update.bogus_firmware; then st_ok "SKIPSELFTEST member accepted, bogus refused"; else st_bad "SKIPSELFTEST"; fi
   selftest_traps
+  local lb lv lw lg
+  while read -r lb lv lw; do
+    if ha_line_ok "$lb" "$lv"; then lg=yes; else lg=no; fi
+    if [ "$lg" = "$lw" ]; then st_ok "HA line $lb on $lv: $lg"; else st_bad "HA line $lb on $lv: $lg, want $lw"; fi
+  done <<'LINES'
+b4 2026.12.2 yes
+b4 2026.11.3 yes
+b4 2027.1.0 no
+b4 2026.10.4 no
+b4 2026.120.1 no
+b1 2026.11.3 yes
+b1 2026.12.2 no
+b5 2026.12.2 no
+remove 2026.12.2 no
+LINES
   [ "$ST_BAD" = 0 ] || { log "GUARDSELFTEST FAIL: $ST_BAD of $ST_N"; log "RESULT selftest=FAIL"; exit 1; }
   log "GUARDSELFTEST PASS: $ST_N of $ST_N"; log "RESULT selftest=PASS (offline: no token, no kubectl, no network)"
 }

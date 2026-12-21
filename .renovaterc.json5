@@ -66,8 +66,12 @@
   // dropped from the branch while the bare-tag fixture hunk proceeds — silently leaving prod stuck
   // (HA was pinned on 2026.5.4 this way; see docs/research/renovate-ha-digest-skip-2026-06.md).
   // Ignoring the fixture removes the duplicate occupant so prod updates as a clean single occurrence.
+  // Same trap for the Home Assistant digital twin (tsk-2026-12-19-109, design step 7): the twin HelmRelease and the
+  // live one pin the same image. Exactly ONE of them is tracked. The TWIN is (it is not in ignorePaths), the LIVE
+  // occurrence is disabled by the packageRule "Home Assistant image: live ..." below, and live only gets a new version
+  // from hack/ha-twin/promote.sh after the twin passed. Keep these two in step (test_renovate_policy.py checks it).
   // The fixture images are intentionally frozen at known versions for reproducible restore drills.
-  ignorePaths: ["**/*.sops.*", "hack/restore-test/**", "kubernetes/main/apps/ha-twin/ha-twin/**"],
+  ignorePaths: ["**/*.sops.*", "hack/restore-test/**"],
   flux: {
     managerFilePatterns: ["/(^|/)kubernetes/.+\\.ya?ml$/"],
   },
@@ -419,6 +423,21 @@
         "/flux-operator/",
         "/flux-instance/",
       ],
+      automerge: false,
+    },
+    {
+      // tsk-2026-12-19-109 step 7 (AGR-126: HA updates go to the twin first, at least 2 days after release).
+      // Both rules sit BEFORE the Argus C1 rule and set no automerge: promotion is manual for the first 2 weeks.
+      description: "Home Assistant image: the LIVE HelmRelease is never bumped by Renovate (promote.sh does it after the twin passed)",
+      matchFileNames: ["kubernetes/main/apps/home-automation/home-assistant/**"],
+      matchPackageNames: ["ghcr.io/home-operations/home-assistant"],
+      enabled: false,
+    },
+    {
+      description: "Home Assistant image on the TWIN: tracked, 2 days after release, no automerge (the twin soaks, then promote.sh)",
+      matchFileNames: ["kubernetes/main/apps/ha-twin/ha-twin/**"],
+      matchPackageNames: ["ghcr.io/home-operations/home-assistant"],
+      minimumReleaseAge: "2 days",
       automerge: false,
     },
     {
