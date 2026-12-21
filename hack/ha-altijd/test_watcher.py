@@ -187,6 +187,29 @@ class LeaseRules(unittest.TestCase):
         self.assertFalse(w.promise_to_main(321, "main/b"), "cannot read now: the last read still counts")
         self.assertTrue(w.promise_to_main(310 + w.rules.lease.wait_s(), "main/b"), "no change for wait_s")
 
+    def test_no_promise_right_after_the_watcher_was_blind(self):
+        """tsk-2026-12-21-122, seed 1000880: after a blind spell the remembered record is old."""
+        from lease import Record
+        rec = lambda beat: replace(OK, lease_rec_read=P.UP, lease_rec=Record("main/a", 3, beat, 90))
+        w = Watcher()
+        w.tick(0, NIGHT, rec(1))
+        blind = replace(OK, router=P.DOWN, nas=P.DOWN, lease_rec_read=P.UNKNOWN)
+        w.tick(500, NIGHT, blind)
+        self.assertFalse(w.promise_to_main(501, "main/b"), "blind: the old record proves nothing")
+        w.tick(510, NIGHT, rec(40))
+        self.assertFalse(w.promise_to_main(511, "main/b"), "first read after the blindness")
+        w.tick(520, NIGHT, rec(40))
+        self.assertFalse(w.promise_to_main(521, "main/b"), "the record changed at 510: it renews")
+        w.tick(520 + w.rules.lease.wait_s(), NIGHT, rec(40))
+        self.assertTrue(w.promise_to_main(521 + w.rules.lease.wait_s(), "main/b"), "unchanged for wait_s")
+
+    def test_nas_down_with_router_up_is_no_blindness(self):
+        from lease import Record
+        w = Watcher()
+        w.tick(0, NIGHT, replace(OK, lease_rec_read=P.UP, lease_rec=Record("main/a", 3, 1, 90)))
+        w.tick(500, NIGHT, replace(OK, nas=P.DOWN, lease_rec_read=P.UNKNOWN))
+        self.assertTrue(w.promise_to_main(501, "main/b"), "AGR-142: main goes on when only the NAS fails")
+
     def test_a_promise_to_main_delays_the_takeover(self):
         w = Watcher()
         w.tick(0, NIGHT, DEAD)

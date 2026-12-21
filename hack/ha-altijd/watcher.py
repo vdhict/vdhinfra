@@ -162,6 +162,12 @@ class Watcher:
     _rec_ok: bool = False
     _rec: Optional[Record] = None
     _rec_at: float = 0.0
+    # Blind: the last tick could not see its own network (router not UP), so it read nothing. The record
+    # it remembers is old and says nothing about the time since. No promise until it read the record
+    # on two ticks in a row after that (README, seed 1000880). A NAS that fails while the router is UP
+    # is not blindness: main goes on (AGR-142).
+    _blind: bool = False
+    _reads: int = 0
     _manual: bool = False
     _told: Dict[str, bool] = field(default_factory=dict)
 
@@ -207,6 +213,8 @@ class Watcher:
         refuse, so a NAS outage does not stop main (AGR-142). Residual risk: README, triple fault.
         """
         rec = self._rec
+        if self._blind and self._reads < 2:
+            return True    # blind a moment ago: the remembered record proves nothing
         if rec is None or not rec.owner.startswith(MAIN) or rec.owner == instance:
             return False
         return 0 <= now - self._rec_at < self.rules.lease.wait_s()
@@ -217,6 +225,14 @@ class Watcher:
         """takeover / give_back: the team asks for it. Skips timers, never the proof."""
         self._slim, self._leased = p.slim, p.lease
         self._rec_ok = p.lease_rec_read is P.UP
+        if self._rec_ok:
+            self._reads += 1
+            if self._reads >= 2:
+                self._blind = False
+        elif p.router is not P.UP:
+            self._blind, self._reads = True, 0
+        else:
+            self._blind, self._reads = False, 0   # the network is fine, the NAS is not: no blindness
         if self._rec_ok and (p.lease_rec != self._rec or now < self._rec_at or self._rec_at == 0.0):
             self._rec, self._rec_at = p.lease_rec, now
         if self._promised_until is None:
