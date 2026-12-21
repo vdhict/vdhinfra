@@ -40,7 +40,9 @@ Preconditions (all must hold, else do not start):
 
 Steps (canary first, one change-log line each):
 1. Record rollback source: `git rev-parse origin/main` and `kubectl -n flux-system get secret sops-age -o json` saved
-   to a mode-600 file outside the repo (never printed). Hash the file, note the first 8 characters.
+   to `$HOME/.local/state/pqc-b3/sops-age.rollback.json`, a fixed directory outside the repo (`mkdir -p` it, `chmod 700`
+   the directory, `chmod 600` the file, `umask 077` while writing; never printed). Hash the file, note the first 8
+   characters. Delete the file (`rm -f`) as soon as the step 5 readback is green; keep it only while the readback runs.
 2. Build the new keyring file with the PQ line only (mode 600, never printed). Check with `grep -c '^AGE-SECRET-KEY-PQ-1'`
    = 1 and `grep -c '^AGE-SECRET-KEY-1'` = 0.
 3. Canary: a one-off Kustomization is **not** needed; the proof is that the PQ-only file decrypts all 29 repo files
@@ -53,8 +55,9 @@ Steps (canary first, one change-log line each):
 Abort when: any Kustomization not Ready after 10 minutes, any `DecryptionFailed`, the local 29 of 29 check fails, or the
 offline copy cannot be read.
 
-Rollback (within the minute): re-apply the saved Secret JSON from step 1 (`kubectl apply --server-side -f <file>`),
-reconcile, readback as in step 5. The X25519 identity stays in `config/age.key` and offline because history needs it.
+Rollback (within the minute): re-apply the saved Secret JSON from step 1 after stripping the server-set fields
+(`jq 'del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)' <file> |
+kubectl apply --server-side -f -`; an apply with those fields fails with a conflict), reconcile, readback as in step 5. The X25519 identity stays in `config/age.key` and offline because history needs it.
 After rollback nothing in git has to change (the files are PQ-only already).
 
 ## 4. Re-creating the B3 two-identity keyring (reference, only if the Secret is ever lost)
