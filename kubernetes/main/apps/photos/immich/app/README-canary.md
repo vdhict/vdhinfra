@@ -1,0 +1,29 @@
+# Immich phase 1: what must be true before `suspend: true` comes off
+
+Everything under `kubernetes/main/apps/photos` is suspended (five Flux
+Kustomizations). Order to unsuspend: `photos-network-policies`, `immich-db`,
+`immich`, last `immich-route`. Unsuspend is its own commit.
+
+1. NAS share `family-photos` exists on VDHNAS with Sander-owned Btrfs snapshots
+   (hourly 48 h, daily 30 d); subfolder `library/` exists. Needs Sander's NAS
+   admin hand (HLD 4.1), or an agreed admin route.
+2. NFS export of `family-photos` limited to the worker node IPs, squash mapped
+   to one dedicated uid, never `*`. Measure the squash result with a test file.
+3. Replace the placeholder uid/gid 1500 in `helmrelease.yaml` with the squash uid.
+4. ClusterSecretStore and the volsync repository secret work for APP
+   `immich-db` (component `components/volsync` secrets); check the ExternalSecret
+   renders.
+5. Confirm label selectors in `network-policies/app` against the real pods
+   (`helm template` or live labels of the CNPG operator and prometheus pods).
+6. Decide ML hardware: CPU (now) or OpenVINO on the iGPU, which jellyfin uses.
+7. First admin account created in-cluster (port-forward) before the route is
+   unsuspended; then Authelia OIDC per person (HLD 4.3) as a follow-up change.
+8. Nightly DB dump CronJob into `family-photos/_immich-db/` (HLD section 8) and
+   an alert for its age; today only the hourly VolSync snapshot of `immich-pg-1`
+   covers the database.
+9. Mechanism for travel uploads (P-D6): WireGuard profile per person on the UDM
+   (Heph, UniFi), no change to envoy-external.
+10. Change line in `ops` (`./ops/ops change new`), canary with rollback:
+    suspend again and delete the namespace PVC by hand if abandoned.
+11. Note on timing: Immich v4.0.0 is a major release (2026-12-18); AGR-126 asks
+    for two days after release, met by 2026-12-20.

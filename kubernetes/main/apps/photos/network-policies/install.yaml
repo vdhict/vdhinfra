@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The photos CNPs land BEFORE any workload (immich-db and immich dependOn this).
+# suspend: true until the canary (see ../immich/app/README-canary.md).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: photos-network-policies
+  namespace: flux-system
+spec:
+  suspend: true
+  targetNamespace: photos
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: photos
+  path: ./kubernetes/main/apps/photos/network-policies/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

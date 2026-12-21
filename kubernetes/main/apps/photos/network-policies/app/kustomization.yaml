@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# photos network policy, INGRESS ONLY (same shape as jellyfin):
+#   default-deny   every pod in the namespace: nothing in
+#   immich         server 2283 from envoy-internal and blackbox-exporter;
+#                  machine-learning 3003 and valkey 6379 from the server only
+#   immich-pg      5432 from the server; 8000 (instance manager) from the CNPG
+#                  operator; 9187 (metrics) from prometheus
+# Egress is not restricted: the server and ML fetch maps and models from the
+# internet. There is no HTTPRoute on envoy-external and no tunnel record.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./default-deny.yaml
+  - ./immich.yaml
+  - ./immich-pg.yaml
