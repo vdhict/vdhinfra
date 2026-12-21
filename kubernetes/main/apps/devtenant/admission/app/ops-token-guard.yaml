@@ -45,7 +45,8 @@ spec:
           'system:serviceaccount:kube-system:job-controller',
           'system:serviceaccount:flux-system:kustomize-controller'
         ])
-    # Presumed, not confirmed (tsk-2026-12-21-139): a finished Job is deleted in the foreground
+    # Confirmed 2026-12-21, 70 stuck Jobs went away within one retry (tsk-2026-12-21-139): a finished Job is deleted
+    # in the foreground
     # (ttlSecondsAfterFinished) and the garbage collector takes the last finalizer off with an UPDATE. Denied, the
     # Job never goes away and the collector retries for ever. It is let through only on an object already being
     # deleted, with an unchanged spec. Its other updates (ownerReferences on a live object) stay denied.
