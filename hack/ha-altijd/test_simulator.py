@@ -137,10 +137,10 @@ class Failures(unittest.TestCase):
         self.assertFalse(w.slim)
         w.run(120)
         self.assertFalse(w.port_open(), "the new pod waits out the lock of the lost pod (B1)")
-        w.run(40)   # the new pod also waits out a possible promise of the lost main (55 s)
+        w.run(40)   # the new pod also waits out a possible promise of the lost main (85 s)
         self.assertFalse(w.port_open())
-        w.run(40)
-        self.assertTrue(w.port_open(), "open about 360 s after the node was lost")
+        w.run(70)
+        self.assertTrue(w.port_open(), "open about 390 s after the node was lost")
         self.assertEqual(w.count(Action.START_SLIM), 0)
 
     def test_node_cut_off_with_main_running_is_no_proof(self):

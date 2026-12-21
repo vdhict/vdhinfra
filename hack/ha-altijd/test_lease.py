@@ -51,7 +51,7 @@ class LeaseTest(unittest.TestCase):
     def test_every_main_activation_waits_out_the_promise_ttl(self):
         r = LeaseRules()
         w = r.takeover_wait_s()
-        self.assertEqual(w, r.stop_after_s + 10)
+        self.assertEqual(w, r.stop_after_s + 40)
         other = Mem(Record("main/a", 3, 5, 90))
         m = Lease("main/b")
         m.observe(0, other)
@@ -154,9 +154,9 @@ class MainGuardTest(unittest.TestCase):
         for ask, runs in ((YES, True), (NO, False)):
             s, g = Mem(), MainGuard()
             self.assertFalse(g.start(0, s, NO), "a fresh start waits out the promise TTL")
-            self.assertTrue(g.start(55, s, NO))
+            self.assertTrue(g.start(85, s, NO))
             s.up = False
-            got = [g.keep(t, s, ask) for t in range(65, 125, 10)]
+            got = [g.keep(t, s, ask) for t in range(95, 155, 10)]
             self.assertEqual(got[-1], runs)
             self.assertTrue(all(got[:3]), "a short NAS outage changes nothing")
 
@@ -209,7 +209,7 @@ class MainGuardTest(unittest.TestCase):
         s.up = True
         self.assertFalse(g.start(10, s, NO), "own record again, the takeover wait of the first start stands")
         self.assertEqual(s.rec.owner, MAIN + "/a", "same instance, same fence: its own record")
-        self.assertTrue(g.start(55, s, NO))
+        self.assertTrue(g.start(85, s, NO))
         self.assertFalse(other.start(10, s, NO), "another instance still waits")
 
 

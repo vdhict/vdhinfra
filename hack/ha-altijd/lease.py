@@ -59,7 +59,7 @@ class LeaseRules:
     stop_after_s: float = 45   # holder without a renewal starts to stop here
     kill_s: float = 20         # from the decision to stop until it really cannot switch any more
     tick_s: float = 10         # how often holder and guard look
-    takeover_margin_s: float = 10   # on top of the longest promise, see takeover_wait_s
+    takeover_margin_s: float = 40   # on top of the longest promise, see takeover_wait_s
     max_drift: float = 0.02    # how much faster or slower a clock may run than real time
 
     def __post_init__(self):
