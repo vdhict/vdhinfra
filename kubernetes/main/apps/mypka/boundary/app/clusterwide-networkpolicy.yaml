@@ -97,8 +97,11 @@ spec:
         # deny. It is still denied to every mypka pod without app.kubernetes.io/name=print3d by the clusterwide policy
         # printer-subnet-egress-deny (kube-system/cilium/policies), and only the tenant CNP print3d-printer-egress allows
         # it (TCP 80 and 7125), on top of the namespace default-deny. Rollback: delete the except line.
+        # print3d vision carve-out (tsk-2026-12-20-983): the Studio 172.16.2.200 is outside this deny. Everything about it
+        # is closed again by mypka-studio-vision-egress below except print3d pods on TCP 443 (caddy, API key required).
+        # Rollback: remove 172.16.2.200/32 here and delete that policy.
         - cidr: 172.16.0.0/12
-          except: [172.16.7.10/32]
+          except: [172.16.7.10/32, 172.16.2.200/32]
         - cidr: 192.168.0.0/16
         - cidr: 100.64.0.0/10
         - cidr: 169.254.0.0/16
@@ -199,3 +202,50 @@ spec:
             - {port: "2223", endPort: 10079, protocol: ANY}
             - {port: "10081", endPort: 10442, protocol: ANY}
             - {port: "10444", endPort: 65535, protocol: ANY}
+---
+# The Studio 172.16.2.200 is carved out of mypka-tenant-egress-boundary for one consumer: the camera "plate empty"
+# check of print3d (local vision model, images never leave the house, AGR-073). This policy takes back everything else.
+# Residual (L4 only): caddy on :443 also serves other host names; api.* needs an API key. Port ranges follow the
+# PORT-RANGE INVARIANT above: only one range ends at 65535, the shared atom 10444-65535.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: mypka-studio-vision-egress
+specs:
+  - description: "mypka pods other than print3d: nothing to the Studio"
+    endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: mypka
+      matchExpressions:
+        - key: k8s:app.kubernetes.io/name
+          operator: NotIn
+          values: ["print3d"]
+    enableDefaultDeny:
+      egress: false
+      ingress: false
+    egressDeny:
+      - toCIDRSet:
+          - cidr: 172.16.2.200/32
+  - description: "print3d pods: only TCP 443 on the Studio"
+    endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: mypka
+        k8s:app.kubernetes.io/name: print3d
+    enableDefaultDeny:
+      egress: false
+      ingress: false
+    egressDeny:
+      - toCIDRSet:
+          - cidr: 172.16.2.200/32
+        toPorts:
+          - ports:
+              - {port: "1", endPort: 442, protocol: ANY}
+              - {port: "443", protocol: UDP}
+              - {port: "444", endPort: 2221, protocol: ANY}
+              - {port: "2222", protocol: ANY}
+              - {port: "2223", endPort: 10079, protocol: ANY}
+              - {port: "10080", protocol: ANY}
+              - {port: "10081", endPort: 10442, protocol: ANY}
+              - {port: "10443", protocol: ANY}
+              - {port: "10444", endPort: 65535, protocol: ANY}
