@@ -1,10 +1,10 @@
 ---
-# Canary of nas-gezin-sync (tsk-2026-09-26-005, step 1.2 of its README): the NFS rule of gezin-test is ro again, so a
-# write through this read-write mount must be refused by the NAS itself. Taken out of git once it has run.
+# Canary of nas-gezin-sync (tsk-2026-09-26-005, step 1.4 of its README): empties the share gezin-test (NFS rule rw
+# again) so the rollback may remove it. Taken out of git once it has run.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: gezin-test-refused
+  name: gezin-test-clean
   namespace: fp-canary
 spec:
   backoffLimit: 0
@@ -13,7 +13,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: gezin-test-refused
+        app.kubernetes.io/name: gezin-test-clean
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -29,16 +29,17 @@ spec:
         - name: tmp
           emptyDir: {sizeLimit: 8Mi}
       containers:
-        - name: refused
+        - name: clean
           image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
           command:
             - /bin/sh
             - -c
             - |
               cd /share
-              if touch nieuw.txt 2>/tmp/err; then echo "GEZIN-TEST write=ACCEPTED"; rm -f nieuw.txt; else echo "GEZIN-TEST write=refused"; cat /tmp/err; fi
-              if rm proef.txt 2>/tmp/err; then echo "GEZIN-TEST delete=ACCEPTED"; else echo "GEZIN-TEST delete=refused"; fi
-              echo "GEZIN-TEST entries=$(find . -mindepth 1 | grep -v @eaDir | wc -l)"
+              rm -f proef.txt link "sub/met spatie.txt"
+              rmdir sub
+              sync
+              echo "GEZIN-TEST files left=$(find . -mindepth 1 | grep -v @eaDir | wc -l)"
           volumeMounts:
             - {name: share, mountPath: /share}
             - {name: tmp, mountPath: /tmp}
