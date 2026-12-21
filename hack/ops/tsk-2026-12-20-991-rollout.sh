@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# tsk-2026-12-20-991: roll the `geheugen` plugin out in phases, with canary checks and auto-rollback. Run on the Mini.
+# tsk-2026-12-20-991 + tsk-2026-12-20-509: roll the `geheugen` plugin out, with the safety net off (AGR-044), in phases, with canary checks and auto-rollback. Run on the Mini.
 #   hack/ops/tsk-2026-12-20-991-rollout.sh phase1|phase2|phase3 [--dry-run]
 #   phase1  hermes-profiel-test, hermes-profiel-test-kind   (+ functional probe, test data only)
 #   phase2  hermes-profiel-4 canary                         (+ functional probe, test data only)
 #   phase3  hermes-profiel-1, -2, -3                        (health only: no chat is opened, no child content is read)
-# One phase = one merge commit on main (the phase commit of branch mack/tsk-991-geheugen-hook), pushed through
+# One phase = one merge commit on main (the phase commit of branch mack/tsk-509-vangnet-uit), pushed through
 # gh-app-push.sh; Flux follows `deploy`, which the promote workflow moves (pushed by hand when it lags). A failed check =
 # `git revert -m 1` of that merge, pushed, reconciled and read back; exit 1. Prints counts, names and codes only.
 set -uo pipefail
 PHASE="${1:?phase1|phase2|phase3}"; DRY="${2:-}"
 export PATH=$HOME/.local/share/mise/shims:$HOME/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH
-BRANCH=mack/tsk-991-geheugen-hook
+BRANCH=mack/tsk-509-vangnet-uit   # tsk-991 geheugen plugin + tsk-509 vangnet uit (AGR-044), one canary per phase
 MAIN=$HOME/Code/homelab-migration/vdhinfra
 W=$HOME/.team-work/2026-12-20-tsk991/rollout-wt
 OPS=$HOME/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh
 cd "$MAIN" || exit 2   # mise shims (kubectl, flux, sops) resolve their versions from this repo's .mise.toml
 # phase commits of the branch, oldest first: [plugin+tooling] [phase1] [phase2] [phase3]
 # (found by subject; phase 3 merges the branch tip, so later fix commits on the branch land with it)
-COMMIT_P1=${COMMIT_P1:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='geheugen plugin in the two team test profiles' -1)}
-COMMIT_P2=${COMMIT_P2:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='geheugen plugin in profiel-4 canary' -1)}
+COMMIT_P1=${COMMIT_P1:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='vangnet uit in the two team test profiles' -1)}
+COMMIT_P2=${COMMIT_P2:-$(git -C "$MAIN" log "$BRANCH" --format=%H --grep='vangnet uit in profiel-4 canary' -1)}
 COMMIT_P3=${COMMIT_P3:-$(git -C "$MAIN" rev-parse "$BRANCH")}
 STATE=$HOME/.team-work/2026-12-20-tsk991
 case "$PHASE" in
@@ -72,6 +72,15 @@ plugin_present() { # $1 profile, $2 want present|absent; compares the sha of plu
   else [ -z "$got" ]; fi
 }
 
+vangnet_off() { # $1 profile: AGR-044 read-back in the pod: gezin plugin and toolset gone, webeerlijk answer filter off where webeerlijk runs
+  kubectl -n $NS exec deploy/hermes-profiel-$1 -c app -- sh -c '
+    if grep -q "\"gezin\"" /opt/data/config.yaml; then exit 1; fi
+    if grep -q "\"webeerlijk\"" /opt/data/config.yaml; then
+      grep -q "\"filter\": false" /opt/data/plugins/webeerlijk/instellingen.json || exit 2
+      grep -q "_instellingen().get(\"filter\") is not False" /opt/data/plugins/webeerlijk/__init__.py || exit 3
+    fi' >/dev/null 2>&1
+}
+
 errors_in_log() { # counts of geheugen tracebacks / failures in the pod logs since start
   kubectl -n $NS logs deploy/hermes-profiel-$1 -c app --since=10m 2>/dev/null | grep -c -i -E "geheugen.*(failed|traceback)|Traceback.*geheugen" || true
 }
@@ -103,12 +112,12 @@ prepare_merge() {
   git -C "$MAIN" fetch -q origin
   git -C "$MAIN" worktree remove --force "$W" 2>/dev/null; rm -rf "$W"
   git -C "$MAIN" worktree add -q --detach "$W" origin/main || return 1
-  git -C "$W" merge --no-ff -q -m "Merge geheugen plugin $PHASE (tsk-2026-12-20-991)" "$COMMIT" || { git -C "$W" merge --abort 2>/dev/null; return 1; }
+  git -C "$W" merge --no-ff -q -m "Merge geheugen plugin and vangnet uit $PHASE (tsk-2026-12-20-991, tsk-2026-12-20-509)" "$COMMIT" || { git -C "$W" merge --abort 2>/dev/null; return 1; }
 }
 prepare_merge || { say "merge failed"; exit 2; }
 git -C "$W" diff --stat origin/main HEAD | tail -1
 if [ "$DRY" = "--dry-run" ]; then say "dry run: stop before the push (merge $(git -C "$W" rev-parse HEAD) stays local)"; exit 0; fi
-"$OPS" change new family-ai-hermes low --actor infra-ops --summary "geheugen plugin $PHASE ($PROFILES), tsk-2026-12-20-991" 2>&1 | grep -v "mise WARN" | tail -1
+"$OPS" change new family-ai-hermes low --actor infra-ops --summary "geheugen plugin and vangnet uit (AGR-044) $PHASE ($PROFILES), tsk-2026-12-20-991 and tsk-2026-12-20-509" 2>&1 | grep -v "mise WARN" | tail -1
 pushed=0
 for try in 1 2 3; do
   if "$MAIN/hack/ops/gh-app-push.sh" "$W" push origin HEAD:refs/heads/main >/dev/null 2>&1; then pushed=1; break; fi
@@ -124,8 +133,9 @@ sleep 20
 wait_roll || fail "rollout did not finish in 7 minutes"
 for p in $PROFILES; do
   plugin_present $p present || fail "hermes-profiel-$p: plugin file missing or different"
+  vangnet_off $p || fail "hermes-profiel-$p: vangnet (gezin plugin or webeerlijk answer filter) is not off in the pod"
   n=$(errors_in_log $p); [ "${n:-0}" = 0 ] || fail "hermes-profiel-$p: $n geheugen error lines"
-  say "profiel-$p: pod ready, plugin present, geheugen errors 0, restarts $(kubectl -n $NS get pod -l app.kubernetes.io/instance=hermes-profiel-$p -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null)"
+  say "profiel-$p: pod ready, plugin present, geheugen errors 0, vangnet off, restarts $(kubectl -n $NS get pod -l app.kubernetes.io/instance=hermes-profiel-$p -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null)"
 done
 if [ "$PROBE" = 1 ]; then
   for p in $PROFILES; do
