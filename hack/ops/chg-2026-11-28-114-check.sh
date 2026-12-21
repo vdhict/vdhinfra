@@ -60,9 +60,11 @@ chk_b1() { # deploy path want_sha
   out="$(printf '%s\n' "$out" | grep -v '^regelnummers')"
   [ "$rc" = 0 ] && echo "PASS B1 $1 $2 sha ${got:0:8} exit 0 ($out)" || { echo "FAIL B1 $1 $2 exit $rc ($out)"; B1FAIL=1; FAIL=1; }
 }
-chk_b1 hermes-profiel-test /opt/data/SOUL.md 88fae54b06094dc170dcce342a819cd79bc2aa41bacf8c1a5cce6c7efe4e9287
-chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md ab8d4b8164f24677d61c7e427e8ce75b9ab52e8c6120521ab86f8ca86b989a05
-chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md ae71a71e2072b59f1a63544c4910017ba21ebed3e5721fb5d7e1345855f7f89e
+# expected values come from the bundles in git (chg-2026-11-28-114-expected.sh writes them; tsk-2026-12-20-991)
+. "$HERE/chg-2026-11-28-114-expected.env" 2>/dev/null || { echo "FAIL no chg-2026-11-28-114-expected.env (run chg-2026-11-28-114-expected.sh on the key host)"; FAIL=1; }
+chk_b1 hermes-profiel-test /opt/data/SOUL.md "${SOUL_TEST:-missing}"
+chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md "${SOUL_TEST_KIND:-missing}"
+chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md "${CLOUD_SOUL_TEST_KIND:-missing}"
 # SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
 # Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
 skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
@@ -105,8 +107,8 @@ for l in L[i+1:]:
 print(",".join(out))')"
   [ "$got" = "$2" ] && ok "B5 $1 toolsets == $2 (no terminal/file/code)" || bad "B5 $1 toolsets '$got' != $2"
 }
-want_ts hermes-profiel-test "memory,session_search,kennis,web"
-want_ts hermes-profiel-test-kind "memory,gezin"
+want_ts hermes-profiel-test "${TOOLSETS_TEST:-missing}"
+want_ts hermes-profiel-test-kind "${TOOLSETS_TEST_KIND:-missing}"
 
 # 5. kennis (Argus C4/B8): own collection 200, everything else 403; no /prive part; family counts unchanged
 KQ='import json,os,sys,urllib.request,urllib.error
