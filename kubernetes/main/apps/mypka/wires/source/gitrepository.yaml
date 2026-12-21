@@ -96,7 +96,10 @@ spec:
     # client secret match) with the seven WIRE_IMAGE labels, and PR 11 (weerbutler live cutover C6, Argus GO with conditions, shadow condition met: externalsecret,
     # networkpolicy, kustomization). Rest of the range (bin/, runner/, tests/, ci) is outside /deploy. Rollback: this block back to commit 7a2cb18
     # (image base3-137a465 stays served).
-    commit: dde28a2d75b819c0dbf679e4e04f09100eae90a7
+    # travel-vdh live (chg-2026-12-21-955, tsk-2026-10-07-005, Larry 2026-12-21): range dde28a2..b54f0e1 = WIRE_MODE shadow to live on
+    # travel-vdh (writes its own state and run report, Graph GET only) and the alert.env field in its ExternalSecret; image digest unchanged.
+    # Rollback: this block back to commit dde28a2, or set suspend true on CronJob travel-vdh.
+    commit: b54f0e1d365d770aae87b639421978a6e65b9a66
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
