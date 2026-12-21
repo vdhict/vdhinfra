@@ -184,6 +184,8 @@ jobs:
           persist-credentials: false
       - name: Unit tests of the check
         run: python3 hack/ci/test_privacy_guard.py
+      - name: Unit test of the fq-flow-limit tuner (fake tc)
+        run: sh hack/ci/test_fq_flow_limit.sh
       - name: Ops log redacts on write, and the ops tree holds no MAC or public IP (file, line, kind only)
         run: python3 -I hack/ops/test_ops_redact.py
       - name: No NEW MAC, public IPv4 or global IPv6 in the PR's added lines (file, line and kind only, never the value)
