@@ -11,8 +11,13 @@ spec:
     - name: advisory-check
       rules:
         - alert: AdvisoryCheckRunFailed
-          # a run that failed (check failed, alert not delivered, image pull, OOM, deadline); the job history keeps 3
-          expr: kube_job_status_failed{namespace="pp-advisory", job_name=~"advisory-check-.*"} > 0
+          # a run that failed (check failed, alert not delivered, image pull, OOM, deadline); clears at the next run that
+          # succeeds, not when the failed job object is removed after 7 days
+          expr: |-
+            kube_job_status_failed{namespace="pp-advisory", job_name=~"advisory-check-.*"} > 0
+            unless on (namespace, job_name)
+              (kube_job_created{namespace="pp-advisory", job_name=~"advisory-check-.*"}
+                < on (namespace) group_left () max by (namespace) (kube_cronjob_status_last_successful_time{namespace="pp-advisory", cronjob="advisory-check"}))
           for: 0m
           labels: { severity: warning, team: pka }
           annotations: { summary: "passkey-point advisory check run failed (INF-SC-09); the 72 h clock may be unwatched" }
