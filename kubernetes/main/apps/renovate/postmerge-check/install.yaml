@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# NOT ACTIVE: no kustomization.yaml references this file, so Flux does not create it (tsk-2026-11-20-933, slice 1 of
+# docs/design/renovate-postmerge-guard.md, which also lists what has to happen before it is added to
+# ../kustomization.yaml).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: renovate-postmerge-check
+  namespace: flux-system
+spec:
+  targetNamespace: renovate
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: renovate
+  dependsOn:
+    - name: renovate-network-policies
+  path: ./kubernetes/main/apps/renovate/postmerge-check/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

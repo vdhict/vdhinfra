@@ -1,12 +1,53 @@
-# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). NOT BUILT
+# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). CHECK WRITTEN, GUARD NOT LIVE
 
-Status: design only. Until this is live, Renovate automerges the **old scope**:
-- home-automation images and charts (minor, patch, digest);
-- mise tools;
-- patch and digest on non-critical paths.
+Status 2026-12-21: **nothing guards a merge yet, so nothing automerges.** Since 2026-12-21 Renovate only opens PRs
+(last packageRule in `.renovaterc.json5`).
 
-Everything is PR-based and gated by pr-checks. The team decision of 2026-12-11 (patch, minor and digest for all
-apps) waits for this guard.
+| Part | State |
+|---|---|
+| The check (requirements 1 and 2): which apps did a merge touch, are they Ready at that commit, workloads, home canary | Written, unit tested with a fake cluster. **Never run against the live cluster.** |
+| CronJob, read-only RBAC, network policy | Committed, not referenced by any kustomization and `suspend: true`: not in the cluster |
+| Start it after each Renovate merge | Not built |
+| Revert, re-check and alert (requirement 3) | Not built |
+| VolSync snapshot before a minor bump of a stateful app (requirement 4) | Not built |
+| Change-log line per action (requirement 6) | Not built |
+
+The team decision of 2026-12-11 (automerge patch, minor and digest for all apps) waits for all of these.
+
+## Slice 1: the check
+
+`kubernetes/main/apps/renovate/postmerge-check/app/postmerge_check.py`, tests in
+`hack/ops/renovate/tests/test_postmerge_check.py` (run by hand, pr-checks does not run them yet).
+
+```
+postmerge_check.py --sha <merge commit> --list     # offline: which Kustomizations does this merge touch
+postmerge_check.py --pr <number>                   # the check, 15 minutes at most
+```
+
+- **Verdict:** `ok` (exit 0), `not_ok` (1, measured and wrong) or `not_measured` (2). An unreachable API, a canary
+  without data, a changed file that no Kustomization renders and a crash are all `not_measured`, never `ok`.
+- **Touched:** follows the `kustomization.yaml` references from the Flux sync down, in the tree before and after the
+  merge. A shared component therefore hits every app that uses it, and a change in `kubernetes/main/cluster` hits all.
+- **At that revision:** Flux follows `deploy`, so the applied commit may be newer than the merge; it has to contain it.
+  A new chart tag changes the OCIRepository and not the HelmRelease, so the chart digests are compared too.
+- **Stable:** everything has to stay good for 3 minutes, then the canary is asked: Home Assistant scrape up, Zigbee
+  devices publishing, Flux source Ready.
+- **Not proven by it:** a CronJob or Job that has not run yet (an app with only CronJobs gives `not_measured`);
+  operator-run databases beyond their Kustomization's own health checks; an app that is up but broken inside, because
+  there is no HTTP probe per app yet. A suspended app is listed as skipped.
+
+Before the CronJob is switched on:
+
+1. Run the check by hand on a few past merges and compare with what is live. The label selectors of the two canary
+   queries and `lastAttemptedRevisionDigest` come from the repo and the Flux API, not from a live reading.
+2. Add the ServiceAccount to the Prometheus ingress list
+   (`kubernetes/main/apps/observability/kube-prometheus-stack/app/networkpolicy.yaml`).
+3. Prove in a pod that `/usr/bin/python3` in the cluster-health image has PyYAML.
+4. Add `./postmerge-check/install.yaml` to `kubernetes/main/apps/renovate/kustomization.yaml` and drop `suspend`.
+
+Release age: home-automation waits 2 days (AGR-126). Renovate can only enforce that where the registry gives a release
+date; ghcr.io gives none, so for images from there, Home Assistant included, the age is **not** enforced
+(`timestamp-optional` in `.renovaterc.json5`). That gap has to be closed before those images automerge.
 
 ## Problem
 
