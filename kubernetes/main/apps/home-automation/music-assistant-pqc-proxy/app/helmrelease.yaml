@@ -120,7 +120,8 @@ spec:
     persistence:
       template:
         type: configMap
-        name: music-assistant-pqc-proxy-nginx
+        # app-template 5.x: a single chart-made ConfigMap gets the release name, without "-nginx"
+        name: music-assistant-pqc-proxy
         advancedMounts:
           music-assistant-pqc-proxy:
             app:
