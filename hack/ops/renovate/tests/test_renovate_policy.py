@@ -185,6 +185,39 @@ class FamilyAiTestGate(unittest.TestCase):
         self.assertIn("automerge: false", hits[0])
 
 
+class RegistriesWithoutReleaseDate(unittest.TestCase):
+    """tsk-2026-11-20-933 (AGR-126): ghcr.io and other non-Docker-Hub registries give Renovate no releaseTimestamp
+    (docker datasource, 45.30.2: only Docker Hub tag_last_pushed). In home-automation and the twin the age is required."""
+
+    def setUp(self):
+        self.c = code(RC.read_text())
+        self.r = rules(self.c)
+        hits = [i for i, b in enumerate(self.r) if 'minimumReleaseAgeBehaviour: "timestamp-required"' in b]
+        self.assertEqual(len(hits), 1)
+        self.i, self.b = hits[0], self.r[hits[0]]
+
+    def test_global_default_stays_optional_so_other_paths_keep_flowing(self):
+        self.assertIn('minimumReleaseAgeBehaviour: "timestamp-optional"', self.c.split("packageRules: [")[0])
+
+    def test_scoped_to_home_automation_and_twin_docker_datasource(self):
+        self.assertIn('matchDatasources: ["docker"]', self.b)
+        self.assertIn("kubernetes/main/apps/home-automation/**", self.b)
+        self.assertIn("kubernetes/main/apps/ha-twin/**", self.b)
+        self.assertNotIn("automerge", self.b)
+
+    def test_regex_matches_every_registry_except_docker_hub(self):
+        pat = re.search(r'matchPackageNames: \["/(.+)/"\]', self.b).group(1).replace("\\\\", "\\")
+        for name in ("ghcr.io/home-operations/home-assistant", "quay.io/x/y", "registry.k8s.io/pause", "localhost:5000/a/b"):
+            if "." in name.split("/")[0]:
+                self.assertRegex(name, pat, name)
+        for name in ("library/redis", "eclipse-mosquitto", "koenkk/zigbee2mqtt", "zwavejs/zwave-js-ui"):
+            self.assertNotRegex(name, pat, name)
+
+    def test_rule_is_before_the_last_rule_which_turns_automerge_off(self):
+        self.assertLess(self.i, len(self.r) - 1)
+        self.assertIn("automerge: false", self.r[-1])
+
+
 class C2KeyOnlyInInit(unittest.TestCase):
     def test_key_mounted_only_by_init_container(self):
         y = CRONJOB.read_text()
