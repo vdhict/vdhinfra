@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import simworld  # noqa: E402
 from lease import Lease, LeaseRules, MainGuard, Record  # noqa: E402
 from simworld import DT, World  # noqa: E402
-from watcher import Action, State, Watcher  # noqa: E402
+from watcher import Action, P, State, Watcher  # noqa: E402
 
 SEEDS = range(20261221, 20261221 + 150)
 HOURS = 6
@@ -51,10 +51,17 @@ GAP_FAULTS = {
     "nas answer lost": ({"lost_reply": True}, {"lost_reply": False}),
     "flux sets main to 1": ({"replicas": 1}, {}),
 }
+# Argus V2, the triple fault: the first pod (the twin) still reaches the NAS while the watcher and the
+# new main pod do not. The watcher cannot read the lock, so by AGR-142 it promises. Not part of EVERY:
+# it is a known, named residual risk (README), measured on its own below.
+TRIPLE = {**FAULTS, **GAP_FAULTS,
+          "second main pod": ({"twin_back": True}, {"twin_back": False}),
+          "nas gone for watcher and main, not for the first pod": (
+              {"cut_slim_nas": True, "cut_main_nas": True}, {"cut_slim_nas": False, "cut_main_nas": False})}
 FREEZE = {"vm frozen": ({"vm_frozen": True}, {"vm_frozen": False})}
 EVERY = {**FAULTS, **GAP_FAULTS, **FREEZE}
 PROBE_NAMES = ["main_port", "main_heartbeat", "router", "hue", "nas", "maintenance", "cluster_api",
-               "main_scaled_0", "ceph", "slim", "nodes", "lease"]
+               "main_scaled_0", "ceph", "slim", "nodes", "lease", "lease_rec_read", "main_starting"]
 
 
 def play(seed, faults, hours=HOURS, **world):
@@ -142,6 +149,20 @@ class Failures(unittest.TestCase):
         w.run(70)
         self.assertTrue(w.port_open(), "open about 400 s after the node was lost")
         self.assertEqual(w.count(Action.START_SLIM), 0)
+
+    def test_main_starting_covers_the_lock_wait_and_the_takeover_wait(self):
+        """Argus V5: a new main pod waits out the lost pod's lock (wait_s) and then the promise TTL
+        plus margin (takeover_wait_s) before it opens its port. The probe main_starting must be UP
+        for that whole time, or the watcher counts the waiting pod as dead and takes over."""
+        w = self.world()
+        w.node_on[w.pod] = False
+        gaps = []
+        for _ in range(60):
+            w.run(10)
+            if w.pod is not None and w.pod_lan() and not w.port_open() and w.pod_age < 60 + 120 + 85:
+                if w.probes().main_starting is not P.UP:
+                    gaps.append((w.t, w.pod_age))
+        self.assertEqual(gaps, [])
 
     def test_node_cut_off_with_main_running_is_no_proof(self):
         w = self.world()
@@ -518,6 +539,15 @@ class RandomSequences(unittest.TestCase):
         for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517,
                   1000880, 1001521, 1001763, 1002497, 1004433, 1004774, 1005192, 1005313, 1005428):
             self.assertEqual(play(s, faults)[0].promise_overlap, [], s)
+
+    def test_triple_fault_is_played_and_measured(self):
+        """Argus V2: the triple fault is played now (it was not: the second pod always had the NAS and
+        lease_rec_read was never made unknown). Measured 22-12: 1 of 6000 sequences from 1000000 has two
+        active (1004462) and 42 of 6000 a promise_overlap. That is the named residual risk of the README
+        (owner Hestia, closed by the NAS adapter of step 4). The pinned seed must keep showing it: if it
+        goes empty the README is out of date. The 150 regular seeds stay clean."""
+        self.assertNotEqual(play(1004462, TRIPLE)[0].overlap, [], "residual risk no longer reproduces: update README")
+        self.assertEqual([s for s in SEEDS if play(s, TRIPLE)[0].overlap], [])
 
     def test_every_fault_together(self):
         bad, starts = [], 0
