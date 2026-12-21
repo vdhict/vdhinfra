@@ -9,6 +9,8 @@
 # Sync semantics:
 #   - One-way: local-minio → azure (deletions on the source are mirrored)
 #   - Per-bucket subdirs preserved: cnpg-backups/* and volsync/*
+#   - Family photo data stays in the house (tsk-2026-09-15-017): prefixes immich-db and immich-pg are excluded;
+#     the bucket immich-backups is not in the loop below on purpose
 #   - --checksum: rclone skips blobs that match by ETag (S3) / md5 (Azure),
 #     so an unchanged blob doesn't get re-uploaded.
 #   - --transfers 4: low parallelism, low NAS load, fine for ~2 GiB
@@ -58,6 +60,8 @@ spec:
                       "local-minio:$bucket" \
                       "azure:$${AZURE_CONTAINER}/$bucket" \
                       --checksum \
+                      --exclude "/immich-db/**" \
+                      --exclude "/immich-pg/**" \
                       --transfers 4 \
                       --checkers 8 \
                       --stats 30s \

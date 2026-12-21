@@ -50,7 +50,7 @@ spec:
   # app/README-canary.md item 13. Do not unsuspend immich-db before it exists.
   backup:
     barmanObjectStore:
-      destinationPath: s3://cnpg-backups/immich-pg
+      destinationPath: s3://immich-backups/immich-pg
       endpointURL: http://minio.storage.svc.cluster.local:9000
       s3Credentials:
         accessKeyId:
