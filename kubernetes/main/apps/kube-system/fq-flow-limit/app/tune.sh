@@ -6,9 +6,10 @@
 #     on, the bandwidth manager is off by design, so after a boot nothing sets fq)
 #   - mq root, mqprio, noqueue, ingress, clsact, VLAN and virtual devices are left alone.
 # ONCE=1 runs a single pass (tests). TC and TC_SHOW are overridable for the same reason.
-WANT="${WANT:-2000}"
-INTERVAL="${INTERVAL:-30}"
-TC="${TC:-tc}"
+# No ${...} anywhere in this file: Flux post-build substitution would rewrite it.
+[ -n "$WANT" ] || WANT=2000
+[ -n "$INTERVAL" ] || INTERVAL=30
+[ -n "$TC" ] || TC=tc
 
 pass() {
   "$TC" qdisc show | awk '
@@ -22,7 +23,7 @@ pass() {
     case "$d" in *.*|*@*) continue ;; esac
     case "$t" in mq|mqprio|noqueue|ingress|clsact) continue ;; esac
     if [ "$t" = fq ]; then
-      [ "$f" = "${WANT}p" ] && continue
+      [ "$f" = "$WANT"p ] && continue
       "$TC" qdisc change dev "$d" parent "$p" handle "$h" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
     else
       "$TC" qdisc replace dev "$d" parent "$p" fq flow_limit "$WANT" && echo "replaced $t on $d $p by fq flow_limit $WANT"
@@ -32,6 +33,6 @@ pass() {
 
 while true; do
   pass
-  [ "${ONCE:-0}" = 1 ] && exit 0
+  [ "$ONCE" = 1 ] && exit 0
   sleep "$INTERVAL"
 done
