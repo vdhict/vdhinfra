@@ -6,7 +6,7 @@
 #     on, the bandwidth manager is off by design, so after a boot nothing sets fq)
 #   - mq root, mqprio, noqueue, ingress, clsact, VLAN and virtual devices are left alone.
 # ONCE=1 runs a single pass (tests). TC and TC_SHOW are overridable for the same reason.
-# No ${...} anywhere in this file: Flux post-build substitution would rewrite it.
+# No dollar-brace expansion anywhere in this file: Flux post-build substitution would rewrite it.
 [ -n "$WANT" ] || WANT=2000
 [ -n "$INTERVAL" ] || INTERVAL=30
 [ -n "$TC" ] || TC=tc
