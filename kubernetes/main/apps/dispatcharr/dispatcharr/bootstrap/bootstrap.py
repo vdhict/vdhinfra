@@ -26,6 +26,9 @@ were read from the Dispatcharr v0.33.0 source, not guessed:
                  = the locked "Proxy" StreamProfile (the buffering proxy, not
                  Redirect). Endpoints as read from v0.35.0 core/serializers.py
                  (ProxySettingsSerializer bounds) and core/models.py.
+  6. viewer      user VIEWER_USERNAME (user_level 0) with custom property
+                 xc_password = VIEWER_PASSWORD: the Xtream login for TiViMate
+                 (apps/accounts/xc_auth.py compares that property).
 
 LOGGING RULE: only step names, HTTP status codes, counts and booleans. Never
 a URL, username, password, token or response body. Exceptions are reported
@@ -320,6 +323,42 @@ def step_buffering(token):
                 {"default_stream_profile": proxies[0]["id"]}, "5.default-profile")
 
 
+def step_viewer(token):
+    user = env("VIEWER_USERNAME")
+    password = env("VIEWER_PASSWORD")
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{1,150}", user) or not re.fullmatch(r"[A-Za-z0-9._@-]{16,128}", password):
+        raise StepError("6.viewer-format")
+    status, data = api("GET", "/api/accounts/users/", token=token)
+    rows = [r for r in as_list(data) if isinstance(r, dict) and r.get("username") == user]
+    log("6.viewer-existing", status=status, count=len(rows))
+    if status != 200 or len(rows) > 1:
+        raise StepError("6.viewer-read")
+    if not rows:
+        status, _ = api("POST", "/api/accounts/users/", {
+            "username": user, "password": password, "user_level": 0,
+            "custom_properties": {"xc_password": password}}, token=token)
+        log("6.viewer", action="created", status=status)
+        if status not in (200, 201):
+            raise StepError("6.viewer")
+    else:
+        props = dict(rows[0].get("custom_properties") or {})
+        if props.get("xc_password") == password and rows[0].get("user_level") == 0:
+            log("6.viewer", action="unchanged")
+        else:
+            props["xc_password"] = password
+            status, _ = api("PATCH", f"/api/accounts/users/{rows[0]['id']}/",
+                            {"user_level": 0, "custom_properties": props}, token=token)
+            log("6.viewer", action="updated", status=status)
+            if status != 200:
+                raise StepError("6.viewer")
+    status, data = api("GET", "/api/accounts/users/", token=token)
+    ok = any(isinstance(r, dict) and r.get("username") == user and (r.get("custom_properties") or {}).get("xc_password") == password
+             for r in as_list(data))
+    log("6.viewer-readback", status=status, ok=ok)
+    if not ok:
+        raise StepError("6.viewer-readback")
+
+
 def main():
     user = env("DISPATCHARR_ADMIN_USER")
     password = env("DISPATCHARR_ADMIN_PASS")
@@ -335,6 +374,7 @@ def main():
     step_network(token, cidrs)
     configured = step_provider(token)
     step_buffering(token)
+    step_viewer(token)
     log("done", ok=True, provider_configured=configured)
 
 

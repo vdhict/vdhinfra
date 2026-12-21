@@ -37,7 +37,7 @@ spec:
           command: ["python3", "-I", "-B", "/scripts/bootstrap.py"]
           env:
             - name: RUN_GENERATION
-              value: "2"
+              value: "3"
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: DISPATCHARR_URL
@@ -72,6 +72,14 @@ spec:
             - name: PROVIDER_PASSWORD
               valueFrom:
                 secretKeyRef: {name: dispatcharr-provider-account, key: PROVIDER_PASSWORD}
+            # SOPS Secret dispatcharr-viewer (./viewer.sops.yaml): the Xtream
+            # login TiViMate uses against Dispatcharr (user_level 0).
+            - name: VIEWER_USERNAME
+              valueFrom:
+                secretKeyRef: {name: dispatcharr-viewer, key: VIEWER_USERNAME}
+            - name: VIEWER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: dispatcharr-viewer, key: VIEWER_PASSWORD}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
