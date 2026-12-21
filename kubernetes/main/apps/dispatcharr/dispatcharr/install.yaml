@@ -3,13 +3,11 @@
 #
 #   dispatcharr            HelmRelease + data PVC + VolSync backup + a
 #                          generated postgres password
-#   dispatcharr-bootstrap  ExternalSecrets dispatcharr-admin and
-#                          dispatcharr-provider + a one-shot Job: admin user,
-#                          network-access lists, and (once the 1Password
-#                          field server_url exists) the Xtream account with
-#                          max 1 stream and its XMLTV source
-#   dispatcharr-provider-server  ExternalSecret for 1Password field
-#                          server_url only; wait: false, blocks nothing
+#   dispatcharr-bootstrap  ExternalSecret dispatcharr-admin, SOPS Secret
+#                          dispatcharr-provider-account + a one-shot Job:
+#                          admin user, network-access lists, the Xtream
+#                          account with max 1 stream and its XMLTV source,
+#                          proxy buffering (tsk-2026-12-21-961)
 #   dispatcharr-route      the HTTPRoute on envoy-internal
 #
 # Why the route comes LAST: until an admin exists, POST
@@ -89,34 +87,6 @@ spec:
   interval: 30m
   retryInterval: 2m
   timeout: 30m
----
-# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-# The server_url ExternalSecret, on its own and NOT waited on: it is
-# expected to be NotReady until the 1Password field exists, and must never
-# block dispatcharr-bootstrap or the routes (see
-# ../provider-server/externalsecret.yaml).
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: dispatcharr-provider-server
-  namespace: flux-system
-spec:
-  targetNamespace: dispatcharr
-  commonMetadata:
-    labels:
-      app.kubernetes.io/part-of: dispatcharr
-  dependsOn:
-    - name: external-secrets-stores
-  path: ./kubernetes/main/apps/dispatcharr/dispatcharr/provider-server
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
-  prune: true
-  wait: false
-  interval: 30m
-  retryInterval: 2m
-  timeout: 5m
 ---
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
