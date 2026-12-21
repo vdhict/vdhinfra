@@ -122,6 +122,11 @@ jobs:
           python3 -c 'import celpy'  # without it the expression tests are skipped silently
           python3 -m unittest hack/ci/test_nfs_guard.py
           python3 -m unittest hack/ci/test_ops_token_guard.py
+      - name: NAS share plan and family sync job (offline tests)
+        run: |
+          set -euo pipefail
+          python3 -I hack/ops/test-nas-family-photos-plan.py
+          python3 hack/ops/test-nas-gezin-sync.py
 
   sops-encrypted:
     runs-on: ubuntu-latest

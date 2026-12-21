@@ -1,7 +1,7 @@
 ---
 # TEST profile only, SUSPENDED. Copies (never deletes, never overwrites newer) the person's NAS share into
-# /opt/data/workspace/school and the family share into /opt/data/workspace/gezin of hermes-profiel-data-test.
-# Both NFS volumes are read-only (PV, PVC, volume and mount); the hermes pod mounts no NFS. Unsuspend = canary step.
+# /opt/data/workspace/school of hermes-profiel-data-test. The family share is a separate switch: ../gezin.
+# The NFS volume is read-only (PV, PVC, volume and mount); the hermes pod mounts no NFS. Unsuspend = canary step.
 # The workspace PVC is RWO (rook-ceph-block): the job must land on the node that already has it attached, so it
 # has a required podAffinity to the hermes-profiel-test pod; if that pod is down the job stays Pending and times out.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
@@ -55,7 +55,7 @@ spec:
             - name: sync
               image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
               # /opt/data/workspace of the profile, mounted as /work: the profile's config and skills are out of reach
-              command: [python3, -I, /script/sync.py, /work, "/nas/home:school", "/nas/gezin:gezin"]
+              command: [python3, -I, /script/sync.py, /work, "/nas/home:school"]
               env:
                 - {name: HOME, value: /tmp}
               securityContext:
@@ -67,15 +67,12 @@ spec:
                 limits: {memory: 128Mi}
               volumeMounts:
                 - {name: nas-home, mountPath: /nas/home, readOnly: true}
-                - {name: nas-gezin, mountPath: /nas/gezin, readOnly: true}
                 - {name: workspace, mountPath: /work, subPath: workspace}
                 - {name: script, mountPath: /script, readOnly: true}
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - name: nas-home
               persistentVolumeClaim: {claimName: nas-gezin-test-nfs-ro, readOnly: true}
-            - name: nas-gezin
-              persistentVolumeClaim: {claimName: nas-gezin-for-test-nfs-ro, readOnly: true}
             - name: workspace
               persistentVolumeClaim: {claimName: hermes-profiel-data-test}
             - name: script
