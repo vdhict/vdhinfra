@@ -28,15 +28,11 @@ spec:
     controllers:
       network-ups-tools:
         replicas: 1
-        # One pod owns the USB device: never run old and new side by side.
-        strategy: Recreate
         containers:
           network-ups-tools:
             image:
-              # Maintained image (the old ghcr.io/jr0dd one is abandoned and
-              # reported driver 2.7.4). Multi-arch index, amd64 verified.
-              repository: docker.io/instantlinux/nut-upsd
-              tag: 2.8.5-r1@sha256:dc21df2022a8b8ea0dfc2b4e73c0484ce611b6e4cb5eb681396733cf35ddd791
+              repository: ghcr.io/jr0dd/network-ups-tools
+              tag: v2.8.3@sha256:9f8e14d155c6ef05940cee6f8861e259e951eb11750aeddd02539d986dac1ca0
               pullPolicy: IfNotPresent
             resources:
               limits:
@@ -44,18 +40,6 @@ spec:
               requests:
                 cpu: 25m
                 memory: 128Mi
-            # The image entrypoint copies /etc/nut/local/{ups.conf,upsd.conf,
-            # upsd.users,upsmon.conf} into /etc/nut (which must stay writable)
-            # and then runs upsmon -F. The wrapper below builds /etc/nut/local
-            # at start: the read-only config from /cfg plus a throw-away
-            # upsmon user with a random password (never stored), so upsmon can
-            # run without touching the SOPS secret. SHUTDOWNCMD is /bin/true:
-            # this pod can never shut anything down.
-            command: ["/bin/sh", "/cfg/start.sh"]
-            env:
-              NAME: kubernetes
-              DRIVER: usbhid-ups
-              PORT: auto
             probes:
               # The default TCP probe only proves upsd listens. On 2026-07-13
               # the usbhid-ups driver lost the UPS (USB still enumerated) and
@@ -85,37 +69,26 @@ spec:
             port: 3493
             protocol: TCP
     persistence:
-      # /cfg is ONE projected volume: the plain config from the ConfigMap
+      # /etc/nut is ONE projected volume: the plain config from the ConfigMap
       # below plus upsd.users from the SOPS Secret, so the NUT admin password
       # never sits in a ConfigMap (chg-2026-10-13-011, UPS calibration).
       config:
         type: custom
         volumeSpec:
           projected:
-            defaultMode: 0500
+            defaultMode: 0400
             sources:
               - configMap:
                   name: network-ups-tools-config
               - secret:
                   name: network-ups-tools-users
         globalMounts:
-          - path: /cfg
-      nutlocal:
-        type: emptyDir
-        medium: Memory
-        globalMounts:
-          - path: /etc/nut/local
+          - path: /etc/nut
     configMaps:
       config:
         data:
-          start.sh: |-
-            set -e
-            cp /cfg/ups.conf /cfg/upsd.conf /etc/nut/local/
-            cp /cfg/upsd.users /etc/nut/local/upsd.users
-            pw=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
-            printf '\n[upsmon]\n  password = %s\n  upsmon secondary\n' "$pw" >> /etc/nut/local/upsd.users
-            printf 'MONITOR kubernetes@localhost 1 upsmon %s secondary\nSHUTDOWNCMD "/bin/true"\nRUN_AS_USER nut\n' "$pw" > /etc/nut/local/upsmon.conf
-            exec /usr/local/bin/entrypoint.sh
+          nut.conf: |-
+            MODE=netserver
           upsd.conf: |-
             LISTEN 0.0.0.0 3493
           ups.conf: |-
