@@ -237,4 +237,102 @@ STUB_HOUR=02 run close >/dev/null 2>&1 || bad "close refused although no process
 grep -qx remove "$T/keyout.log" || bad "close did not remove the key"
 ok "close recovers from a lock file left behind by a dead holder"
 
+# ---- link-owners step (window-link-owners): off by default, digest only, same gates as regrant ----
+IMG=forge.bluejungle.net/palamedes/passkey-point-devtenant@sha256:$(printf 'b%.0s' $(seq 1 64))
+LCHG=chg-2026-12-27-001
+PSHA=$(printf 'c%.0s' $(seq 1 64))
+ev_dry() { printf 'window-evidence {"step":"link-owners","mode":"dry-run","window":"%s","planSha256":"%s","links":3,"result":"dry-run ok","exit":%s}\n' "$LCHG" "$PSHA" "${1:-0}" > "$T/logs.lo"; }
+ev_write() { printf 'window-evidence {"step":"link-owners","mode":"write","window":"%s","planSha256":"%s","links":3,"written":3,"result":"written, read back clean","exit":%s}\n' "$LCHG" "$PSHA" "${1:-0}" > "$T/logs.lo"; }
+newwin() { reset; export CHG=$LCHG; STUB_HOUR=02 run open >/dev/null; readback_log "$K4SHA" true; STUB_HOUR=02 run step readback >/dev/null; }
+
+# off by default: unset digest refuses both steps, even inside a valid window
+newwin
+unset LINK_OWNERS_IMAGE
+n0=$(ls "$T"/applied-* | wc -l | tr -d ' ')
+STUB_HOUR=02 must_fail "link-owners-dry without LINK_OWNERS_IMAGE" run step link-owners-dry
+STUB_HOUR=02 must_fail "link-owners without LINK_OWNERS_IMAGE" run step link-owners --plan-sha "$PSHA" --expect-links 3
+n=$(ls "$T"/applied-* 2>/dev/null | wc -l | tr -d ' '); [ "$n" = "$n0" ] || bad "a Job was applied while link-owners is off"
+ok "link-owners is off while LINK_OWNERS_IMAGE is unset (no Job applied)"
+
+# a tag or a foreign repo is not a digest
+for bad_img in "forge.bluejungle.net/palamedes/passkey-point-devtenant:latest" "forge.bluejungle.net/palamedes/passkey-point-devtenant@sha256:abc" "evil.example/x@sha256:$(printf 'b%.0s' $(seq 1 64))"; do
+  LINK_OWNERS_IMAGE="$bad_img" STUB_HOUR=02 must_fail "image '$bad_img' accepted" run step link-owners-dry
+done
+ok "only <repo>@sha256:<64 hex> is accepted as the image, never a tag"
+
+# V3: never the first step
+reset; export CHG=$LCHG; STUB_HOUR=02 run open >/dev/null
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "link-owners-dry before the first readback" run step link-owners-dry
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "link-owners before the first readback" run step link-owners --plan-sha "$PSHA" --expect-links 3
+ok "link-owners steps are refused before the first GET-only readback (V3)"
+
+# CHG form
+newwin; CHG=chg-test-001 LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "bad CHG id" run step link-owners-dry
+ok "link-owners needs a CHG id of the form chg-YYYY-MM-DD-NNN"
+
+# dry run: renders digest, command, window id, no write flags; stores plan
+newwin; ev_dry 0
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "unknown flag" run step link-owners-dry --config x
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write flags on the dry step" run step link-owners-dry --plan-sha "$PSHA"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "bad expect-ids" run step link-owners-dry --expect-ids 'a,b;rm'
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry --expect-count 3 >/dev/null
+F="$(ls "$T"/applied-* | tail -1)"
+grep -q "image: \"$IMG\"" "$F" || bad "image digest not rendered"
+grep -q 'command: \[node, infra/devtenant/devtenant.ts, window-link-owners\]' "$F" || bad "command"
+grep -q 'args: \["--window-id", "'"$LCHG"'", "--expect-count", "3"\]' "$F" || bad "dry args: $(grep 'args:' "$F")"
+grep -q -- '--yes' "$F" && bad "dry run carries --yes"
+grep -v '^ *#' "$F" | grep -q 'passkey-point/connect' && bad "connect label"
+grep -q 'automountServiceAccountToken: false' "$F" || bad "token mounted"
+grep -q 'vdhinfra.io/ar011-window: "true"' "$F" || bad "window label (close must find the Job)"
+grep -q '@[A-Z0-9]*@' "$F" && bad "placeholder left"
+grep -q 'ar011 link-owners-dry' "$T/ops.log" || bad "no change-log line"
+[ "$(sed -n 's/^lo_plan=//p' "$T/state/window")" = "$PSHA" ] || bad "plan sha not stored"
+[ "$(sed -n 's/^lo_links=//p' "$T/state/window")" = 3 ] || bad "link count not stored"
+ok "link-owners-dry: digest-pinned Job, window-link-owners without --yes, plan sha and count stored, logged"
+
+# write gates
+ev_write 0
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=05 must_fail "write at 05:00" run step link-owners --plan-sha "$PSHA" --expect-links 3
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write without plan sha" run step link-owners --expect-links 3
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write without expect-links" run step link-owners --plan-sha "$PSHA"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write with a plan sha the dry run did not store" run step link-owners --plan-sha "$(printf 'd%.0s' $(seq 1 64))" --expect-links 3
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write with another link count" run step link-owners --plan-sha "$PSHA" --expect-links 4
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "write with a short sha" run step link-owners --plan-sha abc --expect-links 3
+LINK_OWNERS_IMAGE="$IMG" STUB_SUSPEND=false STUB_HOUR=02 must_fail "write with the CronJob not suspended" run step link-owners --plan-sha "$PSHA" --expect-links 3
+before=$(ls "$T"/applied-* | wc -l)
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners --plan-sha "$PSHA" --expect-links 3 --expect-ids 11111111-2222-3333-4444-555555555555 >/dev/null
+F="$(ls "$T"/applied-* | tail -1)"
+grep -q 'args: \["--window-id", "'"$LCHG"'", "--yes", "--plan-sha256", "'"$PSHA"'", "--expect-links", "3", "--expect-ids", "11111111-2222-3333-4444-555555555555"\]' "$F" || bad "write args: $(grep 'args:' "$F")"
+[ "$(sed -n 's/^wrote=//p' "$T/state/window")" = 1 ] || bad "wrote flag not set"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 must_fail "second write with the same plan (plan used up)" run step link-owners --plan-sha "$PSHA" --expect-links 3
+ok "link-owners write: night gate, CronJob suspended, plan-sha and count from this window's dry run, --yes only then; plan is single use"
+
+# non-zero evidence or failed Job is a stop; close still ends the window with the key out
+newwin; ev_dry 0; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null
+ev_write 2
+set +e; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners --plan-sha "$PSHA" --expect-links 3 >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" = 6 ] || bad "evidence exit 2 must stop (6), got $rc"
+grep -q 'ar011 link-owners' "$T/ops.log" || bad "failure not logged"
+readback_log "$K4SHA" true; STUB_HOUR=02 run close >/dev/null
+tail -1 "$T/keyout.log" | grep -qx remove || bad "close after a failed link-owners did not remove the key"
+newwin; ev_dry 0
+set +e; STUB_JOB=failed LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" = 6 ] || bad "failed dry Job must stop, got $rc"
+ok "a refused or failed link-owners step stops (exit 6), is logged, and close still removes the key"
+
+# evidence is parsed as fixed fields only: free text in the result never reaches the change log unsanitized
+newwin
+printf 'window-evidence {"mode":"dry-run","planSha256":"%s","links":1,"result":"x\\"y|$(id)","exit":0}\n' "$PSHA" > "$T/logs.lo"
+LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners-dry >/dev/null
+grep -q '\$(' "$T/ops.log" && bad "unsanitized text in the change log"
+ok "evidence free text is sanitized before it reaches the change log"
+
+# dry check with the image set renders the link-owners template too; without it says off
+reset; export CHG=$LCHG
+out="$(STUB_HOUR=12 LINK_OWNERS_IMAGE="$IMG" run dry 2>&1)" || bad "dry with the image failed"
+grep -q 'link-owners template also accepted' <<<"$out" || bad "dry did not check the link-owners template"
+out="$(STUB_HOUR=12 run dry 2>&1)" || bad "dry failed"
+grep -q 'link-owners step is off' <<<"$out" || bad "dry did not say the step is off"
+ok "dry checks the link-owners template only when the digest is set, and says so when off"
+
 echo "ALL OK"
