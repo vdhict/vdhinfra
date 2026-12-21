@@ -44,10 +44,10 @@ elif m == "list" and api == "SYNO.Core.Share":
     R["data"] = {"shares": rows}
 elif m == "create" and api == "SYNO.Core.Share":
     s["shares"][kv["name"]] = 0
-    if st.get("tamper") == "create": s["rules"]["DATA"] = [{"client": "1.2.3.4"}]
+    if st.get("tamper") == "create": s["rules"]["DATA"] = [{"client": "tampered"}]
 elif m == "delete" and api == "SYNO.Core.Share":
     s["shares"].pop(json.loads(kv["name"])[0], None)
-    if st.get("tamper") == "delete": s["rules"]["DATA"] = [{"client": "1.2.3.4"}]
+    if st.get("tamper") == "delete": s["rules"]["DATA"] = [{"client": "tampered"}]
 elif m == "save": s["rules"][kv["share_name"]] = json.loads(kv["rule"])
 elif m == "load": R["data"] = {"rule": s["rules"].get(kv["share_name"], [])}
 elif m == "set_schedule": s["sched"] = True
