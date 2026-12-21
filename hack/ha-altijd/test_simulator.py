@@ -64,6 +64,16 @@ PROBE_NAMES = ["main_port", "main_heartbeat", "router", "hue", "nas", "maintenan
                "main_scaled_0", "ceph", "slim", "nodes", "lease", "lease_rec_read", "main_starting"]
 
 
+def _longest_run(ts):
+    """Longest run of consecutive ticks (DT apart) in a list of overlap times, in seconds."""
+    run = longest = 0
+    prev = None
+    for t in ts:
+        run = run + DT if prev is not None and t - prev <= DT else DT
+        longest, prev = max(longest, run), t
+    return longest
+
+
 def play(seed, faults, hours=HOURS, **world):
     """Random overlapping faults, and per seed other clocks and stop times. Returns world and log."""
     rnd, log, running = random.Random(seed), [], {}
@@ -543,7 +553,7 @@ class RandomSequences(unittest.TestCase):
     def test_triple_fault_is_played_and_measured(self):
         """Argus V2: the triple fault is played now (it was not: the second pod always had the NAS and
         lease_rec_read was never made unknown). Measured 21-12: 1 of 6000 sequences from 1000000 has two
-        active (1004462, 30 s) and 42 of 6000 a promise_overlap. That is the named residual risk of the
+        active (1004462, one step of 10 s, measured 22-12) and 42 of 6000 a promise_overlap. That is the named residual risk of the
         README (owner Hestia, closed by the NAS adapter of step 4). The 150 regular seeds stay clean."""
         self.assertEqual([s for s in SEEDS if play(s, TRIPLE)[0].overlap], [])
 
@@ -555,6 +565,14 @@ class RandomSequences(unittest.TestCase):
         update the README gate for step 4."""
         self.assertEqual(play(1004462, TRIPLE)[0].overlap, [])
 
+    def test_triple_fault_seed_1004462_gets_no_worse(self):
+        """Codex review of PR 275: the expectedFailure above also hides a longer overlap or an
+        unrelated error. This bound is not expected to fail: seed 1004462 has two active for one step
+        (10 s, measured 22-12) and no more. A longer or earlier overlap fails the build."""
+        w = play(1004462, TRIPLE)[0]
+        self.assertLessEqual(len(w.overlap), 1, w.overlap)
+        self.assertLessEqual(_longest_run(w.overlap), DT)
+
     def test_promise_overlap_lasts_at_most_75_s(self):
         """Argus V1 (b): promise_overlap is two HAs at once. Bound 75 s (README V1). Measured 21-12 over
         6000 sequences from 1000000 with the regular second-pod faults: 3 seeds, longest run 30 s. The
@@ -562,14 +580,13 @@ class RandomSequences(unittest.TestCase):
         here: measured longest run 1020 s over its 42 seeds (README), part of the gate for step 4."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
         seen = 0
-        for s in (1002540, 1003590, 1005558):
+        measured = {1002540: 30, 1003590: 20, 1005558: 10}   # longest run per seed, 22-12
+        for s, ceiling in measured.items():
             w = play(s, faults)[0]
-            run, longest, prev = 0, 0, None
-            for t in w.promise_overlap:
-                run = run + DT if prev is not None and t - prev <= DT else DT
-                longest, prev = max(longest, run), t
+            longest = _longest_run(w.promise_overlap)
             seen += bool(w.promise_overlap)
             self.assertLessEqual(longest, 75, s)
+            self.assertLessEqual(longest, ceiling, f"{s}: overlap grew past its measured length")
         self.assertEqual(seen, 3, "the pinned seeds no longer show promise_overlap: update the README")
 
     def test_watcher_restart_during_a_nas_outage_stops_main_about_140_s(self):

@@ -234,7 +234,7 @@ stop_after_s + kill_s + one tick (75 s):
   the cause inside the twin's guard is not proven. Likely the same family as the triple fault below.
 - **Triple fault (played since 21-12, V2).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not.
   The watcher cannot read, so it promises to pod 2 and two main pods run. Measured with the fault
-  `cut_slim_nas` plus `cut_main_nas` and the second pod: 1 of 6000 sequences with two active (1004462), 42 of 6000
+  `cut_slim_nas` plus `cut_main_nas` and the second pod: 1 of 6000 sequences with two active (1004462, one step of 10 s), 42 of 6000
   in `promise_overlap`. Chosen, not closed: refusing the promise when the watcher cannot read would stop main in
   every NAS outage (AGR-142). One more consequence, also chosen: the watcher lifts its blindness when the router
   is UP and the read fails, so after a router blip with the NAS still gone the remembered record counts again.
@@ -245,12 +245,16 @@ stop_after_s + kill_s + one tick (75 s):
   risk, not a bug that is left open by accident. Owner: Hestia. Live (step 4) does not start before the NAS
   adapter exists and these seeds (1002540, 1003590, 1005558) are either closed or accepted by Sander as stop 7
   (possible user impact). Measured 21-12 (6000 sequences from 1000000): the longest run of those three is 30 s,
-  pinned at 75 s or less by `test_promise_overlap_lasts_at_most_75_s`. The triple fault is longer: its 42
+  pinned at 75 s or less by `test_promise_overlap_lasts_at_most_75_s`, and per seed at its measured
+  length (30, 20 and 10 s, 22-12) so a longer overlap fails the build. The triple fault is longer: its 42
   `promise_overlap` seeds have a longest run of 1020 s (measured), so that bound does not hold there.
 - **Gate for step 4 (live), Argus 21-12:** step 4 goes live only when ALL of this holds: the NAS adapter exists
-  (V6), the time source of the VM is measured, and seed 1004462 (two active, 30 s measured) and the 42
-  `promise_overlap` seeds of the triple fault (`TRIPLE`) are closed OR accepted by Sander as stop 7
-  (possible user impact, in his own words). Until then step 4 stays off. The test
+  (V6), the time source of the VM is measured, the watcher's clock-skew tolerance for `main_starting`
+  is defined and tested in both directions (a pod clock ahead extends the window, behind shortens it;
+  a missing creationTimestamp gives UNKNOWN), and seed 1004462 (two active, one step of 10 s, measured
+  22-12), the three double-fault seeds of V1 (1002540, 1003590, 1005558) and the 42 `promise_overlap`
+  seeds of the triple fault (`TRIPLE`) are closed OR accepted by Sander as stop 7 (possible user
+  impact, in his own words). Until then step 4 stays off. The test
   `test_triple_fault_seed_1004462_keeps_the_invariant` is an `expectedFailure`: it turns into an unexpected
   success the day the seed is closed, and that is the signal to update this gate.
 - **V4, a watcher restart during a NAS outage (Argus 21-12, derived, not re-measured).** A restarted watcher
