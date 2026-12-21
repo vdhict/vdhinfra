@@ -4,7 +4,7 @@
 
 - **Owner**: Sibyl (`observability-engineer`) for the detector, Hestia (`ha-engineer`) for HA state
 - **Written**: 2026-08-30, after `inc-2026-08-30-002`
-- **Detector**: `health-energy-sanity` CronJob, daily 07:15 CEST (`obs.energy_sanity`)
+- **Detector**: `health-energy-sanity` CronJob, daily 07:15 CEST
 
 ---
 
@@ -138,4 +138,3 @@ The reset rule is **value-based on purpose**, and must stay that way:
 Known limitation, accepted deliberately: corruption that lands at exactly zero
 is indistinguishable from a legitimate rollover and is not detected.
 
-Related: `ops/cmdb.yaml` → `obs.energy_sanity`, `hw.plug.netwerk_stube`.
