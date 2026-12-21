@@ -148,7 +148,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "${GITHUB_WORKSPACE}/pull:/work" -w /work "${FLUX_LOCAL_IMAGE}" \
             test --enable-helm --all-namespaces --sources flux-system --path /work/.github/flux-local
-      - name: flux-local diff (Kustomizations and HelmReleases, to the job summary)
+      - name: flux-local diff (Kustomizations and HelmReleases, to the job summary and the log)
         run: |
           set -euo pipefail
           # The synthetic root is CI scaffolding; give the base the PR's copy so both sides render the same way.
@@ -171,7 +171,7 @@ jobs:
               else
                 echo "no changes"
               fi
-            } >> "${GITHUB_STEP_SUMMARY}"
+            } | tee -a "${GITHUB_STEP_SUMMARY}"
           done
 
   privacy-guard:
