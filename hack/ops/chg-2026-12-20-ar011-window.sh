@@ -126,7 +126,7 @@ lo_args() {
   LO_PLAN="$plan"; LO_LINKS="$links"
   echo "$items"
 }
-lo_parse() { # file -> "mode|exit|planSha256|links|result" from the last window-evidence line (fixed fields, sanitized)
+lo_parse() { # file -> "mode|exit|planSha256|links|result|written" from the last window-evidence line (fixed fields, sanitized)
   python3 -I - "$1" <<'PYEND'
 import json, re, sys
 d = {}
@@ -137,14 +137,14 @@ for line in open(sys.argv[1]):
 res = re.sub(r"[^A-Za-z0-9 :_,-]", "", str(d.get("result", "-")))[:60]
 sha = d.get("planSha256", "-"); sha = sha if re.fullmatch(r"[0-9a-f]{64}", str(sha)) else "-"
 mode = d.get("mode", "-"); mode = mode if mode in ("dry-run", "write") else "-"
-print("|".join([mode, str(d.get("exit", "-")) if isinstance(d.get("exit"), int) else "-", sha, str(d.get("links")) if isinstance(d.get("links"), int) else "-", (res or "-").replace("|", "")]))
+print("|".join([mode, str(d.get("exit", "-")) if isinstance(d.get("exit"), int) else "-", sha, str(d.get("links")) if isinstance(d.get("links"), int) else "-", (res or "-").replace("|", ""), str(d.get("written")) if isinstance(d.get("written"), int) else "-"]))
 PYEND
 }
 lo_step() { # mode flags...; called from cmd_step after the window, first-step, gate and suspend checks
   local mode="$1"; shift
   [[ "$CHG" =~ ^chg-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{3}$ ]] || die "link-owners needs CHG=chg-YYYY-MM-DD-NNN"
   lo_image >/dev/null || exit $?
-  local args name res file emode ecode esha elinks eres
+  local args name res file emode ecode esha elinks eres ewritten
   LO_PLAN=""; LO_LINKS=""
   args="$(lo_args "$mode" "$@")" || exit $?
   # lo_args ran in a subshell: take plan and links again for the write-step check
@@ -162,11 +162,11 @@ lo_step() { # mode flags...; called from cmd_step after the window, first-step, 
   file="$STATE/$name.log"
   $KC -n "$NS" logs "job/$name" 2>/dev/null | grep '^window-evidence ' > "$file" || true
   cat "$file"
-  IFS='|' read -r emode ecode esha elinks eres < <(lo_parse "$file")
-  log_event "{\"step\":\"ar011 $mode\",\"job\":\"$name\",\"job_result\":\"$res\",\"mode\":\"$emode\",\"exit\":\"$ecode\",\"links\":\"$elinks\",\"planSha256_prefix\":\"${esha:0:8}\",\"result\":\"$eres\"}"
+  IFS='|' read -r emode ecode esha elinks eres ewritten < <(lo_parse "$file")
+  log_event "{\"step\":\"ar011 $mode\",\"job\":\"$name\",\"job_result\":\"$res\",\"mode\":\"$emode\",\"exit\":\"$ecode\",\"links\":\"$elinks\",\"written\":\"$ewritten\",\"planSha256_prefix\":\"${esha:0:8}\",\"result\":\"$eres\"}"
   if [[ "$res" != ok || "$ecode" != 0 ]]; then
     stop_active_jobs
-    stop "$mode: job $name ended $res, evidence exit $ecode ($eres); see $file; run close"
+    stop "$mode: job $name ended $res, evidence exit $ecode ($eres), links written $ewritten; see $file; run close"
   fi
   if [[ "$mode" == link-owners-dry ]]; then
     [[ "$emode" == dry-run && "$esha" != - && "$elinks" != - ]] || stop "link-owners-dry gave no usable plan evidence; run close"

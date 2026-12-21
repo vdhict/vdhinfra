@@ -313,6 +313,7 @@ ev_write 2
 set +e; LINK_OWNERS_IMAGE="$IMG" STUB_HOUR=02 run step link-owners --plan-sha "$PSHA" --expect-links 3 >/dev/null 2>&1; rc=$?; set -e
 [ "$rc" = 6 ] || bad "evidence exit 2 must stop (6), got $rc"
 grep -q 'ar011 link-owners' "$T/ops.log" || bad "failure not logged"
+grep 'ar011 link-owners"' "$T/ops.log" | tail -1 | grep -q '"written":"3"' || bad "the number of links written is not in the change log"
 readback_log "$K4SHA" true; STUB_HOUR=02 run close >/dev/null
 tail -1 "$T/keyout.log" | grep -qx remove || bad "close after a failed link-owners did not remove the key"
 newwin; ev_dry 0
