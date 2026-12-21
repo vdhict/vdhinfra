@@ -69,16 +69,3 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 2Gi
-  # tsk-2026-11-13-108 canary: Hermes v0.23.6 on this TEST profile only (family profiles stay on the base pin v0.22.5).
-  # Revert: git revert of the commit that adds this patch (and the bundle change).
-  - target: {kind: Deployment, name: hermes-profiel}
-    patch: |-
-      - op: replace
-        path: /spec/template/spec/initContainers/0/image
-        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
-      - op: replace
-        path: /spec/template/spec/initContainers/1/image
-        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
-      - op: replace
-        path: /spec/template/spec/containers/0/image
-        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
