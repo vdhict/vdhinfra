@@ -15,14 +15,14 @@ fpst = fpc.fpst
 ev, stamp, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
 apply_ = "--apply" in sys.argv
 SNAP = ["VDHICT/passkey-point", "VDHICT/passkey-point-docs", "VDHICT/gezin-dashboard", "VDHICT/print3d",
-        "VDHICT/print3d-mini", "VDHICT/doc-extract-local", "mypka-bot/passkey-point-dotnet", "VDHICT/cluster-wires",
+        "VDHICT/print3d-mini", "VDHICT/doc-extract-local", "VDHICT/passkey-point-dotnet", "VDHICT/cluster-wires",
         "VDHICT/secure-access-mobile-app"]
 # G4 (20261127T1133Z): admforgejo pushed to main in 30d on passkey-point, gezin-dashboard, print3d, print3d-mini,
 # doc-extract-local, secure-access-mobile-app -> held, reported before apply. Clean: the three below.
 S, SA = ["sheijden"], ["sheijden", "admforgejo"]
 PLAN1 = {  # repo: (main users or None = keep existing default-branch rule, "**" users, tag "*" users or None = keep existing)
     "VDHICT/passkey-point-docs": (None, SA, S),
-    "mypka-bot/passkey-point-dotnet": (["sheijden", "mypka-bot"], ["sheijden", "mypka-bot", "admforgejo"], S),
+    "VDHICT/passkey-point-dotnet": (["sheijden", "mypka-bot"], ["sheijden", "mypka-bot", "admforgejo"], S),
     "VDHICT/cluster-wires": (None, SA, None),  # main row 13 + tag row 2 stay as is
 }
 # Phase 2 (Atlas decision 20261127, G4 GO): main WITHOUT admforgejo; admforgejo only on "**"; tag "*" sheijden only.
@@ -31,7 +31,7 @@ PLAN1 = {  # repo: (main users or None = keep existing default-branch rule, "**"
 # write access -> mypka-bot-only rules (Atlas decision); this ENDS the interim admforgejo route on that repo.
 PLAN2 = {r: (S, SA, S) for r in ["VDHICT/passkey-point", "VDHICT/gezin-dashboard", "VDHICT/print3d", "VDHICT/print3d-mini",
                                   "VDHICT/doc-extract-local", "VDHICT/secure-access-mobile-app"]}
-PLAN2["mypka-bot/passkey-point-dotnet"] = (["mypka-bot"], ["mypka-bot"], ["mypka-bot"])
+PLAN2["VDHICT/passkey-point-dotnet"] = (["mypka-bot"], ["mypka-bot"], ["mypka-bot"])
 DONE2 = {  # applied in run 20261127T113621Z; phase 2 re-reads them (no writes) so all 9 readbacks are in one file
     "VDHICT/passkey-point-docs": ([("main", ["docs-bot", "admforgejo"]), ("**", SA)], [("*", S)]),
     "VDHICT/cluster-wires": ([("main", S), ("runner/**", S), ("teamregie/**", S), ("cutover/**", S), ("main-pre-*", S), ("**", SA)], [("*", S)]),
