@@ -1,15 +1,54 @@
 {
   "hints": [
-    {"match": "^docker\\.io/bitnami(legacy)?/", "note": "Bitnami stopped the free images (Aug 2025); bitnamilegacy is a frozen archive without updates"},
-    {"match": "^ghcr\\.io/onedr0p/", "note": "onedr0p container images are frozen; the maintained images are under ghcr.io/home-operations"}
+    {
+      "match": "^docker\\.io/bitnami(legacy)?/",
+      "note": "Bitnami stopped the free images (Aug 2025); bitnamilegacy is a frozen archive without updates"
+    },
+    {
+      "match": "^ghcr\\.io/onedr0p/",
+      "note": "onedr0p container images are frozen; the maintained images are under ghcr.io/home-operations"
+    }
   ],
   "accepted": [
-    {"match": "docker.io/bitnamilegacy/kubectl", "card": "tsk-2026-12-21-120", "reason": "ha-twin reseed and export, e2e-dotnet: other image still to pick"},
-    {"match": "ghcr.io/onedr0p/postgres-init", "card": "tsk-2026-12-21-120", "reason": "Home Assistant postgres-init, first on the twin (AGR-126)"},
-    {"match": "docker.io/nginxinc/nginx-unprivileged", "card": "tsk-2026-12-21-120", "reason": "moved to docker.io/nginx/nginx-unprivileged, swap per app"},
-    {"match": "helm-charts (chart grafana)", "card": "tsk-2026-12-21-120", "reason": "chart moved to the grafana-community repository, migrate after the freeze"},
-    {"match": "helm-charts (chart promtail)", "card": "tsk-2026-12-21-120", "reason": "promtail is deprecated by Grafana, successor Alloy or Vector (vector already runs), migrate after the freeze"},
-    {"match": "helm.influxdata.com (chart influxdb2)", "card": "tsk-2026-12-21-120", "reason": "chart unmaintained since 2023-12; decide on influxdb 3 or removal after the freeze"},
-    {"match": "oci://ghcr.io/bjw-s/helm/app-template", "card": "tsk-2026-12-21-120", "reason": "app-template 3.7.3 to 5.x in groups, recipe in hack/ops/app-template-5-migration.md, rest after the freeze"}
+    {
+      "match": "docker.io/bitnamilegacy/kubectl",
+      "card": "tsk-2026-12-21-120",
+      "reason": "ha-twin reseed and export, e2e-dotnet: other image still to pick"
+    },
+    {
+      "match": "ghcr.io/onedr0p/postgres-init",
+      "card": "tsk-2026-12-21-120",
+      "reason": "Home Assistant postgres-init, first on the twin (AGR-126)"
+    },
+    {
+      "match": "docker.io/nginxinc/nginx-unprivileged",
+      "card": "tsk-2026-12-21-120",
+      "reason": "moved to docker.io/nginx/nginx-unprivileged, swap per app"
+    },
+    {
+      "match": "helm-charts (chart grafana)",
+      "card": "tsk-2026-12-21-120",
+      "reason": "chart moved to the grafana-community repository, migrate after the freeze"
+    },
+    {
+      "match": "helm-charts (chart promtail)",
+      "card": "tsk-2026-12-21-120",
+      "reason": "promtail is deprecated by Grafana, successor Alloy or Vector (vector already runs), migrate after the freeze"
+    },
+    {
+      "match": "helm.influxdata.com (chart influxdb2)",
+      "card": "tsk-2026-12-21-120",
+      "reason": "chart unmaintained since 2023-12; decide on influxdb 3 or removal after the freeze"
+    },
+    {
+      "match": "oci://ghcr.io/bjw-s/helm/app-template",
+      "card": "tsk-2026-12-21-120",
+      "reason": "app-template 3.7.3 to 5.x in groups, recipe in hack/ops/app-template-5-migration.md, rest after the freeze"
+    },
+    {
+      "match": "ghcr.io/jr0dd/network-ups-tools",
+      "card": "tsk-2026-12-21-120",
+      "reason": "instantlinux/nut-upsd tried 21-12 and rolled back (upsd Permission denied on ups.conf on Talos, PR 176 and 180); retry with a debug pod on node03 or a Debian nut image"
+    }
   ]
 }
