@@ -42,7 +42,7 @@ Steps 1, 3, 4 and 5 are shapes from the DSM web UI and the nas-snapshots runbook
    fix the script before anything else; (b) remove the test file on the mount and check the share is
    empty (usage exactly 0); (c) run the rollback again: it deletes the script's own snapshot, removes the NFS rules,
    checks usage and snapshots once more, and only then deletes the share. Use during that last check: it stops, puts the
-   rules back (or says to restore them by hand) and keeps the share.
+   old rules back (or says to restore them by hand) and keeps the share.
    Only `fp-canary` and `family-photos` are accepted as names; `--preflight` and `--execute` are separate commands.
    `--rollback` without `--execute` prints the way-back plan, not the create plan.
 3. Real share: `... --execute`, then bind the Immich helmrelease (README-canary points 1 to 3), then add `family-photos` to
@@ -50,10 +50,13 @@ Steps 1, 3, 4 and 5 are shapes from the DSM web UI and the nas-snapshots runbook
 
 ## Way back
 
-Rolling back the real share (`family-photos`) needs separate proof of emptiness besides DSM usage: on a node run
-`ls -A <mount> | wc -l > /tmp/ls-proof` (expected `0`; file at most 30 minutes old), then pass
-`--mount-ls-proof /tmp/ls-proof`. Without it the script refuses before contacting DSM.
+The script never removes `family-photos`: `--rollback` is accepted for `fp-canary` only; for `family-photos` it
+refuses before any contact with the NAS. An empty share left standing is harmless. Removing it is done by hand in DSM
+(Control Panel, Shared Folder) after someone has looked at what is in it. Never use `synogroup --member` on
+administrators.
 
-`--rollback --execute` removes the manual snapshot the script made itself (never scheduled or other ones; it refuses when those exist), the NFS rules and the share. It refuses a share with data
-(the photos are Sander's data) and one with a worm-locked snapshot (expires after 7 days). Never use
-`synogroup --member` on administrators.
+`--share fp-canary --rollback --execute` removes the manual snapshot the script made itself (never scheduled or other
+ones; it refuses when those exist), the NFS rules and the share. It refuses a share with data and one with a
+worm-locked snapshot (expires after 7 days). Usage counts as empty only when DSM returns a real number that is exactly 0
+(no text, no boolean). It keeps the old NFS rule list before removing it; on any failure or exception after the removal
+it puts exactly that list back, reads it back, and prints the manual restore steps if the read-back differs.

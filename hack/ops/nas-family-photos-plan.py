@@ -10,9 +10,12 @@ What it plans (one share, exactly these DSM API calls, in this order):
   4 SYNO.DisasterRecovery.Retention 1 set           14 daily + 8 weekly (policyType 128, advPolicyType 12)
   5 SYNO.Core.Share.Snapshot 1 create               one manual snapshot, NOT locked (so the canary can be undone)
 Each step has a read-back; the first failing step stops the run (nothing later is attempted) and is reported.
-`--rollback --execute` undoes in reverse order. It refuses to delete a share that holds data (photos are Sander's data),
-any snapshot it did not make itself, and anything it could not measure. Only the names fp-canary and family-photos are
-writable. Every write run reads all other shares with their NFS rules before and after and stops loudly on a difference.
+`--rollback --execute` exists for fp-canary ONLY and undoes in reverse order. For family-photos `--rollback` is refused
+before any contact with the NAS: an empty share left standing is harmless; removing it is done by hand in DSM after
+someone has looked. The canary rollback refuses a share that holds data, any snapshot it did not make itself, and
+anything it could not measure; it keeps the old NFS rule list and puts exactly that list back on any failure after the
+removal (try/finally), reads it back and prints the manual restore steps if it differs. Only the names fp-canary and
+family-photos are writable. Every write run reads all other shares with their NFS rules before and after and stops loudly on a difference.
 
 Hard limits (this morning a group change locked the team out of DSM): the script can only call the APIs in ALLOWED.
 No user, group, ACL, firewall, task-scheduler or package API is reachable; test-nas-family-photos-plan.py asserts that.
@@ -49,7 +52,6 @@ MIN_FREE_PCT = 25.0  # nas-capacity-rules warns at 20 %
 WRITE_SHARES = {"fp-canary", "family-photos"}  # the only names any action may touch
 SNAP_DESC = "nas-family-photos-plan: made by this script, unlocked"  # rollback deletes only snapshots with this desc
 TOTP_REUSE_CODE = "404"
-PROOF_MAX_AGE_S = 1800  # the ls proof for the real share must be fresh
 NFS_FLAVOR = {"kerberos": False, "kerberos_integrity": False, "kerberos_privacy": False, "sys": True}
 ALLOWED = {  # (api, method); everything else is refused before it is sent
     ("SYNO.Core.Storage.Volume", "list"), ("SYNO.Core.FileServ.NFS", "get"), ("SYNO.Core.Share", "list"),
@@ -140,7 +142,7 @@ def list_snapshots(share):
     """Snapshot list or None when it could not be measured."""
     d = data(call("SYNO.Core.Share.Snapshot", "2", "list", f"name={share}", "offset=0", "limit=-1",
                   'additional=["desc","worm_lock"]'))
-    if d is None or not isinstance(d.get("snapshots"), list):
+    if d is None or not isinstance(d.get("snapshots"), list) or not all(isinstance(x, dict) for x in d["snapshots"]):
         return None
     return d["snapshots"]
 
@@ -230,10 +232,8 @@ def rollback_state(share):
         return "REFUSED: share list not measured", []
     if share not in shares:
         return "ABSENT", []
-    used = shares[share].get("share_quota_used")
-    try:
-        used = float(used)
-    except (TypeError, ValueError):
+    used = shares[share].get("share_quota_used") if isinstance(shares[share], dict) else None
+    if isinstance(used, bool) or not isinstance(used, (int, float)):
         return "REFUSED: share usage not measured (field missing or not a number)", []
     if not (math.isfinite(used) and used == 0):
         return "REFUSED: the share holds data or its usage is not exactly 0 (Sander's photos); rollback never deletes data", []
@@ -248,9 +248,33 @@ def rollback_state(share):
     return None, sn
 
 
+def nfs_load(share):
+    """The NFS rule list of a share as DSM returns it, or None when not measured."""
+    d = data(call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "load", f"share_name={share}"))
+    if d is None or not isinstance(d.get("rule"), list):
+        return None
+    return d["rule"]
+
+
+def same_rules(a, b):
+    return j(sorted(j(r) for r in a)) == j(sorted(j(r) for r in b))
+
+
+def restore_rules(share, orig):
+    """Put exactly the old list back, read it back, print the manual steps when it differs."""
+    r = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=" + j(orig))
+    now = nfs_load(share)
+    if r.get("success") and now is not None and same_rules(now, orig):
+        print("NFS rules put back exactly as they were (read back equal)")
+        return True
+    print(f"NFS RULES NOT CONFIRMED BACK: restore by hand in DSM: Control Panel, Shared Folder, {share}, NFS Permissions; "
+          f"there were {len(orig)} rule(s) before the rollback started. The share itself was not deleted.")
+    return False
+
+
 def rollback(share):
-    if share not in WRITE_SHARES:
-        print("REFUSED: share name not allowed for writes")
+    if share != "fp-canary":
+        print("REFUSED: rollback exists for fp-canary only")
         return 2
     problem, sn = rollback_state(share)
     if problem == "ABSENT":
@@ -263,27 +287,37 @@ def rollback(share):
     if problem:
         print(f"RECHECK {problem}")
         return 1
-    if sn:
-        r = call("SYNO.Core.Share.Snapshot", "1", "delete", f"name={share}", "snapshots=" + j([s["time"] for s in sn]))
-        print(f"delete own snapshots success={r.get('success')}")
+    orig = nfs_load(share)
+    if orig is None:
+        print("REFUSED: the NFS rules of the share were not measured; nothing changed")
+        return 1
+    removal_sent = False
+    deleted = False
+    try:
+        if sn:
+            r = call("SYNO.Core.Share.Snapshot", "1", "delete", f"name={share}", "snapshots=" + j([s["time"] for s in sn]))
+            print(f"delete own snapshots success={r.get('success')}")
+            if not r.get("success"):
+                return 1
+        removal_sent = True
+        r = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=[]")
+        print(f"nfs rules removed success={r.get('success')}")
         if not r.get("success"):
             return 1
-    r = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=[]")
-    print(f"nfs rules removed success={r.get('success')}")
-    if not r.get("success"):
+        problem, sn = rollback_state(share)  # last check comes AFTER the clients lost access, right before the delete
+        if problem or sn:
+            print(f"RECHECK {problem or 'snapshots reappeared'}; share NOT deleted")
+            return 1
+        r = call("SYNO.Core.Share", "1", "delete", "name=" + j([share]))
+        print(f"share deleted success={r.get('success')}")
+        deleted = bool(r.get("success"))
+        return 0 if deleted else 1
+    except Exception as e:  # noqa: BLE001
+        print(f"ERROR during rollback ({type(e).__name__}); share NOT confirmed deleted")
         return 1
-    problem, sn = rollback_state(share)  # last check comes AFTER the clients lost access, right before the delete
-    if problem or sn:
-        back = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=" + j(nfs_rules()))
-        if back.get("success"):
-            print(f"RECHECK {problem or 'snapshots reappeared'}; share NOT deleted; NFS rules put back (restored)")
-        else:
-            print(f"RECHECK {problem or 'snapshots reappeared'}; share NOT deleted; putting the NFS rules back FAILED: "
-                  f"restore by hand in DSM: rw, all_admin, sync, for {' '.join(NODES)}")
-        return 1
-    r = call("SYNO.Core.Share", "1", "delete", "name=" + j([share]))
-    print(f"share deleted success={r.get('success')}")
-    return 0 if r.get("success") else 1
+    finally:
+        if removal_sent and not deleted:
+            restore_rules(share, orig)
 
 
 def guarded(share, fn):
@@ -302,24 +336,12 @@ def guarded(share, fn):
     return rc
 
 
-def proof_ok(path):
-    try:
-        if time.time() - os.path.getmtime(path) > PROOF_MAX_AGE_S:
-            return False
-        return open(path).read().strip() == "0"
-    except (TypeError, OSError):
-        return False
-
-
 def main():
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--share", default="family-photos")
     ap.add_argument("--preflight", action="store_true")
     ap.add_argument("--execute", action="store_true")
     ap.add_argument("--rollback", action="store_true")
-    ap.add_argument("--mount-ls-proof", default=None,
-                    help="file holding the output of `ls -A <mount> | wc -l` taken on a node (must be exactly 0, fresh); "
-                         "required to roll back the real share")
     a = ap.parse_args()
     if a.share not in WRITE_SHARES:
         print("bad share name: only " + " and ".join(sorted(WRITE_SHARES)) + " are allowed")
@@ -327,16 +349,17 @@ def main():
     if a.preflight and a.execute:
         print("REFUSED: --preflight and --execute together; run them as two separate commands")
         return 2
-    if a.rollback and a.execute and a.share == "family-photos" and not proof_ok(a.mount_ls_proof):
-        print("REFUSED: rolling back the real share needs --mount-ls-proof FILE: a fresh file whose content is exactly 0, "
-              "the output of `ls -A <mount> | wc -l` run on a node; DSM usage alone is not proof of empty")
+    if a.rollback and a.share != "fp-canary":
+        print("REFUSED: --rollback is for fp-canary only. An empty family-photos share is left standing (harmless); "
+              "removing it is done by hand in DSM after someone has looked. Nothing was sent.")
         return 2
     print(f"mode={'EXECUTE' if a.execute else 'DRY-RUN'} share={a.share} action={'rollback' if a.rollback else 'apply'}")
     if not (a.execute or a.preflight) and a.rollback:
-        print("would refuse unless the share is empty by DSM usage (exactly 0), and for family-photos only with --mount-ls-proof")
+        print("would refuse unless the share usage is a real number exactly 0")
         print("would list own snapshots (desc must be the script's own, none locked, no foreign ones) and delete only those")
         print("would remove the NFS rules: SYNO.Core.FileServ.NFS.SharePrivilege 1 save rule=[]")
-        print("would re-check usage and snapshots after the rules are gone; on use: stop and put the rules back")
+        print("would keep the old NFS rule list and put exactly that list back on any failure after the removal")
+        print("would re-check usage and snapshots after the rules are gone")
         print("would delete the share: SYNO.Core.Share 1 delete (last)")
         print("nothing sent.")
         return 0
