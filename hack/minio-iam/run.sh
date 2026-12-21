@@ -78,6 +78,7 @@ cleanup() {
   kubectl -n "$NS" delete pod -l "app.kubernetes.io/name=$JOB" --ignore-not-found --wait=true >/dev/null 2>&1 || true
   kubectl -n "$NS" delete configmap "$JOB-scripts" --ignore-not-found >/dev/null 2>&1 || true
   kubectl -n "$NS" delete externalsecret "$JOB" --ignore-not-found --wait=true >/dev/null 2>&1 || true
+  kubectl -n "$NS" delete secret "$JOB" --ignore-not-found >/dev/null 2>&1 || true
   # Owner GC removes the Secret; wait for it and SAY if it is still there.
   for _ in $(seq 1 30); do
     kubectl -n "$NS" get secret "$JOB" >/dev/null 2>&1 || { echo "cleanup: Job, ConfigMap, ExternalSecret and Secret gone"; return 0; }
@@ -125,12 +126,22 @@ render | kubectl apply --dry-run=server -f -
 
 trap cleanup EXIT
 
+SRC="minio-iam-keys-$IAM_SET"   # SOPS-delivered Secret (keys-to-sops.sh), preferred over 1Password
+if kubectl -n "$NS" get secret "$SRC" >/dev/null 2>&1; then
+  echo "── keys from cluster Secret $SRC (SOPS), no 1Password ──"
+  # Copied inside the cluster: kubectl -> yq -> kubectl, values never reach the terminal.
+  kubectl -n "$NS" get secret "$SRC" -o yaml | yq '
+    .metadata = {"name": "'"$JOB"'", "namespace": "'"$NS"'", "labels": {"app.kubernetes.io/name": "'"$JOB"'"}} | del(.type)' \
+    | kubectl apply -f - >/dev/null
+  echo "Secret $JOB: $(kubectl -n "$NS" get secret "$JOB" -o json | yq '.data | length') keys"
+else
 echo "── ExternalSecret ──"
 render | yq 'select(.kind == "ExternalSecret")' | kubectl apply -f -
 if ! kubectl -n "$NS" wait "externalsecret/$JOB" --for=condition=Ready --timeout=120s; then
   echo "ExternalSecret NOT Ready. Status (no secret material):"
   kubectl -n "$NS" get externalsecret "$JOB" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
   die "1Password items missing or a field label is wrong - nothing was changed in MinIO"
+fi
 fi
 
 echo "── Job ($MODE) ──"

@@ -52,6 +52,13 @@ elif m == "save":
     if not (st.get("nosave") and json.loads(kv["rule"])): s["rules"][kv["share_name"]] = json.loads(kv["rule"])
 elif m == "load":
     R["data"] = {"rule": [{k: v for k, v in r.items() if k != st.get("drop_key")} for r in s["rules"].get(kv["share_name"], [])]}
+elif api == "SYNO.Core.Share.Permission" and m == "set":
+    s.setdefault("perm", {})[kv["user_group_type"]] = json.loads(kv["permissions"])
+elif api == "SYNO.Core.Share.Permission" and m == "list":
+    ty = kv["user_group_type"]; given = {x["name"]: x for x in s.get("perm", {}).get(ty, [])}
+    names = ["administrators", "users"] if ty == "local_group" else ["sheijden", "admin", "plex"]
+    R["data"] = {"items": [{"name": n, "is_writable": given.get(n, {}).get("is_writable", n == "administrators" and ty not in s.get("perm", {})),
+                            "is_readonly": False, "is_deny": False} for n in names]}
 elif m == "set_schedule": s["sched"] = True
 elif m == "get_schedule": R["data"] = {"enable_snapshot_schedule": s.get("sched", False), "schedule": {"hour": 4, "min": 55}}
 elif api == "SYNO.DisasterRecovery.Retention" and m == "set": s["ret"] = True
@@ -98,8 +105,10 @@ check("dry-run: rc 0, nothing sent to DSM", rc == 0 and not st.get("log") and "n
 
 src = open(JOB).read()
 used = set(re.findall(r'"(SYNO\.[A-Za-z.]+)"', src))
-bad = [u for u in used if re.search(r"\.(User|Group|Permission|Firewall|TaskScheduler|Package|Security|ACL)\b", u)]
+bad = [u for u in used if re.search(r"\.(User|Group|Firewall|TaskScheduler|Package|Security|ACL)\b", u)]
 check("no user/group/ACL/firewall/task/package API anywhere in the script", not bad)
+# Share.Permission is allowed on purpose since 2026-12-21 (share-level rw only, never users or groups); it must stay the only one
+check("only SYNO.Core.Share.Permission of the permission family is used", {u for u in used if "Permission" in u} == {"SYNO.Core.Share.Permission"})
 
 rc, out, st = run(base(), "--preflight")
 writes = [x for x in st["log"] if x[0] == "call" and x[3] in ("create", "save", "set_schedule", "set", "delete")]
@@ -115,8 +124,8 @@ def wr(st, *m):
 
 OWN = "nas-family-photos-plan: made by this script, unlocked"
 rc, out, st = run(base(), "--share", "fp-canary", "--execute")
-check("execute: 5 steps ok with read-back, share exists, rule per node",
-      rc == 0 and out.count("(read back)") == 5 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
+check("execute: 7 steps ok with read-back, share exists, rule per node",
+      rc == 0 and out.count("(read back)") == 7 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
       and all(r["root_squash"] == "all_admin" and r["async"] is False for r in st["share"]["rules"]["fp-canary"])
       and "other shares unchanged" in out)
 
@@ -261,4 +270,63 @@ check("restore read-back differs: manual restore steps printed", rc == 1 and "NO
 s = base(fail_at="delete"); s["share"]["shares"]["fp-canary"] = 0; s["share"]["rules"] = {"fp-canary": list(ORIG)}
 rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
 check("share delete fails: old rules back", rc == 1 and st["share"]["rules"]["fp-canary"] == ORIG)
+# tsk-2026-09-26-005: family shares gezin-test (canary) and gezin (real), NFS read-only, same latches
+rc, out, st = run(base(), "--share", "gezin-test", "--execute")
+check("gezin-test canary: 7 steps read back, NFS ro for 3 nodes, other shares unchanged",
+      rc == 0 and out.count("(read back)") == 7 and "gezin-test" in st["share"]["shares"]
+      and len(st["share"]["rules"]["gezin-test"]) == 3
+      and all(r["privilege"] == "ro" and r["root_squash"] == "all_admin" for r in st["share"]["rules"]["gezin-test"])
+      and "other shares unchanged" in out)
+rc, out, st = run(base(), "--share", "gezin", "--execute")
+check("gezin real share: created ro", rc == 0 and all(r["privilege"] == "ro" for r in st["share"]["rules"]["gezin"]))
+rc, out, st = run(base(), "--share", "fp-canary", "--execute")
+check("fp-canary still rw", rc == 0 and all(r["privilege"] == "rw" for r in st["share"]["rules"]["fp-canary"]))
+s = base(); s["share"]["shares"]["gezin-test"] = 0
+rc, out, st = run(s, "--share", "gezin-test", "--rollback", "--execute")
+check("gezin-test rollback removes the empty canary", rc == 0 and "gezin-test" not in st["share"]["shares"])
+s = base(); s["share"]["shares"]["gezin-test"] = 1024
+rc, out, st = run(s, "--share", "gezin-test", "--rollback", "--execute")
+check("gezin-test rollback refuses a share with data", rc == 1 and "gezin-test" in st["share"]["shares"] and not wr(st, "delete"))
+# --canary-nfs: open gezin-test for the test file and close it again; nothing else can be opened
+rc, out, st = run(base(), "--share", "gezin-test", "--execute")
+privs = lambda st: {x["privilege"] for x in st["share"]["rules"]["gezin-test"]}
+s = base(); s["share"] = st["share"]
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs rw: rule opened, read back, other shares unchanged", rc == 0 and "OPEN until" in out and privs(st) == {"rw"} and "other shares unchanged" in out)
+s = base(); s["share"] = st["share"]
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+check("canary-nfs ro: rule closed again", rc == 0 and privs(st) == {"ro"} and len(st["share"]["rules"]["gezin-test"]) == 3)
+s = base(); s["share"] = st["share"]; s["nosave"] = True
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: a save that does not stick is a STOP and says it may be open", rc == 1 and "STOP" in out and "may still be WRITABLE" in out)
+import copy
+opened = copy.deepcopy(st["share"])
+for x in opened["rules"]["gezin-test"][:2]: x["privilege"] = "rw"
+s = base(); s["share"] = copy.deepcopy(opened)
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+check("canary-nfs ro: a half-open rule list is closed too", rc == 0 and privs(st) == {"ro"} and "closed" in out)
+for name, kw in (("failed login", {"login_ok": False}), ("failed load", {"fail_at": "load"}), ("failed save", {"fail_at": "save"})):
+    s = base(); s["share"] = copy.deepcopy(opened); s.update(kw)
+    rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+    check(f"canary-nfs ro: {name} says the share may still be writable", rc != 0 and "may still be WRITABLE" in out)
+s = base(); s["share"] = copy.deepcopy(opened)
+for x in s["share"]["rules"]["gezin-test"]: x["privilege"] = "ro"
+st = s
+s = base(); s["share"] = st["share"]; s["share"]["rules"]["gezin-test"][0]["client"] = "172.16.0.0/20"
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: a rule made by hand is left alone", rc == 1 and "REFUSED" in out and not wr(st, "save"))
+rc, out, st = run(base(), "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: absent share refused", rc == 1 and not wr(st, "save"))
+rc, out, st = run(base(), "--share", "gezin-test", "--canary-nfs", "rw")
+check("canary-nfs without --execute sends nothing", rc == 0 and not st.get("log"))
+for extra in (("--share", "gezin"), ("--share", "family-photos"), ("--share", "fp-canary"), ("--share", "gezin-test", "--rollback")):
+    rc, out, st = run(base(), *extra, "--canary-nfs", "rw", "--execute")
+    check(f"canary-nfs refused for {' '.join(extra)}, zero DSM calls", rc == 2 and not st.get("log"))
+for sh in ("gezin", "family-photos"):
+    s = base(); s["share"]["shares"][sh] = 0
+    rc, out, st = run(s, "--share", sh, "--rollback", "--execute")
+    check(f"{sh} can never be removed: zero DSM calls", rc == 2 and "REFUSED" in out and not st.get("log") and sh in st["share"]["shares"])
+for bad in ("gezin-persoon", "DATA", "gezin-test/../DATA"):
+    rc, out, st = run(base(), "--share", bad, "--execute")
+    check(f"share name {bad} refused, zero DSM calls", rc == 2 and not st.get("log"))
 print("all ok")

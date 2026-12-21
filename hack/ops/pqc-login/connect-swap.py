@@ -196,7 +196,7 @@ def main():
         L.log("flux not Ready after sync: %d (%s)" % (len(L.flux_sync(ks)), ks))
         okc = L.wait_for(lambda: L.secret_value("security", "onepassword-connect-secret", "token") == tok_home, 240)
         L.log("cluster Secret onepassword-connect-secret holds the new token: %s" % okc)
-        L.kubectl("-n", "security", "rollout", "status", "deploy/onepassword-connect", "--timeout=300s")
+        L.kubectl("-n", "security", "rollout", "status", "deploy/onepassword-connect-web", "--timeout=300s")
         time.sleep(20)
         # the home-infra store now works on the new server; refresh every token ExternalSecret
         # An ExternalSecret with refreshInterval 0 never re-reads the item, not even on a force-sync annotation

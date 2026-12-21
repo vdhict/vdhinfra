@@ -3,11 +3,9 @@
 # (chg-2026-10-25-006). Logic and logging rule: ./bootstrap.py.
 #
 # Plain Job owned by dispatcharr-bootstrap (force: true, wait: true), no
-# TTL, same as jellyfin-bootstrap. When Sander adds server_url to the
-# 1Password item, ESO writes Secret dispatcharr-provider-server within 12h,
-# but a Secret change is NOT a Job spec change: re-run it by bumping
-# RUN_GENERATION below (or by deleting the Job as a recorded step; Flux
-# recreates it).
+# TTL, same as jellyfin-bootstrap. A Secret change is NOT a Job spec change:
+# re-run it by bumping RUN_GENERATION below (or by deleting the Job as a
+# recorded step; Flux recreates it).
 #
 # NETWORK_CIDRS uses ${CLUSTER_CIDR} from cluster-settings (Flux postBuild;
 # this file is NOT substitute-disabled).
@@ -39,7 +37,7 @@ spec:
           command: ["python3", "-I", "-B", "/scripts/bootstrap.py"]
           env:
             - name: RUN_GENERATION
-              value: "1"
+              value: "3"
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: DISPATCHARR_URL
@@ -60,19 +58,28 @@ spec:
             - name: DISPATCHARR_ADMIN_PASS
               valueFrom:
                 secretKeyRef: {name: dispatcharr-admin, key: DISPATCHARR_ADMIN_PASS}
-            # From ../provider-server. optional: until the 1Password field
-            # server_url exists that ExternalSecret stays NotReady and
-            # writes no Secret; the variable is then unset and the Job logs
-            # "provider: not configured" and exits 0.
+            # SOPS Secret dispatcharr-provider-account (./provider-account.sops.yaml,
+            # tsk-2026-12-21-961): server, username and password of the working
+            # Xtream account. They are the ones in the M3U link in the notes of
+            # the 1Password item TiViMate; the item's own username and password
+            # fields are stale (provider answers HTTP 512 to them).
             - name: PROVIDER_SERVER_URL
               valueFrom:
-                secretKeyRef: {name: dispatcharr-provider-server, key: PROVIDER_SERVER_URL, optional: true}
+                secretKeyRef: {name: dispatcharr-provider-account, key: PROVIDER_SERVER_URL}
             - name: PROVIDER_USERNAME
               valueFrom:
-                secretKeyRef: {name: dispatcharr-provider, key: PROVIDER_USERNAME}
+                secretKeyRef: {name: dispatcharr-provider-account, key: PROVIDER_USERNAME}
             - name: PROVIDER_PASSWORD
               valueFrom:
-                secretKeyRef: {name: dispatcharr-provider, key: PROVIDER_PASSWORD}
+                secretKeyRef: {name: dispatcharr-provider-account, key: PROVIDER_PASSWORD}
+            # SOPS Secret dispatcharr-viewer (./viewer.sops.yaml): the Xtream
+            # login TiViMate uses against Dispatcharr (user_level 0).
+            - name: VIEWER_USERNAME
+              valueFrom:
+                secretKeyRef: {name: dispatcharr-viewer, key: VIEWER_USERNAME}
+            - name: VIEWER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: dispatcharr-viewer, key: VIEWER_PASSWORD}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

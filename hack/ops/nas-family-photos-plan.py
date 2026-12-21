@@ -36,6 +36,7 @@ usage:
   nas-family-photos-plan.py --preflight                  # login + read-only checks (free space, share absent, NFS global)
   nas-family-photos-plan.py --share fp-canary --execute  # canary
   nas-family-photos-plan.py --share fp-canary --rollback --execute
+  nas-family-photos-plan.py --share gezin-test --canary-nfs rw|ro --execute   # open and close NFS writing, canary only
 """
 import argparse
 import json
@@ -49,7 +50,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DSM = os.environ.get("NAS_FP_DSM") or os.path.join(HERE, "chg-2026-10-21-001-dsm.sh")  # override: tests only
 NODES = ["172.16.2.81", "172.16.2.82", "172.16.2.83"]  # Talos workers, same as the minio and cluster rules
 MIN_FREE_PCT = 25.0  # nas-capacity-rules warns at 20 %
-WRITE_SHARES = {"fp-canary", "family-photos"}  # the only names any action may touch
+CANARIES = {"fp-canary", "gezin-test"}  # the only shares --rollback may remove (empty, own snapshots only)
+WRITE_SHARES = CANARIES | {"family-photos", "gezin"}  # the only names any action may touch
+# tsk-2026-09-26-005 family shares (design 2026-12-20): NFS is read-only for the nodes (the sync job only reads);
+# people write over SMB, which needs DSM users and is NOT reachable from this script (see ALLOWED).
+RO_SHARES = {"gezin-test", "gezin"}
+DESC = {"family-photos": "Immich originals (family photos)", "fp-canary": "Immich originals (family photos)",
+        "gezin-test": "Family share canary (sync job test)", "gezin": "Shared family folder"}
 SNAP_DESC = "nas-family-photos-plan: made by this script, unlocked"  # rollback deletes only snapshots with this desc
 TOTP_REUSE_CODE = "404"
 NFS_FLAVOR = {"kerberos": False, "kerberos_integrity": False, "kerberos_privacy": False, "sys": True}
@@ -60,6 +67,7 @@ ALLOWED = {  # (api, method); everything else is refused before it is sent
     ("SYNO.Core.Share.Snapshot", "get_schedule"), ("SYNO.Core.Share.Snapshot", "set_schedule"),
     ("SYNO.Core.Share.Snapshot", "list"), ("SYNO.Core.Share.Snapshot", "create"), ("SYNO.Core.Share.Snapshot", "delete"),
     ("SYNO.DisasterRecovery.Retention", "get"), ("SYNO.DisasterRecovery.Retention", "set"),
+    ("SYNO.Core.Share.Permission", "list"), ("SYNO.Core.Share.Permission", "set"),
 }
 
 
@@ -67,27 +75,45 @@ def j(x):
     return json.dumps(x, separators=(",", ":"))
 
 
-def nfs_rules():
-    return [{"async": False, "client": ip, "crossmnt": False, "insecure": True, "privilege": "rw",
+def priv(share):
+    return "ro" if share in RO_SHARES else "rw"
+
+
+def nfs_rules(share="family-photos"):
+    return [{"async": False, "client": ip, "crossmnt": False, "insecure": True, "privilege": priv(share),
              "root_squash": "all_admin", "security_flavor": NFS_FLAVOR} for ip in NODES]
 
 
-SCHEDULE = {"date_type": 0, "hour": 4, "min": 55, "repeat": 0, "week_name": "0,1,2,3,4,5,6"}
+# Shape proven on fp-canary 2026-12-21: a new share has task_id -1 and DSM wants the full schedule object
+# (a short one, without task_id and date, gave code 403).
+PERM_USERS = ("sheijden", "admin")
+SCHEDULE = {"date": time.strftime("%Y/%m/%d"), "date_type": 0, "hour": 4, "last_work_hour": 4, "min": 55,
+            "monthly_week": [], "repeat": 0, "repeat_hour": 0, "repeat_min": 0, "week_name": "0,1,2,3,4,5,6"}
 
 
 def steps(share):
     """(name, api, version, method, args, readback_fn_name, undo or None)."""
     return [
         ("create-share", "SYNO.Core.Share", "1", "create",
-         [f"name={share}", "shareinfo=" + j({"name": share, "vol_path": "/volume1", "desc": "Immich originals (family photos)",
+         [f"name={share}", "shareinfo=" + j({"name": share, "vol_path": "/volume1", "desc": DESC[share],
                                               "enable_recycle_bin": False, "enable_share_cow": True,
                                               "enable_share_compress": False, "share_quota": 0, "hidden": False})]),
         ("nfs-rule", "SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save",
-         [f"share_name={share}", "rule=" + j(nfs_rules())]),
+         [f"share_name={share}", "rule=" + j(nfs_rules(share))]),
         ("snapshot-schedule", "SYNO.Core.Share.Snapshot", "1", "set_schedule",
-         [f"name={share}", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
+         [f"name={share}", "task_id=-1", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
+        # the short form (4 adv fields) gave code 1001; DSM wants all adv fields, as get returns them
         ("retention", "SYNO.DisasterRecovery.Retention", "1", "set",
-         [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advDaily=14", "advWeekly=8"]),
+         [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advHourly=0", "advMinimum=0",
+          "advDaily=14", "advWeekly=8", "advMonthly=0", "advYearly=0", "advRetainDay=1"]),
+        # Share permissions touch neither users nor groups: the administrators group (plex, homeassistant, atlas-ops
+        # are members) loses its default rw on this share, only sheijden and admin keep rw (NFS all_admin maps to admin).
+        ("perm-group", "SYNO.Core.Share.Permission", "1", "set",
+         [f"name={share}", "user_group_type=local_group",
+          "permissions=" + j([{"name": "administrators", "is_readonly": False, "is_writable": False, "is_deny": False}])]),
+        ("perm-user", "SYNO.Core.Share.Permission", "1", "set",
+         [f"name={share}", "user_group_type=local_user",
+          "permissions=" + j([{"name": n, "is_readonly": False, "is_writable": True, "is_deny": False} for n in PERM_USERS])]),
         ("manual-snapshot", "SYNO.Core.Share.Snapshot", "1", "create",
          [f"name={share}", "snapinfo=" + j({"desc": SNAP_DESC, "lock": False})]),
     ]
@@ -187,13 +213,17 @@ def preflight(share):
     return ok, out
 
 
+def nfs_ok(share, want):
+    """True when the share has exactly our rule per node with this privilege."""
+    return sorted((x["client"], x["privilege"], x["root_squash"], bool(x["async"])) for x in (nfs_load(share) or [])) == \
+        sorted((ip, want, "all_admin", False) for ip in NODES)
+
+
 def readback(share, name):
     if name == "create-share":
         return share in (list_shares() or {})
     if name == "nfs-rule":
-        rules = (data(call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "load", f"share_name={share}")) or {}).get("rule") or []
-        return sorted((r["client"], r["privilege"], r["root_squash"], bool(r["async"])) for r in rules) == \
-            sorted((ip, "rw", "all_admin", False) for ip in NODES)
+        return nfs_ok(share, priv(share))
     if name == "snapshot-schedule":
         d = data(call("SYNO.Core.Share.Snapshot", "1", "get_schedule", f"name={share}")) or {}
         s = d.get("schedule") or {}
@@ -201,6 +231,12 @@ def readback(share, name):
     if name == "retention":
         d = data(call("SYNO.DisasterRecovery.Retention", "1", "get", "type=Share", f"name={share}")) or {}
         return (d.get("policyType"), d.get("advPolicyType"), d.get("advDaily"), d.get("advWeekly")) == (128, 12, 14, 8)
+    if name in ("perm-group", "perm-user"):
+        t = "local_group" if name == "perm-group" else "local_user"
+        d = data(call("SYNO.Core.Share.Permission", "1", "list", f"name={share}", f"user_group_type={t}", "offset=0", "limit=-1")) or {}
+        got = sorted(i["name"] for i in d["items"] if i.get("is_writable") or i.get("is_readonly") or i.get("is_deny"))
+        return got == ([] if name == "perm-group" else sorted(PERM_USERS)) and \
+            all(i["is_writable"] for i in d["items"] if i["name"] in PERM_USERS)
     if name == "manual-snapshot":
         return any(s.get("desc") == SNAP_DESC for s in (list_snapshots(share) or []))
     return False
@@ -222,6 +258,34 @@ def execute(share):
                   f"way back: run --share {share} --rollback --execute (it refuses if data or foreign snapshots exist)")
             return 1
         print(f"ok {name} (read back)")
+    return 0
+
+
+STILL_OPEN = ("ATTENTION: gezin-test may still be WRITABLE over NFS. Try --canary-nfs ro again; if that fails, close it by hand "
+              "in DSM: Control Panel, Shared Folder, gezin-test, NFS Permissions.")
+
+
+def canary_nfs(share, want):
+    """tsk-2026-09-26-005: open gezin-test for writing over NFS so a job can put the test file there, and close it again.
+    Only our own rules (one per node, any mix of ro and rw) are replaced: anything else means someone changed them by hand,
+    then nothing is sent."""
+    try:
+        have = sorted((x["client"], x["privilege"] in ("ro", "rw"), x["root_squash"], bool(x["async"])) for x in (nfs_load(share) or []))
+    except (KeyError, TypeError):
+        have = None
+    if have != sorted((ip, True, "all_admin", False) for ip in NODES):
+        print("REFUSED: the NFS rules of the share are not the script's own (or not measured); nothing changed")
+        return 1
+    rules = [dict(x, privilege=want) for x in nfs_rules(share)]
+    r = call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save", f"share_name={share}", "rule=" + j(rules))
+    try:
+        good = bool(r.get("success")) and nfs_ok(share, want)
+    except (KeyError, TypeError):
+        good = False
+    if not good:
+        print(f"STOP: nfs rule {want} not confirmed")
+        return 1
+    print("nfs rule rw (read back): OPEN until --canary-nfs ro" if want == "rw" else "nfs rule ro (read back): closed")
     return 0
 
 
@@ -273,8 +337,8 @@ def restore_rules(share, orig):
 
 
 def rollback(share):
-    if share != "fp-canary":
-        print("REFUSED: rollback exists for fp-canary only")
+    if share not in CANARIES:
+        print("REFUSED: rollback exists for the canaries only")
         return 2
     problem, sn = rollback_state(share)
     if problem == "ABSENT":
@@ -337,22 +401,37 @@ def guarded(share, fn):
 
 
 def main():
+    rc, canary = _main()
+    if rc and canary:  # every failed open or close says so, also a failed login or an unreadable share list
+        print(STILL_OPEN)
+    return rc
+
+
+def _main():
+    """(exit code, True when a --canary-nfs run reached the NAS)."""
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--share", default="family-photos")
     ap.add_argument("--preflight", action="store_true")
     ap.add_argument("--execute", action="store_true")
     ap.add_argument("--rollback", action="store_true")
+    ap.add_argument("--canary-nfs", choices=("ro", "rw"), help="gezin-test only: open (rw) or close (ro) NFS writing")
     a = ap.parse_args()
     if a.share not in WRITE_SHARES:
         print("bad share name: only " + " and ".join(sorted(WRITE_SHARES)) + " are allowed")
-        return 2
+        return 2, False
     if a.preflight and a.execute:
         print("REFUSED: --preflight and --execute together; run them as two separate commands")
-        return 2
-    if a.rollback and a.share != "fp-canary":
-        print("REFUSED: --rollback is for fp-canary only. An empty family-photos share is left standing (harmless); "
+        return 2, False
+    if a.rollback and a.share not in CANARIES:
+        print("REFUSED: --rollback is for the canaries (fp-canary, gezin-test) only. An empty real share is left standing (harmless); "
               "removing it is done by hand in DSM after someone has looked. Nothing was sent.")
-        return 2
+        return 2, False
+    if a.canary_nfs and (a.share != "gezin-test" or a.rollback or a.preflight):
+        print("REFUSED: --canary-nfs is for gezin-test only, without --rollback or --preflight. Nothing was sent.")
+        return 2, False
+    if a.canary_nfs and not a.execute:
+        print(f"DRY-RUN: would set the NFS rule of gezin-test to {a.canary_nfs} for {', '.join(NODES)}. Nothing sent.")
+        return 0, False
     print(f"mode={'EXECUTE' if a.execute else 'DRY-RUN'} share={a.share} action={'rollback' if a.rollback else 'apply'}")
     if not (a.execute or a.preflight) and a.rollback:
         print("would refuse unless the share usage is a real number exactly 0")
@@ -362,26 +441,28 @@ def main():
         print("would re-check usage and snapshots after the rules are gone")
         print("would delete the share: SYNO.Core.Share 1 delete (last)")
         print("nothing sent.")
-        return 0
+        return 0, False
     if not (a.execute or a.preflight):
         for name, api, ver, method, args in steps(a.share):
             print(f"would {name}: {api} {ver} {method} " + " ".join(x if len(x) < 70 else x[:67] + "..." for x in args))
         print("nothing sent. Next: --preflight, then --share fp-canary --execute, then rollback, then the real share.")
-        return 0
+        return 0, False
     if not login():
         print("FAIL login; stopped")
-        return 2
+        return 2, bool(a.canary_nfs)
     try:
         ok, lines = preflight(a.share)
         print("\n".join(lines))
         if a.preflight:
-            return 0 if ok else 1
+            return 0 if ok else 1, bool(a.canary_nfs)
         if a.rollback:
-            return guarded(a.share, rollback)
+            return guarded(a.share, rollback), bool(a.canary_nfs)
+        if a.canary_nfs:
+            return guarded(a.share, lambda sh: canary_nfs(sh, a.canary_nfs)), bool(a.canary_nfs)
         if not ok or any("exists=True" in x for x in lines):
             print("REFUSED: preflight not ok or the share already exists")
-            return 1
-        return guarded(a.share, execute)
+            return 1, bool(a.canary_nfs)
+        return guarded(a.share, execute), bool(a.canary_nfs)
     finally:
         _dsm("logout")
 

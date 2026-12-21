@@ -55,6 +55,7 @@ LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
 COPIED = (*LOGS, "ops/cmdb.yaml")
 READ_COPY = [d for d in os.environ.get("OPS_READ_COPY", "").split(":") if d]
 TMP_PREFIX = ".opslog-copy-"      # also in .gitignore
+STAMP = ".read-copy-ok"           # written after a drain that fetched and placed every copy; hack/ops/read-copy-check.py ages it
 OFFLINE = range(800, 900)   # keep equal to OFFLINE_IDS in ops/ops
 NET = ("fetch", "push", "ls-remote")
 TIMED_OUT = 124
@@ -678,6 +679,13 @@ def read_copy(refresh=False):
                 _place(d, name, data)
             except OSError as e:
                 bad(f"{d}/{name}: {type(e).__name__}")
+    if ok and refresh:
+        for d in READ_COPY:
+            try:
+                with open(os.path.join(d, STAMP), "w") as fh:
+                    fh.write(_utc() + "\n")
+            except OSError as e:
+                bad(f"{d}/{STAMP}: {type(e).__name__}")
     return ok
 
 

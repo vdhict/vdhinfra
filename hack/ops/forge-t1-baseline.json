@@ -10,7 +10,7 @@
   "push_users": [
    "mypka-bot"
   ],
-  "repo": "mypka-bot/passkey-point-dotnet",
+  "repo": "vdhict/passkey-point-dotnet",
   "rule": "**",
   "whitelist": "true"
  },
@@ -25,7 +25,7 @@
   "push_users": [
    "mypka-bot"
   ],
-  "repo": "mypka-bot/passkey-point-dotnet",
+  "repo": "vdhict/passkey-point-dotnet",
   "rule": "main",
   "whitelist": "true"
  },
@@ -35,7 +35,7 @@
   "push_users": [
    "mypka-bot"
   ],
-  "repo": "mypka-bot/passkey-point-dotnet",
+  "repo": "vdhict/passkey-point-dotnet",
   "rule": "*"
  },
  {

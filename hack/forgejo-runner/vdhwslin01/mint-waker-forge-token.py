@@ -2,7 +2,7 @@
 """Mint the vdhwslin01 waker's forge token (chg-2026-10-05-031, Argus F5).
 
 Narrowest Forgejo 15 allows: user mypka-bot, scope read:repository, and
-RESTRICTED to the one repository mypka-bot/passkey-point-dotnet (API
+RESTRICTED to the one repository VDHICT/passkey-point-dotnet (API
 `repositories` on token create). Forgejo has no token expiry, so the expiry is
 a date in kubernetes/main/apps/devtools/vdhwslin01-waker/app/kustomization.yaml
 (forge_token_expires) that the waker enforces itself: rotate with this script

@@ -23,6 +23,10 @@ spec:
       # components/volsync
       APP: *app
       VOLSYNC_CLAIM: ntfy
+      VOLSYNC_S3_STORE: minio-keys
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_AK_FIELD: VS_NTFY_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_NTFY_SECRET_KEY
       VOLSYNC_CAPACITY: 1Gi
       VOLSYNC_PUID: "2000"
       VOLSYNC_PGID: "2000"

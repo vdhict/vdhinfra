@@ -1,0 +1,64 @@
+---
+# Age check of Immich's own nightly database dump (README-canary.md item 8). Immich v4 writes the dump itself (built-in
+# "Database Dump" job: daily 02:00, last 14 kept) to /data/backups on the library share, next to the originals, so photos
+# and database restore together without MinIO. This job only READS that folder at 03:30 and fails when the newest
+# finished dump is older than 26 h, under 1 KiB or not a valid gzip stream; the PrometheusRule turns that into an alert.
+# No network is needed (no database, no API), so no network policy rule; the namespace default-deny stays. The share is
+# mounted read-only (volume and mount); the NAS snapshot at 04:55 follows the dump.
+# Rollback: git revert; nothing else depends on it.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/cronjob_v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-db-dump-check
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: immich-db-dump-check
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: immich-db-dump-check
+            app.kubernetes.io/part-of: photos
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            # Same uid as the server (helmrelease.yaml, README-canary.md item 3): the squash uid of the export.
+            runAsUser: 1500
+            runAsGroup: 1500
+            runAsNonRoot: true
+          containers:
+            - name: check
+              image: docker.io/library/python:3.13.15-bookworm@sha256:227b6570d6ee07061ae6ca2eb04dedfb6d2b34045835f343065b9869e4d427ea
+              command: [sh, /script/dump-check.sh, /data/backups]
+              env:
+                - {name: HOME, value: /tmp}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+              volumeMounts:
+                - {name: library, mountPath: /data, readOnly: true}
+                - {name: script, mountPath: /script, readOnly: true}
+          volumes:
+            - name: library
+              persistentVolumeClaim: {claimName: immich-library, readOnly: true}
+            - name: script
+              configMap: {name: immich-db-dump-check-script}

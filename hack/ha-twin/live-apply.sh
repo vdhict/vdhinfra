@@ -17,7 +17,7 @@ NEW=$(sha256sum "$TMP/f" | cut -d' ' -f1)
 BASE=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["base_live_sha"])' "$HOME/.ha-twin/pass/$NEW.json")
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 LIVE="kubectl -n home-automation exec"
-$LIVE -i deploy/home-assistant -- sh -c 'cat > "/config/$0.twin-new"' "$REL" < "$TMP/f"
+kube_put home-automation home-assistant "$REL" twin-new "$TMP/f" || { echo "LIVE APPLY REFUSED: copy to the pod failed or its sha256 differs from the source; live untouched"; exit 1; }
 set +e
 $LIVE deploy/home-assistant -- sh -c '
   cd /config; rel=$0; base=$1; ts=$2

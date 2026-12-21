@@ -10,7 +10,7 @@
 #  (d) TMPDIR must be a directory under PP_SCRATCH (Argus C4); this script logs its own sha256 (Argus C2-dev cond. 2 / F1).
 #  (e) evidence names 106-*, write-once with the run's UTC stamp. Earlier header follows.
 # chg-2026-11-24-003 / tsk-2026-11-17-110: v13c gate prep. BUILD + SCAN ONLY of the .NET Passkey Point `desk` image from
-# mypka-bot/passkey-point-dotnet 557e3a6 (v13c/v13c-repin: Red Hat Hardened .NET 10.0.15, SDK 10.0.115). No push, no key,
+# VDHICT/passkey-point-dotnet 557e3a6 (v13c/v13c-repin: Red Hat Hardened .NET 10.0.15, SDK 10.0.115). No push, no key,
 # no token, no signing, nothing leaves the host. Deletes nothing (work dir stays in the scratchpad).
 # Route = hack/ops/chg-2026-10-22-006-dotnet-desk-10d8340-build-sign.sh build mode, plus an arm64 child and a local list:
 #   amd64: --platform linux/amd64, build stage SDK_IMAGE = the linux/arm64 child of the SAME pinned SDK index (dotnet under
@@ -53,7 +53,7 @@ CRANE=$HOME/.local/share/mise/installs/aqua-google-go-containerregistry/0.22.1/c
 SDK_WANT=registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92
 RT_WANT=registry.access.redhat.com/hi/aspnet-runtime@sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
 BASE_DIGEST_WANT=sha256:407bc1e0203caa0bebb9a6ebe54eed77a701bfc3f1d52280975e2a6e0891c154
-REPO_URL=https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet
+REPO_URL=https://forge.bluejungle.net/VDHICT/passkey-point-dotnet
 LIST="localhost/passkey-point-dotnet:desk-$S7"
 HOLD="desk-$S7-diskguard-hold"
 WORK=$(mktemp -d "$SCRATCH/pp-desk-$S7-build.XXXXXX")

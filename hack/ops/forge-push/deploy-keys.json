@@ -42,6 +42,19 @@
       "readback": "forge-read"
     },
     {
+      "repo": "VDHICT/passkey-point-dotnet",
+      "key_file": "~/.ssh/forge-passkey-point-dotnet-push",
+      "title": "vdhmini01 passkey-point-dotnet push (tsk-2026-12-07-105)",
+      "status": "planned",
+      "public_key_id": null,
+      "deploy_key_id": null,
+      "fingerprint": null,
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
       "repo": "VDHICT/gezin-dashboard",
       "key_file": "~/.ssh/forge-gezin-dashboard-push",
       "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
@@ -210,7 +223,7 @@
       "public_key_id": 108,
       "key_file": "~/.ssh/forge-escrow-read",
       "fingerprint": "SHA256:0EwUEai2Dmg0DfC52OOyOK8oZTUaeM+enH7o8OvCsE0",
-      "access": "restricted user; team escrow-read (read, code unit only, includes_all_repositories) in VDHICT (id 5) and mypka (id 6); read collaborator on mypka-bot/passkey-point-dotnet",
+      "access": "restricted user; team escrow-read (read, code unit only, includes_all_repositories) in VDHICT (id 5) and mypka (id 6); read collaborator on VDHICT/passkey-point-dotnet",
       "tested": "ls-remote 45 of 45 repos; push of a branch and of main to a scratch repo refused (not allowed to push)",
       "token_file": "~/.config/pka-forge/escrow-token",
       "token_name": "forge-escrow-chg-2026-12-20-036",

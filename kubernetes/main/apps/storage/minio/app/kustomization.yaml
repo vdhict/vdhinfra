@@ -7,3 +7,6 @@ resources:
   - externalsecret.yaml
   - helmrelease.yaml
   - loadbalancer.yaml
+  - keystore.yaml
+  - minio-iam-keys-volsync-canary.sops.yaml
+  - minio-iam-keys-volsync-apps.sops.yaml

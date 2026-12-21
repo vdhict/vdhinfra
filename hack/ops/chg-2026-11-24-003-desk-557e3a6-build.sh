@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # chg-2026-11-24-003 / tsk-2026-11-17-110: v13c gate prep. BUILD + SCAN ONLY of the .NET Passkey Point `desk` image from
-# mypka-bot/passkey-point-dotnet 557e3a6 (v13c/v13c-repin: Red Hat Hardened .NET 10.0.15, SDK 10.0.115). No push, no key,
+# VDHICT/passkey-point-dotnet 557e3a6 (v13c/v13c-repin: Red Hat Hardened .NET 10.0.15, SDK 10.0.115). No push, no key,
 # no token, no signing, nothing leaves the host. Deletes nothing (work dir stays in the scratchpad).
 # Route = hack/ops/chg-2026-10-22-006-dotnet-desk-10d8340-build-sign.sh build mode, plus an arm64 child and a local list:
 #   amd64: --platform linux/amd64, build stage SDK_IMAGE = the linux/arm64 child of the SAME pinned SDK index (dotnet under
@@ -34,7 +34,7 @@ MISE=/opt/homebrew/bin/mise; SYFT_VERSION=1.54.1; GRYPE_VERSION=0.120.0
 CRANE=$HOME/.local/share/mise/installs/aqua-google-go-containerregistry/0.22.1/crane
 SDK_WANT=registry.access.redhat.com/hi/dotnet-sdk@sha256:1932ed7182997745254f4e99c08fb8f707ba06c9b61cc4578310456e2450ad92
 RT_WANT=registry.access.redhat.com/hi/aspnet-runtime@sha256:7efd2bb3433d68d6fde5b26ee7a4975a7967e253bc94da07a520e76a63312de4
-REPO_URL=https://forge.bluejungle.net/mypka-bot/passkey-point-dotnet
+REPO_URL=https://forge.bluejungle.net/VDHICT/passkey-point-dotnet
 LIST="localhost/passkey-point-dotnet:desk-$S7"
 HOLD="desk-$S7-diskguard-hold"
 WORK=$(mktemp -d "$SCRATCH/pp-desk-$S7-build.XXXXXX")

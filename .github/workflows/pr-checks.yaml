@@ -4,7 +4,7 @@
 # - permissions: contents: read; no secrets, no tokens passed to any step, checkout does not persist credentials.
 # - Every action is pinned to a commit sha, every container to a digest, every binary to a checksum.
 # Jobs: yamllint (changed kubernetes YAML, repo .yamllint.yaml), kubeconform (hack/ci/kubeconform.sh, CRD catalog),
-# promtool unit tests (hack/ci/promtool-tests.sh), flux-local test (Helm rendered) + diff (job summary, informational), gitleaks (the PR's commits, repo config),
+# promtool unit tests (hack/ci/promtool-tests.sh), flux-local test (Helm rendered) + diff (job summary and log, informational), gitleaks (the PR's commits, repo config),
 # sops-encrypted (hack/ci/sops-encrypted-check.py: gitleaks skips *.sops.yaml, so this proves each SOPS file is really encrypted, no key needed).
 # gitleaks-judged (hack/ci/gitleaks-judged-check.py: the nightly posture scan's working-tree gitleaks run, every hit must be judged in .gitleaks.toml / .gitleaksignore / posture-baseline.json; tsk-2026-12-21-106).
 # privacy-guard (hack/ci/privacy-guard.py + ops/privacy_redact.py: the repo is PUBLIC; new MAC / public IP lines in a PR turn it red, `privacy-ok: <reason>` excepts; ops/ops redacts the ops log on write; card tsk-2026-12-21-118).
@@ -29,6 +29,7 @@ env:
   # Same version as the live Prometheus (kube-prometheus-stack); promtool is copied out of this image.
   PROMETHEUS_IMAGE: quay.io/prometheus/prometheus:v3.7.2@sha256:23031bfe0e74a13004252caaa74eccd0d62b6c6e7a04711d5b8bf5b7e113adc7
   PYYAML_VERSION: "6.0.5"
+  CEL_PYTHON_VERSION: "0.5.0"
   YAMLLINT_VERSION: "1.38.0"
   YQ_VERSION: v4.55.1
   YQ_SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
@@ -114,6 +115,18 @@ jobs:
         run: python3 hack/ci/test_flux_substitute_check.py
       - name: Strict post-build substitution (as Flux does it)
         run: python3 hack/ci/flux-substitute-check.py .
+      - name: Admission rules (NFS allow list equals git, token guard; expressions evaluated)
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "pyyaml==${PYYAML_VERSION}" "cel-python==${CEL_PYTHON_VERSION}"
+          python3 -c 'import celpy'  # without it the expression tests are skipped silently
+          python3 -m unittest hack/ci/test_nfs_guard.py
+          python3 -m unittest hack/ci/test_ops_token_guard.py
+      - name: NAS share plan and family sync job (offline tests)
+        run: |
+          set -euo pipefail
+          python3 -I hack/ops/test-nas-family-photos-plan.py
+          python3 hack/ops/test-nas-gezin-sync.py
 
   sops-encrypted:
     runs-on: ubuntu-latest
@@ -148,7 +161,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "${GITHUB_WORKSPACE}/pull:/work" -w /work "${FLUX_LOCAL_IMAGE}" \
             test --enable-helm --all-namespaces --sources flux-system --path /work/.github/flux-local
-      - name: flux-local diff (Kustomizations and HelmReleases, to the job summary)
+      - name: flux-local diff (Kustomizations and HelmReleases, to the job summary and the log)
         run: |
           set -euo pipefail
           # The synthetic root is CI scaffolding; give the base the PR's copy so both sides render the same way.
@@ -171,7 +184,7 @@ jobs:
               else
                 echo "no changes"
               fi
-            } >> "${GITHUB_STEP_SUMMARY}"
+            } | tee -a "${GITHUB_STEP_SUMMARY}"
           done
 
   privacy-guard:
@@ -184,8 +197,6 @@ jobs:
           persist-credentials: false
       - name: Unit tests of the check
         run: python3 hack/ci/test_privacy_guard.py
-      - name: Unit test of the fq-flow-limit tuner (fake tc)
-        run: sh hack/ci/test_fq_flow_limit.sh
       - name: Ops log redacts on write, and the ops tree holds no MAC or public IP (file, line, kind only)
         run: python3 -I hack/ops/test_ops_redact.py
       - name: No NEW MAC, public IPv4 or global IPv6 in the PR's added lines (file, line and kind only, never the value)

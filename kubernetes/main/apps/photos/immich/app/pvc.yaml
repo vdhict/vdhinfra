@@ -1,0 +1,40 @@
+---
+# Originals on the NAS share family-photos. The namespace is PSA restricted, which forbids an inline `nfs:` volume,
+# so the export is a static PV bound to one PVC (same pattern as storage/minio). The export is limited to the three
+# worker nodes with squash all_admin (docs/runbooks/nas-family-photos.md). Retain: deleting the PVC never deletes photos.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-library-nfs
+spec:
+  capacity:
+    storage: 4Ti
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: photos
+    name: immich-library
+  nfs:
+    server: 172.16.2.246
+    path: /volume1/family-photos
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - noatime
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-library
+  namespace: photos
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: immich-library-nfs
+  resources:
+    requests:
+      storage: 4Ti

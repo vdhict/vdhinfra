@@ -11,7 +11,7 @@ metadata:
   name: &app immich-db
   namespace: flux-system
 spec:
-  suspend: true
+  suspend: false
   targetNamespace: photos
   commonMetadata:
     labels:
