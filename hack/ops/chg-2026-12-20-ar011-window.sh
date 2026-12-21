@@ -146,7 +146,7 @@ lo_fail() {
   echo "ar011-window: $1; closing the window" >&2
   log_event "{\"step\":\"ar011 link-owners stop\",\"result\":\"window closes now\"}" || true
   ( do_close ) || true
-  stop "$1; the window was closed, check above that the key is out"
+  stop "$1; the window close has run, see above whether the key is out"
 }
 lo_step() { # mode flags...; called from cmd_step after the window, first-step, gate and suspend checks
   local mode="$1"; shift
