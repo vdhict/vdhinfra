@@ -4,7 +4,7 @@
 # - permissions: contents: read; no secrets, no tokens passed to any step, checkout does not persist credentials.
 # - Every action is pinned to a commit sha, every container to a digest, every binary to a checksum.
 # Jobs: yamllint (changed kubernetes YAML, repo .yamllint.yaml), kubeconform (hack/ci/kubeconform.sh, CRD catalog),
-# flux-local test (Helm rendered) + diff (job summary, informational), gitleaks (the PR's commits, repo config).
+# promtool unit tests (hack/ci/promtool-tests.sh), flux-local test (Helm rendered) + diff (job summary, informational), gitleaks (the PR's commits, repo config).
 # Local equivalent of every job: the commands are plain shell, see each `run:` block.
 name: pr-checks
 
@@ -23,6 +23,8 @@ env:
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   KUBECONFORM_VERSION: v0.7.0
   KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3
+  # Same version as the live Prometheus (kube-prometheus-stack); promtool is copied out of this image.
+  PROMETHEUS_IMAGE: quay.io/prometheus/prometheus:v3.7.2@sha256:23031bfe0e74a13004252caaa74eccd0d62b6c6e7a04711d5b8bf5b7e113adc7
   YAMLLINT_VERSION: "1.38.0"
 
 jobs:
@@ -66,6 +68,23 @@ jobs:
           echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
       - name: kubeconform (CRD catalog, Flux placeholders substituted)
         run: WORK_DIR="${RUNNER_TEMP}/kubeconform-work" hack/ci/kubeconform.sh .
+
+  promtool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: promtool from the pinned Prometheus image
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/promtool"
+          id=$(docker create "${PROMETHEUS_IMAGE}")
+          docker cp "${id}:/bin/promtool" "${RUNNER_TEMP}/promtool/promtool"
+          docker rm "${id}" >/dev/null
+      - name: Unit tests of the alert rules
+        run: PROMTOOL="${RUNNER_TEMP}/promtool/promtool" hack/ci/promtool-tests.sh .
 
   flux-local:
     runs-on: ubuntu-latest
