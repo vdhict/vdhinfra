@@ -1,0 +1,90 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/batch/cronjob_v1.json
+# Proof run of the post-merge check (tsk-2026-11-20-933): checks the newest commit on `deploy`, only reads, only logs.
+# Doubly inert: nothing references this directory, and suspend is true. It is not the guard yet: starting it per
+# Renovate merge, the revert and the alert are later slices (docs/design/renovate-postmerge-guard.md).
+# Exit 0 ok, 1 not ok, 2 not measured; the last log line starts with RENOVATE_POSTMERGE.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: renovate-postmerge-check
+  namespace: renovate
+spec:
+  suspend: true
+  schedule: "15 5 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: renovate-postmerge-check
+        spec:
+          serviceAccountName: renovate-postmerge-check
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # The public repo, no token. Two weeks of history is enough to tell whether a commit contains the merge.
+            - name: clone
+              image: &image ghcr.io/vdhict/cluster-health:sha-de00b79@sha256:21a040e48306568e801020e508d15c24c57eca5a7e9f0e28a5a62682a71084c5
+              imagePullPolicy: IfNotPresent
+              command: ["git", "clone", "-q", "--no-checkout", "--shallow-since=14 days ago", "--branch=deploy",
+                        "https://github.com/vdhict/vdhinfra.git", "/work/repo"]
+              env: &env
+                # git and kubectl write under $HOME; the root file system is read-only.
+                - name: HOME
+                  value: /work
+                - name: PROM_URL
+                  value: http://prometheus-operated.observability.svc.cluster.local:9090
+                - name: LOKI_URL
+                  value: http://loki.observability.svc.cluster.local:3100
+              resources: &resources
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext: &secure
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts: &mounts
+                - name: work
+                  mountPath: /work
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          containers:
+            - name: check
+              image: *image
+              imagePullPolicy: IfNotPresent
+              # /usr/bin/python3: the Alpine one, which is where the image's py3-yaml package lands.
+              # Daily schedule, no stored state: the window reaches 30h back, so no merge falls between two runs.
+              command: ["/usr/bin/python3", "/scripts/postmerge_check.py", "--repo=/work/repo", "--sha=origin/deploy", "--since-hours=30"]
+              env: *env
+              resources: *resources
+              securityContext: *secure
+              volumeMounts: *mounts
+          volumes:
+            - name: work
+              emptyDir:
+                sizeLimit: 2Gi
+            - name: script
+              configMap:
+                name: renovate-postmerge-check-script
+                defaultMode: 0444

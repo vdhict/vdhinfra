@@ -1,0 +1,47 @@
+---
+# On top of the namespace default-deny (../../network-policies). Prometheus has its own ingress list
+# (observability/kube-prometheus-stack/app/networkpolicy.yaml): without a line there for this ServiceAccount the Home
+# Assistant canary cannot be measured, and the verdict is then never ok.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: renovate-postmerge-check
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: renovate-postmerge-check
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+    # The public repo over https (clone and fetch), nothing else on the internet.
+    - toFQDNs:
+        - matchName: github.com
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - {port: "9090", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: loki
+      toPorts:
+        - ports:
+            - {port: "3100", protocol: TCP}
