@@ -1,0 +1,39 @@
+# Production's Cilium datapath settings (kubernetes/main/apps/kube-system/cilium/app/helmrelease.yaml) without the
+# monitoring objects, dashboards, UI and LAB VLAN, which need CRDs or hardware the test cluster does not have.
+autoDirectNodeRoutes: true
+bandwidthManager: {enabled: true, bbr: true}
+bpf: {masquerade: true, hostLegacyRouting: false}
+cgroup:
+  automount: {enabled: false}
+  hostRoot: /sys/fs/cgroup
+cluster: {id: 1, name: etcd-rehearsal}
+cni: {exclusive: false}
+encryption:
+  enabled: true
+  type: ipsec
+  ipsec: {secretName: cilium-ipsec-keys}
+endpointRoutes: {enabled: true}
+envoy: {enabled: false}
+hubble:
+  enabled: true
+  relay: {enabled: true}
+ipam: {mode: kubernetes}
+ipv4NativeRoutingCIDR: 10.42.0.0/16
+k8sServiceHost: 127.0.0.1
+k8sServicePort: 7445
+kubeProxyReplacement: true
+kubeProxyReplacementHealthzBindAddr: 0.0.0.0:10256
+l2announcements: {enabled: true}
+loadBalancer: {algorithm: maglev, mode: snat}
+localRedirectPolicy: true
+operator: {replicas: 1, rollOutPods: true}
+rollOutCiliumPods: true
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate: {maxUnavailable: 1}
+routingMode: native
+securityContext:
+  capabilities:
+    ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, PERFMON, BPF, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+socketLB: {enabled: true, hostNamespaceOnly: true}
