@@ -76,6 +76,18 @@ for p in test test-kind; do
   a="$(skset hermes-profiel-$p)"; b="$(skset hermes-profiel-1)"
   [ -n "$a" ] && [ "$a" = "$b" ] && ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)" || bad "B1 hermes-profiel-$p SKILL.md set $a != profiel-1 $b"
 done
+# The skill set above skips ./cache/uv, so its origin is asserted here (tsk-2026-12-21-962): a test pod has no uv package
+# that profiel-1 does not have. Seen once: a root kubectl exec running a Hermes web tool seeded 159 packages
+# (inc-2026-12-17-004). Read-only; the trailing "ok" makes a failed exec a FAIL, never an empty (= green) set.
+uvset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && { [ ! -d cache/uv ] || find cache/uv -name "*.dist-info" | sed "s|.*/||"; } && echo ok' 2>/dev/null | LC_ALL=C sort -u; }
+base="$(uvset hermes-profiel-1)"
+for p in test test-kind; do
+  got="$(uvset hermes-profiel-$p)"
+  if printf '%s\n' "$base" | grep -qx ok && printf '%s\n' "$got" | grep -qx ok; then
+    n="$(LC_ALL=C comm -23 <(printf '%s\n' "$got") <(printf '%s\n' "$base") | grep -c .)"
+    [ "$n" = 0 ] && ok "B1 hermes-profiel-$p uv cache: no package that profiel-1 lacks" || bad "B1 hermes-profiel-$p uv cache: $n packages that profiel-1 lacks"
+  else bad "B1 hermes-profiel-$p uv cache not readable"; fi
+done
 [ "$B1FAIL" = 0 ] && echo "B1-POD PASS" || echo "B1-POD FAIL"
 
 # 3. B2 (SETUP=1, first run only): nothing in memory or sessions; nothing copied from a family PVC
