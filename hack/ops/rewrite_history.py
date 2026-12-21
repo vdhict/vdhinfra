@@ -13,6 +13,7 @@ replaced (a quoted path, a binary blob, a run no span explains) or a hit still l
 DST and exits 2. Output is counts only (AGR-073). Exit 0 = DST clean.
 """
 import argparse
+import ast
 import collections
 import importlib.util
 import json
@@ -23,6 +24,7 @@ import subprocess
 import sys
 
 TOK = re.compile(r"[A-Z]{2,}(?![a-z])|[A-Z]?[^\W\d_A-Z]+|[A-Z]|\d+")
+DROP = set(" 	-_.")  # interior separators of a replaced span that may go; any other separator stays (quotes, commas, newlines)
 
 
 class Rewriter:
@@ -45,6 +47,13 @@ class Rewriter:
             return self.neutral.capitalize()
         return self.neutral
 
+    @staticmethod
+    def interior(span):
+        """What stays of a replaced span: the separators between its words, unless only blanks, hyphens, dots or
+        underscores (so quotes, commas, brackets, escapes and line breaks never vanish with the words)."""
+        seps = [span[a.end():b.start()] for a, b in zip(list(TOK.finditer(span)), list(TOK.finditer(span))[1:])]
+        return "".join(x for x in seps if set(x) - DROP)
+
     def fix_line(self, line):
         for _ in range(6):
             if not self.H(line):
@@ -63,7 +72,7 @@ class Rewriter:
             for s, e in found:
                 if s < pos:
                     continue
-                out += [line[pos:s], self.case_like(line[s:e])]
+                out += [line[pos:s], self.case_like(line[s:e]), self.interior(line[s:e])]
                 pos = e
                 self.stats["spans"] += 1
             out.append(line[pos:])
@@ -88,9 +97,9 @@ class Rewriter:
             for i in range(len(L)):
                 w = "\n".join(L[i:i + 3])
                 if self.H(w):
-                    f = self.fix_line(w.replace("\n", " "))
+                    f = self.fix_line(w)  # newlines stay: a joined line breaks source files
                     if f is not None:
-                        L[i:i + 3] = [f]
+                        L[i:i + 3] = f.split("\n")
                         break
             out = "\n".join(L)
         if self.H(out):
@@ -224,6 +233,32 @@ def rescan(rw, d):
     return {k: v for k, v in n.items() if v}
 
 
+def parse_regressions(rw, src):
+    """.py blobs on any ref tip of src that parse before the rewrite but not after (the rewritten blob is rw.blob of
+    the original, the same bytes fast-import got). Returns (checked, broken)."""
+    shas = {}
+    tips = git(src, "for-each-ref", "--format=%(refname)").decode().split()
+    for ref in tips:
+        for ln in git(src, "ls-tree", "-r", "-z", ref + "^{tree}").decode("utf-8", "replace").split("\0"):
+            meta, _, path = ln.partition("\t")
+            f = meta.split()
+            if len(f) == 3 and f[1] == "blob" and path.endswith(".py"):
+                shas[f[2]] = path
+    checked = broken = 0
+    for sha in shas:
+        data = git(src, "cat-file", "blob", sha)
+        try:
+            ast.parse(data)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        checked += 1
+        try:
+            ast.parse(rw.blob(data))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            broken += 1
+    return checked, broken
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
@@ -244,7 +279,10 @@ def main(argv=None):
     subprocess.check_call(["git", "init", "-q", "--bare", a.dst])
     rc = transform(rw, a.src, a.dst)
     left = rescan(rw, a.dst) if rc == (0, 0) else {"transfer": 1}
-    res = {"stats": dict(rw.stats), "unresolved": dict(rw.unresolved), "left_after_rescan": left,
+    py_checked, py_broken = parse_regressions(rw, a.src) if rc == (0, 0) else (0, 0)
+    if py_broken:
+        left = {**left, "py-no-longer-parses": py_broken}
+    res = {"py_parse_checked": py_checked, "py_parse_broken": py_broken, "stats": dict(rw.stats), "unresolved": dict(rw.unresolved), "left_after_rescan": left,
            "fastexport_rc": rc[0], "fastimport_rc": rc[1]}
     print(json.dumps(res))
     if rw.unresolved or left or rc != (0, 0):
