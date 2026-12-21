@@ -517,7 +517,7 @@ If bring-up stalls:
 - [ ] **Photograph + label every cable** at every switch, the UDM, the backbone runs (Meterkast wall hole + Kruipkelder), the Trapkast bracket, the Zolder switches, the Slaapkamer run, and the NanoStation pair. Tag: device, current port, target port.
 - [ ] **Record dual-WAN**: WAN1 Ziggo (DHCP) + WAN2 KPN (PPPoE) — PPPoE username + which physical UDM WAN port each ISP uses (**these stay UNCHANGED**).
 - [ ] **Snapshot node IPs**: workers `.81/.82/.83` = UDM DHCP fixed-IP (by MAC); masters `.84/.85/.86` = STATIC in Talos. VIP `172.16.2.240` on CP.
-- [ ] **Record MACs** (authoritative — Flex shows masters as `DESKTOP-*`): m01 `78:55:36:03:d3:ab`, m02 `78:55:36:04:90:19`, m03 `78:55:36:04:97:ce`; n01 `88:ae:dd:62:1b:3c`, n02 `88:ae:dd:62:29:bf`, n03 `88:ae:dd:62:17:a6`.
+- [ ] **Record MACs** (authoritative — Flex shows masters as `DESKTOP-*`): m01 `<node-MAC: private cmdb>`, m02 `<node-MAC: private cmdb>`, m03 `<node-MAC: private cmdb>`; n01 `<node-MAC: private cmdb>`, n02 `<node-MAC: private cmdb>`, n03 `<node-MAC: private cmdb>`.
 - [ ] **OPERATOR-VERIFY:** export/screenshot the **UDM static-dns table** (per-host `*.bluejungle.net` A records). Could not be read from the sandbox.
 
 ---
@@ -559,12 +559,12 @@ curl -sk -o /dev/null -w 'http=%{http_code} t=%{time_total}\n' --max-time 5 http
 
 | Node | Old (Flex) | New (Pro HD 24) | Speed | Profile | MAC |
 |---|---|---|---|---|---|
-| master01 (.84) | port 3 | **port 19** | 2.5G | untagged CLIENT-VLAN | `78:55:36:03:d3:ab` |
-| master02 (.85) | port 4 | **port 20** | 2.5G | untagged CLIENT-VLAN | `78:55:36:04:90:19` |
-| master03 (.86) | port 6 | **port 21** | 2.5G | untagged CLIENT-VLAN | `78:55:36:04:97:ce` |
-| node01 (.81) | port 17 | port 17 | 2.5G | untagged CLIENT-VLAN | `88:ae:dd:62:1b:3c` |
-| node02 (.82) | port 18 | port 18 | 2.5G | untagged CLIENT-VLAN | `88:ae:dd:62:29:bf` |
-| node03 (.83) | port 16 | port 16 | 2.5G | untagged CLIENT-VLAN | `88:ae:dd:62:17:a6` |
+| master01 (.84) | port 3 | **port 19** | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
+| master02 (.85) | port 4 | **port 20** | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
+| master03 (.86) | port 6 | **port 21** | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
+| node01 (.81) | port 17 | port 17 | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
+| node02 (.82) | port 18 | port 18 | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
+| node03 (.83) | port 16 | port 16 | 2.5G | untagged CLIENT-VLAN | `<node-MAC: private cmdb>` |
 
 > Ports 19/20/21 are a **proposal** — on-site, pick free Pro HD 24 ports that are not the 10G uplinks (23/27/28) and not the U7 AP port. Keep masters adjacent + labelled. Node ports are port-agnostic for addressing, but set every chosen port to untagged CLIENT-VLAN **before** plugging in (§2 step 7).
 

@@ -15,7 +15,7 @@
 | The policy is `acls: []` (deny-all). Upstream docs say that **omitting both `acls` and `grants` means allow-all**, and an empty array means deny | file + headscale.net/stable/ref/policy |
 | `derp.server.enabled: false`, `urls:` the Tailscale public derpmap, refreshed every 3h. **`ipv4: 198.51.100.1` / `ipv6: 2001:db8::1` are the upstream example placeholders.** They are inert while DERP is off, but they would be wrong the moment it is enabled | `config.yaml` |
 | LAN HTTP surface on :443: `/health` 200, `/version` 200 (version disclosed), `/key` 200, `/apple` `/windows` `/swagger` `/swagger/v1/openapiv2.json` 200, `/api/v1/*` **401**, `/verify` 405, `/ts2021` 500 to a GET, `/metrics` `/debug` 404. On **:9090**, `/metrics` is **200 from the LAN**. 50443 is closed (gRPC is bound to 127.0.0.1) | `curl -w '%{http_code}'` per path; `nc -z` with 443 as control |
-| KPN = `wan2` (PPPoE, eth9) at **86.80.222.126**, the same address as on 2026-05-13 and 2026-09-15. It is stable but not proven static (**UNVERIFIED**). Ziggo `wan` is 80.57.149.10. WAN balancing is **per destination**, not per connection | `stat/device` wan2, memory `wan-and-udm-backup`, chg-2026-10-21-006 A6 |
+| KPN = `wan2` (PPPoE, eth9) at **<WAN-IP>**, the same address as on 2026-05-13 and 2026-09-15. It is stable but not proven static (**UNVERIFIED**). Ziggo `wan` is <WAN-IP>. WAN balancing is **per destination**, not per connection | `stat/device` wan2, memory `wan-and-udm-backup`, chg-2026-10-21-006 A6 |
 | Port forwards: `LetsEncrypt tcp/80 wan2 -> NAS` **disabled**, `Wireguard 61952 wan` **disabled**, `Plex tcp/32400 all` enabled. **Nothing on 443 or 3478 on any WAN** | GET `rest/portforward` |
 | External->Internal is block-all, except the predefined auto-allow `Allow Port Forward Plex`. External->Gateway allows only udp/51820 plus ICMPv6/DHCPv6 | GET `v2 firewall-policies` (183 policies) |
 | **172.16.2.249 is still a fixed-IP DHCP reservation** for a Hue bridge. That bridge was last seen 282 days ago and is offline now. It is a latent ARP conflict on the public entry IP | GET `rest/user`, `stat/sta` |
@@ -42,7 +42,7 @@ The cost: if the pod or KPN is down, no node has a relay. Paths that are already
 
 Side effect to know about: home nodes never learn their true public mapping from our STUN, whether through the LAN or a hairpin. They rely on relay or disco. Because the relay is at home, the cost is small.
 
-**D4 Public DNS: one Cloudflare A record `headscale.bluejungle.net -> 86.80.222.126`, DNS-only (not proxied), TTL 300.**
+**D4 Public DNS: one Cloudflare A record `headscale.bluejungle.net -> <WAN-IP>`, DNS-only (not proxied), TTL 300.**
 - Proxying breaks `/ts2021` (Noise upgrade), DERP and every UDP flow.
 - A `DNSEndpoint` is **not** usable: external-dns-unifi would also consume it and add the public IP to the LAN record (`policy: sync`, no filter, and the crd source ignores `controller:`).
 - So the record is written by a one-shot in-cluster Job, `hack/ops/chg-2026-11-02-012-cf-record.sh`. It mounts the existing external-dns Cloudflare secret, so the token never leaves the cluster.
@@ -119,9 +119,9 @@ There is **no path filtering and no rate limiting**. Headscale terminates its ow
 
 ## 4. Exposure after stage 2 (what the internet reaches)
 
-`86.80.222.126:443/tcp` reaches headscale: `/key`, `/ts2021`, `/register/<id>`, `/verify`, `/derp` (+`/derp/probe`, `/derp/latency-check`, `/bootstrap-dns`), `/health`, `/version`, `/swagger*`, `/apple`, `/windows`, and `/api/v1` (401 without a key).
+`<WAN-IP>:443/tcp` reaches headscale: `/key`, `/ts2021`, `/register/<id>`, `/verify`, `/derp` (+`/derp/probe`, `/derp/latency-check`, `/bootstrap-dns`), `/health`, `/version`, `/swagger*`, `/apple`, `/windows`, and `/api/v1` (401 without a key).
 
-`86.80.222.126:3478/udp` reaches STUN. A STUN reply is about the size of the request, so the amplification is roughly 1x.
+`<WAN-IP>:3478/udp` reaches STUN. A STUN reply is about the size of the request, so the amplification is roughly 1x.
 
 Nothing else is reachable: 9090 is not forwarded and leaves the LB, 50443 is loopback only, and tcp/80 is disabled. The IP was already public through `cloudnas.vdh-ict.nl`.
 
@@ -136,7 +136,7 @@ Nothing else is reachable: 9090 is not forwarded and leaves the LB, 50443 is loo
 | S4 | Enroll vdhmini01 and vdhllmsrv01 (vdhwslin01 when up) on the LAN | platform | T1 ACL matrix green | `headscale nodes delete -i <id>` + `tailscale logout` |
 | S5 | **P0: create both forwards `enabled=false`**, read back. A refusal (restricted port, e.g. 3478 as the controller's own STUN) surfaces here | udm-engineer | GET: 2 forwards, wan2, as D5 | DELETE by `_id` |
 | S6 | Enable both forwards | udm-engineer | GET enabled + auto-allow policy for exactly .249/443,3478 + T6 | PUT `enabled=false` + GET, then DELETE |
-| S7 | Run the DNS Job (D4) | k8s-engineer | DoH Cloudflare + Google = 86.80.222.126, `proxied=false`; LAN `dig` still .249 | Job `--delete` by record id + DoH NXDOMAIN |
+| S7 | Run the DNS Job (D4) | k8s-engineer | DoH Cloudflare + Google = <WAN-IP>, `proxied=false`; LAN `dig` still .249 | Job `--delete` by record id + DoH NXDOMAIN |
 | S8 | E2E outside: Larry (MacBook, not a node) T3; owner (vdhnblin01, no VPN) T4 | Larry, owner | T3 + T4 | as S6 |
 
 The verify script `hack/ops/chg-2026-11-02-012-stage2-verify.sh` runs after S3, S6 and S7, and every 15 min for 24 h (canary). On any failed **negative** test, a stale canary (>30 min), or envoy-internal/HA regression, it acts on its own: **first forwards off (PUT + GET), then `git revert` of the last stage-2 commit**, logs a line, and pushes (silent 23-07).
@@ -196,15 +196,15 @@ A ConfigMap change restarts the pod through the reloader (`Recreate`, a few seco
   - other LB leases unchanged;
   - envoy-internal (.241) and HA (.237) give 200;
   - vdhnblin01 still online.
-- **H1 hairpin:** from the Mini, `curl --resolve headscale.bluejungle.net:443:86.80.222.126 …/health`. Record the result, informational only.
+- **H1 hairpin:** from the Mini, `curl --resolve headscale.bluejungle.net:443:<WAN-IP> …/health`. Record the result, informational only.
 - **T3 outside (Larry, MacBook off the home network, no VPN):**
   - `/health` and `/key` 200 with valid TLS;
   - `/api/v1/node` 401;
-  - `nc -z` 86.80.222.126 443 open (control), with 9090, 50443, 80, 8443 and 22 closed;
+  - `nc -z` <WAN-IP> 443 open (control), with 9090, 50443, 80, 8443 and 22 closed;
   - a STUN binding to :3478 returns Larry's public address (first octet only);
   - the headscale log shows the same non-RFC1918 `remote=`, which **proves D1**;
   - 20 sequential `/health` calls all 200 (R7);
-  - Ziggo `80.57.149.10:443` closed.
+  - Ziggo `<WAN-IP>:443` closed.
 - **T4 owner (vdhnblin01, VDHVPN02 off):**
   - `tailscale netcheck` shows the nearest DERP is "Headscale Embedded DERP";
   - `ssh` to Mini and Studio over the 100.64 address works;
