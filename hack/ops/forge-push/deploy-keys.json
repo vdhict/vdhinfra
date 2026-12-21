@@ -45,10 +45,10 @@
       "repo": "VDHICT/passkey-point-dotnet",
       "key_file": "~/.ssh/forge-passkey-point-dotnet-push",
       "title": "vdhmini01 passkey-point-dotnet push (tsk-2026-12-07-105)",
-      "status": "planned",
-      "public_key_id": null,
-      "deploy_key_id": null,
-      "fingerprint": null,
+      "status": "active",
+      "public_key_id": 148,
+      "deploy_key_id": 140,
+      "fingerprint": "SHA256:Zd8erjKH1aIGuJCitbIQ3HGHz5gpMn4F5GqZJ30tFLo",
       "allow_branches": [
         "main"
       ],
