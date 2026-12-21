@@ -5,3 +5,12 @@ kind: Kustomization
 resources:
   - ./pvc.yaml
   - ./helmrelease.yaml
+  - ./dump-check-cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: immich-db-dump-check-script
+    files:
+      - ./files/dump-check.sh
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

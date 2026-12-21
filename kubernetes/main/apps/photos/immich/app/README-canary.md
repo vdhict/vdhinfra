@@ -18,9 +18,13 @@ Kustomizations). Order to unsuspend: `photos-network-policies`, `immich-db`,
 6. Decide ML hardware: CPU (now) or OpenVINO on the iGPU, which jellyfin uses.
 7. First admin account created in-cluster (port-forward) before the route is
    unsuspended; then Authelia OIDC per person (HLD 4.3) as a follow-up change.
-8. Nightly DB dump CronJob into `family-photos/_immich-db/` (HLD section 8) and
-   an alert for its age; today only the hourly VolSync snapshot of `immich-pg-1`
-   covers the database.
+8. Nightly DB dump: use Immich's own (v4 built-in "Database Dump": daily 02:00, last 14 kept, written to
+   `backups/` on the library share = `family-photos/backups/`, `*.tmp` renamed when complete; vendor docs
+   backup-and-restore). No second job. This repo adds `dump-check-cronjob.yaml` (03:30, read-only, newest finished dump
+   must be under 26 h, over 1 KiB, valid gzip) and `prometheusrule.yaml` (ImmichDbDumpCheckFailed, NotRunning). Canary
+   proof after unsuspend: Administration > Settings > Database Dump Settings shows enabled; run Create Database Dump
+   once; `kubectl -n photos create job --from=cronjob/immich-db-dump-check x` gives OK. The VolSync snapshot of
+   `immich-pg-1` and the barman copy (item 13) stay as the other two copies.
 9. Mechanism for travel uploads (P-D6): WireGuard profile per person on the UDM
    (Heph, UniFi), no change to envoy-external.
 10. Change line in `ops` (`./ops/ops change new`), canary with rollback:
