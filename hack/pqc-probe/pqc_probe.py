@@ -508,7 +508,15 @@ def parse_wg_counters(text):
     return found
 
 
-def judge_tailnet(rc, text):
+def parse_allow_classic(spec):
+    """'NAME@YYYY-MM-DD' -> (name, date). Raises ValueError on anything else (so a typo never silently widens)."""
+    name, sep, d = (spec or "").partition("@")
+    if not sep or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        raise ValueError("expected NAME@YYYY-MM-DD")
+    return name, datetime.date.fromisoformat(d)
+
+
+def judge_tailnet(rc, text, allow=None, today=None):
     """(verdict, observed). Hybrid only when every counter is present, no classic handshake was counted and at least
     one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass."""
     if rc != 0:
@@ -521,19 +529,24 @@ def judge_tailnet(rc, text):
     cla = sum(c[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)
     if cla > 0:
+        # Named, time-boxed exception for one known-old client. The counters are per daemon, not per peer, so the
+        # exception cannot prove the classic handshakes are that peer's: it is stated in the observed text.
+        if allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]:
+            return PASS, "hybrid: %s (classic tolerated for %s until %s, counters cannot name the peer)" % (
+                counts, allow[0], allow[1].isoformat())
         return FAIL, "classic: %s" % counts
     if hyb > 0:
         return PASS, "hybrid: %s" % counts
     return ERROR, "not measurable: no handshake counted yet (%s)" % counts
 
 
-def probe_tailnet():
+def probe_tailnet(allow=None):
     base = {"name": "tailnet-wireguard", "hostport": "tailscaled", "kind": "tailnet", "expect": "hybrid"}
     exe = tailscale_bin()
     if exe is None:
         return dict(base, observed="not measurable: tailscale binary not found", verdict=ERROR)
     rc, out = checked_cmd([exe, "debug", "metrics"], 15)
-    v, o = judge_tailnet(rc, out)
+    v, o = judge_tailnet(rc, out, allow)
     return dict(base, observed=o, verdict=v)
 
 
@@ -582,7 +595,7 @@ def quiet_hours(now_local):
 
 # ---------------------------------------------------------------- main flow
 
-def run_probe(rows, discovery=True, tailnet=False):
+def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None):
     """Returns dict: verdict (PASS/DEVIATION/BLIND), results, deviations [(scope, text, cardable)], notes."""
     passed = set()
     out = {"passed": passed, "results": [], "deviations": [], "notes": [], "blind": False}
@@ -617,7 +630,7 @@ def run_probe(rows, discovery=True, tailnet=False):
         out["results"] = [f.result() for f in futs]
         out["results"] += [f.result() for f in unclassified]
     if tailnet:
-        out["results"].append(probe_tailnet())
+        out["results"].append(probe_tailnet(tailnet_allow))
     for r in out["results"]:
         if r["verdict"] == PASS:
             passed.add(r["name"])
@@ -646,6 +659,8 @@ def main(argv=None, now_utc=None, now_local=None):
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--state-file", default=DEFAULT_STATE)
     ap.add_argument("--tailnet", action="store_true", help="also check the tailnet WireGuard handshakes (hybrid or classic)")
+    ap.add_argument("--tailnet-allow-classic", metavar="NAME@YYYY-MM-DD", default=None,
+                    help="tolerate classic handshakes (while hybrid ones exist) for one named old client until that date")
     ap.add_argument("--no-push", action="store_true", help="never call pka-alert (tests)")
     a = ap.parse_args(argv)
 
@@ -671,10 +686,18 @@ def execute(a, now_utc):
         print("pqc-probe: endpoints file error: %s" % e)
         return 2
 
+    allow = None
+    if a.tailnet_allow_classic:
+        try:
+            allow = parse_allow_classic(a.tailnet_allow_classic)
+        except ValueError as e:
+            print("pqc-probe: bad --tailnet-allow-classic: %s" % e)
+            return 2
+
     def log(s):
         print("pqc-probe: " + s)
 
-    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet)
+    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow)
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     devs = res["deviations"]
