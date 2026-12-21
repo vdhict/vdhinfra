@@ -201,6 +201,15 @@ check "S refused downgrade -> 'downgrade OTA refused (HTTP 500)', exit 1" \
   slzb_log_init; slzb_log_fetch() { printf '[x] hello\n'; }
   LOGL=$( log() { printf '%s\n' "$*"; }; slzb_log_stop )
   check "L stop makes a last copy and reports the size" 'printf "%s" "$LOGL" | grep -q "capture: 1 lines"'
+  D2="$WORK/logs2"; mkdir -p "$D2"; chmod 755 "$D2"
+  ( SLZB_LOG_DIR="$D2"; SLZB_LOG_FILE=""; slzb_log_init; echo "$SLZB_LOG_FILE" > "$WORK/lf1"; echo keep >> "$SLZB_LOG_FILE" )
+  sleep 1.1
+  ( SLZB_LOG_DIR="$D2"; SLZB_LOG_FILE=""; slzb_log_init; echo "$SLZB_LOG_FILE" > "$WORK/lf2" )
+  check "L state dir is chmod 700 even when it existed"   '[ "$(stat -f %Lp "$D2" 2>/dev/null || stat -c %a "$D2")" = 700 ]'
+  check "L file name has a timestamp"                     'grep -Eq "chg-test-[0-9]{8}T[0-9]{6}Z-slzb-device.log" "$WORK/lf1"'
+  check "L a second attempt does not wipe the first log"  '[ "$(cat "$WORK/lf1")" != "$(cat "$WORK/lf2")" ] && grep -q keep "$(cat "$WORK/lf1")"'
+  SLZB_LOG_FILE=""; slzb_log_init; slzb_log_fetch() { printf '[x] a\n'; }; slzb_log_stop >/dev/null 2>&1
+  check "L .seen is removed at the end"                   '[ ! -e "$SLZB_LOG_FILE.seen" ]'
   echo "$PASS $FAIL" > "$WORK/l1" )
 read -r p f < "$WORK/l1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
 
@@ -208,29 +217,39 @@ read -r p f < "$WORK/l1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
 dl() {  # dl <scenario>: prints "<exit> <z2m restarts> <downgrade flashes> <esp reads> <signal>"
   : > "$WORK/z2m1"; : > "$WORK/esp1"; : > "$WORK/fl1"; : > "$WORK/ops1"
   ( load; DL_START_S=20; DL_POLL_S=5; SLZB_LOG_DIR="$WORK/logs1"; CHG=chg-dl; SLZB_LOG_FILE=""; slzb_log_init
-    WAIT_TRIES=2; WAIT_FIRST_S=0; WAIT_STEP_S=0
+    WAIT_TRIES=2; WAIT_FIRST_S=0; WAIT_STEP_S=0; NO_DL_WATCH_TRIES=3; NO_DL_WATCH_STEP_S=0
     SC="$1"; N=0
     ota_post() { OTA_CODE=200; return 0; }
     z2m_restart() { echo x >> "$WORK/z2m1"; }
     ops() { printf '%s\n' "$2" >> "$WORK/ops1"; }
     slzb_log_fetch() { case "$SC" in
         logline) [ "$N" -ge 2 ] && printf '[t] SocketServer | New client, id: 1\n[t] OTA | download started fw\n' ;;
+        updline) printf '[t] Cloud | update check ok\n[t] SocketServer | New client, id: 1\n' ;;
         noise)   printf '[t] SocketServer | New client, id: 1\n[t] SocketServer | New client, id: %s\n' "$N" ;;
         *) : ;; esac; }
     sleep() { N=$((N + 1)); slzb_log_snap >/dev/null; }
     slzb_uptime_min() { case "$SC" in reboot) [ "$N" -ge 2 ] && echo 1 || echo 5000 ;; *) echo 5000 ;; esac; }
     slzb_param() { echo x >> "$WORK/esp1"
       case "$SC" in unreach) [ "$N" -ge 1 ] && return 0; printf 'v3.2.8' ;;
+                    blip)    [ "$N" = 2 ] && return 0; printf 'v3.2.8' ;;
+                    late)    [ "$N" -ge 6 ] && printf 'v3.4.7' || printf 'v3.2.8' ;;
                     newver)  printf 'v3.4.7' ;; *) printf 'v3.2.8' ;; esac; }
     update_step ) >/dev/null 2>&1
   echo "$? $(wc -l < "$WORK/z2m1" | tr -d ' ') $(grep -c . "$WORK/fl1") $(jq -r .status "$WORK/ops1" 2>/dev/null | paste -sd, -)"
 }
+dl_reads() { dl noise >/dev/null; wc -l < "$WORK/esp1" | tr -d ' '; }
+dl_ops() { dl noise >/dev/null; cat "$WORK/ops1"; }
 check "D download line in the new device log -> continues (exit 0)"      '[ "$(dl logline | cut -d" " -f1)" = 1 ]'   # wait_version then fails (device stays v3.2.8): exit 1 is rollback of the next step
 check "D reboot seen (uptime reset) -> download started"                 '[ "$(dl reboot | cut -d" " -f1)" != 4 ] && ! dl reboot | grep -q no_download'
 check "D no sign for the whole window (log noise only) -> exit 4, Z2M untouched" '[ "$(dl noise)" = "4 0 0 no_download" ]'
 check "D no sign and empty device log -> exit 4, Z2M untouched"          '[ "$(dl none)" = "4 0 0 no_download" ]'
 check "D device unreachable twice -> download started (not exit 4)"      '[ "$(dl unreach | cut -d" " -f1)" != 4 ]'
 check "D already on the new version -> exit 0"                           '[ "$(dl newver | cut -d" " -f1)" = 0 ]'
+check "D bare 'update' word in a non-OTA log line does not count -> exit 4" '[ "$(dl updline)" = "4 0 0 no_download" ]'
+check "D unreachable once then reachable again -> download started"      '[ "$(dl blip | cut -d" " -f1)" != 4 ]'
+check "D exit 4 only after the read-only watch (esp reads > poll reads)" '[ "$(dl_reads)" -gt 4 ]'
+check "D exit 4 note: a flash may still run, power warning in the record" 'dl_ops | grep -q "do not power"'
+check "D late start during the watch -> continues, no exit 4"            '[ "$(dl late | cut -d" " -f1)" != 4 ]'
 check "D exit 4 never writes a rollback or restarts Z2M"                 '! dl noise | grep -q rolled_back'
 
 # download_started alone: the window is counted in polls, not seconds
@@ -256,12 +275,17 @@ rs() {  # rs <scenario>: prints "<restart_step rc>"
   ( load; sleep() { :; }; REBOOT_TRIES=8; REBOOT_STEP_S=0; SC="$1"; K=0
     curl() { case "$SC" in refused) printf 'error';; *) printf 'ok';; esac; }
     slzb_param() { K=$((K + 1)); case "$SC" in gone) ;; *) printf 'v3.2.8';; esac; }
-    slzb_uptime_min() { case "$SC" in good) echo 1 ;; noreboot) echo 54000 ;; *) echo 54000 ;; esac; }
+    : > "$WORK/upc"
+    slzb_uptime_min() { echo x >> "$WORK/upc"; local c; c=$(wc -l < "$WORK/upc" | tr -d ' ')
+      case "$SC" in good) [ "$c" -le 1 ] && echo 5000 || echo 1 ;;
+                    higher) [ "$c" -le 1 ] && echo 5 || echo 9 ;;     # below 15 min but NOT lower than before
+                    *) echo 54000 ;; esac; }
     restart_step >/dev/null 2>&1; echo $? )
 }
 check "R restart reply ok + uptime reset -> 0"                       '[ "$(rs good)" = 0 ]'
 check "R restart refused (reply not ok) -> 3, nothing changed"       '[ "$(rs refused)" = 3 ]'
 check "R accepted but uptime never resets -> 5"                      '[ "$(rs noreboot)" = 5 ]'
+check "R uptime < 15 min but not lower than before -> 5 (no proof of reboot)" '[ "$(rs higher)" = 5 ]'
 check "R never answers again -> 1 (state unknown)"                   '[ "$(rs gone)" = 1 ]'
 
 # ---------------------------------------------------------------- argument parsing (wq-423)

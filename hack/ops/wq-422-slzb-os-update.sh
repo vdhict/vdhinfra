@@ -65,7 +65,9 @@ DL_POLL_S=${DL_POLL_S:-5}
 WAIT_FIRST_S=${WAIT_FIRST_S:-60}; WAIT_TRIES=${WAIT_TRIES:-54}; WAIT_STEP_S=${WAIT_STEP_S:-10}   # version wait ~10 min
 REBOOT_TRIES=${REBOOT_TRIES:-60}; REBOOT_STEP_S=${REBOOT_STEP_S:-10}   # restart phase: back within ~10 min
 REBOOT_MAX_UPTIME_MIN=${REBOOT_MAX_UPTIME_MIN:-15}   # "really rebooted" = uptime below this afterwards
-OTA_LOG_RE=${OTA_LOG_RE:-'ota|firmware|download|update|flash'}   # assumption, see slzb_log_hint (never SocketServer lines)
+# Log pattern: a guess (no successful OTA log seen yet); anchored on whole words, never on a bare "update".
+OTA_LOG_RE=${OTA_LOG_RE:-'(^|[^a-z])(ota|fota|downloading|firmware (update|download))([^a-z]|$)'}
+NO_DL_WATCH_TRIES=${NO_DL_WATCH_TRIES:-60}; NO_DL_WATCH_STEP_S=${NO_DL_WATCH_STEP_S:-10}   # exit-4 read-only watch ~10 min
 SLZB_LOG_DIR=${SLZB_LOG_DIR:-${HOME}/.local/state/slzb}
 
 # ================================================================ functions
@@ -96,8 +98,8 @@ slzb_uptime_min() {
 # Device log capture (2026-12-21: the run of chg-2026-12-21-920 lost the log, the buffer keeps minutes and the
 # 6638 probe fills it). SLZB_LOG_FILE (mode 600) gets every line once; SEEN is the set already copied.
 slzb_log_init() {
-  install -d -m 700 "$SLZB_LOG_DIR"
-  SLZB_LOG_FILE="${SLZB_LOG_FILE:-$SLZB_LOG_DIR/${CHG:-dry-run}-slzb-device.log}"
+  install -d -m 700 "$SLZB_LOG_DIR"; chmod 700 "$SLZB_LOG_DIR"
+  SLZB_LOG_FILE="${SLZB_LOG_FILE:-$SLZB_LOG_DIR/${CHG:-dry-run}-$(date -u +%Y%m%dT%H%M%SZ)-slzb-device.log}"
   : > "$SLZB_LOG_FILE"; chmod 600 "$SLZB_LOG_FILE"
   SLZB_LOG_SEEN="$SLZB_LOG_FILE.seen"; : > "$SLZB_LOG_SEEN"; chmod 600 "$SLZB_LOG_SEEN"
   LOG_EMPTY_READS=0
@@ -122,21 +124,26 @@ slzb_log_stop() {   # one last copy, then report the size (an empty capture is a
   local n; n=$(wc -l < "$SLZB_LOG_FILE" | tr -d ' ')
   if [ "$n" = 0 ]; then log "warn: SLZB log capture is EMPTY (device log unreadable or empty; $SLZB_LOG_FILE)"
   else log "SLZB log capture: $n lines in $SLZB_LOG_FILE"; fi
+  rm -f "${SLZB_LOG_SEEN:-}"
 }
 # download_started <uptime-min before the POST> <capture line count at the POST>: did the device start the OTA?
 # Polls DL_START_S/DL_POLL_S times. Signs (any one): reboot seen (uptime lower than before), espRev already
-# the new version, two unreachable reads in a row (device busy or rebooting), or a NEW non-SocketServer
+# the new version, unreachable then reachable again, 3 unreachable reads in a row, or a NEW non-SocketServer
 # device-log line matching OTA_LOG_RE. Sets DL_SIGNAL. The log pattern is a best guess: no successful OTA
 # log has been seen on this device yet.
 download_started() {
-  local pre_up="$1" from="$2" tries i up esp bad=0
+  local pre_up="$1" from="$2" tries i up esp bad=0 had_bad=0
   tries=$(( DL_START_S / DL_POLL_S )); [ "$tries" -ge 1 ] || tries=1
   for i in $(seq 1 "$tries"); do
     sleep "$DL_POLL_S"
     esp=$(slzb_param espRev)
     if [ "$esp" = "$OS_NEW" ]; then DL_SIGNAL="espRev already $OS_NEW"; return 0; fi
-    if [ -z "$esp" ]; then bad=$((bad + 1)); else bad=0; fi
-    if [ "$bad" -ge 2 ]; then DL_SIGNAL="device unreachable twice (busy or rebooting)"; return 0; fi
+    if [ -z "$esp" ]; then bad=$((bad + 1)); had_bad=1
+    else
+      if [ "$had_bad" = 1 ]; then DL_SIGNAL="device unreachable, then reachable again (rebooted)"; return 0; fi
+      bad=0
+    fi
+    if [ "$bad" -ge 3 ]; then DL_SIGNAL="device unreachable 3 reads in a row (busy or rebooting)"; return 0; fi
     up=$(slzb_uptime_min)
     if isnum "$up" && isnum "$pre_up" && [ "$up" -lt "$pre_up" ]; then DL_SIGNAL="uptime reset ($pre_up -> $up min)"; return 0; fi
     if [ -n "${SLZB_LOG_FILE:-}" ] && tail -n +"$((from + 1))" "$SLZB_LOG_FILE" 2>/dev/null \
@@ -205,6 +212,7 @@ flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version with
            # 4 accepted but no sign of a download within DL_START_S (only when CHECK_DL=1, the update step)
   log "OTA -> $2"
   local pre_up from; pre_up=$(slzb_uptime_min)
+  [ -n "${SLZB_LOG_FILE:-}" ] && slzb_log_snap >/dev/null   # bring the capture level, then fix the start point
   from=$( [ -n "${SLZB_LOG_FILE:-}" ] && wc -l < "$SLZB_LOG_FILE" 2>/dev/null | tr -d ' ' ); from=${from:-0}
   ota_post "$1" || return $EXIT_OTA_REFUSED
   if [ "${CHECK_DL:-0}" = 1 ]; then
@@ -261,9 +269,21 @@ update_step() {
     "$EXIT_NO_DOWNLOAD")
        # The SLZB answered 200 but nothing shows it started (chg-2026-12-21-920: no connection, no reboot).
        # Do NOT restart Z2M and do NOT reflash; read the state once for the log; the EXIT trap restores the watchdog.
-       LAST_ESP=$(slzb_param espRev)
-       ops executed "{\"step\":\"ota_reply\",\"status\":\"no_download\",\"http\":\"${OTA_CODE}\",\"os\":\"${LAST_ESP:-unreadable}\",\"rollback\":\"none, Z2M not restarted\"}"
-       stop $EXIT_NO_DOWNLOAD "SLZB answered HTTP $OTA_CODE but showed no sign of a download within ${DL_START_S}s (SLZB-OS now '${LAST_ESP:-unreadable}'): Z2M NOT restarted, no reflash, no rollback; check by hand with the owner" ;;
+       # A flash may still be running: watch espRev read-only for NO_DL_WATCH_TRIES x NO_DL_WATCH_STEP_S; the log
+       # copy and the watchdog mode stay as they are until the EXIT trap. The device must not lose power meanwhile.
+       log "no sign of a download; a flash may STILL be running: do not power the SLZB off. Watching espRev read-only (${NO_DL_WATCH_TRIES}x${NO_DL_WATCH_STEP_S}s), log copy and watchdog mode stay"
+       LAST_ESP=""
+       for _ in $(seq 1 "$NO_DL_WATCH_TRIES"); do
+         LAST_ESP=$(slzb_param espRev)
+         if [ "$LAST_ESP" = "$OS_NEW" ]; then
+           log "SLZB-OS is now $OS_NEW after all (late start): continuing the normal path"
+           ops executed "{\"step\":\"ota_reply\",\"status\":\"late_start\",\"os\":\"$OS_NEW\"}"
+           return 0
+         fi
+         sleep "$NO_DL_WATCH_STEP_S"
+       done
+       ops executed "{\"step\":\"ota_reply\",\"status\":\"no_download\",\"http\":\"${OTA_CODE}\",\"os\":\"${LAST_ESP:-unreadable}\",\"rollback\":\"none, Z2M not restarted\",\"note\":\"a flash may still be running after the watch; do not power the SLZB off\"}"
+       stop $EXIT_NO_DOWNLOAD "SLZB answered HTTP $OTA_CODE but showed no sign of a download within ${DL_START_S}s (SLZB-OS '${LAST_ESP:-unreadable}' after the ${NO_DL_WATCH_TRIES}x${NO_DL_WATCH_STEP_S}s watch; a late flash cannot be excluded, do not power the SLZB off): Z2M NOT restarted, no reflash, no rollback; check by hand with the owner" ;;
     "$EXIT_OTA_REFUSED")
        if [ "${OTA_CODE:-000}" = 000 ]; then
          ops executed "{\"step\":\"ota_reply\",\"status\":\"unknown\",\"http\":\"000\",\"why\":\"no HTTP reply; the device may have started\",\"next\":\"poll espRev 10 min\"}"
@@ -299,7 +319,7 @@ restart_step() {
   for i in $(seq 1 "$REBOOT_TRIES"); do
     if [ -n "$(slzb_param espRev)" ]; then
       up=$(slzb_uptime_min)
-      if isnum "$up" && [ "$up" -lt "$REBOOT_MAX_UPTIME_MIN" ]; then log "SLZB rebooted: uptime now $up min"; return 0; fi
+      if isnum "$up" && isnum "$RS_UP_BEFORE" && [ "$up" -lt "$REBOOT_MAX_UPTIME_MIN" ] && [ "$up" -lt "$RS_UP_BEFORE" ]; then log "SLZB rebooted: uptime now $up min"; return 0; fi
       if isnum "$up" && [ "$i" -ge 6 ]; then log "SLZB answers but uptime is $up min: it did not reboot"; return $EXIT_RESTART_FAILED; fi
     fi
     sleep "$REBOOT_STEP_S"
@@ -331,6 +351,7 @@ parse_args() {
 }
 cleanup() {
   slzb_log_stop 2>/dev/null
+  [ -n "${FWDIR:-}" ] && rm -rf "$FWDIR"
   if [ "$WD_SET" = 1 ]; then
     kubectl -n observability patch cm aiops-mode --type merge \
       -p "{\"data\":{\"runbook.z2m_watchdog\":\"${OLD_WD}\"}}" >/dev/null 2>&1 \
