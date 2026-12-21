@@ -11,7 +11,15 @@ nothing changed for ttl_s + margin_s. A clock that is an hour off is harmless; o
 clock that runs faster or slower matters, that is max_drift.
 
 Main has a second route for when the NAS is gone: a promise of the watcher that slim stays
-off (Promise here, given out by watcher.py). Slim has no second route.
+off (Promise here, given out by watcher.py). Slim has no second route. The promise is asked
+only when the NAS did not answer; a NAS that answers "taken" is never a reason to ask.
+
+The owner in the record is an instance (role plus pod UID or boot id), never only a role:
+a second main instance waits like anyone else (Argus B1, 21-12).
+
+Clocks: `now` must keep running while a machine sleeps. In the Linux VM that is
+CLOCK_BOOTTIME, not CLOCK_MONOTONIC, which stands still during a suspend and makes the
+window after a thaw larger (step 2 measures it).
 """
 from __future__ import annotations
 
@@ -76,6 +84,7 @@ class Lease:
     _looked: bool = False
     _seen: Optional[Record] = None
     _seen_at: float = 0.0
+    nas_down: bool = False     # the last call met a StoreError (no answer), not a refusal
 
     def valid(self, now: float) -> bool:
         """May I switch and hold the HA address? A clock that went backwards means no."""
@@ -90,13 +99,15 @@ class Lease:
 
     def free(self, now: float, rec: Optional[Record]) -> bool:
         """Released, mine, or unchanged for the whole waiting time. A missing record is not free."""
-        if rec is not None and rec.owner in (FREE, self.me):
+        if rec is not None and (rec.owner == FREE
+                                or (rec.owner == self.me and rec.fence == self.fence)):
             return True
         wait = max(self.rules.ttl_s, rec.ttl_s if rec else 0) + self.rules.margin_s
         return now - self._seen_at >= wait
 
     def acquire(self, now: float, store: Store) -> bool:
         """now: read the clock before the call, never after it."""
+        self.nas_down = False
         try:
             rec = self.observe(now, store)
             if not self.free(now, rec):
@@ -105,12 +116,14 @@ class Lease:
             if not store.swap(rec, new):
                 return False
         except StoreError:
+            self.nas_down = True
             return False
         self.fence, self._renewed = new.fence, now
         return True
 
     def renew(self, now: float, store: Store) -> bool:
         """False: not renewed. The holder goes on until valid() ends, unless the lock was taken."""
+        self.nas_down = False
         if not self.valid(now):
             return False
         try:
@@ -121,6 +134,7 @@ class Lease:
             if not store.swap(rec, Record(self.me, rec.fence, rec.beat + 1, self.rules.ttl_s)):
                 return False
         except StoreError:
+            self.nas_down = True
             return False
         self._renewed = now
         return True
@@ -144,21 +158,24 @@ class MainGuard:
     """Runs around main: starts it, stops it, and holds the HA address for it.
 
     `ask` puts the question to the watcher: True only when the watcher promises that slim
-    stays off for wait_s(). No answer is False.
+    stays off for wait_s(). No answer is False. It is asked only when the NAS gave no answer.
+    `instance`: pod UID or boot id, so two main pods are two owners.
     """
     rules: LeaseRules = field(default_factory=LeaseRules)
     lease: Lease = None
+    instance: str = ""
     _promised: Optional[float] = None
 
     def __post_init__(self):
-        self.lease = self.lease or Lease(MAIN, self.rules)
+        me = MAIN + ("/" + self.instance if self.instance else "")
+        self.lease = self.lease or Lease(me, self.rules)
 
     def may_run(self, now: float) -> bool:
         promised = self._promised is not None and 0 <= now - self._promised < self.rules.stop_after_s
         return promised or self.lease.valid(now)
 
     def start(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
-        if not self.lease.acquire(now, store) and ask():
+        if not self.lease.acquire(now, store) and self.lease.nas_down and ask():
             self._promised = now
         return self.may_run(now)
 
@@ -167,8 +184,10 @@ class MainGuard:
         if not self.may_run(now):
             return False
         ok = self.lease.renew(now, store) if self.lease.valid(now) else self.lease.acquire(now, store)
-        if not ok and ask():
+        if not ok and self.lease.nas_down and ask():
             self._promised = now
+        elif not ok and not self.lease.nas_down:
+            self._promised = None   # the NAS answered and the lock is not ours
         return self.may_run(now)
 
     def stopped(self, now: float, store: Store) -> None:

@@ -78,11 +78,19 @@ class LeaseTest(unittest.TestCase):
         self.assertEqual(s.rec.owner, MAIN)
         self.assertFalse(slim.release(1, s), "and it cannot give away the lock of the other")
 
-    def test_same_owner_takes_again_at_once_and_the_older_one_loses(self):
-        s, old, new = Mem(), Lease(MAIN), Lease(MAIN)
+    def test_a_second_instance_of_the_same_role_waits_like_anyone_else(self):
+        s, old, new = Mem(), Lease(MAIN + "/a"), Lease(MAIN + "/b")
         old.acquire(0, s)
-        self.assertTrue(new.acquire(0, s))
-        self.assertFalse(old.renew(10, s))
+        self.assertFalse(new.acquire(0, s), "the role is not the owner, the instance is")
+        self.assertTrue(old.renew(10, s))
+        self.assertFalse(new.acquire(100, s), "renewals keep it taken")
+
+    def test_my_own_old_record_is_not_free_after_a_drop(self):
+        s, main = Mem(), Lease(MAIN)
+        main.acquire(0, s)
+        main.drop()
+        self.assertFalse(main.acquire(1, s), "a restarted holder waits out its own old lease")
+        self.assertTrue(main.acquire(1 + main.rules.wait_s(), s))
 
     def test_write_without_an_answer_is_no_renewal_but_heals(self):
         s, main = Mem(), Lease(MAIN)
@@ -134,6 +142,26 @@ class MainGuardTest(unittest.TestCase):
         s, g = Mem(), MainGuard()
         s.up = False
         self.assertFalse(g.start(0, s, NO))
+
+    def test_two_main_instances_never_switch_together(self):
+        """Argus B1: a second main pod (one that comes back on a half cut node) must not
+        take the lock from the first, and the loser must not live on a promise."""
+        s, a, b = Mem(), MainGuard(instance="a"), MainGuard(instance="b")
+        self.assertTrue(a.start(0, s, YES))
+        both = 0
+        for t in range(10, 600, 10):
+            ra = a.keep(t, s, YES) if a.may_run(t) else a.start(t, s, YES)
+            rb = b.keep(t, s, YES) if b.may_run(t) else b.start(t, s, YES)
+            both += ra and rb
+        self.assertEqual(both, 0)
+
+    def test_a_lost_fence_never_asks_for_a_promise(self):
+        s, a, b = Mem(), MainGuard(instance="a"), MainGuard(instance="b")
+        a.start(0, s, NO)
+        s.rec = Record(MAIN + "/b", s.rec.fence + 1, 0, 90)   # somebody else holds it now
+        asked = []
+        self.assertFalse(a.keep(10, s, lambda: asked.append(1) or True))
+        self.assertEqual(asked, [], "the NAS answered: no promise route")
 
     def test_stopped_releases(self):
         s, g = Mem(), MainGuard()
