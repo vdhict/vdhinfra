@@ -17,6 +17,7 @@ table="
 admission-alerts|$apps/observability/admission-alerts/app/prometheusrule.yaml|strip
 advisory-check|$apps/pp-advisory/prometheusrule.yaml|strip
 afvalkalender-bron|$apps/home-automation/home-assistant/app/prometheusrule-afval.yaml|strip
+ceph-node-diskspace|$apps/rook-ceph/rook-ceph-cluster/app/prometheusrule.yaml|group:nodes
 aiops-mac-heartbeat|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-pka-checker|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-renovate-landed|$apps/observability/aiops/app/prometheusrule.yaml|strip

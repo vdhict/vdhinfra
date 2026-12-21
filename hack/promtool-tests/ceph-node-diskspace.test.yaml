@@ -1,0 +1,76 @@
+---
+# promtool unit tests for CephNodeDiskspaceWarning (tsk-2026-12-20-903).
+# Not deployed. Series step 5m. Run: hack/ci/promtool-tests.sh .
+rule_files:
+  - rules.yaml
+evaluation_interval: 5m
+
+tests:
+  # T1 pod restart: the old pod's falling series (500 to 200 GB) is still in the window, the node has 455 GB free again. No alert.
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="old",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '500000000000-1041666600x288 stale'
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="new",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '_x289 455000000000+0x287'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="old",nodename="node01"}'
+        values: '1x288 stale'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="new",nodename="node01"}'
+        values: '_x289 1x287'
+    alert_rule_test:
+      - eval_time: 36h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts: []
+      - eval_time: 48h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts: []
+  # T2 pod restart during an image pull: one hour of fast fill in a new series does not predict a full disk. No alert.
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="old",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '300000000000+0x564 stale'
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="new",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '_x565 300000000000-2000000000x11'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="old",nodename="node01"}'
+        values: '1x564 stale'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="new",nodename="node01"}'
+        values: '_x565 1x11'
+    alert_rule_test:
+      - eval_time: 48h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts: []
+  # T3 node really filling up (100 GB per day) across two pod restarts: alert, once per filesystem.
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="a",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '400000000000-347222222x199 stale'
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="b",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '_x200 330555555600-347222222x199 stale'
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="c",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '_x400 261111111200-347222222x176'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="a",nodename="node01"}'
+        values: '1x199 stale'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="b",nodename="node01"}'
+        values: '_x200 1x199 stale'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="c",nodename="node01"}'
+        values: '_x400 1x176'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts:
+          - exp_labels: {severity: warning, type: ceph_default, oid: "1.3.6.1.4.1.50495.1.2.1.8.4", instance: "10.0.0.1:9100", device: /dev/nvme0n1p4, mountpoint: /var, nodename: node01}
+      - eval_time: 48h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts:
+          - exp_labels: {severity: warning, type: ceph_default, oid: "1.3.6.1.4.1.50495.1.2.1.8.4", instance: "10.0.0.1:9100", device: /dev/nvme0n1p4, mountpoint: /var, nodename: node01}
+  # T4 slow fill (2 GB per day, months left): no alert.
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_free_bytes{job="node-exporter",instance="10.0.0.1:9100",pod="a",device="/dev/nvme0n1p4",mountpoint="/var"}'
+        values: '400000000000-6944444x576'
+      - series: 'node_uname_info{job="node-exporter",instance="10.0.0.1:9100",pod="a",nodename="node01"}'
+        values: '1x576'
+    alert_rule_test:
+      - eval_time: 48h
+        alertname: CephNodeDiskspaceWarning
+        exp_alerts: []
