@@ -173,6 +173,9 @@ spec:
     service:
       app:
         controller: server
+        # Three Services: without primary the chart calls this one immich-app, while the HTTPRoute and the ServiceMonitor
+        # point to immich (app-template 3.7.3, lib/service/_valuesToObject.tpl). In 5.x use forceRename: immich.
+        primary: true
         # ClusterIP only. LAN/VPN access is the HTTPRoute on envoy-internal.
         ports:
           http:
