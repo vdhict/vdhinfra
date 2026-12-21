@@ -6,14 +6,9 @@ metadata:
   name: speedtest-exporter
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: speedtest-exporter
   install:
     remediation:
       retries: 3
@@ -25,6 +20,9 @@ spec:
   values:
     controllers:
       speedtest-exporter:
+        # app-template 4+ renames the pod label component to controller; a Deployment selector is immutable.
+        # A new Deployment name makes Helm create the new one and delete the old one (recipe: hack/ops/app-template-5-migration.md).
+        suffix: web
         containers:
           app:
             image:
