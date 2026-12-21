@@ -49,9 +49,11 @@ from pathlib import Path
 from collections import defaultdict
 
 OPS_DIR = Path(__file__).resolve().parent
-CHANGES = OPS_DIR / "changes.jsonl"
-INCIDENTS = OPS_DIR / "incidents.jsonl"
-CMDB = OPS_DIR / "cmdb.yaml"
+# Logs and cmdb may live in a separate data checkout (its ops/ directory); default: next to this file.
+DATA_DIR = Path(os.environ["OPS_DATA_DIR"]).resolve() if os.environ.get("OPS_DATA_DIR") else OPS_DIR
+CHANGES = DATA_DIR / "changes.jsonl"
+INCIDENTS = DATA_DIR / "incidents.jsonl"
+CMDB = DATA_DIR / "cmdb.yaml"
 FREEZE = OPS_DIR / "freeze.yaml"
 LOCK_DIR = OPS_DIR / "locks"
 
@@ -73,6 +75,9 @@ ENGINEERS = {
     "user",
 }
 
+# Change numbers 800-899 of a day are only given out offline (opslog.py C5); the online series steps over them.
+OFFLINE_IDS = range(800, 900)
+
 # ── tiny utils ──────────────────────────────────────────────────────────
 
 def now_iso() -> str:
@@ -93,13 +98,16 @@ def _sync_guard(log: Path) -> str:
     if os.environ.get("OPS_ID_SYNC") == "0":
         print("warning: OPS_ID_SYNC=0, id allocated from the local log only (collision possible)", file=sys.stderr)
         return ""
-    repo = OPS_DIR.parent
+    repo = DATA_DIR.parent
     if not (repo / ".git").exists():
         return ""
     def git(*a):
         return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=60)
-    r = git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")
-    if r.returncode != 0:
+    try:
+        fetched = git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main").returncode == 0
+    except subprocess.TimeoutExpired:
+        fetched = False
+    if not fetched:
         sys.exit("REFUSED (wq-342): cannot fetch origin/main to allocate an id; "
                  "retry, or set OPS_ID_SYNC=0 deliberately")
     rel = log.resolve().relative_to(repo.resolve()).as_posix()
@@ -113,11 +121,15 @@ def _sync_guard(log: Path) -> str:
 
 
 def next_id(prefix: str, log: Path) -> str:
-    """Find next sequential id for today, e.g. chg-2026-05-13-003 (against origin/main, wq-342)."""
+    """Find next sequential id for today, e.g. chg-2026-05-13-003 (against origin/main, wq-342).
+
+    OPS_ID_OFFLINE=1 (set by opslog.py when origin/main is unreachable): a change number from OFFLINE_IDS, from the
+    local log only. Online, those numbers never count towards the next change number."""
     today = today_str()
     pat = re.compile(rf"^{re.escape(prefix)}-{re.escape(today)}-(\d+)$")
-    n = 0
-    main_text = _sync_guard(log)
+    offline = prefix == "chg" and os.environ.get("OPS_ID_OFFLINE") == "1"
+    n = OFFLINE_IDS[0] - 1 if offline else 0
+    main_text = "" if offline else _sync_guard(log)
     local_text = log.read_text() if log.exists() else ""
     for line in (main_text + "\n" + local_text).splitlines():
         if not line.strip():
@@ -127,9 +139,14 @@ def next_id(prefix: str, log: Path) -> str:
         except json.JSONDecodeError:
             continue
         m = pat.match(evt.get("chg") or evt.get("inc") or "")
-        if m:
+        if m and (prefix != "chg" or (int(m.group(1)) in OFFLINE_IDS) == offline):
             n = max(n, int(m.group(1)))
-    return f"{prefix}-{today}-{n + 1:03d}"
+    n += 1
+    if offline and n not in OFFLINE_IDS:
+        sys.exit(f"REFUSED: the offline change numbers of {today} ({OFFLINE_IDS[0]}-{OFFLINE_IDS[-1]}) are used up")
+    if prefix == "chg" and not offline and n in OFFLINE_IDS:
+        n = OFFLINE_IDS[-1] + 1
+    return f"{prefix}-{today}-{n:03d}"
 
 
 def _lint_load():

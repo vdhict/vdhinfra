@@ -12,7 +12,9 @@ lines to main. Called through hack/ops/opslog.sh. Argus conditions (argus-opslog
   C4  commits carry the bot name (OPSLOG_BOT_NAME, default "Atlas ops-log", mail from git config); every
       appended record must carry an actor.
   C5  offline: event lines without a new id are committed locally (the commit is the queue) and pushed by the
-      next run; `change new` / `incident new` still need a fetch first (ops/ops _sync_guard).
+      next run. `change new` gets a number from the offline series 800-899 (ops/ops next_id): three digits, so every
+      reader's pattern accepts it, and never used by the online series, which steps over it. `incident new` still
+      needs a fetch first (ops/ops _sync_guard). A git connection that hangs counts as offline.
 Subcommands: drain-spool, flush (push queued commits).
 Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renumbered), 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
   C6  push credential: the plain push (keychain / credential helper) is tried first; when it fails for lack of a
@@ -21,7 +23,9 @@ Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renum
       GIT_CONFIG_* env so the token is in no argv and in no output). The GitHub token itself is never touched. With no
       credential at all the commit stays queued (never dropped) and the next run, `opslog.sh flush` or the drain job
       pushes it. A refusal that is not a credential problem (hook, branch rule) still drops the commit (C3).
-Env: OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME; GH_APP_ID, GH_APP_INSTALLATION_ID,
+Env: OPS_DATA_DIR (the ops/ directory of a separate data checkout, detached on its origin/main; default
+OPSLOG_WT/ops: code and data in one checkout), OPSLOG_NET_TIMEOUT (seconds per git network call, default 120);
+OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME; GH_APP_ID, GH_APP_INSTALLATION_ID,
 GH_APP_PRIVATE_KEY_FILE (else read from the gh-app-refresh LaunchAgent plist, OPSLOG_GH_APP_PLIST);
 OPSLOG_APP_TOKEN_CMD (test hook: a command whose stdout is the token).
 """
@@ -31,18 +35,89 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
+from collections import Counter
 
 WT = os.environ.get("OPSLOG_WT") or os.path.expanduser("~/Code/homelab-migration/vdhinfra-opslog")
+# The checkout that holds the logs. Code (ops/ops, .gitleaks.toml) always comes from WT.
+DATA = os.path.dirname(os.path.abspath(os.environ["OPS_DATA_DIR"])) if os.environ.get("OPS_DATA_DIR") else WT
 LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
+OFFLINE = range(800, 900)   # keep equal to OFFLINE_IDS in ops/ops
+NET = ("fetch", "push", "ls-remote")
+TIMED_OUT = 124
 BOT = os.environ.get("OPSLOG_BOT_NAME", "Atlas ops-log")
 
 
 def stop(code, msg):
     sys.stderr.write(f"opslog: STOP: {msg}\n")
     sys.exit(code)
+
+
+def check_setup():
+    if not os.path.exists(os.path.join(WT, ".git")):
+        stop(2, f"no ops-log worktree at {WT} (setup: git -C <repo> worktree add --detach {WT} origin/main)")
+    if DATA != WT:
+        if os.path.basename(os.path.abspath(os.environ["OPS_DATA_DIR"])) != "ops":
+            stop(2, "OPS_DATA_DIR must be the ops/ directory of the data checkout")
+        if not os.path.exists(os.path.join(DATA, ".git")):
+            stop(2, f"OPS_DATA_DIR: no git checkout at {DATA}")
+
+
+def _net_timeout():
+    try:
+        return max(1, int(os.environ.get("OPSLOG_NET_TIMEOUT", "120")))
+    except ValueError:
+        return 120
+
+
+def _ssh_env(env):
+    """Short ssh limits, so a dead host is offline within seconds. Appended to the configured ssh command: ssh takes
+    the first value of an option, so a limit set there (or a wrapper that is not ssh itself) stays as it is."""
+    cmd = env.get("GIT_SSH_COMMAND")
+    if not cmd:
+        q = subprocess.run(["git", "-C", DATA, "config", "core.sshCommand"], capture_output=True, text=True, env=env,
+                           timeout=20)
+        cmd = q.stdout.strip()
+        if not cmd and env.get("GIT_SSH"):
+            return {}
+        cmd = cmd or "ssh"
+    if os.path.basename(cmd.split()[0]) != "ssh":
+        return {}
+    return {"GIT_SSH_COMMAND": f"{cmd} -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"}
+
+
+def _run_net(argv, env):
+    """A network git call with a limit; a hang gives rc 124 instead of an exception. Own process group: git's ssh or
+    https child goes too, and SIGTERM first lets git remove its lock files."""
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                         start_new_session=True)
+
+    def end(sig):
+        try:
+            os.killpg(p.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+    limit = _net_timeout()
+    try:
+        out, err = p.communicate(timeout=limit)
+        return subprocess.CompletedProcess(argv, p.returncode, out, err)
+    except subprocess.TimeoutExpired:
+        end(signal.SIGTERM)
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        end(signal.SIGKILL)
+        p.wait()
+        p.stdout.close()
+        p.stderr.close()
+        return subprocess.CompletedProcess(argv, TIMED_OUT, "", f"no answer within {limit} s")
+    except BaseException:
+        end(signal.SIGTERM)
+        raise
 
 
 def git(*a, check=True, bot=False, extra_env=None):
@@ -52,7 +127,11 @@ def git(*a, check=True, bot=False, extra_env=None):
     env.update(extra_env or {})
     if bot:
         env["GIT_AUTHOR_NAME"] = env["GIT_COMMITTER_NAME"] = BOT
-    p = subprocess.run(["git", "-C", WT, *a], capture_output=True, text=True, env=env, timeout=120)
+    if a[0] in NET:
+        env.update(_ssh_env(env))
+        p = _run_net(["git", "-C", DATA, *a], env)
+    else:
+        p = subprocess.run(["git", "-C", DATA, *a], capture_output=True, text=True, env=env, timeout=120)
     if check and p.returncode:
         stop(2, f"git {a[0]} failed: {p.stderr.strip()[-300:]}")
     return p
@@ -64,12 +143,12 @@ def show(rev, f):
 
 
 def read(f):
-    path = os.path.join(WT, f)
+    path = os.path.join(DATA, f)
     return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
 
 
 def write(f, text):
-    with open(os.path.join(WT, f), "w", encoding="utf-8") as fh:
+    with open(os.path.join(DATA, f), "w", encoding="utf-8") as fh:
         fh.write(text)
 
 
@@ -83,7 +162,11 @@ def ids(text):
 
 
 def fetch():
-    return git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main", check=False).returncode == 0
+    p = git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main", check=False)
+    if p.returncode:   # say why, so a wrong key or address is not mistaken for an outage
+        why = _scrub(p.stderr).strip().splitlines()
+        sys.stderr.write(f"opslog: fetch failed, treated as offline: {why[0][:200] if why else p.returncode}\n")
+    return p.returncode == 0
 
 
 def own_lines():
@@ -98,6 +181,23 @@ def own_lines():
     return base, own
 
 
+def _drop_landed(base, main, queued, run):
+    """Take out own lines that are already on main, literally: a push that timed out can land after a rebuild made a
+    new commit of the same lines. Counted per copy, and only against lines main gained since base, so an equal line
+    that was there before, or a second equal line of our own, stays. Changes queued and run in place."""
+    for f in LOGS:
+        gained = Counter(main[f].splitlines(keepends=True))
+        gained.subtract(show(base, f).splitlines(keepends=True))
+        for part in (queued, run):      # queued lines come first in the log, so they landed first
+            keep = []
+            for ln in part[f].splitlines(keepends=True):
+                if ln.strip() and gained[ln] > 0:
+                    gained[ln] -= 1
+                else:
+                    keep.append(ln)
+            part[f] = "".join(keep)
+
+
 def rebuild(run=None):
     """C1: put own lines (queued commits, then this run's commit) on top of origin/main and verify exactly."""
     base, own = own_lines()
@@ -110,6 +210,8 @@ def rebuild(run=None):
         if not own[f].endswith(run[f]):
             stop(6, f"{f}: this run's lines are not the tail of the local lines")
         queued[f] = own[f][:len(own[f]) - len(run[f])]
+    _drop_landed(base, main, queued, run)       # before renumbering: a landed id is ours, not taken by another
+    own = {f: queued[f] + run[f] for f in LOGS}
     base_ids = set().union(*(ids(show(base, f)) for f in LOGS))
     new_ids = set().union(*(ids(own[f]) for f in LOGS)) - base_ids
     main_ids = set().union(*(ids(main[f]) for f in LOGS))
@@ -127,8 +229,17 @@ def rebuild(run=None):
         used = main_ids | new_ids
         for old in taken:
             pre = old.rpartition("-")[0]
-            n = max([int(i.rpartition("-")[2]) for i in used if i.rpartition("-")[0] == pre] or [0])
-            newid = f"{pre}-{n + 1:03d}"
+            nums = [int(i.rpartition("-")[2]) for i in used if i.rpartition("-")[0] == pre]
+            if pre.startswith("chg-"):   # stay in the series the number came from (ops/ops next_id)
+                off = int(old.rpartition("-")[2]) in OFFLINE
+                n = max([x for x in nums if (x in OFFLINE) == off] or [0]) + 1
+                if off and n not in OFFLINE:
+                    stop(6, f"{old} was taken on main and the offline series is full; nothing pushed")
+                if not off and n in OFFLINE:
+                    n = OFFLINE[-1] + 1
+            else:
+                n = max(nums or [0]) + 1
+            newid = f"{pre}-{n:03d}"
             used.add(newid)
             for part in (queued, run):
                 for f in LOGS:
@@ -238,6 +349,9 @@ def push(run, committed):
         if p.returncode == 0:
             print(f"opslog: pushed {git('rev-parse', '--short', 'HEAD').stdout.strip()} to main")
             return True
+        if p.returncode == TIMED_OUT:   # the push may still have landed; the next run's rebuild sees that
+            print("opslog: QUEUED (push got no answer in time); pushed on the next online run")
+            return False
         if no_cred:
             print("opslog: QUEUED (no usable push credential: keychain and GitHub App route both failed); "
                   "pushed on the next run with one")
@@ -258,7 +372,11 @@ def push(run, committed):
             print("opslog: QUEUED (fetch failed); pushed on the next online run")
             return False
         rebuild(run if committed else None)
-    stop(4, f"push failed 5 times; commit {git('rev-parse', '--short', 'HEAD').stdout.strip()} stays queued in {WT}")
+        if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+            print("opslog: own lines were already on main (an earlier push landed)")
+            return True
+        committed = committed and any(run.values())     # no commit of this run left: C3 has nothing to drop
+    stop(4, f"push failed 5 times; commit {git('rev-parse', '--short', 'HEAD').stdout.strip()} stays queued in {DATA}")
 
 
 # ── drain-spool (chg-2026-10-05-031 / chg-2026-10-24-002 follow-up, 2026-12-07) ────────────────────────────────
@@ -278,6 +396,7 @@ def push(run, committed):
 #   (it never creates the file) and re-sends a record until its write completed, so an exact duplicate is normal and
 #   deduped. Its lines get the same checks as any other (chg on main, actor, term fence, gitleaks). A spool or
 #   pending file that is a symlink or not owned by this user stops the drain (exit 6) with the spool kept.
+#   An empty spool still pushes log commits that wait in the checkout (made offline); without those: no network.
 #   drain-spool [--dry-run]     exit 0 drained/nothing to do, 4 queued/refused, 2 setup, 5 scan, 6 bad line, 7 actor.
 SPOOL = os.environ.get("OPSLOG_SPOOL") or os.path.expanduser("~/.local/state/opslog-spool")
 _CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
@@ -339,6 +458,31 @@ def _term_fence(new):
     return None
 
 
+def flush():
+    """Push queued commits. True = nothing left in the queue, False = still queued."""
+    if not fetch():
+        print("opslog: flush: remote unreachable; nothing pushed")
+        return False
+    rebuild()
+    if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+        print("opslog: flush: nothing queued")
+        return True
+    return push(None, committed=False)
+
+
+def _push_queue():
+    """Empty spool: push log commits made offline. Without any, stay silent and off the network."""
+    if not os.path.exists(os.path.join(WT, ".git")) and not os.path.exists(os.path.join(DATA, ".git")):
+        return 0                                   # no checkout at all: nothing can be queued
+    check_setup()
+    q = git("rev-list", "-n", "1", "refs/remotes/origin/main..HEAD", "--", *LOGS, check=False)
+    if q.returncode or not q.stdout.strip():       # no origin/main yet (never fetched) or nothing ahead of it
+        return 0
+    if git("status", "--porcelain", "--", *LOGS).stdout.strip():
+        stop(2, f"uncommitted ops log lines in {DATA}; queue kept")
+    return 0 if flush() else 4
+
+
 def drain_spool(args):
     dry = "--dry-run" in args
     d, f = _ensure_spool()
@@ -356,11 +500,10 @@ def drain_spool(args):
                 if line.strip() and line + "\n" not in pending:
                     pending.append(line + "\n")
     if not pending:
-        return 0
-    if not os.path.exists(os.path.join(WT, ".git")):
-        stop(2, f"no ops-log worktree at {WT}; spool kept")
+        return 0 if dry else _push_queue()
+    check_setup()
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():
-        stop(2, f"uncommitted ops log lines in {WT}; spool kept")
+        stop(2, f"uncommitted ops log lines in {DATA}; spool kept")
     if not fetch():
         print(f"opslog: drain-spool offline; {len(pending)} line(s) kept in the spool")
         return 4
@@ -437,31 +580,24 @@ def main():
     if args[:1] == ["drain-spool"]:
         return drain_spool(args[1:])
     if args[:1] == ["flush"]:                       # push queued commits now (C6); exit 0 pushed/nothing/queued
-        if not os.path.exists(os.path.join(WT, ".git")):
-            stop(2, f"no ops-log worktree at {WT}")
-        if not fetch():
-            print("opslog: flush: remote unreachable; nothing pushed")
-            return 0
-        rebuild()
-        if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
-            print("opslog: flush: nothing queued")
-            return 0
-        push(None, committed=False)
+        check_setup()
+        flush()
         return 0
-    if not os.path.exists(os.path.join(WT, ".git")):
-        stop(2, f"no ops-log worktree at {WT} (setup: git -C <repo> worktree add --detach {WT} origin/main)")
+    check_setup()
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():
-        stop(2, f"uncommitted ops log lines in {WT}; commit or restore them first")
-    new_id = args[:2] in (["change", "new"], ["incident", "new"])
+        stop(2, f"uncommitted ops log lines in {DATA}; commit or restore them first")
     online = fetch()
     if online:
         rebuild()
-    elif new_id:
-        stop(2, "offline: a new id is only allocated after a fetch of origin/main")
+    elif args[:2] == ["incident", "new"]:
+        stop(2, "offline: a new incident id is only allocated after a fetch of origin/main")
     pre = {f: read(f) for f in LOGS}
     env = dict(os.environ)
-    if not online:
-        env["OPS_ID_SYNC"] = "0"   # only reached for event commands, which allocate no id
+    env.pop("OPS_ID_OFFLINE", None)
+    if online:
+        env.update(_ssh_env(env))      # ops/ops fetches once more to allocate an id
+    else:
+        env["OPS_ID_OFFLINE"] = "1"    # `change new`: number from the offline series; events allocate no id
     rc = subprocess.run([sys.executable, os.path.join(WT, "ops", "ops"), *args], env=env).returncode
     if rc:
         sys.exit(rc)
