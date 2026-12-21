@@ -1,6 +1,6 @@
 # nas-gezin-sync (test profile), canary notes
 
-State: built, suspended, NOT wired into `../kustomization.yaml`, nothing applied. Design: option B of
+State 2026-12-21: canary step 1 running, wired into `../kustomization.yaml`, CronJob suspended. Design: option B of
 the 2026-12-20 NAS family folders design (tsk-2026-09-26-005).
 
 The canary has two steps, so that the first one never touches a real share.
@@ -24,8 +24,8 @@ Step 2, the family share. First: step 1 passed, nfs-guard refuses instead of aud
 in the same PR. SMB users and write rights per person are set in DSM by hand (the script cannot reach user APIs). Way
 back: take the component line out and remove `workspace/gezin` from the profile (the job never deletes).
 
-Check before unsuspending that `/opt/data/workspace` exists on the profile volume: the job mounts it as a subPath, and the
-kubelet creates a missing one as root. The copy script never follows a symlink and stops at 500 MB or 5000 files per
+An init step makes `workspace` on the profile volume as the profile's own uid (the kubelet would make it as root).
+The copy script never follows a symlink and stops at 500 MB or 5000 files per
 target, or when less than 512 MB would stay free (test: `python3 hack/ops/test-nas-gezin-sync.py`).
 
 Before a share with a real child's own files exists: the NFS rule is per node, so any pod that may mount an inline
