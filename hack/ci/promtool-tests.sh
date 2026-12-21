@@ -25,6 +25,7 @@ ha-twin-promotion|$apps/ha-twin/reseed/app/prometheusrule.yaml|strip
 music-assistant-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 mypka-wires-heartbeat|$apps/observability/mypka-wires-alerts/app/prometheusrule.yaml|strip
 teamregie-flows|$apps/observability/teamregie-flows/app/prometheusrule.yaml|keep
+ups-monitoring|$apps/observability/nut-exporter/app/prometheusrule.yaml|strip
 unifi-client-watch|$apps/observability/unifi-exporter/app/prometheusrule.yaml|group:unifi-client-watch
 unifi-gateway|$apps/observability/unifi-exporter/app/prometheusrule.yaml|strip
 zigbee-coordinator|hack/promtool-tests/zigbee-coordinator.rules.yaml|plain

@@ -1,0 +1,70 @@
+---
+# promtool unit tests for PrometheusRule ups-monitoring (tsk-2026-12-21-120).
+# Not deployed. Series step 1m. Run: hack/ci/promtool-tests.sh .
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1 exporter scrape fails from minute 3: pending, FIRING after 5m (at 8m), warning.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nut-exporter",namespace="observability"}'
+        values: '1x3 0x15'
+      - series: 'network_ups_tools_ups_status{flag="OL"}'
+        values: '1x3 stale'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: UpsMonitoringNoData
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: UpsMonitoringNoData
+        exp_alerts:
+          - exp_labels: {severity: warning, component: ups-monitoring}
+  # T2 healthy: online, scraped, nothing fires (LB while OL is the measured resting state).
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nut-exporter",namespace="observability"}'
+        values: '1x20'
+      - series: 'network_ups_tools_ups_status{flag="OL"}'
+        values: '1x20'
+      - series: 'network_ups_tools_ups_status{flag="OB"}'
+        values: '0x20'
+      - series: 'network_ups_tools_ups_status{flag="LB"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: UpsOnBattery
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: UpsLowBattery
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: UpsMonitoringNoData
+        exp_alerts: []
+  # T3 mains lost at minute 3: OB=1, OL=0 -> critical after 1m; LB at minute 8 -> UpsLowBattery.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nut-exporter",namespace="observability"}'
+        values: '1x20'
+      - series: 'network_ups_tools_ups_status{flag="OL"}'
+        values: '1x3 0x17'
+      - series: 'network_ups_tools_ups_status{flag="OB"}'
+        values: '0x3 1x17'
+      - series: 'network_ups_tools_ups_status{flag="LB"}'
+        values: '0x8 1x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: UpsOnBattery
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: UpsOnBattery
+        exp_alerts:
+          - exp_labels: {severity: critical, component: ups-power}
+      - eval_time: 7m
+        alertname: UpsLowBattery
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: UpsLowBattery
+        exp_alerts:
+          - exp_labels: {severity: critical, component: ups-power}
