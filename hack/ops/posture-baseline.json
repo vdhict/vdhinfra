@@ -443,26 +443,6 @@
    "reason": "canary fixture value in a sanitizer unit test (fake key the test asserts is removed), not a credential"
   },
   {
-   "finding_id": "f8e11964ae0c",
-   "check": "gitleaks",
-   "rule": "generic-api-key",
-   "file": "hack/ops/forge-push/deploy-keys.json",
-   "line": 203,
-   "end_line": 203,
-   "span": "90569e00731db827",
-   "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
-  },
-  {
-   "finding_id": "29c6840e37bd",
-   "check": "gitleaks",
-   "rule": "generic-api-key",
-   "file": "hack/ops/forge-push/deploy-keys.json",
-   "line": 218,
-   "end_line": 218,
-   "span": "fc36b73257e0c25e",
-   "reason": "token_name is the label of a forge token (its name), never the token value; the value lives only in the mode-600 token_file on the Mini"
-  },
-  {
    "finding_id": "bc9ad681ec00",
    "check": "gitleaks",
    "rule": "generic-api-key",
