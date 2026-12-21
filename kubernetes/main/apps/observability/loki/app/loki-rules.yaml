@@ -181,6 +181,10 @@ data:
           # flow lines (metadata only, 5 min windows) and the router's cloud_attempt line (3afc99c3)
           # are compared in Loki. p3 egress CNP allows only api.anthropic.com and the Studio, so a
           # p3 -> world:443 flow is a cloud connection. Count only, no content.
+          # Limits (Argus 2026-12-21): a flow line can be 5 min late, so the attempt window is 30m against 15m for flows.
+          # "unless" is per window, not per flow: one honest attempt line hides another p3 flow in the same window.
+          # The guard lives as long as hubble-baseline; vector(0) makes the blind alert fire when that app is gone.
+          # Severity starts at warning; critical only after the synthetic proof (see the card).
           - alert: FamilyP3CloudFlowWithoutAttemptLine
             expr: |
               sum(
@@ -195,12 +199,12 @@ data:
               sum(
                 count_over_time(
                   {namespace="family-ai", pod=~"hermes-profiel-3-.*"} |~ "^cloud_attempt=(ok|failed|refused) profile=p3"
-                  [15m]
+                  [30m]
                 )
               ) > 0
             for: 0s
             labels:
-              severity: critical
+              severity: warning
               component: family-cloud
               cause: app
               cause_scope: family-ai
@@ -211,7 +215,7 @@ data:
                 Query: {namespace="observability", pod=~"hubble-baseline.*"} | json | src_wl="hermes-profiel-3" | dst_ns="reserved"
           - alert: FamilyP3CloudGuardBlind
             expr: |
-              sum(count_over_time({namespace="observability", pod=~"hubble-baseline.*"} | json | kind="hubble-baseline-run" | nodes="6" [30m])) < 3
+              (sum(count_over_time({namespace="observability", pod=~"hubble-baseline.*"} | json | kind="hubble-baseline-run" | nodes="6" [30m])) or vector(0)) < 3
             for: 0s
             labels:
               severity: warning

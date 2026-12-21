@@ -4,7 +4,9 @@
 # Exit 0 = guard sees the flows and rule group is loaded; 1 = not; then: git revert the PR commit (Flux restores).
 set -u
 kubectl port-forward -n observability loki-0 13100:3100 >/dev/null 2>&1 & PF=$!
-trap 'kill $PF 2>/dev/null' EXIT; sleep 3
+trap 'kill $PF 2>/dev/null' EXIT
+for _ in $(seq 1 20); do curl -sf -m 2 http://127.0.0.1:13100/ready >/dev/null && break; sleep 1; done
+curl -sf -m 2 http://127.0.0.1:13100/ready >/dev/null || { echo 'RED: Loki not reachable, nothing measured'; exit 2; }
 q(){ curl -s -G --data-urlencode "query=$1" http://127.0.0.1:13100/loki/api/v1/query | python3 -c 'import json,sys;r=json.load(sys.stdin)["data"]["result"];print(sum(float(x["value"][1]) for x in r) if r else 0)'; }
 rc=0
 runs=$(q 'sum(count_over_time({namespace="observability", pod=~"hubble-baseline.*"} | json | kind="hubble-baseline-run" | nodes="6" [30m]))')
