@@ -8,3 +8,4 @@ resources:
   - ./canary/canary.yaml
   - ./canary/disk-check.yaml
   - ./canary/restic.yaml
+  - ./canary/barman.yaml
