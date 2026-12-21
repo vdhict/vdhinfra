@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wq-422: SLZB-OS v3.2.8 -> v3.4.8 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
+# wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
 # Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home]
 #                                                 preflight + baseline only, no writes (no chg id)
 #         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]
@@ -20,15 +20,15 @@
 #   -> SLZB-OS OTA: POST /api2, form body action=8&fwUrl=... (as pysmlight web.py fw_update, ESP mode;
 #      checked at pysmlight f90e495006). HTTP code + first 200 chars of the reply go to the run log.
 #      Reply 4xx/5xx -> stop, exit 3: no wait, no reflash, Z2M untouched, watchdog restored by the trap.
-#      No reply (HTTP 000, Argus C6) -> poll espRev read-only for the same 10 min: v3.4.8 = continue the
+#      No reply (HTTP 000, Argus C6) -> poll espRev read-only for the same 10 min: v3.4.7 = continue the
 #      normal path; still v3.2.8 = stop exit 3; unreadable/other = stop (exit 1) for a hands-on check.
 #      Since 2026-12-21: the SLZB log (GET /api2?action=5) is copied to a private file every LOG_POLL_S s
 #      from just before the POST until the end; within DL_START_S (120 s) after the POST a sign that the device
 #      really started (reboot seen by uptime, version already new, 2 unreachable reads, or an OTA/download line
 #      in the new device log) must show up, else stop exit 4: Z2M NOT restarted, no reflash, no rollback.
-#   -> wait espRev == v3.4.8 -> check radio fw unchanged
+#   -> wait espRev == v3.4.7 -> check radio fw unchanged
 #   -> Z2M rollout restart -> 30 min canary
-#   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.8) + Z2M restart
+#   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
 #   -> canary UNREADABLE (Loki/SLZB unreachable): stop, state unknown, NO downgrade (hands-on with the owner).
 # Logging: one opslog line per step (actor ha-engineer). No ntfy, no HA notification: no sound.
 # The ONLY device writes are the OTA POSTs (update, and on a measured RED the downgrade). Never the "Zigbee
@@ -39,12 +39,12 @@
 set -uo pipefail
 
 SLZB="http://slzb.vdh.lan"
-OS_NEW="v3.4.8";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.8-ota.bin"
+OS_NEW="v3.4.7";  URL_NEW="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin"
 OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin"
-# SMLIGHT publishes no hash manifest. v3.2.8 pinned 2026-12-15, v3.4.8 pinned 2026-12-21: each computed by
+# SMLIGHT publishes no hash manifest. v3.2.8 pinned 2026-12-15, v3.4.7 pinned 2026-12-15 and re-checked 2026-12-21: each computed by
 # this team with shasum -a 256 over two separate downloads of the vendor URL (identical; size = wc -c, equal
-# to the server Content-Length; Last-Modified of v3.4.8 on the server: 2026-12-15 12:19:57 GMT).
-SHA_NEW="12820c2c975f223378344faaa18d22d335685a3b70da003fbf347b5adaed6089"; SIZE_NEW=2863312
+# to the server Content-Length; Last-Modified of v3.4.7 on the server: 2026-12-01 17:30:12 GMT).
+SHA_NEW="7c36239a2ee86cd4855262eebbefef1efa4f1fbfd47ce7cd30dea54da96b55e6"; SIZE_NEW=2860752
 SHA_OLD="2d884f900650e681cab8b3a6fb898496741fd5a78d24fc9a1f65db1fce41a214"; SIZE_OLD=2654592
 ZB_FW="20260311"                                  # radio firmware must NOT change in this change
 NS=home-automation; DEPLOY=zigbee2mqtt
@@ -233,7 +233,7 @@ radio_after_flash() {  # SAME | CHANGED | UNREADABLE; up to 3 reads, RETRY_WAIT 
 z2m_restart() {
   kubectl -n $NS rollout restart deploy/$DEPLOY >/dev/null && kubectl -n $NS rollout status deploy/$DEPLOY --timeout=300s >/dev/null
 }
-rollback() {  # C4: read the running version first; only a device that really runs v3.4.8 is downgraded
+rollback() {  # C4: read the running version first; only a device that really runs v3.4.7 is downgraded
   local cur; cur=$(slzb_param espRev)
   log "== rollback ($1); SLZB-OS now '${cur:-unreachable}'"
   case "$cur" in

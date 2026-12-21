@@ -68,7 +68,7 @@ c4() {  # c4 <espRev the stub returns>: runs rollback in a subshell, prints "<ex
     C4_VER="$1"; rollback "test" >/dev/null 2>&1 )
   echo "$? $(wc -l < "$WORK/flash" | tr -d ' ') $(wc -l < "$WORK/z2m" | tr -d ' ')"
 }
-check "C4 device on v3.4.8 -> one downgrade flash + Z2M restart"   '[ "$(c4 v3.4.8)" = "1 1 1" ]'
+check "C4 device on v3.4.7 -> one downgrade flash + Z2M restart"   '[ "$(c4 v3.4.7)" = "1 1 1" ]'
 check "C4 update did not take (still v3.2.8) -> no flash, Z2M restart" '[ "$(c4 v3.2.8)" = "1 0 1" ]'
 check "C4 SLZB unreachable -> no blind OTA, no Z2M restart, stop"   '[ "$(c4 "")" = "1 0 0" ]'
 check "C4 unexpected version -> no blind OTA, stop"               '[ "$(c4 v9.9.9)" = "1 0 0" ]'
@@ -121,14 +121,14 @@ if fake_slzb; then
   FAKE="http://127.0.0.1:$(cat "$WORK/fake-port")"
   req() { jq -r "$1" < "$WORK/fake-req" | tail -1; }
   # 200: one POST /api2, form-encoded, body exactly action=8&fwUrl=<encoded url>, nothing else
-  ( load; SLZB="$FAKE"; ota_post "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.8-ota.bin" ); RC=$?
+  ( load; SLZB="$FAKE"; ota_post "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin" ); RC=$?
   check "P 200 reply -> ota_post returns 0"                 '[ "$RC" = 0 ]'
   check "P one request sent"                                '[ "$(wc -l < "$WORK/fake-req" | tr -d " ")" = 1 ]'
   check "P method is POST (not GET)"                        '[ "$(req .method)" = POST ]'
   check "P path is /api2 without a query string"            '[ "$(req .path)" = /api2 ]'
   check "P content type is form-urlencoded"                 '[ "$(req .ctype)" = application/x-www-form-urlencoded ]'
   check "P body is action=8&fwUrl=<url> (pysmlight ESP form)" \
-    '[ "$(req .body)" = "action=8&fwUrl=https%3A%2F%2Fupdates.smlight.tech%2Ffirmware%2Fslzb06x%2Fcore%2Fslzb-os-v3.4.8-ota.bin" ]'
+    '[ "$(req .body)" = "action=8&fwUrl=https%3A%2F%2Fupdates.smlight.tech%2Ffirmware%2Fslzb06x%2Fcore%2Fslzb-os-v3.4.7-ota.bin" ]'
   # the reply goes into the run log: HTTP code + first 200 chars, printable only
   printf 'x%.0s' $(seq 1 300) > "$WORK/fake-reply"
   LOGL=$( ( load; log() { printf '%s\n' "$*"; }; SLZB="$FAKE"; ota_post "https://x/y.bin" ) )
@@ -139,7 +139,7 @@ if fake_slzb; then
   u() {  # u <http code>: prints "<exit> <requests> <espRev reads> <z2m restarts> <watchdog restores>"
     echo "$1" > "$WORK/fake-code"; : > "$WORK/fake-req"; : > "$WORK/esp"; : > "$WORK/z2m"; : > "$WORK/kc"
     ( load; SLZB="$FAKE"; sleep() { :; }
-      slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.8'; }
+      slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.7'; }
       slzb_uptime_min() { :; }
       z2m_restart() { echo x >> "$WORK/z2m"; return 0; }
       kubectl() { echo "$*" >> "$WORK/kc"; }
@@ -168,13 +168,13 @@ nr() {  # nr <espRev answer>: prints "<exit> <espRev reads> <ota_reply statuses>
   echo "$? $(wc -l < "$WORK/esp0" | tr -d ' ') $(jq -r .status "$WORK/ops0" | paste -sd, -)"
 }
 : > "$WORK/z2m0"
-check "C6 000 + device on v3.4.8 -> continue (exit 0) after 1 read"        '[ "$(nr v3.4.8)" = "0 1 unknown" ]'
+check "C6 000 + device on v3.4.7 -> continue (exit 0) after 1 read"        '[ "$(nr v3.4.7)" = "0 1 unknown" ]'
 check "C6 000 + still v3.2.8 after 10 min -> exit 3, 54 reads"             '[ "$(nr v3.2.8)" = "3 54 unknown,not_started" ]'
 check "C6 000 + unreadable 10 min -> stop exit 1 hands-on, 54 reads"       '[ "$(nr "")" = "1 54 unknown,unknown" ]'
 check "C6 000 never restarts Z2M inside update_step"                        '[ ! -s "$WORK/z2m0" ]'
 check "C7 000 log line says unknown, never 'nothing flashed'"               '! grep -q "nothing flashed" "$WORK/ops0"'
 # downgrade refused inside rollback -> RB says refused, Z2M still restarted, exit 1 (rollback path)
-RBR=$( ( load; slzb_param() { printf 'v3.4.8'; }; flash() { OTA_CODE=500; return 3; }
+RBR=$( ( load; slzb_param() { printf 'v3.4.7'; }; flash() { OTA_CODE=500; return 3; }
          z2m_restart() { return 0; }; log() { printf '%s\n' "$*"; }; rollback test ) 2>&1; echo "rc=$?" )
 check "S refused downgrade -> 'downgrade OTA refused (HTTP 500)', exit 1" \
   'printf "%s" "$RBR" | grep -q "downgrade OTA refused (HTTP 500)" && printf "%s" "$RBR" | grep -q "rc=1"'
@@ -221,7 +221,7 @@ dl() {  # dl <scenario>: prints "<exit> <z2m restarts> <downgrade flashes> <esp 
     slzb_uptime_min() { case "$SC" in reboot) [ "$N" -ge 2 ] && echo 1 || echo 5000 ;; *) echo 5000 ;; esac; }
     slzb_param() { echo x >> "$WORK/esp1"
       case "$SC" in unreach) [ "$N" -ge 1 ] && return 0; printf 'v3.2.8' ;;
-                    newver)  printf 'v3.4.8' ;; *) printf 'v3.2.8' ;; esac; }
+                    newver)  printf 'v3.4.7' ;; *) printf 'v3.2.8' ;; esac; }
     update_step ) >/dev/null 2>&1
   echo "$? $(wc -l < "$WORK/z2m1" | tr -d ' ') $(grep -c . "$WORK/fl1") $(jq -r .status "$WORK/ops1" 2>/dev/null | paste -sd, -)"
 }
