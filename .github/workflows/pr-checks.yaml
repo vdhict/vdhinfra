@@ -97,6 +97,20 @@ jobs:
       - name: Unit tests of the alert rules
         run: PROMTOOL="${RUNNER_TEMP}/promtool/promtool" hack/ci/promtool-tests.sh .
 
+  flux-substitute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install flux and kustomize (checksum-verified)
+        run: hack/ci/install-flux-tools.sh "${RUNNER_TEMP}/bin" && echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+      - name: Unit tests of the check
+        run: python3 hack/ci/test_flux_substitute_check.py
+      - name: Strict post-build substitution (as Flux does it)
+        run: python3 hack/ci/flux-substitute-check.py .
+
   flux-local:
     runs-on: ubuntu-latest
     timeout-minutes: 20

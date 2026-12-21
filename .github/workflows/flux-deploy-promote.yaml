@@ -54,5 +54,21 @@ jobs:
           elif [ "$rc" != 1 ]; then
             echo "git diff failed (exit $rc): not promoting"; exit 1
           fi
+          # Gate (tsk-2026-12-21-104): one object that fails strict substitution blocks every app, so deploy then stays
+          # on its last good commit. Only a real finding (exit 1) blocks; a check that cannot run warns and promotes.
+          rc=0
+          hack/ci/install-flux-tools.sh "$RUNNER_TEMP/bin" || rc=2
+          if [ "$rc" = 0 ]; then
+            FLUX="$RUNNER_TEMP/bin/flux" KUSTOMIZE="$RUNNER_TEMP/bin/kustomize" \
+              python3 hack/ci/flux-substitute-check.py . || rc=$?
+          fi
+          if [ "$rc" = 1 ]; then
+            echo "::error::Flux substitution would fail on $head: not promoting, deploy stays at $dep"
+            # Red once, on the push; the 15 minute catch-up stays green, so it does not mail every quarter of an hour.
+            [ "$GITHUB_EVENT_NAME" = schedule ] && exit 0
+            exit 1
+          elif [ "$rc" != 0 ]; then
+            echo "::warning::substitution check could not run (exit $rc): promoting without it"
+          fi
           echo "promoting $dep -> $head"
           git push --force-with-lease="refs/heads/deploy:$dep" origin "$head:refs/heads/deploy"
