@@ -115,12 +115,13 @@ jobs:
         run: python3 hack/ci/test_flux_substitute_check.py
       - name: Strict post-build substitution (as Flux does it)
         run: python3 hack/ci/flux-substitute-check.py .
-      - name: NFS admission rules (allow list equals git, expressions evaluated)
+      - name: Admission rules (NFS allow list equals git, token guard; expressions evaluated)
         run: |
           set -euo pipefail
           python3 -m pip install --user "pyyaml==${PYYAML_VERSION}" "cel-python==${CEL_PYTHON_VERSION}"
           python3 -c 'import celpy'  # without it the expression tests are skipped silently
           python3 -m unittest hack/ci/test_nfs_guard.py
+          python3 -m unittest hack/ci/test_ops_token_guard.py
 
   sops-encrypted:
     runs-on: ubuntu-latest
