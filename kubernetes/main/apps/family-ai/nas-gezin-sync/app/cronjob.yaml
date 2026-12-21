@@ -1,5 +1,5 @@
 ---
-# TEST profile only, SUSPENDED. Copies (never deletes, never overwrites newer) the person's NAS share into
+# TEST profile only; not suspended during the canary of 2026-12-21. Copies (never deletes, never overwrites newer) the person's NAS share into
 # /opt/data/workspace/school of hermes-profiel-data-test. The family share is a separate switch: ../gezin.
 # The NFS volume is read-only (PV, PVC, volume and mount); the hermes pod mounts no NFS. Unsuspend = canary step.
 # The workspace PVC is RWO (rook-ceph-block): the job must land on the node that already has it attached, so it
@@ -11,7 +11,7 @@ metadata:
   name: nas-gezin-sync-test
   namespace: family-ai
 spec:
-  suspend: true
+  suspend: false
   schedule: "*/15 7-21 * * *"
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
