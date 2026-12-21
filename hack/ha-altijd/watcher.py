@@ -166,7 +166,10 @@ class Watcher:
     # Blind: the last tick could not see its own network (router not UP), so it read nothing. The record
     # it remembers is old and says nothing about the time since. No promise until it read the record
     # on two ticks in a row after that (README, seed 1000880). A NAS that fails while the router is UP
-    # is not blindness: main goes on (AGR-142).
+    # is not blindness: main goes on (AGR-142). Known and chosen (Argus V2): that last case also lifts a
+    # blindness that began a tick earlier without a read, so after a router blip with the NAS still gone
+    # the remembered record counts again. Stricter would stop main in every NAS outage that follows a
+    # router blip; README, "Triple fault".
     _blind: bool = False
     _reads: int = 0
     _manual: bool = False
