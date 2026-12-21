@@ -69,6 +69,8 @@ cmd_call() {  # call <domain.service> [json_data]
   local svc="$1" data="${2:-}"
   [ -z "$data" ] && data='{}'
   local domain="${svc%%.*}" name="${svc##*.}"
+  case "$svc" in homeassistant.restart|homeassistant.stop)  # planned HA work: the standby must not take over (maintenance flag, 20 min)
+    "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)/../ha-twin/standby-maint.sh" set 20 "ha-cli $svc" || true;; esac
   local out code
   if [ -z "${HA_NO_FALLBACK:-}" ] && _admin_service "$domain" "$name" && [ -r "$HA_TOKEN_OWNER" ]; then
     HA_NO_FALLBACK=1 HA_TOKEN_FILE="$HA_TOKEN_OWNER" cmd_call "$svc" "$data"; return $?

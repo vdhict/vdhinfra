@@ -173,6 +173,9 @@ spec:
     service:
       app:
         controller: server
+        # Three Services: without primary the chart calls this one immich-app, while the HTTPRoute and the ServiceMonitor
+        # point to immich (app-template 3.7.3, lib/service/_valuesToObject.tpl). In 5.x use forceRename: immich.
+        primary: true
         # ClusterIP only. LAN/VPN access is the HTTPRoute on envoy-internal.
         ports:
           http:
@@ -212,9 +215,8 @@ spec:
       # ORIGINALS: plain files on the NAS share family-photos (HLD rule 1:
       # Immich is an index, never the only copy). Restricted export, never *.
       library:
-        type: nfs
-        server: 172.16.2.246
-        path: /volume1/family-photos
+        type: persistentVolumeClaim
+        existingClaim: immich-library
         advancedMounts:
           server:
             app:
@@ -239,6 +241,13 @@ spec:
         sizeLimit: 2Gi
         advancedMounts:
           server:
+            app:
+              - path: /tmp
+      ml-tmp:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          machine-learning:
             app:
               - path: /tmp
       valkey-data:

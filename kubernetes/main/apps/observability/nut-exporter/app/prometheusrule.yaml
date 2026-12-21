@@ -1,0 +1,74 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# UPS monitoring alerts (tsk-2026-12-21-120, found during the failed NUT image
+# swap of 2026-12-21: UPS monitoring was down about 13 min and nothing paged).
+#
+# Routing is the existing one in kube-prometheus-stack/app/alertmanager-secret.yaml,
+# no route change:
+#   severity=warning  -> receiver "cards" (a team card, silent, no ntfy; AGR-141)
+#   severity=critical -> ha-critical (HA webhook) plus ntfy topic alerts:
+#                        07-23 priority 4, 23-07 priority 1 = no sound, no
+#                        vibration (AGR-074)
+#
+#   UpsMonitoringNoData  warning   scrape of nut-exporter failed (the exporter
+#                                  answers 500 when upsd is down) or the UPS
+#                                  status series is gone, for 5m
+#   UpsOnBattery         critical  mains lost: OB set, or OL not set, for 1m
+#   UpsLowBattery        critical  LB while on battery (shutdown is near)
+#
+# LB while still online (OL) is deliberately not an alert: it is the measured
+# resting state of this BR900GI today (battery.runtime.low vs runtime), carded
+# separately. The 1m on UpsOnBattery skips a mains blip; a 900VA unit at 64%
+# load has minutes, not seconds.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ups-monitoring
+  labels:
+    app.kubernetes.io/name: ups-monitoring
+spec:
+  groups:
+    - name: ups-monitoring
+      rules:
+        - alert: UpsMonitoringNoData
+          expr: |
+            (count(up{job="nut-exporter", namespace="observability"} == 0) > 0)
+            or
+            (max(absent(network_ups_tools_ups_status{flag="OL"})) == 1)
+          for: 5m
+          labels:
+            severity: warning
+            component: ups-monitoring
+          annotations:
+            summary: "UPS monitoring has no data (nut-exporter or upsd down)"
+            description: |
+              The NUT exporter cannot be scraped or reports no UPS status for 5m.
+              Nobody would see a power cut. Check
+              `kubectl -n observability get pods | grep -E "nut|network-ups"` and the
+              logs of network-ups-tools (upsd) and nut-exporter.
+        - alert: UpsOnBattery
+          expr: |
+            (max(network_ups_tools_ups_status{flag="OB"}) == 1)
+            or
+            (min(network_ups_tools_ups_status{flag="OL"}) == 0)
+          for: 1m
+          labels:
+            severity: critical
+            component: ups-power
+          annotations:
+            summary: "UPS is on battery (mains power lost)"
+            description: |
+              ups.status is not OL. Battery charge {{ with query "network_ups_tools_battery_charge" }}{{ . | first | value | printf "%.0f" }}{{ end }} percent.
+              Check mains power at the rack; the cluster, NAS and network run on this UPS.
+        - alert: UpsLowBattery
+          expr: |
+            (max(network_ups_tools_ups_status{flag="LB"}) == 1)
+            and
+            (max(network_ups_tools_ups_status{flag="OB"}) == 1)
+          labels:
+            severity: critical
+            component: ups-power
+          annotations:
+            summary: "UPS battery is low while on battery"
+            description: "LB and OB are both set: the UPS will shut down soon."

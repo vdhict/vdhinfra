@@ -13,7 +13,8 @@ seed_fresh || { echo "twin seed older than 24h or unknown: run seed-export.sh an
 bash "$HERE/twin-check.sh" --baseline-only || { echo "twin is not healthy before the change: nothing applied" >&2; exit 2; }
 NEW=$(sha256sum "$LOCAL" | cut -d' ' -f1)
 BASE=$(live_hash "$REL") || { echo "live base hash unreadable: nothing applied" >&2; exit 2; }
-kubectl -n ha-twin exec -i deploy/ha-twin -- sh -c 'cat > "/config/$0.new" && mv "/config/$0.new" "/config/$0"' "$REL" < "$LOCAL"
+kube_put ha-twin ha-twin "$REL" new "$LOCAL" || { echo "twin copy failed or its sha256 differs from the source: nothing applied" >&2; exit 2; }
+kubectl -n ha-twin exec deploy/ha-twin -- sh -c 'mv "/config/$0.new" "/config/$0"' "$REL"
 kubectl -n ha-twin rollout restart deploy/ha-twin >/dev/null
 kubectl -n ha-twin rollout status deploy/ha-twin --timeout=300s >/dev/null
 OUT=$(mktemp); trap 'rm -f "$OUT"' EXIT

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build stage of the Passkey Point E2E harness image, on vdhwslin01 (user agent): wq-454 / tsk-2026-11-17-110.
+# Builds e2e/Containerfile of one commit for amd64 and arm64 with rootless podman, runs syft and grype on both children,
+# applies the CVE gate (hack/ops/pp-e2e-grype-gate.sh, bound to this commit, no exception rows), checks that the headless
+# shell links none of the purged packages (ar-015 C4), and only then pushes the list under
+# forge.bluejungle.net/vdhict/passkey-point-e2e:<suffix>-unverified. Holds no signing key: the cluster Job
+# (hack/ops/pp-e2e-release-cluster.sh) signs, attests, verifies and tags.
+#
+#   pp-e2e-build <git-dir> <full-commit> <evidence-dir> [--push]
+#
+# Prints BUILD_* lines for the wrapper and writes <evidence-dir>/BUILD-e2e-<short>.txt (no secret in it).
+# NODE_IMAGE_MIRROR=mirror.gcr.io/library/node pulls the pinned base through that mirror (same digest, no Docker Hub rate limit).
+set -euo pipefail
+SRC=${1:?git dir}; FULL=${2:?full commit}; EV=${3:?evidence dir}; PUSH=${4:-}
+[[ "$FULL" =~ ^[0-9a-f]{40}$ ]] || { echo "full 40-character sha needed" >&2; exit 64; }
+S7=${FULL:0:7}; mkdir -p "$EV"; EV=$(cd "$EV" && pwd)
+GATE=$(cd "$(dirname "$0")" && pwd)/pp-e2e-grype-gate.sh
+[ -f "$GATE" ] || GATE="$HOME/bin/pp-e2e-grype-gate.sh"
+G=$(ls -d "$HOME"/.local/share/mise/installs/aqua-anchore-grype/*/grype | tail -1)
+Y=$(ls -d "$HOME"/.local/share/mise/installs/aqua-anchore-syft/*/syft | tail -1)
+REPO=forge.bluejungle.net/vdhict/passkey-point-e2e
+LIST=localhost/passkey-point-e2e:e2e-$S7
+W=$(mktemp -d "${TMPDIR:-/tmp}/pp-e2e.XXXXXX"); trap 'rm -rf "$W"' EXIT
+git -C "$SRC" archive "$FULL" e2e | tar -x -C "$W"
+BASE_DIGEST=$(sed -n 's/^ARG NODE_IMAGE=docker.io\/library\/node@//p' "$W/e2e/Containerfile")
+[[ "$BASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no pinned ARG NODE_IMAGE in the Containerfile" >&2; exit 1; }
+BARGS=(); [ -n "${NODE_IMAGE_MIRROR:-}" ] && BARGS=(--build-arg "NODE_IMAGE=$NODE_IMAGE_MIRROR@$BASE_DIGEST")
+echo "BUILD_PODMAN $(podman version --format '{{.Client.Version}}')"
+echo "BUILD_STARTED $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+podman manifest exists "$LIST" && podman manifest rm "$LIST" >/dev/null
+podman build -q --platform linux/amd64,linux/arm64 --manifest "$LIST" --label "org.opencontainers.image.revision=$FULL" \
+  "${BARGS[@]+"${BARGS[@]}"}" "$W/e2e" >/dev/null
+echo "BUILD_FINISHED $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+podman manifest push --all "$LIST" "oci-archive:$EV/list-$S7.tar" >/dev/null 2>&1
+REC=$EV/BUILD-e2e-$S7.txt; : > "$REC"
+{ echo "commit=$FULL"; echo "base=$BASE_DIGEST"; echo "syft=$("$Y" version | sed -n 's/^Version: *//p') grype=$("$G" version | sed -n 's/^Version: *//p')"; } >> "$REC"
+for a in amd64 arm64; do
+  "$Y" "oci-archive:$EV/list-$S7.tar" --platform "linux/$a" -q -o "cyclonedx-json=$EV/sbom-e2e-$S7-$a.cdx.json"
+  "$G" "sbom:$EV/sbom-e2e-$S7-$a.cdx.json" -q -o json > "$EV/grype-e2e-$S7-$a.json"
+  echo "grype_matches_$a=$(jq -r '[.matches[]|.vulnerability.severity]|group_by(.)|map("\(.[0])=\(length)")|join(" ")' "$EV/grype-e2e-$S7-$a.json")" | tee -a "$REC"
+  # the scan must be of THIS arch child: its manifest digest comes from the list, not from the scan result (Argus 2026-12-21)
+  CD=$(podman manifest inspect "$LIST" | jq -r --arg a "$a" '.manifests[] | select(.platform.architecture == $a) | .digest')
+  [[ "$CD" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no $a child digest in the list" >&2; exit 1; }
+  GATE_EXPECT_DIGEST="$CD" bash "$GATE" "$EV/grype-e2e-$S7-$a.json" "$a" "$FULL" | tee -a "$REC"
+  # ar-015 C4: the headless shell links none of the purged packages, nothing is missing
+  podman run --rm --platform "linux/$a" --entrypoint sh "$LIST" -c 'H=$(find /opt/ms-playwright -name chrome-headless-shell -type f | head -1); echo "c4_ldd_not_found=$(ldd "$H" | grep -c "not found") c4_ldd_links_libxml2_libLLVM_libgallium_perl=$(ldd "$H" | grep -c -E "libxml2|libLLVM|libgallium|libperl"); c4_dpkg_purged=$(dpkg -l | grep -c -E "^ii +(libxml2|libllvm19|mesa-libgallium|perl-base) ")"' \
+    | sed "s/^/$a /" | tee -a "$REC"
+done
+[ "$PUSH" = "--push" ] || { echo "built, scanned and gated; not pushed (pass --push)"; exit 0; }
+export REGISTRY_AUTH_FILE=$HOME/.config/containers/auth.json
+podman manifest push --all --digestfile "$W/digest" "$LIST" "docker://$REPO:e2e-$S7-unverified"
+echo "BUILD_DIGEST $(cat "$W/digest")" | tee -a "$REC"
+echo "BUILD_BASE docker.io/library/node@$BASE_DIGEST"
+echo "BUILD_OK $FULL e2e-$S7"

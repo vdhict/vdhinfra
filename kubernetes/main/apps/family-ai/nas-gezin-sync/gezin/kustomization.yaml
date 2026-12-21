@@ -1,0 +1,14 @@
+---
+# Step 2 of the canary: adds the real family share (gezin, read-only) to the sync job. OFF until step 1 (gezin-test
+# only) has passed. On: `components: [../gezin]` in ../app/kustomization.yaml; off: take that line out again.
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./pv.yaml
+patches:
+  - target: {kind: CronJob, name: nas-gezin-sync-test}
+    patch: |-
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/containers/0/command/-, value: "/nas/gezin:gezin"}
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/containers/0/volumeMounts/-, value: {name: nas-gezin, mountPath: /nas/gezin, readOnly: true}}
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/volumes/-, value: {name: nas-gezin, persistentVolumeClaim: {claimName: nas-gezin-for-test-nfs-ro, readOnly: true}}}

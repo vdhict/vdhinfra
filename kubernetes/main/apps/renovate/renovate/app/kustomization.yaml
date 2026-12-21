@@ -8,6 +8,7 @@ kind: Kustomization
 resources:
   - ./externalsecret.yaml
   - ./cronjob.yaml
+  - ./upstream-health-cronjob.yaml
 configMapGenerator:
   - name: renovate-scripts
     options:
@@ -16,9 +17,17 @@ configMapGenerator:
     files:
       - scripts/run.sh
       - scripts/gh-app-token.mjs
+      - scripts/upstream-health.sh
+      - scripts/upstream-health.mjs
   - name: renovate-config
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
     files:
       - config/config.json
+  - name: upstream-health-config
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - config/upstream-health.json

@@ -6,7 +6,9 @@ NS=ha-twin
 kubectl -n "$NS" patch deploy/ha-twin --subresource=scale --type merge -p '{"spec":{"replicas":1}}' || { echo "scale up failed"; exit 1; }
 st=$(cat /work/status 2>/dev/null || echo missing)
 [ "$st" = ok ] || { echo "seed load status: $st (twin restarted on its old config)"; exit 1; }
-t=$(date -d "$(cat /work/seed.modified)" +%s) || { echo "cannot parse seed time"; exit 1; }
+# busybox date (alpine/k8s) rejects fractions and Z: 2026-12-21T13:39:16.58Z -> 2026-12-21 13:39:16, read as UTC
+m=$(cat /work/seed.modified); m=${m%Z}; m=${m%%.*}; m=${m/T/ }
+t=$(date -u -d "$m" +%s) || { echo "cannot parse seed time"; exit 1; }
 kubectl -n "$NS" patch configmap ha-twin-seed-state --type merge -p "{\"data\":{\"time\":\"$t\",\"loaded\":\"$(date +%s)\"}}" || exit 1
 # get only (the Role has no watch): poll the Deployment instead of `kubectl wait`
 for _ in $(seq 1 60); do

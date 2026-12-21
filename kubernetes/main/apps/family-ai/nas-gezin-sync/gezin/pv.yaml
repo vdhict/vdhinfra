@@ -1,0 +1,29 @@
+---
+# Read-only NFS PV of the shared family share (gezin) for the TEST profile; options and binding as in ../app/pv.yaml.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-gezin-for-test-nfs-ro
+spec:
+  capacity: {storage: 1Gi}
+  volumeMode: Filesystem
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: family-ai, name: nas-gezin-for-test-nfs-ro}
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/gezin
+    readOnly: true
+  mountOptions: [nfsvers=3, nconnect=8, hard, noatime, nolock, ro]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-gezin-for-test-nfs-ro
+  namespace: family-ai
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: nas-gezin-for-test-nfs-ro
+  resources: {requests: {storage: 1Gi}}

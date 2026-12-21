@@ -139,7 +139,7 @@
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
       matchUpdateTypes: ["minor", "patch", "digest"],
-      minimumReleaseAge: "1 day",
+      minimumReleaseAge: "2 days",
     },
     {
       description: "Auto-merge home-automation Helm charts",
@@ -148,7 +148,7 @@
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
       automerge: true,
       matchUpdateTypes: ["minor", "patch"],
-      minimumReleaseAge: "1 day",
+      minimumReleaseAge: "2 days",
     },
     {
       description: "Auto-merge mise dev tool minor/patch/digest updates",
@@ -439,6 +439,22 @@
       matchPackageNames: ["ghcr.io/home-operations/home-assistant"],
       minimumReleaseAge: "2 days",
       automerge: false,
+    },
+    {
+      // tsk-2026-11-20-933 (AGR-126, 2 days after release): Renovate 45.30.2 docker datasource only fills
+      // releaseTimestamp on Docker Hub (tag_last_pushed); ghcr.io, quay.io and other registries give none, so with the
+      // global timestamp-optional the age rule was silently skipped for them. In the home-automation and twin paths
+      // the age is required: such a release is "pending", no branch exists, and it is listed in the dashboard issue
+      // under "Pending Status Checks" (checkbox = create the PR now, after the owner checked the release date).
+      // The regex picks every registry whose first path segment contains a dot, i.e. everything except Docker Hub.
+      description: "AGR-126: images and OCI charts from registries without release dates (not Docker Hub) in home-automation and the twin: age required, else pending in the dashboard",
+      matchDatasources: ["docker"],
+      matchFileNames: [
+        "kubernetes/main/apps/home-automation/**",
+        "kubernetes/main/apps/ha-twin/**",
+      ],
+      matchPackageNames: ["/^[^/]*\\.[^/]*\\//"],
+      minimumReleaseAgeBehaviour: "timestamp-required",
     },
     {
       // Argus C1 (tsk-2026-11-20-933): the gate and its tooling never automerge. A bump of .github/** or hack/**

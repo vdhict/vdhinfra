@@ -1,0 +1,47 @@
+# ar-011 D2 window step link-owners (tsk-2026-11-20-119, Argus route c step 4). NOT applied by Flux and not in a
+# kustomization: hack/ops/chg-2026-12-20-ar011-window.sh renders it for `step link-owners-dry` and `step link-owners`,
+# inside the same logged night window, after the first K4 readback.
+# Same shape as chg-2026-12-20-ar011-window-job.yaml (SA devtenant, no token, build key read-only, egress only via
+# devtenant-entra, no extra RBAC, ttl), with two differences: the command is the image's own `window-link-owners` step
+# (no ConfigMap script) and the image is NOT pinned here. @IMAGE@ comes from LINK_OWNERS_IMAGE in the driver, which
+# accepts only name@sha256:<64 hex> (never a tag) and refuses to start the step while it is unset (digest: tsk-2026-12-21-133).
+# Placeholders: @NAME@, @CHG@, @IMAGE@, @ARGS@. Anything left over is refused by the driver.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "@NAME@"
+  namespace: devtenant-build
+  labels:
+    app.kubernetes.io/name: devtenant
+    vdhinfra.io/chg: "@CHG@"
+    vdhinfra.io/ar011-window: "true"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1500
+  ttlSecondsAfterFinished: 21600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: devtenant
+    spec:
+      serviceAccountName: devtenant
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      imagePullSecrets: [{name: devtenant-pull}]
+      dnsConfig: {options: [{name: ndots, value: "1"}]}
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, fsGroupChangePolicy: OnRootMismatch, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: link-owners
+          image: "@IMAGE@"
+          command: [node, infra/devtenant/devtenant.ts, window-link-owners]
+          args: [@ARGS@]
+          env:
+            - {name: DEVTENANT_KEY_DIR, value: /var/run/secrets/devtenant}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+          volumeMounts:
+            - {name: build-key, mountPath: /var/run/secrets/devtenant/build, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: build-key, secret: {secretName: atlas-devtenant-build-key, defaultMode: 0400}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}

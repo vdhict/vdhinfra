@@ -22,6 +22,9 @@ A new HA image is never bumped on live by Renovate. Renovate bumps the twin (`ku
 
 ## Roll out
 
+- **Tell the standby first** (tsk-2026-11-09-951): `hack/ha-twin/standby-maint.sh set 90 "HA upgrade <tag>"`, so the standby on the Mini does
+  not take over during the rollout. After the readback below: `standby-maint.sh clear`. (`ha-cli.sh call homeassistant.restart` sets a
+  20 minute flag by itself; a HelmRelease upgrade is also seen by the standby on its own, for at most 30 minutes.)
 - Merge the promotion change (the tag and digest in `kubernetes/main/apps/home-automation/home-assistant/app/helmrelease.yaml`, written by `promote.sh`).
 - **Wait loop on the HTTP response, never only on pod Ready.** The pod stays Ready while HA's http component is
   not loaded. The gate:

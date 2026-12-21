@@ -18,6 +18,11 @@ NAS_HOST="nas.bluejungle.net"
 BASE="https://${NAS_HOST}/webapi/entry.cgi"
 STATE_DIR="${DSM_STATE_DIR:-$HOME/.cache/vdhnas01-dsm}"
 SID_FILE="${STATE_DIR}/sid"
+# Password override (rotation 2026-12-20, tsk-2026-11-22-107, tsk-2026-12-20-124): the 1Password item vdhnas01-atlas-ops
+# still holds the OLD password (the Connect token is read-only). While this 0600 file exists its content replaces the
+# item's password; user name and OTP stay from 1Password. One fixed path, NOT under STATE_DIR: every job has its own
+# DSM_STATE_DIR. Once the item is updated: delete the file, login falls back to 1Password by itself.
+PW_FILE="${DSM_PW_FILE:-$HOME/.cache/vdhnas01-dsm/atlas-ops.pw}"
 # Credentials come from 1Password home-infra through the cluster's Connect server (token in
 # security/onepassword-connect-secret, reached with a short-lived port-forward), not from the mypka-agents
 # service account (Larry 02-11: mypka-agents is to be revoked).
@@ -78,6 +83,7 @@ case "$cmd" in
     creds=$(connect_creds) || { echo '{"login":"failed","error":"1password connect"}'; exit 1; }
     { IFS= read -r user; IFS= read -r pass; IFS= read -r otp; } <<<"$creds"
     unset creds
+    if [[ -s "$PW_FILE" ]]; then IFS= read -r pass < "$PW_FILE" || true; fi
     reply=$( {
       printf 'data-urlencode = "api=SYNO.API.Auth"\n'
       printf 'data-urlencode = "version=6"\n'

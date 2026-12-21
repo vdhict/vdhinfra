@@ -4,6 +4,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./cluster.yaml
+  - ./secret.sops.yaml
 # Backup of the database PVC immich-pg-1 to MinIO (restic). Variables come
 # from postBuild in ../install.yaml. The namespace enforces PSA restricted:
 # the mover needs runAsNonRoot and a seccompProfile (jellyfin/vikunja pattern).

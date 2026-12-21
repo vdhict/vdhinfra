@@ -30,5 +30,6 @@ resources:
   - ./hubble-baseline/install.yaml
   - ./teamregie-flows/install.yaml
   - ./externalsecret-alerts/install.yaml
+  - ./admission-alerts/install.yaml
   - ./nas-capacity-rules/install.yaml
   - ./pqc-canary/install.yaml

@@ -1,0 +1,24 @@
+---
+# Authelia in front of the Flux Web UI route (same pattern as pka-overzicht/sander-overzicht-authelia):
+# ext-authz for every request, failOpen false (Authelia down = no page). The Authelia rule for the host is
+# two_factor group:teamregie (owner only), then deny (security/authelia configuration.yaml). ReferenceGrant:
+# security/authelia/app/referencegrant-flux-system.yaml.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: flux-web-authelia
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: flux-web
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [cookie, authorization, x-forwarded-proto, x-forwarded-host, accept, user-agent]
+    http:
+      backendRefs:
+        - name: authelia
+          namespace: security
+          port: 8888
+      path: /api/authz/ext-authz/

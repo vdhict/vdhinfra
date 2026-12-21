@@ -1,0 +1,9 @@
+# tsk-2026-12-21-950: node02 igc (enp89s0) RX ring 256 (default, max 4096) overflowed under bursts
+# (rx_fifo_errors 46k, rx_missed_errors 26k vs 7k on node01). Rollback: delete this document and apply the
+# node config again, or ethtool -G enp89s0 rx 256 from the fq-flow-limit pod.
+# Applied ONLY to vdhclu01node02 (canary); node03 carries Home Assistant and is not touched without Sander.
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: enp89s0
+rings:
+  rx: 4096

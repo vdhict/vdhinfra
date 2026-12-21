@@ -27,9 +27,8 @@ spec:
               type: RuntimeDefault
           containers:
             - name: scan
-              # Same kubectl image already in use by the envoy status-keeper
-              # CronJob (network ns); ships kubectl + jq + busybox sh.
-              image: docker.io/bitnamilegacy/kubectl:1.33.4
+              # Same kubectl image as the envoy status-keeper CronJob (network ns); ships kubectl + jq + sh + bash.
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               imagePullPolicy: IfNotPresent
               command: ["/bin/sh", "-c", "/scripts/scan.sh"]
               env:

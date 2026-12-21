@@ -791,8 +791,8 @@ m - Kernel Trace File System.
 [    4.532368] cloud-init[535]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
 [    4.532995] cloud-init[535]: ci-info: | Device |  Up  |          Address           |      Mask     | Scope  |     Hw-Address    |
 [    4.533601] cloud-init[535]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
-[    4.534212] cloud-init[535]: ci-info: | enp0s2 | True |         10.0.2.15          | 255.255.255.0 | global | 52:54:00:12:34:56 |
-[    4.534817] cloud-init[535]: ci-info: | enp0s2 | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | 52:54:00:12:34:56 |
+[    4.534212] cloud-init[535]: ci-info: | enp0s2 | True |         10.0.2.15          | 255.255.255.0 | global | [mac-redacted] |
+[    4.534817] cloud-init[535]: ci-info: | enp0s2 | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | [mac-redacted] |
 [    4.535419] cloud-init[535]: ci-info: |   lo   | True |         127.0.0.1          |   255.0.0.0   |  host  |         .         |
 [    4.536082] cloud-init[535]: ci-info: |   lo   | True |          ::1/128           |       .       |  host  |         .         |
 [    4.536778] cloud-init[535]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+

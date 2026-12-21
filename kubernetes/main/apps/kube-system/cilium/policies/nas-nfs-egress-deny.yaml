@@ -1,0 +1,37 @@
+---
+# NFS on the NAS belongs to the nodes: the kubelet mounts every NFS volume from the node, so a pod never needs its own
+# connection to the NFS ports (tsk-2026-12-21-137). Companion of the admission policy in apps/storage/nfs-admission.
+#
+# Semantics, same as printer-subnet-egress-deny.yaml (read the notes there):
+#   * enableDefaultDeny false: selected pods keep all their other egress.
+#   * Deny wins over any allow, so the exception is carved out of the endpointSelector.
+#   * hostNetwork pods and node processes are never selected; NFS volumes therefore keep working.
+#   * Single ports only, never a range that ends at 65535 (inc-2026-10-05-002).
+#
+# Step 1 (this state): only the throwaway namespace net-canary. Step 2 widens the selector to every namespace.
+#
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: nas-nfs-egress-deny
+specs:
+  - description: "Deny pod egress to the NFS ports of the NAS, canary namespace (tsk-2026-12-21-137)"
+    endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: net-canary
+      matchExpressions:
+        - key: k8s:app.kubernetes.io/name
+          operator: NotIn
+          values: ["net-canary-exempt"]
+    enableDefaultDeny:
+      egress: false
+      ingress: false
+    egressDeny:
+      - toCIDRSet:
+          - cidr: 172.16.2.246/32
+        toPorts:
+          - ports:
+              - {port: "111", protocol: ANY}
+              - {port: "892", protocol: ANY}
+              - {port: "2049", protocol: ANY}

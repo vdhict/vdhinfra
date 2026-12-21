@@ -7,10 +7,14 @@ Each test builds a temp bare "origin" + clones; no real remote is touched. Cover
 (argus-opslog-20261206T085037Z), including the redaction-resurrection case, a real pre-push hook run and a
 hook refusal. Needs the real client/family lists (ops/ops term lint) and gitleaks, like test-ops-lint.sh.
 """
+import base64
+import contextlib
 import datetime as dt
+import hashlib
+import importlib.util
+import io
 import json
 import os
-import secrets
 import shutil
 import stat
 import subprocess
@@ -18,13 +22,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "kubernetes/main/apps/observability/cluster-health/app/scripts"
+TEST_CMDB = ROOT / "hack/ops/fixtures/ops-cmdb.yaml"      # never the live ops/cmdb.yaml
+# A made-up key that gitleaks always recognises (a random one is missed now and then). Computed, so no literal here.
+SAMPLE_KEY = base64.b32encode(hashlib.sha256(b"opslog test sample").digest()).decode().lower().rstrip("=")[:40]
 TODAY = dt.date.today().isoformat()
 GENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid", "GIT_COMMITTER_NAME": "t",
         "GIT_COMMITTER_EMAIL": "t@t.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
 LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
+NAMES = ("changes.jsonl", "incidents.jsonl", "cmdb.yaml")
 
 
 def sh(*a, cwd=None, env=None, check=True):
@@ -47,13 +56,14 @@ class Base(unittest.TestCase):
         sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin))
         seed = self.t / "seed"
         sh("git", "init", "-q", "-b", "main", str(seed))
-        for rel in ("ops/ops", "ops/cmdb.yaml", "ops/freeze.yaml", "hack/git-hooks/owner-allow.txt",
+        for rel in ("ops/ops", "ops/privacy_redact.py", "ops/freeze.yaml", "hack/git-hooks/owner-allow.txt",
                     "hack/git-hooks/term-allow.txt", "hack/ops/opslog.py", "hack/ops/opslog.sh", ".gitleaks.toml",
                     "hack/git-hooks/pre-push", "hack/git-hooks/pre-push-pin-guard.py"):
             src = ROOT / rel
             if src.exists():
                 (seed / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, seed / rel)
+        shutil.copy2(TEST_CMDB, seed / "ops/cmdb.yaml")
         (seed / "ops/changes.jsonl").write_text(line("chg-2026-12-01-001") + line("chg-2026-12-01-002", summary="UNREDACTED-MARKER"))
         (seed / "ops/incidents.jsonl").write_text("")
         sh("git", "add", "-A", cwd=seed)
@@ -156,7 +166,7 @@ class TestOpslog(Base):
         self.assertEqual(self.main_log(), before)
 
     def test_c2_secret_refused(self):
-        fake = secrets.token_urlsafe(24)          # generated, never a real secret
+        fake = SAMPLE_KEY
         before = (self.C / "ops/changes.jsonl").read_text()
         p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
                         "--payload-json", json.dumps({"api_key": fake}))
@@ -201,7 +211,7 @@ class TestOpslog(Base):
 
     def test_c5_offline_queue_then_flush(self):
         sh("git", "remote", "set-url", "origin", str(self.t / "nowhere.git"), cwd=self.C)
-        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x")
+        p = self.opslog("incident", "new", "sev3", "--actor", "infra-ops", "--summary", "x")
         self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("offline", p.stderr)
         p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
@@ -360,6 +370,15 @@ class TestDrainSpool(Base):
     def files(self, prefix):
         return sorted(n for n in os.listdir(self.sf.parent) if n.startswith(prefix))
 
+    def test_empty_spool_without_worktree_is_silent(self):
+        p = self.opslog("drain-spool", env={"OPSLOG_WT": str(self.t / "no-worktree"), "OPSLOG_SPOOL": str(self.spool)})
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+    def test_empty_spool_never_fetched_origin_is_silent(self):
+        sh("git", "update-ref", "-d", "refs/remotes/origin/main", cwd=self.C)
+        p = self.drain()
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
     def test_happy_dedupe_bot_and_move(self):
         on_main = line("chg-2026-12-01-001")                                   # already on main: skipped
         a = line("chg-2026-12-01-001", "executed", step="waker", jobs=1)
@@ -422,7 +441,7 @@ class TestDrainSpool(Base):
         self.assertEqual(len(self.files("pending-")), 1)
 
     def test_secret_refused_kept(self):
-        fake = secrets.token_urlsafe(24)                                       # generated, never a real secret
+        fake = SAMPLE_KEY
         self.sf.write_text(line("chg-2026-12-01-001", "executed", api_key=fake))
         main1 = self.head(self.origin, "main")
         p = self.drain()
@@ -506,6 +525,397 @@ class TestDrainSpool(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(self.main_log().endswith(a + b))
         self.assertEqual(self.files("pending-"), [])
+
+
+    def test_empty_spool_pushes_queued_commits(self):
+        nowhere = str(self.t / "nowhere.git")
+        sh("git", "remote", "set-url", "origin", nowhere, cwd=self.C)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertIn("QUEUED", p.stdout)
+        p = self.drain()                                                       # still offline: stays queued
+        self.assertEqual(p.returncode, 4, p.stderr)
+        sh("git", "remote", "set-url", "origin", str(self.origin), cwd=self.C)
+        self.a_push(new=True)
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+        sh("git", "remote", "set-url", "origin", nowhere, cwd=self.C)          # no queue: any fetch would show
+        p = self.drain()
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+
+class TestOffline(Base):
+    """Offline numbers (800-899) and a remote that is gone, hangs or comes back."""
+    NEW = ("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "offline work")
+
+    def remote(self, url):
+        sh("git", "remote", "set-url", "origin", str(url), cwd=self.C)
+
+    def hang(self):
+        """An ssh remote whose ssh never answers; returns the env that selects it."""
+        fake = self.t / "hang.sh"
+        fake.write_text(f"#!/bin/bash\necho $$ >> '{self.t}/hang.pids'\nexec sleep 600\n")
+        fake.chmod(0o755)
+        self.remote("ssh://git@forge.invalid/x.git")
+        return {"GIT_SSH_COMMAND": str(fake), "OPSLOG_NET_TIMEOUT": "2"}
+
+    def today(self, log=None):
+        return [json.loads(x)["chg"][-3:] for x in (log or self.main_log()).splitlines() if f"chg-{TODAY}" in x]
+
+    def test_remote_gone_new_event_then_back(self):
+        self.remote(self.t / "nowhere.git")
+        for want in ("800", "801"):
+            p = self.opslog(*self.NEW)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(f"chg-{TODAY}-{want}", p.stdout)
+        p = self.opslog("change", "event", f"chg-{TODAY}-800", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), [])
+        self.a_push(new=True)                       # meanwhile another writer goes on online
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), ["001", "800", "801", "800"])
+        p = self.opslog(*self.NEW)                  # the online series ignores the offline numbers
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today()[-1], "002")
+
+    def test_remote_hangs_is_offline(self):
+        slow = self.hang()
+        t0 = dt.datetime.now()
+        p = self.opslog(*self.NEW, env=slow)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertIn("treated as offline", p.stderr)
+        self.assertIn(f"chg-{TODAY}-800", p.stdout)
+        self.assertLess((dt.datetime.now() - t0).total_seconds(), 60)
+        for pid in (self.t / "hang.pids").read_text().split():      # nothing left behind
+            self.assertNotEqual(subprocess.run(["kill", "-0", pid], capture_output=True).returncode, 0)
+        self.assertEqual(list((self.C / ".git").rglob("*.lock")), [])
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.today(), ["800"])
+
+    def test_push_hangs_is_queued(self):
+        self.hooks(self.C, "#!/bin/bash\nexec sleep 600\n")
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_NET_TIMEOUT": "4"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("QUEUED", p.stdout)
+        self.hooks(self.C, None)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+
+    def test_spool_kept_when_remote_hangs(self):
+        spool = self.t / "spool/ops/changes.jsonl"
+        spool.parent.mkdir(parents=True)
+        spool.write_text(line("chg-2026-12-01-001", "executed"))
+        p = self.opslog("drain-spool", env={**self.hang(), "OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 4, p.stderr)
+        self.remote(self.origin)
+        p = self.opslog("drain-spool", env={"OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+
+    def test_landed_push_is_not_doubled(self):
+        # a push that timed out lands while the next run pushes its rebuilt copy of the same lines
+        self.assertEqual(self.opslog(*self.NEW, env={"OPSLOG_NOPUSH": "1"}).returncode, 0)
+        old, flag = self.head(self.C), self.t / "landed"
+        sh("git", "fetch", "-q", str(self.C), "HEAD", cwd=self.A)      # A delivers it: C has not seen it land
+        self.hooks(self.C, f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
+                           f"git -C '{self.A}' push -q origin {old}:refs/heads/main\n")
+        p = self.opslog("change", "event", f"chg-{TODAY}-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(flag.exists())
+        self.assertNotIn("RENUMBERED", p.stderr)
+        self.assertEqual(self.today(), ["001", "001"])
+        self.assertEqual([json.loads(x)["event"] for x in self.main_log().splitlines()[-2:]], ["requested", "executed"])
+
+    def test_equal_lines_survive_landed_check(self):
+        seen = line("chg-2026-12-01-001")                       # also in the base: a legitimate repeat
+        a = line("chg-2026-12-01-001", "executed", step="x")
+        f = self.C / "ops/changes.jsonl"
+        f.write_text(f.read_text() + seen + a + a)
+        sh("git", "commit", "-qam", "queued", cwd=self.C)
+        self.a_push(mutate=lambda r: (r / "ops/changes.jsonl").write_text(
+            (r / "ops/changes.jsonl").read_text() + a))         # one copy landed
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.main_log().count(seen), self.main_log().count(a)), (2, 2))
+
+    def test_offline_number_taken_is_renumbered_in_series(self):
+        self.remote(self.t / "nowhere.git")
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.a_push(mutate=lambda r: (r / "ops/changes.jsonl").write_text(
+            (r / "ops/changes.jsonl").read_text() + line(f"chg-{TODAY}-800") + line(f"chg-{TODAY}-926")))
+        self.remote(self.origin)
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"RENUMBERED to chg-{TODAY}-801", p.stderr)
+        self.assertEqual(self.today(), ["800", "926", "801"])
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.assertEqual(self.today()[-1], "927")   # real 9xx numbers keep counting
+
+    def test_series_edges(self):
+        def seed(n):
+            return lambda r: (r / "ops/changes.jsonl").write_text(
+                (r / "ops/changes.jsonl").read_text() + line(f"chg-{TODAY}-{n}"))
+        self.a_push(mutate=seed(799))
+        self.assertEqual(self.opslog(*self.NEW).returncode, 0)
+        self.assertEqual(self.today(), ["799", "900"])              # online steps over 800-899
+        self.a_push(mutate=seed(899))
+        self.assertEqual(self.opslog("flush").returncode, 0)
+        self.remote(self.t / "nowhere.git")
+        p = self.opslog(*self.NEW)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("used up", p.stderr)
+
+    def test_ssh_limits(self):
+        shim = self.t / "bin/ssh"
+        shim.parent.mkdir()
+        shim.write_text(f"#!/bin/bash\necho \"$*\" >> '{self.t}/ssh.args'\nexit 255\n")
+        shim.chmod(0o755)
+        self.remote("ssh://git@forge.invalid/x.git")
+        sh("git", "config", "core.sshCommand", f"{shim} -i /nokey", cwd=self.C)
+        p = self.opslog(*self.NEW)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        args = (self.t / "ssh.args").read_text()
+        self.assertIn("-i /nokey -o ConnectTimeout=10", args)
+
+
+class DataDirBase(Base):
+    """Code from one checkout, logs and cmdb from another repo."""
+
+    def setUp(self):
+        super().setUp()
+        self.code_head = self.head(self.C)
+        self.data_origin = self.t / "data.git"
+        sh("git", "init", "-q", "--bare", "-b", "main", str(self.data_origin))
+        seed = self.t / "dseed"
+        sh("git", "init", "-q", "-b", "main", str(seed))
+        (seed / "ops").mkdir()
+        shutil.copy2(TEST_CMDB, seed / "ops/cmdb.yaml")
+        (seed / "ops/changes.jsonl").write_text(line("chg-2026-12-02-001"))
+        (seed / "ops/incidents.jsonl").write_text("")
+        sh("git", "add", "-A", cwd=seed)
+        sh("git", "commit", "-qm", "seed", cwd=seed)
+        sh("git", "push", "-q", str(self.data_origin), "main", cwd=seed)
+        self.D = self.t / "D"
+        sh("git", "clone", "-q", str(self.data_origin), str(self.D))
+        sh("git", "checkout", "-q", "--detach", "origin/main", cwd=self.D)
+        sh("git", "config", "user.email", "t@t.invalid", cwd=self.D)
+        self.hooks(self.D, None)
+        self.dd = {"OPS_DATA_DIR": str(self.D / "ops")}
+
+    def data_log(self):
+        return sh("git", "show", "main:ops/changes.jsonl", cwd=self.data_origin).stdout
+
+
+class TestDataDir(DataDirBase):
+    def test_writes_only_the_data_repo(self):
+        before = self.main_log()
+        p = self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x", env=self.dd)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"chg-{TODAY}-001", self.data_log())
+        self.assertEqual(self.main_log(), before)
+        self.assertEqual(self.head(self.C), self.code_head)
+        self.assertEqual(sh("git", "status", "--porcelain", "-uno", cwd=self.C).stdout, "")
+        p = self.opslog("change", "show", "chg-2026-12-02-001", env=self.dd)     # reads follow too
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_spool_drains_to_the_data_repo(self):
+        spool = self.t / "spool/ops/changes.jsonl"
+        spool.parent.mkdir(parents=True)
+        spool.write_text(line("chg-2026-12-02-001", "executed"))
+        p = self.opslog("drain-spool", env={**self.dd, "OPSLOG_SPOOL": str(self.t / "spool")})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('"executed"', self.data_log())
+
+    def test_wrong_data_dir_stops(self):
+        for bad in (self.D, self.t / "missing/ops"):
+            p = self.opslog("change", "list", env={"OPS_DATA_DIR": str(bad)})
+            self.assertEqual(p.returncode, 2, p.stderr)
+            self.assertIn("OPS_DATA_DIR", p.stderr)
+
+
+class TestReadCopy(DataDirBase):
+    """OPS_READ_COPY: plain files outside git for readers with a fixed path, while the logs live in the data repo."""
+
+    def setUp(self):
+        super().setUp()
+        self.plain, self.second = self.t / "plain/ops", self.t / "second/ops"        # outside git
+        self.plain.mkdir(parents=True)
+        self.second.mkdir(parents=True)
+        self.rc = {**self.dd, "OPS_READ_COPY": f"{self.second}:{self.plain}", "OPSLOG_SPOOL": str(self.t / "spool")}
+
+    def new(self, env=None):
+        return self.opslog("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "x",
+                           env=env or self.rc)
+
+    def other_writer(self, text, drop=None):
+        d = self.t / "other"
+        sh("git", "clone", "-q", str(self.data_origin), str(d))
+        with open(d / "ops/changes.jsonl", "a") as fh:
+            fh.write(text)
+        if drop:
+            sh("git", "rm", "-q", drop, cwd=d)
+        sh("git", "commit", "-qam", "other", cwd=d)
+        sh("git", "push", "-q", "origin", "main", cwd=d)
+
+    def test_write_refreshes_all_copies(self):
+        p = self.new()
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        for d in (self.second, self.plain):
+            self.assertEqual((d / "changes.jsonl").read_text(), self.data_log())
+            self.assertEqual((d / "incidents.jsonl").read_text(), "")
+            self.assertEqual((d / "cmdb.yaml").read_text(), TEST_CMDB.read_text())
+            for n in NAMES:
+                st = os.lstat(d / n)
+                self.assertTrue(stat.S_ISREG(st.st_mode))
+                self.assertEqual(stat.S_IMODE(st.st_mode), 0o444)
+            self.assertEqual([n for n in os.listdir(d) if n.startswith(".opslog-copy-")], [])
+
+    def test_stamp_only_after_a_fetching_drain(self):
+        self.assertEqual(self.new().returncode, 0)
+        self.assertFalse((self.plain / ".read-copy-ok").exists())              # a plain write fetched nothing
+        p = self.opslog("drain-spool", env=self.rc)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertTrue((self.plain / ".read-copy-ok").is_file())
+        self.assertTrue((self.second / ".read-copy-ok").is_file())
+
+    def test_no_stamp_when_the_remote_is_gone(self):
+        os.replace(self.data_origin, self.t / "gone.git")
+        self.assertNotEqual(self.opslog("drain-spool", env=self.rc).returncode, 0)
+        self.assertFalse((self.plain / ".read-copy-ok").exists())
+
+    def test_off_by_default(self):
+        self.assertEqual(self.new(env=self.dd).returncode, 0)
+        self.assertEqual(os.listdir(self.plain), [])
+
+    def test_empty_drain_brings_lines_of_other_writers(self):
+        self.other_writer(line("chg-2026-12-02-009"))
+        p = self.opslog("drain-spool", env=self.rc)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("chg-2026-12-02-009", (self.plain / "changes.jsonl").read_text())
+        m = os.stat(self.plain / "changes.jsonl").st_mtime_ns
+        self.assertEqual(self.opslog("drain-spool", env=self.rc).returncode, 0)
+        self.assertEqual(os.stat(self.plain / "changes.jsonl").st_mtime_ns, m)       # unchanged: not rewritten
+
+    def test_offline_copy_holds_the_queued_line(self):
+        os.replace(self.data_origin, self.t / "gone.git")
+        p = self.new()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"chg-{TODAY}-800", (self.plain / "changes.jsonl").read_text())
+        p = self.opslog("drain-spool", env=self.rc)
+        self.assertNotEqual(p.returncode, 0)                                         # says it is not fresh
+        self.assertIn(f"chg-{TODAY}-800", (self.plain / "changes.jsonl").read_text())
+
+    def refused(self, target):
+        """Only the copy in target is refused: the line is recorded and the copy outside git is fresh."""
+        before = {n: (target / n).read_text() for n in NAMES if (target / n).exists()}
+        env = {**self.rc, "OPS_READ_COPY": f"{target}:{self.plain}"}
+        p = self.new(env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("lies in the git checkout", p.stderr)
+        self.assertEqual({n: (target / n).read_text() for n in NAMES if (target / n).exists()}, before)
+        self.assertEqual((self.plain / "changes.jsonl").read_text(), self.data_log())
+        self.assertEqual(self.opslog("drain-spool", env=env).returncode, 8)
+
+    def test_code_checkout_is_refused_and_still_updates(self):
+        R = self.clone("R")
+        for n in NAMES:
+            sh("git", "update-index", "--skip-worktree", f"ops/{n}", cwd=R)          # hidden from git status
+        self.refused(R / "ops")
+        self.a_push(new=True)                                                        # main gets another log line
+        sh("git", "pull", "-q", "--ff-only", cwd=R)
+        sh("git", "rm", "-q", *(f"ops/{n}" for n in NAMES), cwd=self.A)              # main drops the files
+        sh("git", "commit", "-qm", "drop", cwd=self.A)
+        sh("git", "push", "-q", "origin", "main", cwd=self.A)
+        sh("git", "pull", "-q", "--ff-only", cwd=R)
+        self.assertEqual(self.head(R), self.head(self.origin, "main"))
+
+    def test_ignored_path_in_a_checkout_is_refused(self):
+        R = self.clone("R")
+        sh("git", "rm", "-q", "--cached", *(f"ops/{n}" for n in NAMES), cwd=R)
+        (R / ".gitignore").write_text("".join(f"/ops/{n}\n" for n in NAMES))
+        self.refused(R / "ops")
+
+    def test_symlink_into_a_checkout_and_broken_worktree_are_refused(self):
+        (self.t / "link").mkdir()
+        os.symlink(self.clone("R") / "ops", self.t / "link/ops")
+        self.refused(self.t / "link/ops")
+        w = self.t / "worktree"
+        (w / "ops").mkdir(parents=True)
+        (w / ".git").write_text(f"gitdir: {self.t}/gone\n")
+        self.refused(w / "ops")
+
+    def test_old_temp_files_are_removed(self):
+        old, busy = self.plain / ".opslog-copy-old", self.plain / ".opslog-copy-busy"
+        old.write_text("x")
+        busy.write_text("x")
+        os.utime(old, (1, 1))
+        self.assertEqual(self.new().stderr, "")
+        self.assertFalse(old.exists())
+        self.assertTrue(busy.exists())                                               # maybe another run's
+
+    def test_temp_file_is_ignored_by_git(self):
+        repo = self.t / "ign"
+        sh("git", "init", "-q", str(repo))
+        shutil.copy2(ROOT / ".gitignore", repo / ".gitignore")
+        (repo / "ops").mkdir()
+        (repo / "ops/.opslog-copy-abc").write_text("x")
+        sh("git", "add", "-A", cwd=repo)
+        self.assertEqual(sh("git", "ls-files", cwd=repo).stdout, ".gitignore\n")
+
+    def test_git_trouble_keeps_the_exit_code(self):
+        spec = importlib.util.spec_from_file_location("opslog_under_test", ROOT / "hack/ops/opslog.py")
+        mod = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ, {**self.rc, "OPSLOG_WT": str(self.C)}):
+            spec.loader.exec_module(mod)
+        real = subprocess.run
+        for exc in (subprocess.TimeoutExpired("git", 120), OSError("no git")):
+            def fails(on):
+                return lambda a, *r, **k: (_ for _ in ()).throw(exc) if on in a else real(a, *r, **k)
+            for args, on, codes in ((["change", "new"], "show", {0: 0, 4: 4}),
+                                    (["drain-spool"], "show", {0: 8, 4: 4}),
+                                    (["drain-spool"], "status", {0: 8, 4: 4})):      # the refresh before the copy
+                for rc, want in codes.items():
+                    err = io.StringIO()
+                    with self.subTest(exc=type(exc).__name__, args=args, on=on, rc=rc), \
+                            mock.patch.object(mod, "run_command", return_value=rc), \
+                            mock.patch.object(mod.subprocess, "run", fails(on)), \
+                            mock.patch.object(sys, "argv", ["opslog", *args]), contextlib.redirect_stderr(err):
+                        self.assertEqual(mod.main(), want)
+                        self.assertIn("READ COPY NOT REFRESHED", err.getvalue())
+
+    def test_symlink_is_replaced_not_followed(self):
+        victim = self.t / "victim"
+        victim.write_text("keep")
+        os.symlink(victim, self.plain / "changes.jsonl")
+        self.assertEqual(self.new().stderr, "")
+        self.assertEqual(victim.read_text(), "keep")
+        self.assertFalse((self.plain / "changes.jsonl").is_symlink())
+
+    def test_missing_source_keeps_the_old_copy(self):
+        self.assertEqual(self.new().returncode, 0)
+        self.other_writer("", drop="ops/cmdb.yaml")
+        p = self.opslog("change", "list", env=self.rc)
+        self.assertIn("ops/cmdb.yaml is not in the data checkout", p.stderr)
+        self.assertEqual((self.plain / "cmdb.yaml").read_text(), TEST_CMDB.read_text())
+
+    def test_wrong_setup_copies_nothing(self):
+        before = (self.D / "ops/changes.jsonl").read_text()
+        for env in ({"OPS_READ_COPY": str(self.plain)},                              # no data checkout
+                    {**self.dd, "OPS_READ_COPY": str(self.D / "ops")},               # onto itself
+                    {**self.dd, "OPS_READ_COPY": str(self.plain.parent)}):           # not an ops/ directory
+            p = self.opslog("change", "list", env=env)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("READ COPY NOT REFRESHED", p.stderr)
+        self.assertEqual(os.listdir(self.plain), [])
+        self.assertEqual((self.D / "ops/changes.jsonl").read_text(), before)
+        self.assertTrue(os.access(self.D / "ops/changes.jsonl", os.W_OK))
 
 
 if __name__ == "__main__":

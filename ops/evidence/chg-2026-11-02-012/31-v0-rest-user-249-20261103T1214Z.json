@@ -17,7 +17,7 @@
         "fe80::217:88ff:fe23:97a0"
       ],
       "dev_family": 9,
-      "mac": "00:17:88:23:97:a0",
+      "mac": "[mac-redacted]",
       "score": 15,
       "hostname": "HueZadelmakerij",
       "device_name": "Audio, Imaging or Video Equipment",
@@ -30,7 +30,7 @@
       "confidence": 100,
       "local_dns_record": "",
       "usergroup_id": "",
-      "last_uplink_mac": "74:83:c2:0c:1d:e4",
+      "last_uplink_mac": "[mac-redacted]",
       "last_connection_network_name": "CLIENT-VLAN",
       "fingerprint_override": true,
       "last_uplink_remote_port": 3,

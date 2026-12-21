@@ -1,0 +1,38 @@
+---
+# Replaces the chart NetworkPolicy (web.networkPolicy.create: false in helmrelease.yaml), which let every
+# namespace reach 9080 and so bypass Authelia (anonymous identity in the UI). Now: 9080 only from the
+# envoy-internal proxy pods, 8080 (metrics) only from Prometheus. Argus review 2026-12-21.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/networking.k8s.io/networkpolicy_v1.json
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flux-operator-web
+spec:
+  policyTypes:
+    - Ingress
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: flux-operator
+      app.kubernetes.io/name: flux-operator
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+      ports:
+        - protocol: TCP
+          port: 9080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8080

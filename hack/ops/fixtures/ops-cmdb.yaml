@@ -1,0 +1,24 @@
+# Test CMDB: made-up components in the shape of ops/cmdb.yaml. The ops tests use this one, never the live inventory.
+components:
+
+  test.res:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: Made-up app for the ops tests.
+    depends_on: [test.node]
+    sensitive: false
+    tier: 5
+    group: test
+    sla_tier: ops-only
+    health_source: none:test
+
+  test.node:
+    type: k8s-node
+    owner_agent: infra-ops
+    description: Made-up node for the ops tests.
+    depends_on: []
+    sensitive: true
+    tier: 4
+    group: test
+    sla_tier: ops-only
+    health_source: none:test

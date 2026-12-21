@@ -200,7 +200,7 @@ kubernetes/main/
 │   ├── gpu-system/        # Intel GPU device plugins
 │   ├── home-automation/   # Home Assistant, Zigbee, Z-Wave, ESPHome, etc.
 │   ├── kube-system/       # Cilium, CoreDNS, metrics-server, reloader, spegel
-│   ├── media/             # Plex, qBittorrent, Readarr, Calibre
+│   ├── media/             # Plex, qBittorrent, Calibre
 │   ├── network/           # Envoy Gateway, external-dns, cloudflared, k8s-gateway
 │   ├── observability/     # Prometheus, Grafana, Loki, Thanos
 │   ├── rook-ceph/         # Distributed storage operator and cluster

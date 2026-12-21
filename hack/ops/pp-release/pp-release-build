@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Build stage of the Passkey Point release, on vdhwslin01 (user agent): fetch the commit with the bot token (read:repository),
+# build api, web and roster for amd64 and arm64 with rootless podman, verify the lists, push them under
+# {target}-<suffix>-unverified and verify what the registry serves. Does NOT sign and holds no signing key: the cluster
+# Job (vdhinfra hack/ops/pp-release-cluster.sh) signs, attests, verifies and tags. Exit 0 when the unsigned push is complete.
+# usage: pp-release-build <full-sha> <suffix>
+set -euo pipefail
+FULL=${1:?full sha}; SUFFIX=${2:?suffix}
+[[ "$FULL" =~ ^[0-9a-f]{40}$ ]] || { echo "full 40-character sha needed" >&2; exit 64; }
+export REGISTRY_AUTH_FILE=$HOME/.config/containers/auth.json PP_VERIFY_UID=60123 PP_SKIP_SIGN=1
+cd ~/Code/passkey-point
+AUTH=$(python3 -c 'import json,os;print(json.load(open(os.environ["REGISTRY_AUTH_FILE"]))["auths"]["forge.bluejungle.net"]["auth"])')
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $AUTH" \
+  git fetch -q https://forge.bluejungle.net/VDHICT/passkey-point.git "$FULL"
+unset AUTH
+[ "$(git rev-parse FETCH_HEAD)" = "$FULL" ] || { echo "fetched commit is not $FULL" >&2; exit 1; }
+git checkout -q --detach "$FULL"   # the scripts of the release come from the release commit; a dirty tree stops here
+echo "BUILD_PODMAN $(podman version --format '{{.Client.Version}}')"
+echo "BUILD_STARTED $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+rc=0; scripts/release/build-images.sh "$FULL" "$SUFFIX" --push || rc=$?
+echo "BUILD_FINISHED $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+[ "$rc" = 3 ] || { echo "build stage ended with exit $rc (3 = pushed unsigned, as designed)" >&2; exit "$rc"; }
+echo "BUILD_OK $FULL $SUFFIX"

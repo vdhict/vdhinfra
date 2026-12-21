@@ -14,15 +14,20 @@ apps=kubernetes/main/apps
 # test name | PrometheusRule (or plain rules file) | mode
 # mode: strip = annotations removed, keep = annotations kept, group:<name> = only that group, stripped, plain = copy as is
 table="
+admission-alerts|$apps/observability/admission-alerts/app/prometheusrule.yaml|strip
 advisory-check|$apps/pp-advisory/prometheusrule.yaml|strip
 afvalkalender-bron|$apps/home-automation/home-assistant/app/prometheusrule-afval.yaml|strip
 aiops-mac-heartbeat|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-pka-checker|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-renovate-landed|$apps/observability/aiops/app/prometheusrule.yaml|strip
 cronjob-failure-team|$apps/observability/cronjob-failure-team/app/prometheusrule.yaml|strip
+esphome-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
+immich-db-dump|$apps/photos/immich/app/prometheusrule.yaml|strip
 ha-twin-promotion|$apps/ha-twin/reseed/app/prometheusrule.yaml|strip
+music-assistant-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 mypka-wires-heartbeat|$apps/observability/mypka-wires-alerts/app/prometheusrule.yaml|strip
 teamregie-flows|$apps/observability/teamregie-flows/app/prometheusrule.yaml|keep
+ups-monitoring|$apps/observability/nut-exporter/app/prometheusrule.yaml|strip
 unifi-client-watch|$apps/observability/unifi-exporter/app/prometheusrule.yaml|group:unifi-client-watch
 unifi-gateway|$apps/observability/unifi-exporter/app/prometheusrule.yaml|strip
 zigbee-coordinator|hack/promtool-tests/zigbee-coordinator.rules.yaml|plain

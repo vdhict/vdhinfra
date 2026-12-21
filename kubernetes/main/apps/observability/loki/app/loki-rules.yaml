@@ -118,6 +118,37 @@ data:
                 Then verify each (kubectl get servicemonitor,prometheusrule -n
                 observability -l app.kubernetes.io/instance=<instance>) has no
                 live release and delete if confirmed orphaned.
+  upstream-health.yaml: |
+    groups:
+      - name: upstream-health
+        rules:
+          # tsk-2026-12-21-120, AGR-029. The weekly upstream-health CronJob (renovate namespace, Monday 05:10) lists every
+          # image and chart in vdhinfra and flags the ones whose upstream is archived, moved, deprecated, gone or
+          # unmaintained. One JSON line per run: {"upstream_health_flag_count": N, "flags": [...]}. Known and carded cases
+          # sit in the CronJob config under accepted and are not counted. Window 3h < the weekly interval, so the alert
+          # lives for the hours after a run (one stream per run, as with the orphan scan). Warning goes to the card receiver.
+          - alert: UpstreamHealthFlagged
+            expr: |
+              last_over_time(
+                {namespace="renovate", container="upstream-health"}
+                  |= "upstream_health_flag_count"
+                  | json
+                  | unwrap upstream_health_flag_count [3h]
+              ) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: renovate
+              source: upstream-health
+              cause: upstream-health
+            annotations:
+              summary: "{{ $value }} image(s) or chart(s) with an archived, moved or unmaintained upstream"
+              description: |
+                The weekly upstream-health scan flagged references in vdhinfra whose upstream is archived, moved,
+                deprecated, gone or has had no release or push for 12 months (AGR-029). List them:
+                  {namespace="renovate", container="upstream-health"} |= "FLAG"
+                Replace or remove each one, or add it to accepted in
+                kubernetes/main/apps/renovate/renovate/app/config/upstream-health.json with the card that carries it.
   headscale.yaml: |
     groups:
       - name: headscale
@@ -184,7 +215,11 @@ data:
           # Limits (Argus 2026-12-21): a flow line can be 5 min late, so the attempt window is 30m against 15m for flows.
           # "unless" is per window, not per flow: one honest attempt line hides another p3 flow in the same window.
           # The guard lives as long as hubble-baseline; vector(0) makes the blind alert fire when that app is gone.
-          # Severity starts at warning; critical only after the synthetic proof (see the card).
+          # Severity (tsk-2026-12-21-904, team decision 2026-12-21): the flow rule is critical. It means a child's chat
+          # may have left for the cloud outside the router (inc-2026-12-15-039), and a threat or extortion of a child
+          # must never travel there: urgent under AGR-141. Critical routes to ntfy priority 4 by day and priority 1
+          # (no sound, no vibration) from 23:00 to 07:00 (AGR-074, alertmanager-secret.yaml). The blind rule stays at
+          # warning: it is a monitoring gap, one card, not an emergency. Synthetic proof: hack/ops/p3-cloud-guard-synthetic-test.sh, 7 of 7.
           - alert: FamilyP3CloudFlowWithoutAttemptLine
             expr: |
               sum(
@@ -204,7 +239,7 @@ data:
               ) > 0
             for: 0s
             labels:
-              severity: warning
+              severity: critical
               component: family-cloud
               cause: app
               cause_scope: family-ai

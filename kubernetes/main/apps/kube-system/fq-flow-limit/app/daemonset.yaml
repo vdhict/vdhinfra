@@ -7,8 +7,8 @@
 # Cilium has no Helm value for flow_limit (checked docs, 1.19), and bandwidthManager off would also lose BBR and
 # the egress-bandwidth annotation, so this small tuner raises flow_limit to 2000 on every fq qdisc of the physical
 # NICs and re-checks every 30 s (Cilium re-creates the qdisc on an agent restart or a node reboot).
-# Rollback: delete this Kustomization (git revert), then `tc qdisc change dev <nic> parent <p> handle <h>: fq
-# flow_limit 100` per queue, or restart the Cilium agent / reboot the node.
+# Rollback: delete this Kustomization (git revert), then `tc qdisc replace dev <nic> parent <p> fq flow_limit 100`
+# per queue, or restart the Cilium agent / reboot the node.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -42,11 +42,13 @@ spec:
               WANT=2000
               while true; do
                 n=0
-                tc qdisc show | awk '/^qdisc fq /{for(i=1;i<=NF;i++){if($i=="dev")d=$(i+1);if($i=="parent")p=$(i+1);if($i=="flow_limit")f=$(i+1)} print $3, d, p, f}' |
-                while read h d p f; do
+                # tsk-2026-12-21-950: "replace ... parent" (not "change ... handle"): the fq children that mq creates
+                # from net.core.default_qdisc=fq have handle 0:, which "change" cannot address.
+                tc qdisc show | awk '/^qdisc fq /{p="root";f="";for(i=1;i<=NF;i++){if($i=="dev")d=$(i+1);if($i=="parent")p=$(i+1);if($i=="flow_limit")f=$(i+1)} print d, p, f}' |
+                while read d p f; do
                   case "$d" in en*|eth*|eno*|ens*) ;; *) continue ;; esac
                   [ "$f" = "$WANT"p ] && continue
-                  tc qdisc change dev "$d" parent "$p" handle "$h" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
+                  tc qdisc replace dev "$d" parent "$p" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
                 done
                 sleep 30
               done

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """chg-2026-11-04-006 (tsk-2026-10-13-020): read collaborator `pka-mini-read` (ssh alias forge-read on the Mini) on
-VDHICT/passkey-point and mypka-bot/passkey-point-dotnet, the two Passkey Point repos Argus classified team-written on
+VDHICT/passkey-point and VDHICT/passkey-point-dotnet, the two Passkey Point repos Argus classified team-written on
 2026-10-30 (AGR-073, qa_passed 08:44:44Z).
 
 The admin API refuses admforgejo basic auth since 2026-11-03 (security keys), so the call uses a short-lived token
@@ -23,7 +23,7 @@ spec.loader.exec_module(fpct)
 
 CHG = "chg-2026-11-04-006"
 READER = "pka-mini-read"
-REPOS = ["VDHICT/passkey-point", "mypka-bot/passkey-point-dotnet"]
+REPOS = ["VDHICT/passkey-point", "VDHICT/passkey-point-dotnet"]
 
 
 def api(tok, method, path, body=None):

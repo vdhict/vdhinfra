@@ -3,7 +3,7 @@ uid=958(runner) gid=958(runner) groups=958(runner),990(kvm)
 runner:/var/lib/forgejo-runner:/usr/bin/nologin
 runner L 2026-11-23 -1 -1 -1 -1
 qemu-base 11.1.2-1
-libisoburn 1.5.8.2-1
+libisoburn [ip-redacted]-1
 ls: cannot open directory '/var/lib/forgejo-runner': Permission denied
 idle-poweroff.service       static  -
 vdh-teamboot-record.service enabled disabled
@@ -27,4 +27,4 @@ off readback 2026-11-23T19:15:45Z
 22 closed
 2222 closed
 control Mini:22 open
-? (172.16.3.205) at d8:bb:c1:94:90:c0 on en0 ifscope [ethernet]
+? (172.16.3.205) at [mac-redacted] on en0 ifscope [ethernet]

@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Admission guard for NFS volumes (tsk-2026-12-21-137). Audit and Warn only: nothing is blocked.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: nfs-admission
+  namespace: flux-system
+spec:
+  path: ./kubernetes/main/apps/storage/nfs-admission/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

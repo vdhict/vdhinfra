@@ -18,7 +18,8 @@ spec:
           # (target_role=code-forge) are excluded: they have their own
           # ForgeEndpointDown rule routed to the team channel
           # (chg-2026-11-28-107), and would otherwise also become a card.
-          expr: probe_success{target_role!="code-forge"} == 0
+          # pqc-hop targets likewise have their own rules (EsphomePqcProxyDown, MusicAssistantPqcProxyDown).
+          expr: probe_success{target_role!~"code-forge|pqc-hop"} == 0
           for: 3m
           labels:
             severity: warning
@@ -29,6 +30,39 @@ spec:
               Blackbox probe to {{ $labels.instance }} (module {{ $labels.module }})
               has been failing for 3+ minutes. Service-level reachability
               from inside the cluster is broken even if L1/L2 looks fine.
+
+        - alert: EsphomePqcProxyDown
+          # The hop Envoy -> esphome-pqc-proxy -> ESPHome fails: 502 when ESPHome moved to another node (the proxy
+          # still forwards to the old node's IP), or the proxy/ESPHome is down. Own rule so the card says what to do.
+          expr: probe_success{target_role="pqc-hop", target_friendly="esphome-pqc-proxy"} == 0
+          for: 3m
+          labels:
+            severity: warning
+            component: esphome-pqc-proxy
+          annotations:
+            summary: "ESPHome dashboard route is broken: esphome-pqc-proxy hop failing"
+            description: |
+              A GET through esphome-pqc-proxy (home-automation) has failed for 3+ minutes. Most likely ESPHome
+              moved to another node and the proxy still points at the old one (502). Restart esphome-pqc-proxy
+              (kubectl -n home-automation rollout restart deploy/esphome-pqc-proxy): it reschedules next to ESPHome.
+              If ESPHome itself is down, fix that first. The route never falls back to plain text over the LAN.
+
+        - alert: MusicAssistantPqcProxyDown
+          # The hop Envoy -> music-assistant-pqc-proxy -> music-assistant fails: 502 when music-assistant moved to
+          # another node (the proxy still forwards to the old node's IP), or the proxy/music-assistant is down.
+          expr: probe_success{target_role="pqc-hop", target_friendly="music-assistant-pqc-proxy"} == 0
+          for: 3m
+          labels:
+            severity: warning
+            component: music-assistant-pqc-proxy
+          annotations:
+            summary: "Music Assistant route is broken: music-assistant-pqc-proxy hop failing"
+            description: |
+              A GET through music-assistant-pqc-proxy (home-automation) has failed for 3+ minutes. Most likely
+              music-assistant moved to another node and the proxy still points at the old one (502). Restart
+              music-assistant-pqc-proxy (kubectl -n home-automation rollout restart deploy/music-assistant-pqc-proxy):
+              it reschedules next to music-assistant. If music-assistant itself is down, fix that first. The route
+              never falls back to plain text over the LAN. Audio streams to the players do not use this hop.
 
         - alert: ZigbeeCoordinatorTcpDown
           # Tighter alert for the SLZB specifically — this is the bridge

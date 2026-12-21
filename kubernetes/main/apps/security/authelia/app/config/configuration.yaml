@@ -97,6 +97,15 @@ access_control:
     - domain:
         - overzicht-sander.${SECRET_DOMAIN}
       policy: deny
+    # Flux Web UI (flux-system/flux-operator, replaces weave-gitops): owner only, same group and order
+    # rule as teamregie and overzicht (SecurityPolicy flux-system/flux-web-authelia).
+    - domain:
+        - gitops.${SECRET_DOMAIN}
+      policy: two_factor
+      subject: [group:teamregie]
+    - domain:
+        - gitops.${SECRET_DOMAIN}
+      policy: deny
     # Gezin dashboard (tsk-2026-10-23-010, Argus C1 GO-with-conditions 2026-12-20): the route
     # gezin.<domain> (envoy-internal, SecurityPolicy family-ai/gezin-authelia) must also be
     # reachable for the children (group gezin, one factor, LAN only, they have no 2FA) without

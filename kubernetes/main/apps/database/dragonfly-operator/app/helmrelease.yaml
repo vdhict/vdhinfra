@@ -5,14 +5,9 @@ metadata:
   name: &app dragonfly-operator
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: dragonfly-operator
   install:
     remediation:
       retries: 3
@@ -24,7 +19,13 @@ spec:
   values:
     controllers:
       dragonfly-operator:
+        # app-template 4+ renames the pod label component to controller; a Deployment selector is
+        # immutable, so a new name (suffix) makes Helm create the new one and delete the old one
+        # (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         strategy: RollingUpdate
+        serviceAccount:
+          identifier: dragonfly-operator
         containers:
           app:
             image:
@@ -67,6 +68,8 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
     defaultPodOptions:
+      # The operator calls the Kubernetes API; v5 defaults the token off.
+      automountServiceAccountToken: true
       # control-plane=controller-manager is required by the NetworkPolicy that
       # the dragonfly-operator emits on the Dragonfly CR (allows :9999 admin
       # port only from pods with this kubebuilder label). Without it, the
@@ -104,5 +107,4 @@ spec:
             interval: 1m
             scrapeTimeout: 10s
     serviceAccount:
-      create: true
-      name: *app
+      dragonfly-operator: {}

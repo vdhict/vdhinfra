@@ -30,8 +30,8 @@ F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot e
 | F5a | Flux v2.9.6 to v2.10.2, flux-operator 0.62.1 to 0.64.1 (needs F1) | Wed 13-01-2027 14:00-15:00 | high | HelmRelease remediation + git revert |
 | F4-pre | Cilium 1.19.8 to 1.20.x (k8s 1.36 needs it, §2.3) | night Thu 14-01-2027 01:00-03:00 | high | HelmRelease remediation + git revert |
 | F4a | Kubernetes v1.35.12 to v1.36.8 | night Tue 19-01-2027 01:00-03:00 | high | halt automatically; etcd restore is manual (§6.4) |
-| F5b | app-template 3.7.3/4.6.2 to 5.x per app, `it-tools` first | from Wed 20-01-2027, day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
-| F5c | weave-gitops to Flux Operator web UI | Thu 28-01-2027 14:00-15:00 | medium (new service) | git revert |
+| F5b | app-template 3.7.3/4.6.2 to 5.x per app; `it-tools` done 2026-12-21, rest per [[app-template-3-to-5]] (`docs/runbooks/app-template-3-to-5.md`) | `it-tools` done; rest from 04-01-2027 (pause 23-12 to 03-01), day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
+| F5c | weave-gitops to Flux Operator web UI | DONE 2026-12-21 (PR 170 UI behind Authelia, then weave-gitops removed), slot no longer needed | medium (new service) | git revert |
 | F4b | Kubernetes v1.36.8 to v1.37.x | first Wed night 01:00-03:00 after Cilium 1.21 GA + 7 days, target before 15-02-2027 | high | as F4a |
 
 One production step at a time (ops lock `cluster-track-f`). Sun 13-12 has no production step: the Mini (operator
@@ -358,11 +358,11 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
   HelmRelease remediation; on no convergence `git revert` and Flux reconciles the old version.
 - **F5b**, app-template to 5.x (5.4.0 on 2026-12-09). Breaking in common 5.0.0: `rawResources` wrapper key,
   `automountServiceAccountToken` default false, a default unprivileged ServiceAccount, ServiceMonitor `jobLabel`
-  default. Order: `tools/it-tools` first (day), then the other 29 apps on HelmRepository 3.7.3 move to the shared
+  default. Order: `tools/it-tools` first (done 2026-12-21, PR 134), then the other apps on HelmRepository 3.7.3 move to the shared
   OCIRepository, then the shared OCIRepository goes 4.6.2 to 5.x. Per app the post-check is its own route returning
   200 (or pod Ready if it has no route). Apps that need the API (`automountServiceAccountToken`) get it set
   explicitly. Home-automation apps (home-assistant, zigbee2mqtt, mosquitto, zwave-js-ui, esphome, node-red) run in
-  01:00-06:00, one per night step; the rest by day, one namespace at a time. From Wed 20-01-2027.
+  01:00-06:00, one per night step; the rest by day, one namespace at a time. Start moved from 20-01-2027 to after the pause (04-01-2027 at the earliest); per-app recipe, kinds and checks: `docs/runbooks/app-template-3-to-5.md`.
 - **F5c**, weave-gitops (app v0.38.0) to the Flux Operator web UI. New exposed service: route on envoy-internal only,
   auth in front (Authelia), read-only RBAC. Argus reviews it once as a new service. Slot Thu 28-01-2027
   14:00-15:00, then weave-gitops is removed in the same change (HelmRelease removal; nothing is stored in it).

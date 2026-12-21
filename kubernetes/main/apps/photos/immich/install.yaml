@@ -13,7 +13,7 @@ metadata:
   name: immich
   namespace: flux-system
 spec:
-  suspend: true
+  suspend: false
   targetNamespace: photos
   commonMetadata:
     labels:

@@ -1,0 +1,45 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# An admission policy that keeps denying requests (tsk-2026-12-21-139). A steady,
+# slow count means a controller that retries: its queue waits at most 1000 seconds
+# between two attempts. No rule read this metric before.
+#
+# Metric: apiserver_validating_admission_policy_check_total, one series per API
+# server and policy. `increase` per series first, then the sum per policy, so a
+# restart or failover of one API server does not reset the alert.
+# error_type="invalid_error" is also set on an ordinary denial; do not read it as
+# a broken expression.
+#
+# Threshold: more than 10 denials in 30 minutes, for an hour. The window is
+# shorter than `for`, so a burst of up to about half an hour stays silent.
+# NOT caught: a single denial by hand, and a retry loop on fewer than about six
+# objects (one object at the maximum delay is two denials per window).
+#
+# Routing: severity warning -> Alertmanager "cards" receiver (team board card,
+# no sound, AGR-074); cause_scope gives one card per policy. No `$` in the
+# expression (Flux postBuild substitution).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: admission-alerts
+  labels:
+    app.kubernetes.io/name: admission-alerts
+spec:
+  groups:
+    - name: admission-alerts
+      rules:
+        - alert: AdmissionPolicyDenialLoop
+          expr: |
+            sum by (policy) (
+              increase(apiserver_validating_admission_policy_check_total{enforcement_action="deny"}[30m])
+            ) > 10
+          for: 1h
+          keep_firing_for: 30m
+          labels:
+            severity: warning
+            cause: admission
+            cause_scope: "{{ $labels.policy }}"
+          annotations:
+            summary: "Admission policy {{ $labels.policy }} has kept denying requests for over an hour"
+            description: "Policy {{ $labels.policy }} keeps denying requests ({{ $value | humanize }} in the last 30 minutes). A steady count points to a controller that retries. Find the account (the denial message names it), then fix the caller or, after an Argus review, the policy."
