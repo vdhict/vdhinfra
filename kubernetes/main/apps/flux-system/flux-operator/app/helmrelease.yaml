@@ -12,3 +12,13 @@ spec:
   values:
     serviceMonitor:
       create: true
+    # Flux Web UI (port 9080) at gitops.<domain>, behind Authelia (securitypolicy.yaml). Anonymous inside
+    # means: one fixed identity, read only (rbac.yaml). baseURL is not needed for Anonymous.
+    web:
+      config:
+        authentication:
+          type: Anonymous
+          anonymous:
+            username: flux-web-viewer
+            groups:
+              - flux-web-viewers
