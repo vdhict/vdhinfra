@@ -74,11 +74,13 @@ silence; see the numbers below.
 | with the lock, no frozen VM | 0 of 20000 |
 | with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix; re-measured 21-12 after the promise rule: the same) |
 | with the lock, no frozen VM, plus a second main pod, watcher promises without reading the lock | 226 of 6000 |
-| the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap`) |
+| the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap` (two HAs switch at the same time, up to 75 s)) |
 | the same, plus a main that takes over from another main waits out the promise TTL (45 s) plus 10 s (21-12) | 0 of 6000 two active; 76 of 6000 in `promise_overlap` (was 184). With the lock, every fault: 0 of 20000 outside the wake window, 697 inside it (unchanged) |
 | the same, plus every main activation waits out the promise TTL (45 s) plus 10 s, also after slim or on an empty record (21-12) | 0 of 6000 two active; 64 of 6000 in `promise_overlap` (was 76). With the lock, every fault: 0 of 20000 outside the wake window, 670 of 20000 inside it (was 697); no frozen VM 0 of 20000 |
 | the same with margin 40 s (85 s wait) | 0 of 6000 two active; 13 of 6000 in `promise_overlap`; every fault 0 outside, 515 of 20000 inside the wake window |
 | the same plus an own record after a stop is no continuous record (seed 1000348 closed) | 0 of 6000 two active; 11 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
+| the same plus a new process with the same name is not continuous, no promise right after a blind watcher (8d22bc7b, 6b5e7064) | 0 of 6000 two active; 2 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
+| the same plus main on a promise keeps asking the watcher while its lease is not valid, also with the NAS back (tsk-2026-12-21-122, 21-12) | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (1002540, 1003590, 1005558); every fault 0 of 20000 outside, 508 inside the wake window; new test: a new main process during a NAS outage has 0 s of nobody (was 310 s) |
 | with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
@@ -163,7 +165,7 @@ The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red.
   does not count such a pod. It only delays a takeover, the lock still decides who may switch, and it is
   bounded by the age of the pod, so a crash loop in an old pod still counts as dead. Raising dead_s instead
   would slow every takeover. Price: main's port opens about 400 s (21-12, takeover wait 85 s; 360 s with 55 s, 310 s before) after the node is lost, it was open within
-  290 s before; the test now checks that it is still closed at 290 s and open at 320 s.
+  290 s before; the test checks that it is still closed at 330 s and open at 400 s.
 - `test_only_the_nas_gone_main_runs_on_and_can_restart` and
   `test_nas_and_path_gone_nobody_runs_and_main_returns_with_either`: `release()` forgot its fence before the
   NAS confirmed. When the NAS did not answer, the same instance no longer knew its own record and had to wait
@@ -219,9 +221,10 @@ stop_after_s + kill_s + one tick (75 s):
   is continuous only if this object holds that fence (`Lease.acquire`). Measured (6000 sequences from 1000000,
   second main pod): strict 0; `promise_overlap` 11 became 5 after (1) and 2 after (2); every fault, 20000
   sequences: 0 outside the wake window, 516 inside (unchanged). Price in seconds, unchanged: restart of the
-  same main 160, main recovery after node loss 390. The 15 seeds closed are in
+  same main 160, main recovery after node loss 400. The 15 seeds closed are in
   `test_second_main_pod_promise_overlap_known_seeds`.
-- **Still left (2 of 6000, `promise_overlap`: 1002540 and 1003590; open).** Common trace: the NAS was gone for the
+- **Main on a promise and the NAS comes back (21-12, tsk-2026-12-21-122, AGR-142).** A new main process with the same name finds its own old record with an unknown fence and waits 85 s; the promise lasted 45 s, so main stopped for about 310 s. Now `MainGuard.keep` asks the watcher at every tick while main lives on a promise and the lease is not valid, and `Watcher.promise_to_main` also answers while the NAS is up, but only to the instance it already promised; it still reads the record itself and refuses when another main renewed. Price: seed 1005558 became a `promise_overlap` of one step (10 s), 3 of 6000 now (was 2).
+- **Still left (3 of 6000 after the change above, `promise_overlap`: 1002540, 1003590 and 1005558; open).** Common trace: the NAS was gone for the
   watcher and for main (pod 2), so the watcher promised (AGR-142) while the record stood still; the second pod
   kept running on its own record, and when the NAS came back it acquired the old own record as continuous
   (`_active_at` in the past) within 10 seconds, while main still lived on the promise. Derived from traces,

@@ -161,7 +161,7 @@ class Watcher:
     # and whether the last read worked. Same rule as Lease.observe: the clock runs from the change.
     _rec_ok: bool = False
     _rec: Optional[Record] = None
-    _rec_at: float = 0.0
+    _rec_at: Optional[float] = None   # None: the record was never read
     # Blind: the last tick could not see its own network (router not UP), so it read nothing. The record
     # it remembers is old and says nothing about the time since. No promise until it read the record
     # on two ticks in a row after that (README, seed 1000880). A NAS that fails while the router is UP
@@ -220,7 +220,7 @@ class Watcher:
             return True    # blind a moment ago: the remembered record proves nothing
         if rec is None or not rec.owner.startswith(MAIN) or rec.owner == instance:
             return False
-        return 0 <= now - self._rec_at < self.rules.lease.wait_s()
+        return self._rec_at is not None and 0 <= now - self._rec_at < self.rules.lease.wait_s()
 
     # tick -----------------------------------------------------------------------
     def tick(self, now: float, local: datetime, p: Probes, *, takeover: bool = False,
@@ -236,7 +236,7 @@ class Watcher:
             self._blind, self._reads = True, 0
         else:
             self._blind, self._reads = False, 0   # the network is fine, the NAS is not: no blindness
-        if self._rec_ok and (p.lease_rec != self._rec or now < self._rec_at or self._rec_at == 0.0):
+        if self._rec_ok and (p.lease_rec != self._rec or self._rec_at is None or now < self._rec_at):
             self._rec, self._rec_at = p.lease_rec, now
         if self._promised_until is None:
             self._promised_until = now + self.rules.lease.wait_s()
