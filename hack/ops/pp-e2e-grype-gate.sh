@@ -11,7 +11,13 @@
 # commit never applies, an expired row never applies. The production table GX_ROWS is empty: a new row is added in the
 # same change as its accepted-risk line and an Argus ruling for that commit, never before.
 # Also refused: a grype JSON that is not a grype result, and a vulnerability DB older than 5 days (compliance/grype.yaml
-# maxAgeDays), because "0 findings" on a stale DB is not a finding of 0.
+# maxAgeDays, exact to the second), because "0 findings" on a stale DB is not a finding of 0.
+# Argus (2026-12-21) added: the result must BELONG to the image. It needs a detected distro (a scan of an empty directory
+# or of an unrelated target has none and reports 0 matches), its source image label org.opencontainers.image.revision
+# must equal the commit argument, and when GATE_EXPECT_DIGEST is set (sha256:<child manifest digest>) the scanned
+# manifestDigest must equal it (this is what ties an amd64 result to the amd64 child and an arm64 result to the arm64
+# child). An exception row must be well formed: 40-hex commit, YYYY-MM-DD expiry, all four hit fields filled; a malformed
+# row refuses the run (exit 64) instead of being quietly skipped or, worse, matching ("9" sorts after any date).
 #
 # usage:  pp-e2e-grype-gate.sh <grype.json> <label> <full-40-char-source-commit>      (exit 0 = PASS)
 # source: `. pp-e2e-grype-gate.sh` gives pp_e2e_gate_eval (used by the test with its own table and clock).
@@ -25,18 +31,30 @@ GATE_SEL='.matches[] | select(.vulnerability.severity == "Critical" or (.vulnera
 # $1 json, $2 label, $3 commit, $4 today (YYYY-MM-DD), $5 now (epoch seconds), $6... rows. Returns 0 only on PASS.
 pp_e2e_gate_eval() {
   local json=$1 label=$2 commit=$3 today=$4 now=$5; shift 5
-  local rows="[]" r id pkg ver fix rc ex n built age
+  local rows="[]" r id pkg ver fix rc ex n built age rev bdate
   [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "gate $label: source commit must be the full 40-character sha; refusing" >&2; return 64; }
   jq -e '(.matches | type == "array") and (.descriptor.name == "grype")' "$json" >/dev/null 2>&1 \
     || { echo "gate $label: $json is not a grype result; refusing" >&2; return 2; }
   built=$(jq -r '.descriptor.db.status.built // empty' "$json")
   [ -n "$built" ] || { echo "gate $label: no vulnerability DB build time in the result; refusing" >&2; return 2; }
-  age=$(jq -rn --arg b "$built" --argjson now "$now" '(($now - ($b | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) / 86400) | floor') \
+  bdate=$(jq -rn --arg b "$built" '($b | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)') \
     || { echo "gate $label: cannot read the DB build time; refusing" >&2; return 2; }
-  [ "$age" -le "$GATE_DB_MAX_AGE_DAYS" ] && [ "$age" -ge -1 ] \
-    || { echo "gate $label: vulnerability DB built $built is $age days old (max $GATE_DB_MAX_AGE_DAYS); refusing" >&2; return 2; }
+  [ "$((now - bdate))" -le "$((GATE_DB_MAX_AGE_DAYS * 86400))" ] && [ "$((bdate - now))" -le 86400 ] \
+    || { echo "gate $label: vulnerability DB built $built is outside the $GATE_DB_MAX_AGE_DAYS day window; refusing" >&2; return 2; }
+  age=$(((now - bdate) / 86400))
+  jq -e '(.distro.name | type == "string") and (.distro.name | length > 0)' "$json" >/dev/null 2>&1 \
+    || { echo "gate $label: the result has no detected distro (empty or unrelated scan target); refusing" >&2; return 2; }
+  rev=$(jq -r '.source.target.labels["org.opencontainers.image.revision"] // empty' "$json")
+  [ "$rev" = "$commit" ] \
+    || { echo "gate $label: scanned image revision label '${rev:-none}' is not the source commit; refusing" >&2; return 2; }
+  if [ -n "${GATE_EXPECT_DIGEST:-}" ]; then
+    [ "$(jq -r '.source.target.manifestDigest // empty' "$json")" = "$GATE_EXPECT_DIGEST" ] \
+      || { echo "gate $label: scanned manifest digest is not the expected $GATE_EXPECT_DIGEST; refusing" >&2; return 2; }
+  fi
   for r in "$@"; do
     IFS='|' read -r id pkg ver fix rc ex _ <<<"$r"
+    [ -n "$id" ] && [ -n "$pkg" ] && [ -n "$ver" ] && [ -n "$fix" ] && [[ "$rc" =~ ^[0-9a-f]{40}$ ]] && [[ "$ex" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
+      || { echo "gate $label: malformed exception row (needs id|package|version|fix|40-hex commit|YYYY-MM-DD); refusing" >&2; return 64; }
     rows=$(jq -c --arg id "$id" --arg pkg "$pkg" --arg ver "$ver" --arg fix "$fix" --arg c "$rc" --arg e "$ex" \
       '. + [{id: $id, pkg: $pkg, ver: $ver, fix: $fix, commit: $c, expires: $e}]' <<<"$rows")
   done

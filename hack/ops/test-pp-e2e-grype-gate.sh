@@ -17,9 +17,12 @@ BAD=373d5ebde5aa2193239fca750d7937bce3cc756a     # the e2e source commit of imag
 OTHER=97eeb38aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 V='2.12.7+dfsg+really2.9.14-2.1+deb13u3'
 m() { printf '{"vulnerability":{"id":"%s","severity":"%s","fix":{"state":"%s"}},"artifact":{"name":"%s","version":"%s"}}' "$1" "$2" "$5" "$3" "$4"; }
-doc() {  # $1 db age in days, then matches
+# $1 db age in days (may be fractional), then matches. DOC_REV, DOC_DIGEST and DOC_DISTRO shape the source block of the result.
+DOC_REV=$BAD; DOC_DIGEST=sha256:3a5af791234032062307a94625d086154b2b25b8f0a6e28bddeb50f25ad68305; DOC_DISTRO=debian
+doc() {
   local age=$1; shift; local IFS=,
-  printf '{"matches":[%s],"descriptor":{"name":"grype","db":{"status":{"built":"%s"}}}}\n' "$*" "$(built "$age")"
+  printf '{"matches":[%s],"distro":{"name":"%s"},"source":{"type":"image","target":{"manifestDigest":"%s","labels":{"org.opencontainers.image.revision":"%s"}}},"descriptor":{"name":"grype","db":{"status":{"built":"%s"}}}}\n' \
+    "$*" "$DOC_DISTRO" "$DOC_DIGEST" "$DOC_REV" "$(built "$age")"
 }
 THE=$(m CVE-2026-6653 Critical libxml2 "$V" wont-fix)
 ROW_BAD="CVE-2026-6653|libxml2|$V|wont-fix|$BAD|2099-01-01|ar-test"
@@ -54,6 +57,19 @@ case_ critical-any-state                      FAIL "$BAD"   0 "" "$(m CVE-2026-1
 case_ fixable-high                            FAIL "$BAD"   0 "" "$(m CVE-2026-143941 High node 24.22.3 fixed)"
 case_ db-5-days-old-ok                        PASS "$BAD"   4 ""
 case_ db-stale-10-days                        FAIL "$BAD"  10 ""
+echo "== Argus additions: the result must belong to the image, rows must be well formed"
+case_ db-5.9-days-old                         FAIL "$BAD" 5.9 ""
+case_ row-expiry-junk-9                       FAIL "$BAD"   0 "CVE-2026-6653|libxml2|$V|wont-fix|$BAD|9|ar-test" "$THE"
+case_ row-expiry-99999                        FAIL "$BAD"   0 "CVE-2026-6653|libxml2|$V|wont-fix|$BAD|99999-01-01|ar-test" "$THE"
+case_ row-commit-short                        FAIL "$BAD"   0 "CVE-2026-6653|libxml2|$V|wont-fix|373d5eb|2099-01-01|ar-test" "$THE"
+case_ row-without-commit-and-expiry           FAIL "$BAD"   0 "CVE-2026-6653|libxml2|$V|wont-fix" "$THE"
+case_ row-empty-fields                        FAIL "$BAD"   0 "||||$BAD|2099-01-01|x" ""
+DOC_REV=$OTHER;  case_ result-of-another-commit  FAIL "$BAD" 0 ""; DOC_REV=$BAD
+DOC_REV="";      case_ result-without-revision-label  FAIL "$BAD" 0 ""; DOC_REV=$BAD
+DOC_DISTRO="";   case_ result-without-distro     FAIL "$BAD" 0 ""; DOC_DISTRO=debian
+GATE_EXPECT_DIGEST=$DOC_DIGEST;  case_ digest-expected-and-equal      PASS "$BAD" 0 ""
+GATE_EXPECT_DIGEST=sha256:a4b7c8af9fe3e6b9afd13636ad5dcf5d2103b54136ce15d681b8203c3edb5544; case_ arm64-result-for-amd64-child FAIL "$BAD" 0 ""
+unset GATE_EXPECT_DIGEST
 echo "== refusals"
 case_ short-commit                            FAIL 373d5eb  0 ""
 echo '{"matches":[]}' > "$T/not-grype.json"

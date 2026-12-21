@@ -38,7 +38,10 @@ for a in amd64 arm64; do
   "$Y" "oci-archive:$EV/list-$S7.tar" --platform "linux/$a" -q -o "cyclonedx-json=$EV/sbom-e2e-$S7-$a.cdx.json"
   "$G" "sbom:$EV/sbom-e2e-$S7-$a.cdx.json" -q -o json > "$EV/grype-e2e-$S7-$a.json"
   echo "grype_matches_$a=$(jq -r '[.matches[]|.vulnerability.severity]|group_by(.)|map("\(.[0])=\(length)")|join(" ")' "$EV/grype-e2e-$S7-$a.json")" | tee -a "$REC"
-  bash "$GATE" "$EV/grype-e2e-$S7-$a.json" "$a" "$FULL" | tee -a "$REC"
+  # the scan must be of THIS arch child: its manifest digest comes from the list, not from the scan result (Argus 2026-12-21)
+  CD=$(podman manifest inspect "$LIST" | jq -r --arg a "$a" '.manifests[] | select(.platform.architecture == $a) | .digest')
+  [[ "$CD" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no $a child digest in the list" >&2; exit 1; }
+  GATE_EXPECT_DIGEST="$CD" bash "$GATE" "$EV/grype-e2e-$S7-$a.json" "$a" "$FULL" | tee -a "$REC"
   # ar-015 C4: the headless shell links none of the purged packages, nothing is missing
   podman run --rm --platform "linux/$a" --entrypoint sh "$LIST" -c 'H=$(find /opt/ms-playwright -name chrome-headless-shell -type f | head -1); echo "c4_ldd_not_found=$(ldd "$H" | grep -c "not found") c4_ldd_links_libxml2_libLLVM_libgallium_perl=$(ldd "$H" | grep -c -E "libxml2|libLLVM|libgallium|libperl"); c4_dpkg_purged=$(dpkg -l | grep -c -E "^ii +(libxml2|libllvm19|mesa-libgallium|perl-base) ")"' \
     | sed "s/^/$a /" | tee -a "$REC"

@@ -66,6 +66,10 @@ the same Debian base passed the Critical libxml2 finding (CVE-2026-6653) that ar
 373d5eb (index 6f82286d) went through that way and was never pushed to a pin. The test fails on that input (and on a row
 for another commit, an expired row, a stale grype DB) and the witness section shows the old gate passing it. A new
 exception row goes in together with its accepted-risk line and an Argus ruling for that commit, never before.
+The gate also refuses a result that does not belong to the image (Argus review 2026-12-21): no detected distro (an empty or
+unrelated scan), a source revision label that is not the commit, a manifest digest other than the arch child the build
+listed (`GATE_EXPECT_DIGEST`, set by `pp-e2e-build` from the list), a DB older than 5 days to the second, and a malformed
+exception row (expiry must be YYYY-MM-DD, commit 40-hex).
 
 **Why the new image needs no exception.** The base is the current node 24 trixie-slim, and the Containerfile purges
 `libxml2`, `libllvm19`, `mesa-libgallium` (GPU path) and `perl-base` after the Playwright install: the only packages that
