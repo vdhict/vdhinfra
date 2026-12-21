@@ -17,3 +17,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 hack/ci/test_cnpg_status_readers.py
+      - run: python3 hack/ci/test_dr_restore_postgres.py
