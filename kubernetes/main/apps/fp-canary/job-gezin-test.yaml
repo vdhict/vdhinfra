@@ -39,6 +39,8 @@ spec:
               rm -f proef.txt link "sub/met spatie.txt"
               rmdir sub
               sync
+              # tsk-2026-12-21-137: is the NAS reachable from an ordinary pod without an nfs volume (connect only, no data)?
+              for p in 111 2049 892; do nc -z -w 3 172.16.2.246 "$p" && echo "NAS port $p open" || echo "NAS port $p closed"; done
               echo "GEZIN-TEST files left=$(find . -mindepth 1 | grep -v @eaDir | wc -l)"
           volumeMounts:
             - {name: share, mountPath: /share}
