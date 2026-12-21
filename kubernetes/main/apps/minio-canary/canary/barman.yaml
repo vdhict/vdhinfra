@@ -4,14 +4,14 @@
 # on a FRESH datadir. A Job and not a CNPG Cluster: a Cluster needs the operator, three PVCs and a Pooler for
 # one proof, and the object-store side is what is under test, not the operator. Throwaway Postgres in an emptyDir,
 # synthetic rows only (no link to postgres16 or production data).
-# Job barman-seed3 (MinIO 2024-09-09): initdb, 10000 rows, barman-cloud-backup, 2000 more rows, WAL switch and archive,
-# stop. Job barman-silo3 (Silo 2026-12-16) opens the same datadir: list, restore base backup, WAL replay, rows plus
+# Job barman-seed4 (MinIO 2024-09-09): initdb, 10000 rows, barman-cloud-backup, 2000 more rows, WAL switch and archive,
+# stop. Job barman-silo4 (Silo 2026-12-16) opens the same datadir: list, restore base backup, WAL replay, rows plus
 # md5 compared with an independent generate_series, new rows, new backup, WAL archive on Silo.
-# Read: kubectl -n minio-canary logs job/barman-silo3 -c postgres | grep BARMAN-RESULT
+# Read: kubectl -n minio-canary logs job/barman-silo4 -c postgres | grep BARMAN-RESULT
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: barman-canary-data3
+  name: barman-canary-data4
   namespace: minio-canary
 spec:
   accessModes: [ReadWriteMany]
@@ -44,8 +44,8 @@ data:
         mkdir -p /tmp/sock
         until [ -e /done/bucket-ready ]; do sleep 2; done
         barman-cloud-wal-archive --version >/tmp/v.log 2>&1; R "barman-cloud-version=$(head -1 /tmp/v.log)"
-        initdb -D /pgdata -U postgres -E UTF8 --locale=C --auth=trust >/tmp/initdb.log 2>&1 && R "initdb=ok" || { R "initdb=FAIL"; tail -5 /tmp/initdb.log; }
-        pg_ctl -D /pgdata -w -l /tmp/pg.log -o "$PGOPTS" start >/dev/null 2>&1 && R "postgres-start=ok" || { R "postgres-start=FAIL"; tail -10 /tmp/pg.log; }
+        initdb -D /pgdata/db -U postgres -E UTF8 --locale=C --auth=trust >/tmp/initdb.log 2>&1 && R "initdb=ok" || { R "initdb=FAIL"; tail -5 /tmp/initdb.log; exit 1; }
+        pg_ctl -D /pgdata/db -w -l /tmp/pg.log -o "$PGOPTS" start >/dev/null 2>&1 && R "postgres-start=ok" || { R "postgres-start=FAIL"; tail -10 /tmp/pg.log; exit 1; }
         SQL "create table canary_rows(id int primary key, v text)" >/dev/null
         SQL "insert into canary_rows select g, md5(g::text) from generate_series(1,10000) g" >/dev/null
         barman-cloud-backup $BC $PGC -d postgres s3://barman canary >/tmp/bk1.log 2>&1 && R "backup-old-minio=ok" || { R "backup-old-minio=FAIL"; tail -8 /tmp/bk1.log; }
@@ -56,7 +56,7 @@ data:
         R "seed-rows-checksum=$(SUM)"
         R "independent-expected=$(EXPECT)"
         barman-cloud-backup-list $BC s3://barman canary 2>&1 | tail -5
-        pg_ctl -D /pgdata -m fast stop >/dev/null 2>&1
+        pg_ctl -D /pgdata/db -m fast stop >/dev/null 2>&1
         R "seed-done"
         touch /done/finished
   verify.sh: |
@@ -104,7 +104,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: barman-seed3
+  name: barman-seed4
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -113,7 +113,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: barman-seed3
+        app.kubernetes.io/name: barman-seed4
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -126,7 +126,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: barman-canary-data3}
+          persistentVolumeClaim: {claimName: barman-canary-data4}
         - name: scripts
           configMap: {name: barman-canary-scripts, defaultMode: 0555}
         - name: tmp-server
@@ -195,7 +195,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: barman-silo3
+  name: barman-silo4
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -204,7 +204,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: barman-silo3
+        app.kubernetes.io/name: barman-silo4
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -217,7 +217,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: barman-canary-data3}
+          persistentVolumeClaim: {claimName: barman-canary-data4}
         - name: scripts
           configMap: {name: barman-canary-scripts, defaultMode: 0555}
         - name: tmp-server
