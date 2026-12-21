@@ -7,8 +7,10 @@
 #                  machine-learning 3003 and valkey 6379 from the server only
 #   immich-pg      5432 from the server; 8000 (instance manager) from the CNPG
 #                  operator; 9187 (metrics) from prometheus
-# Egress is not restricted: the server and ML fetch maps and models from the
-# internet. There is no HTTPRoute on envoy-external and no tunnel record.
+# Egress (Argus conditions, 2026-12-21): server -> DNS, valkey, ML, pg;
+# ML -> DNS and Hugging Face (443, toFQDNs); valkey -> DNS; pg -> DNS, API
+# server, peers, MinIO 9000. Prometheus may scrape server 8081/8082 and pg 9187.
+# There is no HTTPRoute on envoy-external and no tunnel record.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

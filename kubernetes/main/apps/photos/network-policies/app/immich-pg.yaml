@@ -38,3 +38,29 @@ spec:
         - ports:
             - {port: "5432", protocol: TCP}
             - {port: "8000", protocol: TCP}
+  # Egress: DNS, the Kubernetes API (CNPG instance manager), peers of the same
+  # cluster, and MinIO for barman backups (storage namespace, 9000).
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: immich-pg
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
+            - {port: "8000", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            app.kubernetes.io/name: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

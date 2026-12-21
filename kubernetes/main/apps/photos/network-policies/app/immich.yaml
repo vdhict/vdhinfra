@@ -21,6 +21,41 @@ spec:
             app.kubernetes.io/name: blackbox-exporter
       toPorts:
         - ports: [{port: "2283", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - {port: "8081", protocol: TCP}
+            - {port: "8082", protocol: TCP}
+  # Egress: DNS, valkey, ML, database. Nothing else (no world).
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: immich
+            app.kubernetes.io/component: valkey
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: immich
+            app.kubernetes.io/component: machine-learning
+      toPorts:
+        - ports: [{port: "3003", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: immich-pg
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
 ---
 # machine learning: in on 3003 from the server only.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
@@ -40,6 +75,31 @@ spec:
             app.kubernetes.io/component: server
       toPorts:
         - ports: [{port: "3003", protocol: TCP}]
+  # Egress: DNS and the model host only (Hugging Face, 443). Models are
+  # downloaded at first use into the emptyDir cache. Pinning a model revision
+  # with a checksum is a follow-up (see README-canary.md item 12).
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: huggingface.co
+        - matchPattern: "*.huggingface.co"
+        - matchName: cdn-lfs.huggingface.co
+        - matchName: cas-server.xethub.hf.co
+        - matchName: cas-bridge.xethub.hf.co
+        - matchName: transfer.xethub.hf.co
+        - matchPattern: "*.hf.co"
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]
 ---
 # valkey (job queue): in on 6379 from the server only.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
@@ -59,3 +119,13 @@ spec:
             app.kubernetes.io/component: server
       toPorts:
         - ports: [{port: "6379", protocol: TCP}]
+  # Egress: DNS only. Valkey calls nothing.
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}

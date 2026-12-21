@@ -177,6 +177,10 @@ spec:
         ports:
           http:
             port: *port
+          metrics-api:
+            port: 8081
+          metrics-io:
+            port: 8082
       machine-learning:
         controller: machine-learning
         ports:
@@ -187,6 +191,23 @@ spec:
         ports:
           redis:
             port: 6379
+    # Prometheus scrape (IMMICH_TELEMETRY_INCLUDE=all exposes 8081 api, 8082 io);
+    # pattern of authelia/dragonfly-operator. Ingress is opened in network-policies/app/immich.yaml.
+    serviceMonitor:
+      app:
+        serviceName: immich
+        enabled: true
+        endpoints:
+          - port: metrics-api
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+          - port: metrics-io
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
     persistence:
       # ORIGINALS: plain files on the NAS share family-photos (HLD rule 1:
       # Immich is an index, never the only copy). Restricted export, never *.

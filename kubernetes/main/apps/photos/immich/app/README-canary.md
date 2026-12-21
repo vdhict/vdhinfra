@@ -13,7 +13,7 @@ Kustomizations). Order to unsuspend: `photos-network-policies`, `immich-db`,
 4. ClusterSecretStore and the volsync repository secret work for APP
    `immich-db` (component `components/volsync` secrets); check the ExternalSecret
    renders.
-5. Confirm label selectors in `network-policies/app` against the real pods
+5. Confirm label selectors (egress and Prometheus ingress added 2026-12-21; also the minio pod label `app.kubernetes.io/name: minio` in ns storage and the Hugging Face FQDN set) in `network-policies/app` against the real pods
    (`helm template` or live labels of the CNPG operator and prometheus pods).
 6. Decide ML hardware: CPU (now) or OpenVINO on the iGPU, which jellyfin uses.
 7. First admin account created in-cluster (port-forward) before the route is
@@ -27,3 +27,14 @@ Kustomizations). Order to unsuspend: `photos-network-policies`, `immich-db`,
     suspend again and delete the namespace PVC by hand if abandoned.
 11. Note on timing: Immich v4.0.0 is a major release (2026-12-18); AGR-126 asks
     for two days after release, met by 2026-12-20.
+12. ML models: egress is limited to Hugging Face (443). Better: pre-seed the
+    model cache from a pinned revision with a recorded checksum and drop the
+    FQDN rule. Open follow-up.
+13. Database backup (restpunt): `immich-pg-backup` secret (AWS_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY) in namespace photos is missing, as is a MinIO path
+    `cnpg-backups/immich-pg`. No new secret was invented; postgres16 uses an
+    ExternalSecret from `minio-secret` in `database`, the same must be set up
+    for `photos` by whoever owns the secret store. Until then immich-db stays
+    suspended (WAL archiving would fail).
+14. Prometheus: ServiceMonitor `immich` (8081/8082) needs the prometheus pod
+    label `app.kubernetes.io/name: prometheus` confirmed (same as item 5).

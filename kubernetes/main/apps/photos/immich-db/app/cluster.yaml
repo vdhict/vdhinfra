@@ -44,3 +44,37 @@ spec:
       memory: 1Gi
   monitoring:
     enablePodMonitor: true
+  # Barman backup + WAL archive to MinIO, same shape as database/postgres16.
+  # The secret immich-pg-backup (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY in
+  # namespace photos) and the bucket path are NOT created here: restpunt, see
+  # app/README-canary.md item 13. Do not unsuspend immich-db before it exists.
+  backup:
+    barmanObjectStore:
+      destinationPath: s3://cnpg-backups/immich-pg
+      endpointURL: http://minio.storage.svc.cluster.local:9000
+      s3Credentials:
+        accessKeyId:
+          name: immich-pg-backup
+          key: AWS_ACCESS_KEY_ID
+        secretAccessKey:
+          name: immich-pg-backup
+          key: AWS_SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+        maxParallel: 2
+      data:
+        compression: gzip
+        immediateCheckpoint: false
+        jobs: 2
+    retentionPolicy: "7d"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: immich-pg-daily
+spec:
+  schedule: "0 40 2 * * *"  # 02:40 daily (6 fields in CNPG)
+  backupOwnerReference: self
+  cluster:
+    name: immich-pg
+  method: barmanObjectStore
