@@ -23,7 +23,16 @@ tsk-2026-09-26-005, tsk-2026-09-15-017, tsk-2026-12-20-121. Script: `hack/ops/na
 | 2 | `SYNO.Core.FileServ.NFS.SharePrivilege save`: .81 .82 .83, rw, squash `all_admin`, sync | `load` equals |
 | 3 | `SYNO.Core.Share.Snapshot set_schedule` daily 04:55 | `get_schedule` |
 | 4 | `SYNO.DisasterRecovery.Retention set` 14 daily + 8 weekly | `get` |
-| 5 | `SYNO.Core.Share.Snapshot create` one unlocked manual snapshot | in `list` |
+| 5 | `SYNO.Core.Share.Permission set` (local_group): administrators loses its default rw | `list` shows no group with access |
+| 6 | `SYNO.Core.Share.Permission set` (local_user): only sheijden and admin rw (NFS `all_admin` maps to admin) | `list` shows exactly those two |
+| 7 | `SYNO.Core.Share.Snapshot create` one unlocked manual snapshot | in `list` |
+
+Shapes proven on the real NAS with fp-canary on 2026-12-21 (the first guesses failed): `set_schedule` needs `task_id=-1`
+and the full schedule object (short form: code 403); retention `set` needs all adv fields (short form: code 1001).
+Steps 5 and 6 change share permissions only, never users or groups; the administrators group kept its five members
+(admin, plex, sheijden, homeassistant, atlas-ops), read back before and after. `share_quota_used` is in MB (minio 62624).
+NFS proof: Job fp-write (uid 1500) wrote 60 MB, hashes equal, file owner mapped to 1024:100 (admin), so the squash holds.
+Rollback proof (a): refused with data present (exit 1, share kept).
 
 Uid: with `all_admin` every client uid maps to DSM admin, so the Immich pod keeps its non-root uid and no DSM user
 is created. Creating a user or group is outside the script on purpose (the 21-12 morning lockout came from a group change).

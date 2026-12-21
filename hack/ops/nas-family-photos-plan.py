@@ -60,6 +60,7 @@ ALLOWED = {  # (api, method); everything else is refused before it is sent
     ("SYNO.Core.Share.Snapshot", "get_schedule"), ("SYNO.Core.Share.Snapshot", "set_schedule"),
     ("SYNO.Core.Share.Snapshot", "list"), ("SYNO.Core.Share.Snapshot", "create"), ("SYNO.Core.Share.Snapshot", "delete"),
     ("SYNO.DisasterRecovery.Retention", "get"), ("SYNO.DisasterRecovery.Retention", "set"),
+    ("SYNO.Core.Share.Permission", "list"), ("SYNO.Core.Share.Permission", "set"),
 }
 
 
@@ -74,6 +75,7 @@ def nfs_rules():
 
 # Shape proven on fp-canary 2026-12-21: a new share has task_id -1 and DSM wants the full schedule object
 # (a short one, without task_id and date, gave code 403).
+PERM_USERS = ("sheijden", "admin")
 SCHEDULE = {"date": time.strftime("%Y/%m/%d"), "date_type": 0, "hour": 4, "last_work_hour": 4, "min": 55,
             "monthly_week": [], "repeat": 0, "repeat_hour": 0, "repeat_min": 0, "week_name": "0,1,2,3,4,5,6"}
 
@@ -93,6 +95,14 @@ def steps(share):
         ("retention", "SYNO.DisasterRecovery.Retention", "1", "set",
          [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advHourly=0", "advMinimum=0",
           "advDaily=14", "advWeekly=8", "advMonthly=0", "advYearly=0", "advRetainDay=1"]),
+        # Share permissions touch neither users nor groups: the administrators group (plex, homeassistant, atlas-ops
+        # are members) loses its default rw on this share, only sheijden and admin keep rw (NFS all_admin maps to admin).
+        ("perm-group", "SYNO.Core.Share.Permission", "1", "set",
+         [f"name={share}", "user_group_type=local_group",
+          "permissions=" + j([{"name": "administrators", "is_readonly": False, "is_writable": False, "is_deny": False}])]),
+        ("perm-user", "SYNO.Core.Share.Permission", "1", "set",
+         [f"name={share}", "user_group_type=local_user",
+          "permissions=" + j([{"name": n, "is_readonly": False, "is_writable": True, "is_deny": False} for n in PERM_USERS])]),
         ("manual-snapshot", "SYNO.Core.Share.Snapshot", "1", "create",
          [f"name={share}", "snapinfo=" + j({"desc": SNAP_DESC, "lock": False})]),
     ]
@@ -206,6 +216,12 @@ def readback(share, name):
     if name == "retention":
         d = data(call("SYNO.DisasterRecovery.Retention", "1", "get", "type=Share", f"name={share}")) or {}
         return (d.get("policyType"), d.get("advPolicyType"), d.get("advDaily"), d.get("advWeekly")) == (128, 12, 14, 8)
+    if name in ("perm-group", "perm-user"):
+        t = "local_group" if name == "perm-group" else "local_user"
+        d = data(call("SYNO.Core.Share.Permission", "1", "list", f"name={share}", f"user_group_type={t}", "offset=0", "limit=-1")) or {}
+        got = sorted(i["name"] for i in d["items"] if i.get("is_writable") or i.get("is_readonly") or i.get("is_deny"))
+        return got == ([] if name == "perm-group" else sorted(PERM_USERS)) and \
+            all(i["is_writable"] for i in d["items"] if i["name"] in PERM_USERS)
     if name == "manual-snapshot":
         return any(s.get("desc") == SNAP_DESC for s in (list_snapshots(share) or []))
     return False

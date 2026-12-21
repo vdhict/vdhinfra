@@ -52,6 +52,13 @@ elif m == "save":
     if not (st.get("nosave") and json.loads(kv["rule"])): s["rules"][kv["share_name"]] = json.loads(kv["rule"])
 elif m == "load":
     R["data"] = {"rule": [{k: v for k, v in r.items() if k != st.get("drop_key")} for r in s["rules"].get(kv["share_name"], [])]}
+elif api == "SYNO.Core.Share.Permission" and m == "set":
+    s.setdefault("perm", {})[kv["user_group_type"]] = json.loads(kv["permissions"])
+elif api == "SYNO.Core.Share.Permission" and m == "list":
+    ty = kv["user_group_type"]; given = {x["name"]: x for x in s.get("perm", {}).get(ty, [])}
+    names = ["administrators", "users"] if ty == "local_group" else ["sheijden", "admin", "plex"]
+    R["data"] = {"items": [{"name": n, "is_writable": given.get(n, {}).get("is_writable", n == "administrators" and ty not in s.get("perm", {})),
+                            "is_readonly": False, "is_deny": False} for n in names]}
 elif m == "set_schedule": s["sched"] = True
 elif m == "get_schedule": R["data"] = {"enable_snapshot_schedule": s.get("sched", False), "schedule": {"hour": 4, "min": 55}}
 elif api == "SYNO.DisasterRecovery.Retention" and m == "set": s["ret"] = True
@@ -98,8 +105,10 @@ check("dry-run: rc 0, nothing sent to DSM", rc == 0 and not st.get("log") and "n
 
 src = open(JOB).read()
 used = set(re.findall(r'"(SYNO\.[A-Za-z.]+)"', src))
-bad = [u for u in used if re.search(r"\.(User|Group|Permission|Firewall|TaskScheduler|Package|Security|ACL)\b", u)]
+bad = [u for u in used if re.search(r"\.(User|Group|Firewall|TaskScheduler|Package|Security|ACL)\b", u)]
 check("no user/group/ACL/firewall/task/package API anywhere in the script", not bad)
+# Share.Permission is allowed on purpose since 2026-12-21 (share-level rw only, never users or groups); it must stay the only one
+check("only SYNO.Core.Share.Permission of the permission family is used", {u for u in used if "Permission" in u} == {"SYNO.Core.Share.Permission"})
 
 rc, out, st = run(base(), "--preflight")
 writes = [x for x in st["log"] if x[0] == "call" and x[3] in ("create", "save", "set_schedule", "set", "delete")]
@@ -115,8 +124,8 @@ def wr(st, *m):
 
 OWN = "nas-family-photos-plan: made by this script, unlocked"
 rc, out, st = run(base(), "--share", "fp-canary", "--execute")
-check("execute: 5 steps ok with read-back, share exists, rule per node",
-      rc == 0 and out.count("(read back)") == 5 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
+check("execute: 7 steps ok with read-back, share exists, rule per node",
+      rc == 0 and out.count("(read back)") == 7 and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
       and all(r["root_squash"] == "all_admin" and r["async"] is False for r in st["share"]["rules"]["fp-canary"])
       and "other shares unchanged" in out)
 

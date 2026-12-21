@@ -1,11 +1,11 @@
 ---
-# Writes a 60 MB file to the NFS share fp-canary as uid 1500 (Immich-like, non-root), reads it back and prints
-# owner, mode and hashes. The file stays on the share on purpose: the rollback script must REFUSE a share with data.
-# Read: kubectl -n fp-canary logs job/fp-write
+# Second step of the NFS proof: after the share permissions were tightened and the rollback refusal was proved, read
+# the 60 MB file again (hash must equal the write job, f5b7cc9beffaf578), then remove it so the share is empty.
+# Read: kubectl -n fp-canary logs job/fp-clean
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: fp-write
+  name: fp-clean
   namespace: fp-canary
 spec:
   backoffLimit: 0
@@ -14,7 +14,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: fp-write
+        app.kubernetes.io/name: fp-clean
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -28,21 +28,18 @@ spec:
         - name: share
           nfs: {server: 172.16.2.246, path: /volume1/fp-canary}
       containers:
-        - name: write
+        - name: clean
           image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
           command:
             - /bin/sh
             - -c
             - |
               set -eu
-              dd if=/dev/urandom of=/share/fp-test.bin bs=1M count=60 2>/dev/null
-              sync
               a=$(sha256sum /share/fp-test.bin | cut -c1-16)
-              sleep 3
-              b=$(sha256sum /share/fp-test.bin | cut -c1-16)
-              echo "FP-CANARY write ok size=$(stat -c %s /share/fp-test.bin) hash1=$a hash2=$b equal=$([ "$a" = "$b" ] && echo yes || echo no)"
-              echo "FP-CANARY id=$(id -u):$(id -g) file-owner=$(stat -c %u:%g /share/fp-test.bin) mode=$(stat -c %a /share/fp-test.bin)"
-              mkdir -p /share/library && echo "FP-CANARY subdir ok" && rmdir /share/library
+              echo "FP-CANARY read-after-permission-change hash=$a want=f5b7cc9beffaf578 equal=$([ "$a" = "f5b7cc9beffaf578" ] && echo yes || echo no)"
+              rm /share/fp-test.bin
+              sync
+              echo "FP-CANARY removed, files left=$(ls -A /share | wc -l)"
           volumeMounts:
             - {name: share, mountPath: /share}
           securityContext:
