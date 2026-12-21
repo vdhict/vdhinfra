@@ -9342,3 +9342,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-21-947","event":"executed","payload":{"commit":"bb04cd50","profile":"test-kind","tsk":"tsk-2026-12-21-909","webeerlijk":"bfbf4e31"},"ts":"2026-12-21T12:54:20Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-21T12:53:14Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-21-948","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"tsk-2026-12-21-909: open search (children's gate) in the live bundle of 3; canary test-kind first, Argus C1 to C6 before 3 and 2; back = revert"},"resource":"family-ai-hermes","risk":"low","ts":"2026-12-21T13:02:51Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-21-948","event":"executed","payload":{"commit":"89662837","profile":"3","tsk":"tsk-2026-12-21-909","webeerlijk":"bfbf4e31"},"ts":"2026-12-21T13:07:20Z"}
