@@ -29,7 +29,7 @@ run "fq with default flow_limit is changed, fq at want is left" \
 'qdisc mq 0: dev enp89s0 root
 qdisc fq 8001: dev enp89s0 parent :1 limit 10000p flow_limit 100p buckets 1024
 qdisc fq 8002: dev enp89s0 parent :2 limit 10000p flow_limit 2000p buckets 1024' \
-'qdisc change dev enp89s0 parent :1 handle 8001: fq flow_limit 2000'
+'qdisc replace dev enp89s0 parent :1 fq flow_limit 2000'
 
 run "already tuned: no call (idempotent)" \
 'qdisc mq 0: dev enp89s0 root
@@ -46,5 +46,10 @@ qdisc pfifo_fast 0: dev enp89s0.60 root refcnt 2 bands 3
 qdisc mq 0: dev enp89s0 root
 qdisc ingress ffff: dev enp89s0 parent ffff:fff1 ----------------
 qdisc clsact ffff: dev enp89s0 parent ffff:fff1' ''
+
+run "fq child of mq with handle 0: is replaced by parent" \
+'qdisc mq 0: dev enp89s0 root
+qdisc fq 0: dev enp89s0 parent :1 limit 10000p flow_limit 100p buckets 1024' \
+'qdisc replace dev enp89s0 parent :1 fq flow_limit 2000'
 
 exit $fail

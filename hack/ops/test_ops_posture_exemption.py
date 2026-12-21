@@ -63,9 +63,8 @@ class Base(unittest.TestCase):
         (self.t / "home").mkdir()
         (self.t / "nofilter").mkdir()
         shutil.copy(OPS, self.t / "ops/ops")
-        for n in ("cmdb.yaml", "freeze.yaml"):
-            if (ROOT / "ops" / n).exists():
-                shutil.copy(ROOT / "ops" / n, self.t / "ops" / n)
+        shutil.copy(ROOT / "ops/freeze.yaml", self.t / "ops/freeze.yaml")
+        shutil.copy(ROOT / "hack/ops/fixtures/ops-cmdb.yaml", self.t / "ops/cmdb.yaml")   # never the live cmdb
         (self.t / "ops/changes.jsonl").write_text(json.dumps({"chg": CHG, "ts": "2026-12-06T03:00:00Z",
                                                               "event": "requested"}) + "\n")
         (self.t / "ops/incidents.jsonl").write_text("")

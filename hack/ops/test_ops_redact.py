@@ -108,7 +108,9 @@ class mock_posture:
 
 class Tree(unittest.TestCase):
     def test_ops_tree_has_no_identifier(self):
-        files = [ROOT / "ops/changes.jsonl", ROOT / "ops/incidents.jsonl", ROOT / "ops/cmdb.yaml"]
+        # The one check that reads the published files on purpose. A file that is no longer in the repo has nothing to
+        # check, so this stays valid when the logs move to the private data repo.
+        files = [p for n in ("changes.jsonl", "incidents.jsonl", "cmdb.yaml") if (p := ROOT / "ops" / n).exists()]
         files += [p for p in (ROOT / "ops/evidence").rglob("*") if p.is_file()]
         bad = []
         for p in files:

@@ -11,7 +11,7 @@
 # pkg/datapath/linux/bandwidth/bandwidth.go probe(): "cannot be used with IPSec"), so after a reboot the NIC runs mq with
 # pfifo_fast leaves and nothing sets fq. The tuner therefore also replaces any non-fq leaf by fq (script: tune.sh,
 # test: hack/ci/test_fq_flow_limit.sh). Side effect to know: bbr and the egress-bandwidth annotation stay off too.
-# Rollback: delete this Kustomization (git revert), then `tc qdisc change dev <nic> parent <p> handle <h>: fq
+# Rollback: delete this Kustomization (git revert), then `tc qdisc replace dev <nic> parent <p> fq
 # flow_limit 100` per queue, or restart the Cilium agent / reboot the node.
 apiVersion: apps/v1
 kind: DaemonSet

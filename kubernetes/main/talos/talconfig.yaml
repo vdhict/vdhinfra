@@ -120,6 +120,7 @@ nodes:
     # LAB VLAN 60: address-less enp89s0.60 + IPv6 off (chg-2026-10-05-012)
     patches:
       - "@./patches/node/lab-vlan60.yaml"
+      - "@./patches/node/rx-ring-node02.yaml"
 
   - hostname: "vdhclu01node03"
     ipAddress: "172.16.2.83"
