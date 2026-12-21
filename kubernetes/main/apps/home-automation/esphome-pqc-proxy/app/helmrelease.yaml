@@ -37,7 +37,7 @@ spec:
           app:
             image:
               repository: docker.io/nginxinc/nginx-unprivileged
-              tag: 1.27-alpine
+              tag: 1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
             env:
               TZ: Europe/Amsterdam
               HOST_IP:
@@ -107,7 +107,8 @@ spec:
               listen 8080;
               client_max_body_size 0;
               location / {
-                proxy_pass http://${HOST_IP}:6052;
+                # Double dollar: Flux postBuild turns it into one, then the envsubst of the image fills HOST_IP
+                proxy_pass http://$${HOST_IP}:6052;
                 proxy_http_version 1.1;
                 proxy_set_header Host $http_host;
                 proxy_set_header Upgrade $http_upgrade;
