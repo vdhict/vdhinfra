@@ -9,6 +9,7 @@
 #           node 24.22.3-trixie-slim 4d00acb4 (pin-only delta, Argus 26-11 08:34Z). index sha256:efdda5bc (amd64 13699a16, arm64 79d886eb),
 #           grype 0 outside ar-015, signed + attested, cosign verify vs OOB key (evidence ops/evidence/chg-2026-11-24-003/97-*, 98-*, 99-*).
 #           Previous value c8f0f6c1 (e2e-4418d4c). Image reference only; suspend unchanged. Rollback: git revert.
+# 2026-12-21 (wq-454, chg-2026-12-21-946): pin e2e-6efcbe2, index sha256:7213ebbb: persona settle C1 (373d5eb) on node 24.24.0-trixie-slim fc3d17e5, libxml2, libllvm19, mesa-libgallium and perl-base purged; grype gate 0 with no exception row. Registry moves from palamedes/ to vdhict/ (written by the release bot): the pull secret passkey-point-e2e-pull must read vdhict/ before the wake. Previous value b33911ed. Rollback: git revert.
 #   E2E_COMMIT / E2E_LAB_IMAGE_DIGEST  the LAB release on main: v0.1 b4d91cc (c53b9782), web image in lab-passkey/passkey-point/app/web.yaml
 # Pod shape taken from the live first-run Job that started cleanly (not from 0611022 cronjob.yaml, which lacks these):
 #   fsGroup 10001 + secret mode 0440 (0400 gave EACCES on runner.key), pull secret passkey-point-e2e-pull, denylist mount,
@@ -51,7 +52,7 @@ spec:
           securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 0, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
           containers:
             - name: e2e
-              image: forge.bluejungle.net/palamedes/passkey-point-e2e@sha256:b33911ed5e9740194c93f3c57cfd9c1c646880cba01dea6a07babdc7b0a581a5
+              image: forge.bluejungle.net/vdhict/passkey-point-e2e@sha256:7213ebbb237ff210d16118b0d650f816d216dcdff9a98dee0d982d1a2d2de14c
               args: ["--set", "nightly"]
               env:
                 - {name: E2E_SECRETS_DIR, value: /secrets}
