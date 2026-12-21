@@ -30,11 +30,12 @@ class T(unittest.TestCase):
         self.assertEqual(self.kinds(f"dash {MAC.replace(':', '-')}"), ["mac"])
         self.assertEqual(self.kinds(f"ip {PUB4}"), ["ipv4"])
         self.assertEqual(self.kinds(f"prefix {PUB6}"), ["ipv6"])
+        self.assertEqual(self.kinds("near the range name " + "2000:" + ":1"), ["ipv6"])
 
     def test_green_cases(self):
         green = [f"lan {PRIV4}", f"doc {DOC6}", "v" + PUB4, "version: " + PUB4, "image tag " + PUB4,
                  "dns 1.1.1.1", "dns6 2606:4700:4700::1111", "mcast 33:33:00:00:00:fb", "mcast 01:00:5e:00:00:fb",
-                 "zero 00:00:00:00:00:00", "ff ff:ff:ff:ff:ff:ff", "ex 00:00:5e:00:53:01", "time 12:30:45", "oct 999.1.1.1"]
+                 "zero 00:00:00:00:00:00", "ff ff:ff:ff:ff:ff:ff", "ex 00:00:5e:00:53:01", "time 12:30:45", "oct 999.1.1.1", "range 2000::/3"]
         for g in green:
             self.assertEqual(self.kinds(g), [], g)
 

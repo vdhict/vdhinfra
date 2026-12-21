@@ -78,6 +78,8 @@ def kinds_in_line(line):
             continue
         if ip not in ipaddress.IPv6Network("2000::/3") or ip in ipaddress.IPv6Network("2001:db8::/32"):
             continue
+        if ip == ipaddress.IPv6Address("2000::"):  # the name of the whole global range (2000::/3), not a host or prefix
+            continue
         if str(ip) in {str(ipaddress.IPv6Address(r)) for r in RESOLVERS_V6}:
             continue
         found.append("ipv6")
