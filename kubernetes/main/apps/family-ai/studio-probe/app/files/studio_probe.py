@@ -18,8 +18,11 @@ t = time.time()
 try:
     with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
         d = json.loads(r.read())
-        ok = r.status == 200 and isinstance(d.get("choices"), list) and len(d["choices"]) > 0
-        print("status", r.status, "choices", ok, "seconden", round(time.time() - t, 1)); sys.exit(0 if ok else 1)
+        el = time.time() - t
+        # The 30 s urlopen timeout is per blocking read, not in total: enforce the total here, so a slow
+        # answer is a failure even now the Job deadline is 150 s to cover an image pull (tsk-2026-12-17-905).
+        ok = r.status == 200 and isinstance(d.get("choices"), list) and len(d["choices"]) > 0 and el <= 30
+        print("status", r.status, "choices", ok, "seconden", round(el, 1)); sys.exit(0 if ok else 1)
 except urllib.error.HTTPError as e:
     print("http-fout", e.code, "seconden", round(time.time() - t, 1)); sys.exit(1)
 except Exception as e:
