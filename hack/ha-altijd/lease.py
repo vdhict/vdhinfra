@@ -211,10 +211,15 @@ class MainGuard:
         if not self.may_run(now):
             return False
         ok = self.lease.renew(now, store) if self.lease.valid(now) else self.lease.acquire(now, store)
-        if not ok and self.lease.nas_down and ask():
-            self._promised = now
-        elif not ok and not self.lease.nas_down:
-            self._promised = None   # the NAS answered and the lock is not ours
+        # on a promise the watcher is asked again at every tick the lease is not valid, also with the NAS
+        # back: acquire may still be waiting out a takeover wait, and the promise ends after 45 s. The
+        # watcher reads the record itself and refuses when another main renewed it.
+        on_promise = self._promised is not None
+        if (not ok and self.lease.nas_down) or (on_promise and not self.lease.valid(now)):
+            if ask():
+                self._promised = now
+            elif not self.lease.nas_down:
+                self._promised = None   # the NAS answered, the lock is not ours and the watcher refuses
         return self.may_run(now)
 
     def stopped(self, now: float, store: Store) -> None:

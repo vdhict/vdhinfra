@@ -358,6 +358,20 @@ class NasGone(unittest.TestCase):
         self.assertEqual(w.nobody_s, 60)  # the 60 seconds of that restart
         self.assertEqual(w.count(Action.START_SLIM), 0)
 
+    def test_new_main_process_during_nas_outage_runs_on_when_nas_returns(self):
+        """AGR-142: main runs on the watcher's promise, gets a new process with the same name
+        (record is its own, fence unknown), then the NAS returns: acquire waits, so main must keep
+        asking the watcher meanwhile. Nobody-time after the NAS is back must be zero."""
+        w = World().run(300).set(nas=False).run(200)
+        w._main_off()
+        w.guard = MainGuard(instance=w.guard.instance)
+        w.run(120)
+        before = w.nobody_s
+        w.set(nas=True).run(400)
+        self.assertTrue(w.active)
+        self.assertEqual(w.nobody_s - before, 0)
+        self.assertEqual(w.overlap + w.promise_overlap, [])
+
     def test_nas_and_path_gone_nobody_runs_and_main_returns_with_either(self):
         for back in ({"nas": True}, {"cut_mini_cluster": False}):
             w = World().run(300).set(nas=False, cut_mini_cluster=True).run(120)

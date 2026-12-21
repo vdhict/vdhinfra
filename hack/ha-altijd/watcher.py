@@ -195,8 +195,11 @@ class Watcher:
         One main instance at a time (Argus B1): while a promise to another instance, or to an
         unknown one after a restart, still runs, a second instance gets no.
         """
-        if self.answer_main_start() is not Answer.GO or self._leased is not P.DOWN:
+        if self.answer_main_start() is not Answer.GO:
             return False
+        if self._leased is not P.DOWN and self._promised_to != instance:
+            return False   # the NAS answers: only an instance that already runs on my promise may renew it
+            # (its lock may still be in a takeover wait); the record check below refuses another main
         if self._other_main_renewed(now, instance):
             return False   # another main instance holds the lock and renews it: no promise
         if self._promised_to not in (None, instance) and (
