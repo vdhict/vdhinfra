@@ -243,7 +243,7 @@ switchover, and the etcd restore (test cluster, before F3.2).
 
 FileVault stays off on the Mini (owner, 10-09: unattended boot after a power cut). Plaintext key material must
 therefore not stay on disk: snapshots are kept only as `.age` (§4), and renders live outside the backup dir and
-are deleted after the step. After each green step Atlas runs `hack/ops/track-f-backup-retention.sh` (dry run,
+are deleted after the step. After each green step, and right after the last node of a round, Heph runs `hack/ops/track-f-backup-retention.sh` (dry run,
 read the list), then `--apply`. Literal paths only (`config/talos-backups`, `~/.local/state/track-f`); it refuses
 while the `cluster-track-f` lock is held, so a halted step keeps its material.
 

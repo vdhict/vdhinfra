@@ -6,7 +6,7 @@
 # script, called on its own, literal paths, "${var:?}" guards. The wrapper itself never deletes.
 #
 # Usage:  track-f-backup-retention.sh [--keep N]                                  # dry run (default)
-#         track-f-backup-retention.sh [--keep N] --apply [--include-unencrypted]   # Atlas runs this
+#         track-f-backup-retention.sh [--keep N] --apply [--include-unencrypted]   # Heph runs this
 # Default N=2. Refuses while ops lock cluster-track-f is held (a step is running or halted).
 #
 # Classes (only these names; nothing else in either directory is touched):
@@ -64,14 +64,8 @@ retire() {  # $1 = dir (BASE or a STATE subdir), $2 = name, $3 = f|d, $4 = reaso
 }
 age_ok() { [ -f "$1" ] && [ "$(head -c 21 "$1")" = "age-encryption.org/v1" ] && [ "$(stat -f %z "$1")" -ge "$(stat -f %z "$2")" ]; }
 
-# A: encrypted snapshots, keep N
-i=0; while IFS= read -r n; do [ -n "$n" ] || continue; i=$((i + 1))
-  if [ $i -le "$KEEP" ]; then echo "keep          $BASE/$n"; else retire "$BASE" "$n" f "A: older encrypted snapshot"; fi
-done < <(newest_first "$BASE" 'etcd-track-f-*.db.age' f | grep -v '^etcd-track-f-snapshot-')
-# S: self-test snapshots
-while IFS= read -r n; do [ -n "$n" ] || continue; retire "$BASE" "$n" f "S: self-test snapshot (encrypted, possibly to a test key)"
-done < <(newest_first "$BASE" 'etcd-track-f-snapshot-*.db.age' f)
-
+# B/C runs before A and S on purpose: B needs the .age sibling that A and S may delete. The other order left the
+# plaintext behind on --apply while the dry run promised to delete it (21-12-2026).
 # B/C: plaintext track-F snapshots
 while IFS= read -r n; do [ -n "$n" ] || continue
   if age_ok "$BASE/$n.age" "$BASE/$n"; then retire "$BASE" "$n" f "B: plaintext, encrypted copy present"
@@ -83,6 +77,14 @@ if [ -f "$BASE/$LEGACY_SNAPSHOT" ]; then
   if [ "$UNENC" = 1 ]; then retire "$BASE" "$LEGACY_SNAPSHOT" f "C: legacy plaintext snapshot (--include-unencrypted)"
   else echo "skip          $BASE/$LEGACY_SNAPSHOT  (C: legacy plaintext; needs --include-unencrypted)"; fi
 fi
+
+# A: encrypted snapshots, keep N
+i=0; while IFS= read -r n; do [ -n "$n" ] || continue; i=$((i + 1))
+  if [ $i -le "$KEEP" ]; then echo "keep          $BASE/$n"; else retire "$BASE" "$n" f "A: older encrypted snapshot"; fi
+done < <(newest_first "$BASE" 'etcd-track-f-*.db.age' f | grep -v '^etcd-track-f-snapshot-')
+# S: self-test snapshots
+while IFS= read -r n; do [ -n "$n" ] || continue; retire "$BASE" "$n" f "S: self-test snapshot (encrypted, possibly to a test key)"
+done < <(newest_first "$BASE" 'etcd-track-f-snapshot-*.db.age' f)
 
 # D: legacy renders in BASE
 while IFS= read -r n; do [ -n "$n" ] || continue; retire "$BASE" "$n" d "D: legacy plaintext render in backup dir"
