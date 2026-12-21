@@ -130,7 +130,9 @@ class Lease:
             own = bool(rec and rec.owner == self.me)
             # an own record only counts as continuous while this instance did not stop since: after a stop
             # (also an unconfirmed one) main may have started elsewhere on a promise meanwhile
-            waits = self.me.startswith(MAIN) and not (own and not self._stopped)
+            # and only if this object knows that record (same fence): a new process with the same name does not
+            continuous = own and not self._stopped and self.fence is not None and rec.fence == self.fence
+            waits = self.me.startswith(MAIN) and not continuous
             if not store.swap(rec, new):
                 return False
         except StoreError:

@@ -485,7 +485,8 @@ class RandomSequences(unittest.TestCase):
         when the NAS came back the pod took its own old record as continuous and went active at once.
         Now an own record counts as continuous only if the instance did not stop since."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
-        for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517):
+        for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517,
+                  1000880, 1001521, 1001763, 1002497, 1004433, 1004774, 1005192, 1005313, 1005428):
             self.assertEqual(play(s, faults)[0].promise_overlap, [], s)
 
     def test_every_fault_together(self):

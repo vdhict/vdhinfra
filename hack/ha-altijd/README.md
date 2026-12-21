@@ -210,14 +210,22 @@ stop_after_s + kill_s + one tick (75 s):
   as an own continuous record, skipped the takeover wait and went active at once. Fix: an own record counts as
   continuous only if the instance did not stop since (`Lease._stopped`, cleared again by a successful acquire
   or by an own start on a promise). Price: a restart after an unconfirmed release waits the 85 s again.
-- **Still left (11 of 6000, `promise_overlap`, seeds from 1000000; open).** Was 64 of 6000 with margin 10 and
-  13 with margin 40 before the own-record rule. Strict overlap 0 of 6000; every fault, 20000 sequences: 0
-  outside the wake window, 516 inside it (was 670). `test_second_main_pod_promise_overlap_known_seeds` (8
-  former failing seeds, 1000348 included) is green. Traced cause of a remaining seed (1000880, derived from
-  one trace): the watcher was blind (VM network gone), and on its first read afterwards it had no history of
-  the record, so it could not see that pod 2 renewed it and gave main a promise. Possible fix, not built: no
-  promise on the first read after blindness until the record was watched for one tick or more; price is a
-  main start about 2 minutes later after a watcher outage. The other 10 seeds are not analysed.
+- **Blind watcher and new process with an old name (21-12, tsk-2026-12-21-122).** Two fixes found with traces.
+  (1) Seed 1000880 and 9 more: the watcher was blind (router not UP, so it read nothing) and the record it
+  remembered was old, so it saw no renewal and promised. Now `Watcher._blind`: after a tick without router there
+  is no promise until the record was read on two ticks in a row; a NAS that fails while the router is UP is no
+  blindness, main goes on (AGR-142). (2) Seeds 1002497, 1005192 and 1 more: the second pod comes back as a new
+  process with the same instance name; it saw an old own record and skipped the takeover wait. Now an own record
+  is continuous only if this object holds that fence (`Lease.acquire`). Measured (6000 sequences from 1000000,
+  second main pod): strict 0; `promise_overlap` 11 became 5 after (1) and 2 after (2); every fault, 20000
+  sequences: 0 outside the wake window, 516 inside (unchanged). Price in seconds, unchanged: restart of the
+  same main 160, main recovery after node loss 390. The 15 seeds closed are in
+  `test_second_main_pod_promise_overlap_known_seeds`.
+- **Still left (2 of 6000, `promise_overlap`: 1002540 and 1003590; open).** Common trace: the NAS was gone for the
+  watcher and for main (pod 2), so the watcher promised (AGR-142) while the record stood still; the second pod
+  kept running on its own record, and when the NAS came back it acquired the old own record as continuous
+  (`_active_at` in the past) within 10 seconds, while main still lived on the promise. Derived from traces,
+  the cause inside the twin's guard is not proven. Likely the same family as the triple fault below.
 - **Triple fault (not simulated).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not. The
   watcher cannot read, so it promises to pod 2 and two main pods run. The simulator's second pod always has the
   NAS, so this case is not played.
