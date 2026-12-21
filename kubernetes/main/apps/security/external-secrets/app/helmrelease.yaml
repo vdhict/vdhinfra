@@ -45,6 +45,19 @@ spec:
       - name: connect-ca
         mountPath: /etc/ssl/connect-ca
         readOnly: true
+    # The validating webhook is failurePolicy Fail and the chart runs one pod: a node drain leaves it without
+    # endpoints, and every Kustomization with an ExternalSecret that reconciles in that gap stays Failed until its
+    # next interval (2026-12-21: lldap-teamtest, which blocked the next node upgrade). Two pods, spread over nodes,
+    # and a budget so a drain waits for the replacement. ScheduleAnyway: a rollout with a worker down must not hang.
+    webhook:
+      replicaCount: 2
+      podDisruptionBudget:
+        enabled: true
+        minAvailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
     grafana:
       enabled: true
     serviceMonitor:
