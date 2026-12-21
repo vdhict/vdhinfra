@@ -489,16 +489,22 @@ def tailscale_bin():
 
 
 def parse_wg_counters(text):
-    """Counter name -> int for the four WireGuard handshake counters present in `tailscale debug metrics` output."""
+    """Counter name -> int for the four WireGuard handshake counters in `tailscale debug metrics` output. A counter
+    that is duplicated, negative or not an integer is left out (ambiguous, so not measurable)."""
     want = set(WG_HYBRID + WG_CLASSIC)
-    found = {}
+    found, bad = {}, set()
     for line in text.splitlines():
         parts = line.split()
         if len(parts) == 2 and parts[0] in want:
             try:
-                found[parts[0]] = int(parts[1])
+                v = int(parts[1])
             except ValueError:
-                pass
+                v = -1
+            if parts[0] in found or parts[0] in bad or v < 0:
+                bad.add(parts[0])
+                found.pop(parts[0], None)
+            else:
+                found[parts[0]] = v
     return found
 
 
@@ -510,7 +516,7 @@ def judge_tailnet(rc, text):
     c = parse_wg_counters(text)
     missing = [n for n in WG_HYBRID + WG_CLASSIC if n not in c]
     if missing:
-        return ERROR, "not measurable: %d of 4 handshake counters missing" % len(missing)
+        return ERROR, "not measurable: %d of 4 handshake counters missing or unreadable" % len(missing)
     hyb = sum(c[n] for n in WG_HYBRID)
     cla = sum(c[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)

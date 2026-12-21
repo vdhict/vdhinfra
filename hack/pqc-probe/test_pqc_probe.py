@@ -66,6 +66,15 @@ class Tailnet(unittest.TestCase):
             self.assertEqual(v, P.ERROR)
             self.assertTrue(o.startswith("not measurable"))
 
+    def test_ambiguous_counters_not_measurable(self):
+        base = METRICS(hi=1)
+        for extra in ("wireguard_handshake_initiator_completed -1\n", "wireguard_handshake_initiator_completed 0\n",
+                      "wireguard_handshake_initiator_completed abc\n"):
+            v, o = P.judge_tailnet(0, METRICS(hi=1, ci=1) + extra)
+            self.assertEqual(v, P.ERROR, extra)
+        v, o = P.judge_tailnet(0, base.replace("initiator_completed 0", "initiator_completed -1"))
+        self.assertEqual(v, P.ERROR)
+
     def test_probe_stopped_tailscaled_and_missing_binary(self):
         with patch.object(P, "tailscale_bin", return_value="/x/tailscale"), \
                 patch.object(P, "checked_cmd", return_value=(1, "failed to connect to local tailscaled")):
