@@ -12,8 +12,8 @@ those tags. Nothing here was rendered or run; the render diff in CI is the check
 | Pod selector label | `app.kubernetes.io/component` (`classes/_deployment.tpl:10,60`) | `app.kubernetes.io/controller`, value is the controller identifier (`lib/controller/metadata/_selectorLabels.tpl:9-14`) | A Deployment or StatefulSet selector is immutable, so the workload must get a new name. Any policy that selects on `component` stops matching. |
 | Service selector | name, instance, `component` (`classes/_service.tpl:115-121`) | name, instance, `controller` = identifier (`classes/_service.tpl:128-134`) | Follows the new label by itself. Handwritten Services that select on `component` break. |
 | Controller name | fullname, plus `-<id>` only with more than one controller (`lib/controller/_valuesToObject.tpl:8-22`, v3) | `lib/common/_determineResourceNameFromValues.tpl:10-40`: fullname, `-<id>` with more than one item, then `suffix` (lines 33-38) or `forceRename` (12-13) | `suffix` gives the new Deployment name. The `controller` label stays the identifier, not the suffixed name. |
-| Service name | fullname, `-<id>` only for a non-`primary` service when there are more than one (`lib/service/_valuesToObject.tpl:10-20`, v3) | same function as above, `primary` no longer counts: with more than one Service every one gets `-<id>` | Apps with two Services: the formerly primary one is renamed. Keep it with `forceRename`. |
-| PVC name | fullname plus `-<id>` always (`lib/pvc/_valuesToObject.tpl:10-20`, v3) | same function: `-<id>` only with more than one chart-made PVC (`lib/pvc/_getByIdentifier.tpl:11`, `lib/pvc/_enabled_pvcs.tpl:16`) | **A single chart-made PVC loses its `-<id>` and becomes a new, empty claim.** Keep the old name with `forceRename`. |
+| Service name | fullname, `-<id>` only for a non-`primary` service when there are more than one (`lib/service/_valuesToObject.tpl:10-20`, v3) | same function as above, `primary` no longer counts: with more than one Service every one gets `-<id>` | Apps with two Services: the formerly primary one is renamed (checked: `primary` is not read anywhere in the v5 naming code, `service/_enabled_services.tpl:23` passes `itemCount`). Keep it with `forceRename`. |
+| PVC name | fullname plus `-<id>` always (`lib/pvc/_valuesToObject.tpl:10-20`, v3) | same function: `-<id>` only with more than one chart-made PVC (`lib/pvc/_getByIdentifier.tpl:11`, `lib/pvc/_enabled_pvcs.tpl:16`) | **A single chart-made PVC loses its `-<id>` and becomes a new, empty claim** (read: v5 `_determineResourceNameFromValues.tpl:22-31`, itemCount is 1; v3 `lib/pvc/_valuesToObject.tpl:17-19` always appended it unless the release name equals the identifier, in which case nothing changes). Keep the old name with `forceRename`: it wins over prefix, suffix and id (lines 12-13) and the pod volume takes the same name (`lib/pod/fields/_volumes.tpl:49-52`). Checked in the chart source; `global.alwaysAppendIdentifierToResourceName: true` would also keep the name but changes every resource of the release, so it is not used. |
 | `nameOverride` per object | supported | gone, replaced by `prefix`, `suffix`, `forceRename` (`docs/.../upgrades/3-to-4.md:8-16`) | None of the 33 uses it (measured, grep). |
 | Release/fullname | `global.nameOverride` = release name (`app-template/templates/common.yaml:5-9`), fullname = release name (`lib/chart/_names.tpl:14-30`) | identical | Release `it-tools` gives Service, HTTPRoute `it-tools`. |
 | Service account | none unless configured; pod uses `default` | a SA named after the release is created and used when no `serviceAccount` is set (`values/_init.tpl:62-85`, `lib/pod/fields/_serviceAccountName.tpl:11-16`) | New object per app. The v3 syntax `serviceAccount: {create, name}` is read as two SA identifiers and must be rewritten. |
@@ -35,6 +35,17 @@ Answer for PR 134 (it-tools), derived from the lines above:
   behaviour, derived, not read in this chart). A rollback re-creates the old name from the old chart for the same reason.
 - Defaults that changed for it-tools: a new ServiceAccount `it-tools` and `automountServiceAccountToken: false`. The
   app does not talk to the API (derived from its values: no RBAC, no env for it).
+
+## Result PR 134 (it-tools, landed 2026-12-21, reported by Larry)
+
+New Deployment `it-tools-web` 1/1, Service `it-tools` and the route unchanged, route answers 200. No PVC, so the
+PVC and primary-Service points above were not exercised by it; they are checked in the chart source only.
+
+## Schedule
+
+Owner decision of 2026-12-12: no production steps 2026-12-23 to 2027-01-03; nothing lands after 22-12 until 04-01.
+Home-automation apps only between 01:00 and 06:00, one per night. Dates live in
+`docs/design/track-f-cluster-update-plan-20261212.md` (F5b); this runbook holds no dates of its own.
 
 ## Recipe per app
 
@@ -73,8 +84,7 @@ Kind 2, with PVC RWO (11 apps):
    manifest (`classes/_pvc.tpl:17-22`: the keep annotation only applies with `retain: true`).
 3. Where `VOLSYNC_CLAIM` is set in `install.yaml`, it must equal the PVC name after the change (measured: it holds the old
    name for node-red, zigbee2mqtt, esphome, radarr).
-4. The pod mounts the RWO volume: the old and new pod never run together because Helm removes the old Deployment before it
-   waits for the new one (derived). Expect the usual restart time of the app.
+4. The pod mounts the RWO volume. Correction to an earlier draft: Helm applies the new Deployment first and deletes the old one afterwards (derived, Helm behaviour), so for a short moment both exist. The new pod may sit in `ContainerCreating` with a Multi-Attach event until the old pod has terminated; on Ceph RBD that clears by itself. Do not treat that event as a failure within a few minutes.
 5. Read after landing: PVC `Bound` with the original creation time, pod `Running`, VolSync last sync fresh.
 
 Kind 3, network rule on the old label (4 apps: dispatcharr, jellyfin, immich, authelia; headscale is in kind 4):
