@@ -184,7 +184,11 @@ data:
           # Limits (Argus 2026-12-21): a flow line can be 5 min late, so the attempt window is 30m against 15m for flows.
           # "unless" is per window, not per flow: one honest attempt line hides another p3 flow in the same window.
           # The guard lives as long as hubble-baseline; vector(0) makes the blind alert fire when that app is gone.
-          # Severity starts at warning; critical only after the synthetic proof (see the card).
+          # Severity (tsk-2026-12-21-904, team decision 2026-12-21): the flow rule is critical. It means a child's chat
+          # may have left for the cloud outside the router (inc-2026-12-15-039), and a threat or extortion of a child
+          # must never travel there: urgent under AGR-141. Critical routes to ntfy priority 4 by day and priority 1
+          # (no sound, no vibration) from 23:00 to 07:00 (AGR-074, alertmanager-secret.yaml). The blind rule stays at
+          # warning: it is a monitoring gap, one card, not an emergency. Synthetic proof: hack/ops/p3-cloud-guard-synthetic-test.sh, 7 of 7.
           - alert: FamilyP3CloudFlowWithoutAttemptLine
             expr: |
               sum(
@@ -204,7 +208,7 @@ data:
               ) > 0
             for: 0s
             labels:
-              severity: warning
+              severity: critical
               component: family-cloud
               cause: app
               cause_scope: family-ai
