@@ -31,4 +31,3 @@ resources:
   - ./teamtest/install.yaml   # chg-2026-11-28-112 team test access (lands suspended)
   - ./studio-probe/install.yaml   # wq-184 Studio inference probe 1/min
   - ./speed-probe/install.yaml   # tsk-2026-11-17-107 daily speed probe (chat + upload read)
-  - ./nas-gezin-sync/install.yaml   # tsk-2026-09-26-005 test profile only, CronJob suspended

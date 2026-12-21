@@ -1,6 +1,6 @@
 # nas-gezin-sync (test profile), canary notes
 
-State 2026-12-21: canary step 1 running, wired into `../kustomization.yaml`, CronJob suspended. Design: option B of
+State 2026-12-21: built, suspended, NOT wired into `../kustomization.yaml`; canary step 1 done, result on the card. Design: option B of
 the 2026-12-20 NAS family folders design (tsk-2026-09-26-005).
 
 The canary has two steps, so that the first one never touches a real share.
