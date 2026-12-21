@@ -75,7 +75,7 @@ spec:
                   - downwardAPI: {items: [{path: namespace, fieldRef: {fieldPath: metadata.namespace}}]}
           initContainers:
             - name: fetch
-              image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+              image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
               command: ["/bin/bash", "/scripts/fetch.sh"]
               env:
                 - {name: HOME, value: /tmp}
@@ -94,7 +94,7 @@ spec:
                 requests: {cpu: 50m, memory: 64Mi}
                 limits: {memory: 256Mi}
             - name: stop
-              image: docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               command: ["/bin/bash", "/scripts/stop.sh"]
               env:
                 - {name: HOME, value: /tmp}
@@ -124,7 +124,7 @@ spec:
                 limits: {memory: 512Mi}
           containers:
             - name: start
-              image: docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               command: ["/bin/bash", "/scripts/start.sh"]
               env:
                 - {name: HOME, value: /tmp}
