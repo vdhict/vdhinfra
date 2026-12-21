@@ -6,6 +6,8 @@ section 6.1 and a Cilium or Kubernetes minor before production. Card tsk-2026-12
 - Runs without root on a Linux x86_64 host with KVM: vdhwslin01 (`pka-run --op vdhwslin01 --keep-on`), about 20 GB memory.
 - Separate from production: own network namespace, own certificates, own kubeconfig and talosconfig in `$LAB`
   (default `~/work/etcd-rehearsal`). It never reads `~/.talos` or `~/.kube` and uses no production secret or snapshot.
+- The network is not a wall: `pasta` lets the VMs reach the LAN. What keeps production safe is that the lab only has its
+  own keys, and that every changing command uses the config files in `$LAB`.
 - Same as production: Talos version and installer schematic, Kubernetes version, Cilium datapath settings with IPsec, no
   kube-proxy, KubePrism, a VIP, secretbox encryption of Secrets.
 - Not the same: no Flux, Ceph, CNPG or Home Assistant, small etcd database, no kexec (see `patch-all.yaml`).

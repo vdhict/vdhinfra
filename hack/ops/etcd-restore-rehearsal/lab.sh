@@ -105,7 +105,7 @@ down() {
   local n
   for n in "${NODES[@]}"; do [ -s "$LAB/$n.pid" ] && kill "$(cat "$LAB/$n.pid")" 2>/dev/null; rm -f "$LAB/$n.pid"; done
   if ns_pid >/dev/null; then kill "$(ns_pid)"; fi
-  if [ "${1:-}" = --wipe ]; then rm -rf "$LAB/disk" "$LAB/cfg" "$LAB"/{secrets.yaml,talosconfig,kubeconfig} "$LAB"/*.db; fi
+  if [ "${1:-}" = --wipe ]; then rm -rf "$LAB/disk" "$LAB/cfg" "$LAB/bump" "$LAB"/{secrets.yaml,talosconfig,kubeconfig} "$LAB"/*.db; fi
   return 0
 }
 

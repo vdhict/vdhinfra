@@ -33,7 +33,7 @@ Exit codes: 0 green, 2 usage, 3 pre-check red (nothing changed), 4 rolled back, 
 6 snapshot red (nothing changed).
 
 Run it from the Mini, in a checkout of `origin/main` (the wrapper refuses a real run when the talos directory or
-the script differ from main), after `eval "$(mise env -s bash)"` (talosctl 1.14.4, etcdutl 3.6.14 from
+the script differ from main), after `eval "$(mise env -s bash)"` (talosctl 1.14.4, etcdutl 3.7.4 from
 `github:etcd-io/etcd`, talhelper, kubectl). Talos access: `~/.talos/config` (the `kubernetes/main/talosconfig`
 path in `.justfile` does not exist; talosctl falls back to `~/.talos/config`). The wrapper always passes
 `-e` with all control-plane IPs, minus the node being upgraded, so the API stays reachable while
@@ -163,29 +163,53 @@ HA `GET /api/` returns 200 (token from `config/hasskey`, passed to curl on stdin
 
 This is manual because it resets etcd and throws away every cluster write since the snapshot. Rehearsed on 2026-12-21 on a
 test cluster (3 CPs, 2 workers, Talos 1.14.8, Cilium with IPsec; `hack/ops/etcd-restore-rehearsal/`): from 1.36.8 back to
-1.35.12, twice. Running pods kept serving; the API was away for about 2 minutes with a 10 MB database (production is about
-270 MB, so expect longer). Round 1 used the plain snapshot and new pods hung; round 2 used step 3 and new pods started at once.
+1.35.12, twice. Running pods kept serving; the API was away for about 2 minutes with a 10 MB database (production: 238 MB
+before the defrag of 2026-12-21, 139 MB after, so expect longer). Round 1 used the plain snapshot and new pods hung; round 2 used step 3 and new pods started at once.
 
-0. Loopback rule on every node (tsk-2026-12-21-505): `ip route get 127.0.0.1 mark 0xb00` in each Cilium pod says `dev lo`.
-   Without it no Cilium agent comes back after a restart.
-1. Stop all writers you can: `flux suspend` the root Kustomization.
-2. For F4: revert the talenv commit and render, then `talosctl apply-config --mode=no-reboot` on the three CPs, so they get
-   the old control-plane images.
-3. Decrypt the snapshot (§6.2) and raise its revision:
+Steps marked (not rehearsed) come from the review of 2026-12-21; the test cluster had no Flux, CNPG, Rook or HA.
+
+0. Loopback rule on every node (tsk-2026-12-21-505): `talosctl -n <node IP> -e <node IP> get routingrulestatus` lists
+   `127.0.0.0/8`. This works without the Kubernetes API. Without the rule no new Cilium pod starts.
+1. (not rehearsed) Stop the writers. `flux suspend` of the root is not enough: the other Kustomizations and all HelmReleases
+   keep reconciling, and the restore brings back the state from before the suspend. So:
+   - first revert the cause in git (for F4 the talenv commit) and check that the `deploy` branch has the revert, so that a
+     Flux that does wake up applies the right thing;
+   - then scale to 0, in this order: `flux-system/flux-operator`, `source-controller`, `kustomize-controller`,
+     `helm-controller`; `database/cloudnative-pg`; `rook-ceph/rook-ceph-operator`. Databases and Ceph keep running.
+   If the API is already gone, do only the git part here; step 6 does the scaling.
+2. For F4: render the old config, then `talosctl apply-config --mode=no-reboot` on the three CPs, so they get the old
+   control-plane images.
+3. Decrypt the snapshot (§6.2) in one ssh session on the Mini and stay in it: `$D` exists only there. Raise the revision:
    `etcdutl snapshot restore "$D/etcd.db" --data-dir "$D/bump" --bump-revision 1000000000 --mark-compacted`; the file to use is
    `$D/bump/member/snap/db`. **Why:** a plain restore puts the revision back, while kubelets and controllers wait for a newer
-   one. The cluster then says Ready, but new pods stay Pending. Use an etcdutl of the same minor as the etcd in Talos.
-4. On all three CPs at once: `talosctl -n <CP> -e <CP> reset --graceful=false --reboot
-   --system-labels-to-wipe=EPHEMERAL --wait=false`. This wipes etcd data on that CP. Only do it with the snapshot from §4
-   verified and the owner informed. Wait until `talosctl service etcd` says `Preparing` on all three.
+   one. The cluster then says Ready, but new pods stay Pending. `etcdutl version` must be the same minor as etcd in Talos (3.7).
+4. Keep the present state first; the reset cannot be undone:
+   `talosctl -n 172.16.2.84 -e 172.16.2.84 etcd snapshot "$D/before-reset.db"`. If etcd no longer answers:
+   `talosctl -n <CP> -e <CP> cp /var/lib/etcd/member/snap/db "$D/before-reset"`. Check it with `etcdutl snapshot status`.
+   No copy: stop and decide with the owner.
+   Then, with the snapshot of step 3 verified and the owner informed, on 172.16.2.84, .85 and .86 at once:
+   `talosctl -n <CP> -e <CP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL --wait=false`.
+   This wipes all of `/var` on that node, not only etcd. Measured 2026-12-21: the CPs hold no Rook mon, OSD or local PV; check
+   again before you do it. Wait until `talosctl -n <CP> -e <CP> service etcd` says `Preparing` on all three.
 5. `talosctl -n <one CP> -e <that CP> bootstrap --recover-from="$D/bump/member/snap/db" --recover-skip-hash-check`; the other
    CPs join by themselves. The hash check must be skipped because step 3 changed the file.
-6. For F4: apply the old config to each worker (`apply-config --mode=no-reboot`). **Not** `upgrade-k8s --to <old>`: Talos
+6. (not rehearsed) As soon as `kubectl get --raw /readyz` answers: scale the six controllers of step 1 to 0 again. The
+   restore brought their old replica counts back, so they may run for a few seconds; the git revert covers that gap.
+7. For F4: apply the old config to each worker (`apply-config --mode=no-reboot`). **Not** `upgrade-k8s --to <old>`: Talos
    refuses it ("unsupported upgrade path 1.36->1.35"). Node objects show the old version from the snapshot at first, so
    read the real one with `talosctl get kubeletspec`.
-7. Prove it with new work, not with `Ready`: a new Deployment with a Service on every worker must start and answer. Then check
-   all §5.2 lines on the old version. `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`.
-8. `flux resume`; run `track-f-step.sh --dry-run` for the step to get a full gate read.
+8. Prove it with new work, not with `Ready`: a new Deployment with a Service on every worker must start and answer.
+9. (not rehearsed) Compare what etcd remembers with what really runs, before any operator comes back:
+   - **CNPG:** per cluster `.status.currentPrimary` against the pod where `select pg_is_in_recovery()` is `f`. Different (a
+     switchover after the snapshot): do not start the operator; correct the status first.
+   - **Rook:** `rook-ceph-mon-endpoints` against `ceph mon dump`, and `ceph status`.
+   - **Volumes:** a PVC made after the snapshot is gone from the API while its image still exists; a PVC deleted after the
+     snapshot is back without data. List both; delete nothing.
+10. Scale back up: Rook, then CNPG (each healthy before the next), then the Flux controllers, `flux-operator` last. Check all
+    §5.2 lines on the old version, then run `track-f-step.sh --dry-run` for the step to get a full gate read.
+11. `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`: it holds plaintext cluster secrets. The retention script deletes it.
+
+**Open before F4:** one real decryption with the owner's key (§6.2). Until then nobody has proved that the `.age` files open.
 
 ### 6.2 Decrypting a snapshot (the private key never touches the Mini's disk)
 
