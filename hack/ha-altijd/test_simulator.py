@@ -372,6 +372,22 @@ class NasGone(unittest.TestCase):
         self.assertEqual(w.nobody_s - before, 0)
         self.assertEqual(w.overlap + w.promise_overlap, [])
 
+    def test_watcher_cannot_read_while_nas_up_and_another_main_takes_the_lock(self):
+        """Argus 21-12 (2): main A lived on a promise, has its lease again, then main B takes the lock
+        while the watcher cannot read the record (router and NAS up). A must stop at once and not ask:
+        0 s with two HAs, and the watcher's last record is still A's."""
+        from lease import MAIN, Record
+        w = World().run(300).set(cut_main_nas=True).run(100)
+        self.assertTrue(w.active)
+        self.assertIsNotNone(w.guard._promised)
+        w.set(cut_main_nas=False).run(200)
+        w.slim_store.reachable = lambda: False   # the watcher cannot read, the network and the NAS are fine
+        w.record = Record(MAIN + "/pod2", w.record.fence + 1, 0, 90)   # B holds the lock
+        w.run(10)
+        self.assertFalse(w.active, "A stops at its first look")
+        w.run(300)
+        self.assertEqual(w.overlap + w.promise_overlap + w.wake_overlap, [])
+
     def test_nas_and_path_gone_nobody_runs_and_main_returns_with_either(self):
         for back in ({"nas": True}, {"cut_mini_cluster": False}):
             w = World().run(300).set(nas=False, cut_mini_cluster=True).run(120)

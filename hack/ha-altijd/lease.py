@@ -93,6 +93,7 @@ class Lease:
     _seen: Optional[Record] = None
     _seen_at: float = 0.0
     _active_at: Optional[float] = None   # takeover from another main: not active before this
+    _lost: bool = False        # renew saw another owner and dropped: main must stop at once, no questions
     _stopped: bool = False     # release() ran: the record may still be ours, but main may run elsewhere
     nas_down: bool = False     # the last call met a StoreError (no answer), not a refusal
 
@@ -138,7 +139,7 @@ class Lease:
         except StoreError:
             self.nas_down = True
             return False
-        self.fence, self._renewed, self._stopped = new.fence, now, False
+        self.fence, self._renewed, self._stopped, self._lost = new.fence, now, False, False
         if waits:   # every main activation except an own record: a main on a promise leaves no trace
             self._active_at = now + self.rules.takeover_wait_s()
         elif not own:
@@ -164,6 +165,7 @@ class Lease:
         return True
 
     def drop(self) -> None:
+        self._lost = True
         self.fence = self._renewed = self._active_at = None
 
     def release(self, now: float, store: Store) -> bool:
@@ -203,14 +205,19 @@ class MainGuard:
     def start(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
         if not self.lease.acquire(now, store) and self.lease.nas_down and ask():
             self._promised = now
-            self.lease._stopped = False   # running again by this instance's own start: its record is continuous
+            self.lease._stopped = self.lease._lost = False   # running again by this instance's own start: its record is continuous
         return self.may_run(now)
 
     def keep(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
         """Every tick while main runs. False: stop main now."""
+        if self.lease.valid(now):
+            self._promised = None   # a valid lease ends the promise: it must not outlive a lost lock
         if not self.may_run(now):
             return False
         ok = self.lease.renew(now, store) if self.lease.valid(now) else self.lease.acquire(now, store)
+        if self.lease._lost:   # another main took the lock: stop at once, never ask the watcher
+            self._promised = None
+            return False
         # on a promise the watcher is asked again at every tick the lease is not valid, also with the NAS
         # back: acquire may still be waiting out a takeover wait, and the promise ends after 45 s. The
         # watcher reads the record itself and refuses when another main renewed it.
@@ -225,4 +232,5 @@ class MainGuard:
     def stopped(self, now: float, store: Store) -> None:
         """Main is measured off."""
         self._promised = None
+        self.lease._lost = False
         self.lease.release(now, store)

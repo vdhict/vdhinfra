@@ -193,6 +193,21 @@ class MainGuardTest(unittest.TestCase):
         self.assertFalse(a.keep(10, s, lambda: asked.append(1) or True))
         self.assertEqual(asked, [], "the NAS answered: no promise route")
 
+    def test_a_valid_lease_ends_the_promise_and_a_taken_lock_stops_without_asking(self):
+        s, g = Mem(Record(MAIN, 1, 0, 90)), MainGuard(lease=Lease(MAIN, fence=1))
+        s.up = False
+        self.assertTrue(g.start(0, s, YES))
+        s.up = True
+        self.assertTrue(g.keep(10, s, YES))
+        self.assertTrue(g.keep(15, s, YES))
+        self.assertTrue(g.lease.valid(15))
+        self.assertIsNone(g._promised, "a valid lease ends the promise")
+        s.rec = Record(MAIN + "/b", 9, 0, 90)
+        asked = []
+        self.assertFalse(g.keep(20, s, lambda: asked.append(1) or True))
+        self.assertEqual(asked, [])
+        self.assertFalse(g.may_run(21))
+
     def test_stopped_releases(self):
         s, g = Mem(), MainGuard()
         g.start(0, s, NO)

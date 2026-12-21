@@ -160,6 +160,7 @@ class Watcher:
     # The watcher's own view of the lock: last record read, when it first saw that version,
     # and whether the last read worked. Same rule as Lease.observe: the clock runs from the change.
     _rec_ok: bool = False
+    _nas: P = P.UNKNOWN
     _rec: Optional[Record] = None
     _rec_at: Optional[float] = None   # None: the record was never read
     # Blind: the last tick could not see its own network (router not UP), so it read nothing. The record
@@ -197,9 +198,10 @@ class Watcher:
         """
         if self.answer_main_start() is not Answer.GO:
             return False
-        if self._leased is not P.DOWN and self._promised_to != instance:
-            return False   # the NAS answers: only an instance that already runs on my promise may renew it
-            # (its lock may still be in a takeover wait); the record check below refuses another main
+        if self._leased is not P.DOWN:
+            return False   # slim holds a valid lease, or unknown: no promise
+        if self._promised_to == instance and self._nas is P.UP and not self._rec_ok:
+            return False   # the NAS answers but the record was not read this tick: a renewal needs a fresh read
         if self._other_main_renewed(now, instance):
             return False   # another main instance holds the lock and renews it: no promise
         if self._promised_to not in (None, instance) and (
@@ -227,6 +229,7 @@ class Watcher:
              give_back: bool = False) -> List[Tuple[Action, str]]:
         """takeover / give_back: the team asks for it. Skips timers, never the proof."""
         self._slim, self._leased = p.slim, p.lease
+        self._nas = p.nas
         self._rec_ok = p.lease_rec_read is P.UP
         if self._rec_ok:
             self._reads += 1

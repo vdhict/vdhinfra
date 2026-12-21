@@ -81,6 +81,7 @@ silence; see the numbers below.
 | the same plus an own record after a stop is no continuous record (seed 1000348 closed) | 0 of 6000 two active; 11 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
 | the same plus a new process with the same name is not continuous, no promise right after a blind watcher (8d22bc7b, 6b5e7064) | 0 of 6000 two active; 2 of 6000 in `promise_overlap`; every fault 0 outside, 516 of 20000 inside the wake window |
 | the same plus main on a promise keeps asking the watcher while its lease is not valid, also with the NAS back (tsk-2026-12-21-122, 21-12) | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (1002540, 1003590, 1005558); every fault 0 of 20000 outside, 508 inside the wake window; new test: a new main process during a NAS outage has 0 s of nobody (was 310 s) |
+| the same after Argus 21-12: the promise needs slim not holding a lease (as before V3) and a fresh record read while the NAS answers; a valid lease ends main's promise and a taken lock stops main without asking | 0 of 6000 two active; 3 of 6000 in `promise_overlap` (the same three seeds); every fault 0 of 20000 outside, 508 inside the wake window (all unchanged); new tests: watcher cannot read with the NAS up and another main takes the lock gives 0 s of two HAs (was: A kept running), 95 tests |
 | with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |

@@ -162,6 +162,7 @@ class LeaseRules(unittest.TestCase):
         w.tick(0, NIGHT, DEAD)
         self.assertTrue(w.promise_to_main(10, "main/a"))
         self.assertFalse(w.promise_to_main(20, "main/b"), "B1: not to a second instance")
+        w.tick(20, NIGHT, replace(DEAD, lease_rec_read=P.UP))   # the NAS answers: a renewal needs a fresh read
         self.assertTrue(w.promise_to_main(20, "main/a"))
         self.assertTrue(w.promise_to_main(20 + w.rules.lease.wait_s(), "main/b"), "after it ran out")
         r = Watcher.restore(w.snapshot())
@@ -185,7 +186,22 @@ class LeaseRules(unittest.TestCase):
         self.assertFalse(w.promise_to_main(311, "main/b"))
         w.tick(320, NIGHT, replace(OK, lease_rec_read=P.UNKNOWN))
         self.assertFalse(w.promise_to_main(321, "main/b"), "cannot read now: the last read still counts")
+        w.tick(310 + w.rules.lease.wait_s(), NIGHT, rec(4, "main/a"))
         self.assertTrue(w.promise_to_main(310 + w.rules.lease.wait_s(), "main/b"), "no change for wait_s")
+
+    def test_renewal_needs_a_fresh_read_while_the_nas_answers(self):
+        """Argus 21-12 (1): a renewal with the NAS up but no record read this tick is refused;
+        slim holding a valid lease, or unknown, gives no promise either."""
+        w = Watcher()
+        w.tick(0, NIGHT, DEAD)
+        self.assertTrue(w.promise_to_main(10, "main/a"))
+        w.tick(20, NIGHT, replace(DEAD, lease_rec_read=P.UNKNOWN))
+        self.assertFalse(w.promise_to_main(20, "main/a"), "NAS up, record not read")
+        w.tick(30, NIGHT, replace(DEAD, nas=P.DOWN, lease_rec_read=P.UNKNOWN))
+        self.assertTrue(w.promise_to_main(30, "main/a"), "NAS gone: AGR-142, the promise goes on")
+        for lease in (P.UP, P.UNKNOWN):
+            w.tick(40, NIGHT, replace(DEAD, nas=P.DOWN, lease=lease))
+            self.assertFalse(w.promise_to_main(40, "main/a"), lease)
 
     def test_no_promise_right_after_the_watcher_was_blind(self):
         """tsk-2026-12-21-122, seed 1000880: after a blind spell the remembered record is old."""
