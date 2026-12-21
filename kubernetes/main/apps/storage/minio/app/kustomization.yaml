@@ -6,6 +6,7 @@ resources:
   - pvc.yaml
   - externalsecret.yaml
   - helmrelease.yaml
+  - image-hold.yaml
   - loadbalancer.yaml
   - keystore.yaml
   - minio-iam-keys-volsync-canary.sops.yaml

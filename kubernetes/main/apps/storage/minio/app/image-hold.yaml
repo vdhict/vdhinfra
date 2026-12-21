@@ -1,0 +1,49 @@
+---
+# Keeps the MinIO image in the containerd cache of every worker (tsk-2026-12-19-132). No registry serves this image
+# anymore and kubelet image GC (50/35 percent, tsk-2026-12-20-903) removes unused images. An image with a running
+# container is never collected. The image ref must stay equal to the one in helmrelease.yaml; remove this file
+# together with MinIO (tsk-2026-12-20-121). Runbook: docs/runbooks/minio-image-restore.md.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: minio-image-hold
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minio-image-hold
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio-image-hold
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: hold
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/bin/sleep", "infinity"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 1m, memory: 8Mi}
+            limits: {memory: 32Mi}
