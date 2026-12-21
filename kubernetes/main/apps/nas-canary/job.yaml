@@ -1,0 +1,56 @@
+---
+# Writes 50 MB to the trial share fp-canary over NFS and reads it back by checksum.
+# Server 172.16.2.246, export /volume1/fp-canary (created by hack/ops/nas-family-photos-plan.py --share fp-canary).
+# The test file is left in place on purpose: the script's rollback proof needs data present (runbook step 2a).
+# Read: kubectl -n nas-canary logs job/nas-trial-write
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nas-trial-write
+  namespace: nas-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nas-trial-write
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: trial
+          nfs:
+            server: 172.16.2.246
+            path: /volume1/fp-canary
+      containers:
+        - name: write
+          image: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              f=/trial/trial-50mb.bin
+              dd if=/dev/urandom of="$f" bs=1M count=50 2>&1
+              sync
+              a=$(sha256sum "$f" | cut -d' ' -f1)
+              size=$(wc -c < "$f")
+              b=$(sha256sum "$f" | cut -d' ' -f1)
+              echo "NAS-TRIAL size=$size sum-after-write=$a sum-readback=$b"
+              [ "$size" = 52428800 ] && [ "$a" = "$b" ] && echo "NAS-TRIAL RESULT=OK" || { echo "NAS-TRIAL RESULT=FAIL"; exit 1; }
+          volumeMounts:
+            - {name: trial, mountPath: /trial}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

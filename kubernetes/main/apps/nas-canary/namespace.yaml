@@ -1,0 +1,11 @@
+---
+# Throwaway namespace for the NAS trial share (tsk-2026-09-26-005).
+# Rollback = delete the apps/nas-canary directory from git; cluster-apps prunes it.
+# No family data, no secrets, no service account token.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nas-canary
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
