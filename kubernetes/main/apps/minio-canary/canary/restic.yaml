@@ -21,6 +21,8 @@ kind: ConfigMap
 metadata:
   name: restic-canary-scripts
   namespace: minio-canary
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled # shell ${..} in the scripts broke cluster-apps
 data:
   seed.sh: |
     #!/bin/sh
