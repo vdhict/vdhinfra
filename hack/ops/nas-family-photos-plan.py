@@ -72,7 +72,10 @@ def nfs_rules():
              "root_squash": "all_admin", "security_flavor": NFS_FLAVOR} for ip in NODES]
 
 
-SCHEDULE = {"date_type": 0, "hour": 4, "min": 55, "repeat": 0, "week_name": "0,1,2,3,4,5,6"}
+# Shape proven on fp-canary 2026-12-21: a new share has task_id -1 and DSM wants the full schedule object
+# (a short one, without task_id and date, gave code 403).
+SCHEDULE = {"date": time.strftime("%Y/%m/%d"), "date_type": 0, "hour": 4, "last_work_hour": 4, "min": 55,
+            "monthly_week": [], "repeat": 0, "repeat_hour": 0, "repeat_min": 0, "week_name": "0,1,2,3,4,5,6"}
 
 
 def steps(share):
@@ -85,9 +88,11 @@ def steps(share):
         ("nfs-rule", "SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save",
          [f"share_name={share}", "rule=" + j(nfs_rules())]),
         ("snapshot-schedule", "SYNO.Core.Share.Snapshot", "1", "set_schedule",
-         [f"name={share}", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
+         [f"name={share}", "task_id=-1", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
+        # the short form (4 adv fields) gave code 1001; DSM wants all adv fields, as get returns them
         ("retention", "SYNO.DisasterRecovery.Retention", "1", "set",
-         [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advDaily=14", "advWeekly=8"]),
+         [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advHourly=0", "advMinimum=0",
+          "advDaily=14", "advWeekly=8", "advMonthly=0", "advYearly=0", "advRetainDay=1"]),
         ("manual-snapshot", "SYNO.Core.Share.Snapshot", "1", "create",
          [f"name={share}", "snapinfo=" + j({"desc": SNAP_DESC, "lock": False})]),
     ]

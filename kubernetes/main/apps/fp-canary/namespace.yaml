@@ -1,0 +1,11 @@
+---
+# Throwaway namespace for the NFS proof of the NAS share fp-canary (tsk-2026-09-15-017, tsk-2026-09-26-005).
+# Baseline, not restricted: the restricted profile forbids an inline NFS volume. No secrets, no service account
+# token, no ingress. Rollback = delete the apps/fp-canary directory from git; cluster-apps prunes it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fp-canary
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
