@@ -360,6 +360,15 @@ class TestDrainSpool(Base):
     def files(self, prefix):
         return sorted(n for n in os.listdir(self.sf.parent) if n.startswith(prefix))
 
+    def test_empty_spool_without_worktree_is_silent(self):
+        p = self.opslog("drain-spool", env={"OPSLOG_WT": str(self.t / "no-worktree"), "OPSLOG_SPOOL": str(self.spool)})
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+    def test_empty_spool_never_fetched_origin_is_silent(self):
+        sh("git", "update-ref", "-d", "refs/remotes/origin/main", cwd=self.C)
+        p = self.drain()
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
     def test_happy_dedupe_bot_and_move(self):
         on_main = line("chg-2026-12-01-001")                                   # already on main: skipped
         a = line("chg-2026-12-01-001", "executed", step="waker", jobs=1)

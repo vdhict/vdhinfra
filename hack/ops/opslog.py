@@ -472,8 +472,11 @@ def flush():
 
 def _push_queue():
     """Empty spool: push log commits made offline. Without any, stay silent and off the network."""
+    if not os.path.exists(os.path.join(WT, ".git")) and not os.path.exists(os.path.join(DATA, ".git")):
+        return 0                                   # no checkout at all: nothing can be queued
     check_setup()
-    if not git("rev-list", "-n", "1", "refs/remotes/origin/main..HEAD", "--", *LOGS).stdout.strip():
+    q = git("rev-list", "-n", "1", "refs/remotes/origin/main..HEAD", "--", *LOGS, check=False)
+    if q.returncode or not q.stdout.strip():       # no origin/main yet (never fetched) or nothing ahead of it
         return 0
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():
         stop(2, f"uncommitted ops log lines in {DATA}; queue kept")
