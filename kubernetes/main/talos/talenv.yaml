@@ -1,4 +1,6 @@
 # renovate: datasource=docker depName=ghcr.io/siderolabs/installer
-talosVersion: v1.13.14
+talosVersion: v1.14.8
+# Config contract for talhelper: stays at the last Talos where our v1alpha1 patches render (1.14 renders Kube*Config documents and rejects them, tsk-2026-12-21-502). Bump only with a patch migration.
+talosContractVersion: v1.13.14
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
 kubernetesVersion: v1.35.12

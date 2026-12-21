@@ -2,7 +2,7 @@
 ---
 clusterName: vdhinfra
 
-talosVersion: "${talosVersion}"
+talosVersion: "${talosContractVersion}"
 kubernetesVersion: "${kubernetesVersion}"
 
 endpoint: https://172.16.2.240:6443
@@ -144,6 +144,7 @@ nodes:
 # Global patches (applied to all nodes)
 patches:
   - "@./patches/global/machine-features.yaml"
+  - "@./patches/global/machine-install.yaml"
   - "@./patches/global/machine-files.yaml"
   - "@./patches/global/machine-kubelet.yaml"
   - "@./patches/global/machine-network.yaml"
