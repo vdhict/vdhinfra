@@ -1,5 +1,10 @@
-machine:
-  network:
-    disableSearchDomain: true
-    nameservers:
-      - 172.16.2.1
+apiVersion: v1alpha1
+kind: ResolverConfig
+nameservers:
+  - address: 172.16.2.1
+searchDomains:
+  disableDefault: true
+hostDNS:
+  enabled: true
+  forwardKubeDNSToHost: false
+  resolveMemberNames: true

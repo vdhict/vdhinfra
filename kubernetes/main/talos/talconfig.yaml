@@ -2,7 +2,7 @@
 ---
 clusterName: vdhinfra
 
-talosVersion: "${talosContractVersion}"
+talosVersion: "${talosVersion}"
 kubernetesVersion: "${kubernetesVersion}"
 
 endpoint: https://172.16.2.240:6443

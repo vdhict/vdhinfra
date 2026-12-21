@@ -1,13 +1,10 @@
+# secretboxEncryptionSecret stays v1alpha1 (comes from talenv.sops.yaml, copy of talsecret): the 1.14 document names the key
+# key1 where the live data is stored under key2 and has no identity fallback.
+# Talos 1.14 multi-document form (tsk-2026-12-21-503). Still v1alpha1: etcd (no document), coreDNS and
+# allowSchedulingOnControlPlanes (talhelper 3.1.17 embeds machinery 1.14.0-alpha.2 without KubeCoreDNSConfig/KubeNodeConfig).
 cluster:
+  secretboxEncryptionSecret: ${secretboxEncryptionSecret}
   allowSchedulingOnControlPlanes: false
-  apiServer:
-    admissionControl:
-      $$patch: delete
-    extraArgs:
-      enable-aggregator-routing: true
-  controllerManager:
-    extraArgs:
-      bind-address: 0.0.0.0
   coreDNS:
     disabled: true
   etcd:
@@ -15,8 +12,31 @@ cluster:
       listen-metrics-urls: http://0.0.0.0:2381
     advertisedSubnets:
       - 172.16.2.0/23
-  proxy:
-    disabled: true
-  scheduler:
-    extraArgs:
-      bind-address: 0.0.0.0
+---
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+extraArgs:
+  enable-aggregator-routing: "true"
+---
+apiVersion: v1alpha1
+kind: KubeControllerManagerConfig
+extraArgs:
+  bind-address: 0.0.0.0
+---
+apiVersion: v1alpha1
+kind: KubeSchedulerConfig
+extraArgs:
+  bind-address: 0.0.0.0
+---
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+enabled: false
+---
+apiVersion: v1alpha1
+kind: KubeAdmissionControlConfig
+name: PodSecurity
+$$patch: delete
+---
+apiVersion: v1alpha1
+kind: KubeEtcdEncryptionConfig
+$$patch: delete
