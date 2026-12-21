@@ -1,0 +1,25 @@
+# promtool unit test for EsphomePqcProxyDown (blackbox-exporter PrometheusRule, group blackbox-exporter.health).
+#   cd hack/promtool-tests && promtool test rules esphome-pqc-proxy.test.yaml   (rules extracted by hack/ci/promtool-tests.sh)
+rule_files:
+  - esphome-pqc-proxy.rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # ESPHome moved at minute 5: the hop answers 502 from then on. Alert after for: 3m, and only the pqc-hop alert
+  # (the generic BlackboxProbeFailure must stay silent for it, no double card).
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{target_role="pqc-hop", target_friendly="esphome-pqc-proxy", instance="http://esphome-pqc-proxy.home-automation.svc.cluster.local:8080/"}'
+        values: '1x4 0x20'
+    alert_rule_test:
+      - {alertname: EsphomePqcProxyDown, eval_time: 6m, exp_alerts: []}
+      - {alertname: EsphomePqcProxyDown, eval_time: 9m, exp_alerts: [{exp_labels: {severity: warning, component: esphome-pqc-proxy, target_role: pqc-hop, target_friendly: esphome-pqc-proxy, instance: "http://esphome-pqc-proxy.home-automation.svc.cluster.local:8080/"}}]}
+      - {alertname: BlackboxProbeFailure, eval_time: 15m, exp_alerts: []}
+  # Restart fixes it: probe back to 1, alert gone.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{target_role="pqc-hop", target_friendly="esphome-pqc-proxy", instance="x"}'
+        values: '0x10 1x10'
+    alert_rule_test:
+      - {alertname: EsphomePqcProxyDown, eval_time: 9m, exp_alerts: [{exp_labels: {severity: warning, component: esphome-pqc-proxy, target_role: pqc-hop, target_friendly: esphome-pqc-proxy, instance: x}}]}
+      - {alertname: EsphomePqcProxyDown, eval_time: 15m, exp_alerts: []}
