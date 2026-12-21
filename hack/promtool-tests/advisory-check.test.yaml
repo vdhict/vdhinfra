@@ -47,7 +47,7 @@ tests:
       - eval_time: 6m
         alertname: AdvisoryCheckRunFailed
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, job_name: advisory-check-1}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-1}
 
   - name: T3 stalled
     interval: 1m
@@ -62,7 +62,7 @@ tests:
       - eval_time: 2177m
         alertname: AdvisoryCheckStalled
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, cronjob: advisory-check}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
       - {eval_time: 2177m, alertname: AdvisoryCheckNeverSucceeded, exp_alerts: []}
 
   - name: T4 never succeeded
@@ -75,7 +75,7 @@ tests:
       - eval_time: 2177m
         alertname: AdvisoryCheckNeverSucceeded
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, cronjob: advisory-check}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
       - {eval_time: 2177m, alertname: AdvisoryCheckStalled, exp_alerts: []}
 
   - name: T5 missing
@@ -88,7 +88,7 @@ tests:
       - eval_time: 61m
         alertname: AdvisoryCheckMissing
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, cronjob: advisory-check}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
 
   - name: T6 suspended
     interval: 1m
@@ -100,7 +100,7 @@ tests:
       - eval_time: 61m
         alertname: AdvisoryCheckSuspended
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, cronjob: advisory-check}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, cronjob: advisory-check}
 
   - name: T7 failure clears on the next success
     interval: 1m
@@ -119,9 +119,9 @@ tests:
       - eval_time: 10m
         alertname: AdvisoryCheckRunFailed
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, job_name: advisory-check-1}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-1}
       - {eval_time: 30m, alertname: AdvisoryCheckRunFailed, exp_alerts: []}
       - eval_time: 50m
         alertname: AdvisoryCheckRunFailed
         exp_alerts:
-          - exp_labels: {severity: warning, team: pka, namespace: pp-advisory, job_name: advisory-check-3}
+          - exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: pp-advisory, job_name: advisory-check-3}
