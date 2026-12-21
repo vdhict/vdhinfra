@@ -7,4 +7,5 @@ resources:
   - ./secrets.yaml
   - ./snmp-synology-secret.yaml
   - ./snmp-exporter-helmrelease.yaml
+  - ./airmax-backup-ssh.sops.yaml
   - ./cronjob.yaml
