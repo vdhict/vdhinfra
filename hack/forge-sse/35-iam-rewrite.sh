@@ -10,11 +10,15 @@
 # only Sander's hand can write: separate step, README section 'Open items'.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/lib.sh"; refuse_frozen
-REPO=$(cd "$HERE/../.." && pwd); EV=${1:?write-once evidence file prefix, e.g. ops/evidence/chg-.../35-iam}
+REPO=$(cd "$HERE/../.." && pwd); IAM_RUN=${IAM_RUN:-$REPO/hack/minio-iam/run.sh}; EV=${1:?write-once evidence file prefix, e.g. ops/evidence/chg-.../35-iam}
+# The encrypted chain must exist before the identities are rewritten (Argus finding 8): the proof below reads it, and the
+# order is 25 restart, commit 3, 40-chain, then this. A missing or unfinished first encrypted backup is a refusal.
+ph=$(k -n devtools get backup.postgresql.cnpg.io forge-pg-enc1-first -o jsonpath='{.status.phase}' 2>/dev/null)
+[ "$ph" = completed ] || { say "refuse: the encrypted chain does not exist yet (Backup forge-pg-enc1-first phase='$ph'); run 40-chain.sh first"; exit 2; }
 for s in forge family-ai; do
   [ -e "$EV-$s.txt" ] && { say "refuse: $EV-$s.txt exists (write-once)"; exit 2; }
-  ( cd "$REPO" && IAM_SET=$s hack/minio-iam/run.sh apply "$EV-$s.txt" ) && pass "IAM set $s re-applied" || { fail "IAM set $s"; exit 1; }
+  ( cd "$REPO" && IAM_SET=$s "$IAM_RUN" apply "$EV-$s.txt" ) && pass "IAM set $s re-applied" || { fail "IAM set $s"; exit 1; }
 done
-python3 -I "$HERE/atrest.py" --prefix forge-backups/forge-pg/forge-pg-enc1 --max 5 --iam
+python3 -I "$HERE/atrest.py" --prefix forge-backups/forge-pg/forge-pg-enc1 --max 5 --iam && pass "at-rest proof of the enc1 chain and IAM" || fail "at-rest proof failed (exit $?)"
 say "RESULT: $FAILS failure(s) (expected plaintext identity files left: the 3 ha-twin users)"
 [ "$FAILS" = 0 ]

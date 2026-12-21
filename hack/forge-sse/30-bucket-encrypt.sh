@@ -5,6 +5,12 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/lib.sh"; refuse_frozen
 MODE=${1:-set}
 J=forge-sse-bucket-encrypt
+# Argus finding 4: the bucket default may only come AFTER commit 3 and the first encrypted base backup. From the default on,
+# every new object in forge-backups is encrypted, so rolling back commit 2 (MinIO without the key) is no longer safe.
+if [ "$MODE" != clear ]; then
+  ph=$(k -n devtools get backup.postgresql.cnpg.io forge-pg-enc1-first -o jsonpath='{.status.phase}' 2>/dev/null)
+  [ "$ph" = completed ] || { say "refuse: set the bucket default only after commit 3 and 40-chain.sh (Backup forge-pg-enc1-first phase='$ph')"; exit 2; }
+fi
 if [ "$MODE" = clear ]; then
   sed -e 's|{name: MODE, value: "set"}|{name: MODE, value: "clear"}|' "$HERE/30-bucket-encrypt-job.yaml" | k apply -f - >/dev/null
 else

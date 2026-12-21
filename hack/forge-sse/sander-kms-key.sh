@@ -11,19 +11,22 @@
 # and then proves the copy matches by SHA-256 (8 hex prefix only; the same 8 hex are checked in the cluster by the team).
 #
 #   ./sander-kms-key.sh --dry-run                           show the plan, call nothing
-#   ./sander-kms-key.sh --offline /Volumes/USB/minio-kms.key [--age-recipient age1...]
-#   ./sander-kms-key.sh --verify-offline /Volumes/USB/minio-kms.key   later: prove the offline copy still equals 1Password
+#   ./sander-kms-key.sh --offline /Volumes/USB/minio-kms.key [--age-recipient age1... --age-identity ~/age-key.txt]
+#       An existing target path (or target.age) is refused. The written file is READ BACK (age: decrypted with the identity,
+#       which is required with --age-recipient) and its hash must equal 1Password and the source, else DIFFERENT and exit 1.
+#   ./sander-kms-key.sh --verify-offline /Volumes/USB/minio-kms.key [--age-identity ...]   later: prove the copy still equals 1Password
 # Losing this key loses every SSE-encrypted forge back-up and MinIO's encrypted IAM. After the first MinIO restart with the
 # key it can never be changed. The offline copy is the only thing that saves you if 1Password is gone: keep it off the NAS.
 set -euo pipefail
 umask 077
 OP="${OP:-op}"; ACCOUNT="${OP_ACCOUNT:-vdhict.1password.com}"; PY="${PY:-/usr/bin/python3}"
 KVAULT=home-infra-kms; KITEM=minio-kms-static; TVAULT=home-infra; TITEM=op-connect-token-home-infra-kms
-MODE=run; OFFLINE=""; AGE=""
+AGEBIN="${AGEBIN:-age}"; MODE=run; OFFLINE=""; AGE=""; AGEID=""
 while [ $# -gt 0 ]; do case "$1" in
   --dry-run) MODE=dry ;;
   --offline) OFFLINE="${2:?path}"; shift ;;
   --age-recipient) AGE="${2:?age1... recipient}"; shift ;;
+  --age-identity) AGEID="${2:?path to your age identity file}"; shift ;;
   --verify-offline) MODE=verify; OFFLINE="${2:?path}"; shift ;;
   *) echo "unknown option $1"; exit 2 ;;
 esac; shift; done
@@ -42,13 +45,22 @@ TXT
   exit 0
 fi
 
+if [ "$MODE" = run ]; then
+  [ -n "$OFFLINE" ] || { echo "give --offline PATH (the offline second copy is part of this step)"; exit 2; }
+[ -z "$AGE" ] || [ -n "$AGEID" ] || { echo "--age-recipient needs --age-identity <file>: the copy must be decrypted and compared"; exit 2; }
+TARGET="$OFFLINE"; [ -z "$AGE" ] || TARGET="$OFFLINE.age"
+{ [ -e "$TARGET" ] || [ -L "$TARGET" ]; } && { echo "offline path $TARGET already exists; NOT overwritten (choose a new path)"; exit 3; }
+fi
+
 "$OP" whoami --account "$ACCOUNT" >/dev/null 2>&1 || eval "$("$OP" signin --account "$ACCOUNT")"
 
 if [ "$MODE" = verify ]; then
   [ -r "$OFFLINE" ] || { echo "cannot read $OFFLINE"; exit 1; }
   A=$("$OP" read "op://$KVAULT/$KITEM/MINIO_KMS_SECRET_KEY" --account "$ACCOUNT" | h8)
-  if [[ "$OFFLINE" == *.age ]]; then echo "age-encrypted copy: decrypt with your age identity and compare the 8 hex yourself (1Password=$A)"; exit 0; fi
-  B=$(h8 < "$OFFLINE")
+  if [[ "$OFFLINE" == *.age ]]; then
+    [ -n "$AGEID" ] || { echo "age-encrypted copy: give --age-identity <file> to decrypt and compare (1Password=$A)"; exit 2; }
+    B=$("$AGEBIN" -d -i "$AGEID" "$OFFLINE" | h8)
+  else B=$(h8 < "$OFFLINE"); fi
   [ "$A" = "$B" ] && echo "MATCH 1Password=$A offline=$B" || { echo "DIFFERENT 1Password=$A offline=$B"; exit 1; }
   exit 0
 fi
@@ -85,10 +97,12 @@ print(json.dumps({"title": sys.argv[1], "category": "API_CREDENTIAL",
               "value": "MinIO static KMS key (SSE-S3). NEVER change or delete: every SSE object and the MinIO IAM depend on it. Offline copy exists (Sander). G1 row a."}]}))' "$KITEM" |
   "$OP" item create --vault "$KVAULT" --account "$ACCOUNT" - >/dev/null
 
-if [ -n "$AGE" ]; then printf '%s' "$K" | age -r "$AGE" -o "$OFFLINE.age"; echo "offline copy (age-encrypted): $OFFLINE.age"
-else printf '%s' "$K" > "$OFFLINE"; chmod 600 "$OFFLINE" 2>/dev/null || true; echo "offline copy written: $OFFLINE ($(wc -c < "$OFFLINE" | tr -d ' ') bytes)"; fi
+if [ -n "$AGE" ]; then ( set -C; printf '%s' "$K" | "$AGEBIN" -r "$AGE" > "$TARGET" ) || { echo "could not write $TARGET"; exit 1; }; echo "offline copy (age-encrypted): $TARGET"
+else ( set -C; printf '%s' "$K" > "$TARGET" ) || { echo "could not write $TARGET"; exit 1; }; chmod 600 "$TARGET" 2>/dev/null || true; echo "offline copy written: $TARGET ($(wc -c < "$TARGET" | tr -d ' ') bytes)"; fi
 A=$("$OP" read "op://$KVAULT/$KITEM/MINIO_KMS_SECRET_KEY" --account "$ACCOUNT" | h8)
-B=$(printf '%s' "$K" | h8); unset K
-[ "$A" = "$B" ] && echo "MATCH  1Password=$A  offline-source=$B" || { echo "DIFFERENT 1Password=$A source=$B: STOP"; exit 1; }
+S=$(printf '%s' "$K" | h8); unset K
+# read the file back: for age, decrypt first (finding 3); the file on the stick is what must equal 1Password
+if [ -n "$AGE" ]; then B=$("$AGEBIN" -d -i "$AGEID" "$TARGET" | h8); else B=$(h8 < "$TARGET"); fi
+[ "$A" = "$S" ] && [ "$A" = "$B" ] && echo "MATCH  1Password=$A  source=$S  offline-file=$B" || { echo "DIFFERENT 1Password=$A source=$S offline-file=$B: STOP"; exit 1; }
 echo "KEY SHA8: $A"
 echo "Now: store the offline copy OFF the NAS and off the Mini. Then tell Larry: 'kms-sleutel staat klaar, sha8 $A'. (The 8 hex are not secret.)"

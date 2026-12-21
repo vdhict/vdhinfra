@@ -48,7 +48,7 @@ This is Argus option A+B (ops/evidence/chg-2026-11-28-106/argus-20261128T113907Z
 | C | condition | status now |
 |---|---|---|
 | C1 | owner yes for RO users, key, new vault, offline copy, rotations, purge | The card says the team decides (AGR-072). The 1Password writes still need Sander's hand (AGR-003: agents do not write 1P, the Connect token is read-only): one script, section 7. RO users: not done (M: no `forge-*-ro` policy or user exists, IAM users are 6). Purge: separate owner question |
-| C2 | key in a vault `mypka-agents` cannot read, own store | Prepared: vault `home-infra-kms`, store `onepassword-kms` scoped to namespace `storage`, token item in `home-infra`. The 403 test needs the vault to exist: after Sander's step |
+| C2 | key in a vault `mypka-agents` cannot read, own store | Prepared: vault `home-infra-kms`, store `onepassword-kms` scoped to namespace `storage`, token item in `home-infra`, which `mypka-agents` CAN read: the token is therefore an extra reader path to the key (open choice, section 9 item 7). The 403 test needs the vault to exist: after Sander's step |
 | C3 | independent offline copy, hash proof before step 3 | Sander's script writes it and prints MATCH; `00-preflight.sh` compares the cluster hash with his |
 | C4 | DR runbook asset and rebuild order | In commit 1 (asset #13, order line) |
 | C5 | ExternalSecret `deletionPolicy: Retain`, mount not optional | In commit 1 and 2; preflight refuses anything else |
@@ -114,20 +114,26 @@ bash $H/10-canary.sh check && bash $H/10-canary.sh run | tee $EV/10-canary.txt ;
 # 2. key plumbing (needs Sander's script done): merge commit 1 to main (ff), wait for Flux, then
 EXPECT_KEY_SHA8=<sha8 from Sander> bash $H/00-preflight.sh key | tee $EV/20-key-preflight.txt
 
-# 3. before the restart: snapshot of /volume1/minio (DSM), baseline, gate
+# 3. before the restart: DSM snapshot of /volume1/minio (note its name and time in $EV/25-snapshot.txt, it must name
+#    /volume1/minio and be younger than 6 hours), baseline, gate (EXPECT_KEY_SHA8 or KEY_SHA8_FILE is REQUIRED, not optional)
 python3 $H/cfgbaseline.py before $EV/25-config-baseline.txt
-EXPECT_KEY_SHA8=<sha8> bash $H/00-preflight.sh restart | tee $EV/25-preflight.txt
+EXPECT_KEY_SHA8=<sha8> SNAPSHOT_EVIDENCE=$EV/25-snapshot.txt bash $H/00-preflight.sh restart | tee $EV/25-preflight.txt
 #    merge commit 2 to main (ff). Flux restarts MinIO (30-60 s pause)
-bash $H/25-after-restart.sh $EV/25-config-baseline.txt | tee $EV/25-after.txt     # 70 minutes later: preflight chain, every ReplicationSource synced after the restart
+bash $H/25-after-restart.sh $EV/25-config-baseline.txt | tee $EV/25-after.txt
 
-# 4. bucket default, IAM rewrite
+# 4. gate for commit 3, about 70 minutes after the restart: the running pod has the key file AND every ReplicationSource
+#    synced after the pod started (hard conditions), key hash again equal to Sander's offline copy
+EXPECT_KEY_SHA8=<sha8> bash $H/00-preflight.sh chain | tee $EV/30-chain-gate.txt
+
+# 5. encrypted chain: merge commit 3 to main (ff), wait for Flux, then
+bash $H/40-chain.sh | tee $EV/40-chain.txt
+
+# 6. only now the bucket default and the IAM rewrite (both refuse before the first encrypted base backup; from the bucket
+#    default on, rolling back commit 2 is no longer safe, so it comes after commit 3, never before)
 bash $H/30-bucket-encrypt.sh | tee $EV/30-bucket.txt
 bash $H/35-iam-rewrite.sh $EV/35-iam | tee $EV/35-iam-summary.txt
 
-# 5. encrypted chain: merge commit 3 to main (ff), wait for Flux, then
-bash $H/00-preflight.sh chain && bash $H/40-chain.sh | tee $EV/40-chain.txt
-
-# 6. proof, then again the next day after the 03:10 run
+# 7. proof, then again the next day after the 03:10 run
 bash $H/50-verify.sh | tee $EV/50-verify.txt
 ```
 
@@ -154,7 +160,13 @@ DIFFERENT. Add `--age-recipient age1...` to get an age-encrypted file instead of
 
 `90-rollback.sh plan`. In short: reverse order, each stage a `git revert` on main (never amend a pushed commit). The key
 Secret and the 1Password items are never deleted. Rolling back the MinIO env (commit 2) is safe only while no IAM write
-happened since the restart (`25-after-restart.sh` proves it; `35-iam-rewrite.sh` ends that window). After that, fix forward.
+happened since the restart (`25-after-restart.sh` proves it; `35-iam-rewrite.sh` ends that window) and the bucket default
+is not set (`30-bucket-encrypt.sh` ends that window). After that, fix forward.
+What a revert really does to the key Secret (measured and derived 2026-12-21): the ExternalSecret has `creationPolicy:
+Orphan`, so the Secret carries no ownerReference and Kubernetes never garbage-collects it when the ExternalSecret is pruned;
+the Flux inventory of Kustomization `minio` holds only the ExternalSecret and the HelmRelease, never a Secret, so a Flux
+prune does not touch it either. Reverting commit 1 therefore leaves `storage/minio-kms` in place; only a hand `kubectl
+delete secret` would remove it, and that is never done.
 Objects written with SSE-S3 are unreadable without the key; that is the point.
 
 ## 9. Open items
@@ -164,4 +176,5 @@ Objects written with SSE-S3 are unreadable without the key; that is the point.
 3. RO MinIO users `forge-pg-ro`, `forge-volsync-ro` (plan point 1) do not exist yet; policies were designed in chg-2026-11-28-106 §5 but are not in `hack/minio-iam/policies`.
 4. Plugin migration (wq-177) before CNPG 1.32 with the same `serverName` and `encryption`; postgres16 has the same gap (own change; its bucket is mirrored to Azure).
 5. The 3 ha-twin MinIO identities stay plaintext on the share (not ours).
+7. Owner choice (Argus finding 7): the Connect token item for `home-infra-kms` sits in vault `home-infra`, which `mypka-agents` can read, so those agents can reach the key through it. Options: accept (read-only token, agents never print secrets) or keep the token in a vault they cannot read, which needs a second Connect store. Not decided here.
 6. The DSM login from the Mini failed in my shell (1Password Connect error); the snapshot of `/volume1/minio` before commit 2 needs a working session.
