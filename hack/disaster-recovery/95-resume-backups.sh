@@ -24,12 +24,18 @@ spec:
 YAML
 ok "  triggered backup postgres16-post-recovery-$TS"
 
-log "=== triggering immediate VolSync sync for all 7 apps ==="
+log "=== triggering immediate VolSync sync for existing sources ==="
 NOW=$(date -u +%Y-%m-%dT%H-%M-%SZ)
 for spec in "${VOLSYNC_APPS[@]}"; do
-  IFS=: read -r ns app pvc <<< "$spec"
+  read -r ns app _ <<< "$spec"
+  rs=$(kubectl -n "$ns" get replicationsource "$app" --ignore-not-found -o name)
+  if [[ -z $rs ]]; then
+    warn "Missing ReplicationSource $ns/$app"
+    continue
+  fi
   kubectl -n "$ns" patch replicationsource "$app" --type merge \
-    -p "{\"spec\":{\"trigger\":{\"manual\":\"post-recovery-$NOW\"}}}" >/dev/null && echo "  triggered $ns/$app"
+    -p "{\"spec\":{\"trigger\":{\"manual\":\"post-recovery-$NOW\"}}}" >/dev/null
+  echo "  triggered $ns/$app"
 done
 
-ok "all backup tasks triggered. Wait ~5 min then verify with cluster-health daily report."
+ok "backup triggers processed. Wait ~5 min then verify with cluster-health daily report."

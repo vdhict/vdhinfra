@@ -1,38 +1,34 @@
 # Disaster Recovery Scripts
 
-Companion automation for `docs/runbooks/disaster-recovery.md`. **Read the runbook first** — these scripts are the moving parts; the runbook is the assembly manual.
+Read `docs/runbooks/disaster-recovery.md` first. The revised scripts were
+tested with mocks only and have not run against a cluster.
 
-## ⚠️ Safety properties
-
-Every script in this directory:
-- **Refuses to run against a healthy cluster** unless `--force` is passed
-- **Is idempotent** — re-running after a failure doesn't compound the damage
-- **Prints exactly what it will do and pauses** for confirmation before any destructive action
-- **Logs every kubectl call** so you can audit afterward
+Use `DR_DRY_RUN=1` with either VolSync restore script to preview the plan and
+destination. Replacing a claim destroys its contents. `FORCE=1` skips prompts.
+Verify the snapshot before restoring and check the files afterwards.
 
 ## Script index
 
 | Script | Phase | What it does |
 |---|---|---|
 | `00-prereqs.sh` | Pre-flight | Verifies the age key, sops, kubectl, mc, and cluster reachability |
-| `15-pause-stateful.sh` | After bootstrap | Suspends Flux KSes for postgres16 + 7 VolSync apps so they don't start with empty data |
+| `15-pause-stateful.sh` | After bootstrap | Suspends Flux KSes for postgres16 and all 19 VolSync sources so they don't start with empty data |
 | `20-restore-postgres.sh` | Data recovery | Recovers postgres16 from barman. Supports `--pitr` for point-in-time recovery |
 | `30-restore-volsync-app.sh` | Data recovery | Restores ONE VolSync app's PVC from MinIO. Pass app name as arg |
-| `30-restore-volsync-all.sh` | Data recovery | Loops `30-restore-volsync-app.sh` over all 7 apps |
-| `90-verify.sh` | Post-recovery | Health-checks the cluster and verifies expected data |
-| `95-resume-backups.sh` | Post-recovery | Re-enables ScheduledBackup + ReplicationSource triggers |
+| `30-restore-volsync-all.sh` | Data recovery | Restores 18 claims, skipping immich-db for manual CNPG recovery |
+| `restic-list.sh <app>` | Inspection | Lists latest snapshots in a temporary pod in the app namespace |
+| `90-verify.sh` | Post-recovery | Checks cluster health and PVC binding |
+| `95-resume-backups.sh` | Post-recovery | Triggers postgres16 and existing VolSync sources |
 
-## Templates
-
-`recovery-templates/` holds the one-shot manifests that recovery scripts apply to override the canonical app specs:
-
-- `postgres16-recovery.yaml` — CNPG cluster with `bootstrap.recovery` instead of `bootstrap.initdb`
-- `volsync-restore-<app>.yaml` — generated per-app at recovery time, NOT committed to repo (each script writes its template to /tmp before applying)
+VolSync scripts take the ReplicationSource name from `lib.sh`. They render
+settings from Git and use the live PVC size when available. Only postgres16
+uses a static template in `recovery-templates/`.
 
 ## Required CLI tools
 
 - `kubectl` (1.35+)
 - `flux` (Flux v2 CLI)
+- `yq` (mikefarah v4)
 - `sops`
 - `age`
 - `mise` (provides everything via `.mise.toml`)
@@ -67,4 +63,4 @@ just main bootstrap            # standard bootstrap
 
 ## Limits
 
-These scripts assume the cluster, MinIO, and 1Password are all reachable. If any is missing, you have a deeper problem — see `docs/runbooks/disaster-recovery.md` §C (gap analysis) for that case.
+See §C of the runbook if the cluster, MinIO or 1Password is unavailable.

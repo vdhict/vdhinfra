@@ -1,0 +1,190 @@
+"""Offline DR tests. Only local Flux builds may reach the real CLI."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+DR = ROOT / "hack/disaster-recovery"
+FLUX = shutil.which("flux")
+FAKE = r'''#!/usr/bin/env bash
+set -eu
+echo "${0##*/} $*" >> "$LOG"
+if [[ $0 == */flux ]]; then
+  if [[ $1 == build && " $* " == *" --dry-run "* ]]; then
+    exec "$REAL_FLUX" "$@"
+  fi
+  exit 0
+fi
+case "$*" in
+  *"get pvc "*"phase"*) echo Bound ;;
+  *"get pvc "*) if [[ -z ${ABSENT:-} ]]; then echo '{"spec":{"resources":{"requests":{"storage":"75Gi"}}}}'; elif [[ $* != *--ignore-not-found* ]]; then exit 1; fi ;;
+  *"get secret "*) if [[ -z ${MISSING:-} ]]; then echo secret/exists; fi ;;
+  *"wait --for=create"*) if [[ -n ${TIMEOUT:-} && $* == *"$TIMEOUT"* ]]; then exit 1; fi ;;
+  *"get replicationsource plex "*) ;;
+  *"get replicationsource "*) echo present ;;
+  *"get deployment "*) echo 3 ;;
+  *"get pods "*) echo '{"items":[]}' ;;
+  *"get replicationdestination "*"lastManualSync"*) yq '.spec.trigger.manual' "$LOG.ReplicationDestination" ;;
+  *"get replicationdestination "*"latestMoverStatus"*) echo "${MOVER:-Selected restic snapshot with id: abc}" ;;
+  *"get replicationdestination "*) echo restored ;;
+  *"-f -"*)
+    data=$(cat)
+    kind=$(yq '.kind' <<< "$data")
+    echo "$kind" >> "$LOG"
+    echo "$data" > "$LOG.$kind"
+    if [[ $kind == Pod ]]; then echo pod/restic-list-test; fi ;;
+esac
+'''
+
+
+def yaml(data):
+    return json.loads(subprocess.check_output(["yq", "-o=json", "."], input=data, text=True))
+
+
+@unittest.skipUnless(FLUX and shutil.which("yq"), "requires flux and mikefarah yq v4 on PATH")
+class Restore(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.log = Path(tmp.name) / "calls"
+        for tool in ("flux", "kubectl"):
+            path = self.log.with_name(tool)
+            path.write_text(FAKE)
+            path.chmod(0o755)
+        self.env = dict(os.environ, PATH=tmp.name + ":" + os.environ["PATH"],
+                        LOG=str(self.log), REAL_FLUX=FLUX, FORCE="1", DR_DRY_RUN="0",
+                        DR_NO_RESUME="0", KUBECONFIG="/dev/null")
+
+    def script(self, *args, fail=False, **env):
+        self.log.write_text("")
+        result = subprocess.run(args, cwd=ROOT, env=self.env | env, text=True,
+                                capture_output=True, timeout=50)
+        self.assertEqual(result.returncode == 0, not fail, result.stderr)
+        self.calls = self.log.read_text()
+        return result.stdout
+
+    def restore(self, app, **env):
+        return self.script(DR / "30-restore-volsync-app.sh", app, **env)
+
+    def manifest(self, kind):
+        return yaml(self.log.with_suffix("." + kind).read_text())
+
+    def test_inventory(self):
+        rows = self.script("bash", "-c", """
+          source hack/disaster-recovery/lib.sh
+          for row in "${VOLSYNC_APPS[@]}"; do
+            read -r _ name _ <<< "$row"
+            lookup_app "$name"
+            render_app
+            echo "$ns $app $(yq '.moverSecurityContext.runAsUser' <<< "$restic")"
+          done
+        """).splitlines()
+        inventory = []
+        for row in rows:
+            ns, app, uid = row.split()
+            self.assertTrue(uid.isdigit(), row)
+            inventory.append((ns, app))
+
+        # Discover installs independently, including nested profile overlays.
+        installs = set()
+        for file in (ROOT / "kubernetes").glob("*/apps/**/*.yaml"):
+            if re.search(r"^\s*(?:- .*components/volsync\s*$|kind:\s*ReplicationSource\s*$)",
+                         file.read_text(), re.M):
+                installs.add(next(p / "install.yaml" for p in file.parents
+                                  if (p / "install.yaml").exists()))
+        sources = []
+        for install in sorted(installs):
+            names = subprocess.check_output([
+                "yq", "-N", 'select(.kind=="Kustomization") | [.metadata.name,.spec.path] | @tsv',
+                install], text=True)
+            for entry in names.strip().splitlines():
+                if not entry.strip():
+                    continue
+                ks, path = entry.split()
+                build = self.script("flux", "build", "kustomization", ks, "--path", path,
+                                    "--kustomization-file", install, "--dry-run")
+                found = subprocess.check_output([
+                    "yq", "-N", 'select(.kind=="ReplicationSource") | [.metadata.namespace,.metadata.name] | @tsv'],
+                    text=True, input=build)
+                sources.extend(tuple(line.split()) for line in found.splitlines() if line.strip())
+        self.assertCountEqual(inventory, sources)
+
+    def test_preview(self):
+        for app, uid in (("plex", 1000), ("jellyfin", 1000), ("hermes-profiel-4", 10000),
+                         ("open-webui", 0), ("ntfy", 2000)):
+            rd = yaml(self.restore(app, DR_DRY_RUN="1", ABSENT="1", MISSING="1"))
+            self.assertNotRegex(self.calls, r"\b(apply|create|delete|patch|scale|suspend|resume)\b")
+            spec = rd["spec"]["restic"]
+            self.assertEqual(spec["moverSecurityContext"]["runAsUser"], uid)
+            if app == "plex":
+                self.assertEqual(spec["capacity"], "75Gi")
+            if app.startswith("hermes"):
+                self.assertEqual(spec["capacity"], "2Gi")
+                self.assertIn("moverResources", spec)
+        self.assertTrue(spec["moverPodLabels"])
+        self.assertEqual(spec["moverSecurityContext"]["seccompProfile"]["type"], "RuntimeDefault")
+
+    def test_replace(self):
+        self.restore("esphome", MISSING="1")
+        steps = ["get pvc", "ExternalSecret", "wait --for=create", "ReplicationDestination",
+                 "readyToUse", "--replicas=0", "get pods", "delete pvc", "PersistentVolumeClaim",
+                 "--replicas=3", "flux resume"]
+        indices = [self.calls.index(step) for step in steps]
+        self.assertEqual(indices, sorted(indices))
+        self.assertEqual(self.manifest("ReplicationDestination")["spec"]["restic"]["capacity"], "75Gi")
+        meta = self.manifest("PersistentVolumeClaim")["metadata"]
+        self.assertEqual(meta["annotations"]["meta.helm.sh/release-name"], "esphome")
+
+    def test_abort(self):
+        self.restore("immich-db", fail=True)
+        self.assertFalse(self.calls)
+        self.restore("plex", MISSING="1", TIMEOUT="plex", fail=True)
+        self.assertNotIn("delete", self.calls)
+
+    def test_empty_repository(self):
+        self.restore("esphome", MOVER="No eligible snapshots found", fail=True)
+        self.assertNotIn("delete pvc", self.calls)
+        self.assertNotIn("--replicas=0", self.calls)
+
+    def test_bash32(self):
+        for script in DR.glob("*.sh"):
+            self.assertNotRegex(script.read_text(), r"(?m)^\s*(declare|local) -A", script.name)
+
+    def test_shared(self):
+        self.restore("hermes-profiel-1", ABSENT="1")
+        self.assertNotIn("flux resume", self.calls)
+        self.assertNotIn("annotations", self.manifest("PersistentVolumeClaim")["metadata"])
+        self.script(DR / "30-restore-volsync-all.sh", MISSING="1", TIMEOUT="hermes-profiel-2", fail=True)
+        self.assertNotIn("flux resume ks family-ai-hermes", self.calls)
+        self.assertNotIn("flux resume ks immich-db", self.calls)
+        self.assertGreater(self.calls.index("flux resume"), self.calls.rindex("delete replicationdestination"))
+
+    def test_batch(self):
+        self.script(DR / "15-pause-stateful.sh")
+        self.assertEqual(self.calls.count("flux suspend ks family-ai-hermes"), 1)
+        self.assertIn("flux suspend ks immich-db", self.calls)
+        self.script(DR / "30-restore-volsync-all.sh", ABSENT="1", MISSING="1")
+        self.assertEqual(self.calls.count("flux resume ks family-ai-hermes"), 1)
+        self.assertEqual(self.calls.count("flux resume ks "), 15)
+        self.assertEqual(self.calls.count("ExternalSecret"), 18)
+        self.script(DR / "95-resume-backups.sh")
+        self.assertNotIn("patch replicationsource plex", self.calls)
+        self.assertIn("patch replicationsource immich-db", self.calls)
+        self.assertEqual(self.calls.count("patch replicationsource "), 18)
+
+    def test_list(self):
+        self.script(DR / "restic-list.sh", "ntfy")
+        pod = self.manifest("Pod")
+        self.assertEqual(pod["metadata"]["namespace"], "ntfy")
+        container = pod["spec"]["containers"][0]
+        self.assertEqual(container["envFrom"][0]["secretRef"]["name"], "ntfy-volsync-secret")
+        self.assertIn("delete pod/restic-list-test", self.calls)
+
+
+if __name__ == "__main__":
+    unittest.main()

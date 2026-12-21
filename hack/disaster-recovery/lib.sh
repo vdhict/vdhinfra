@@ -21,7 +21,7 @@ fatal()  { err "$*"; exit 1; }
 confirm() {
   local prompt="${1:-Continue?}"
   if [ "${FORCE:-0}" = "1" ]; then
-    warn "FORCE=1 — skipping confirmation: $prompt"
+    warn "FORCE=1, skipping confirmation: $prompt"
     return 0
   fi
   read -r -p "$(echo -e "${YELLOW}>>>${NC} $prompt [y/N] ")" reply
@@ -47,7 +47,8 @@ Set FORCE=1 to override (only do this if you're SURE you want to overwrite the c
 # Wait until a kubectl jsonpath query returns the expected value
 wait_for() {
   local what="$1" cmd="$2" want="$3" timeout="${4:-300}"
-  local start=$(date +%s) now actual
+  local start now actual
+  start=$(date +%s)
   log "waiting for $what == '$want' (timeout ${timeout}s)..."
   while true; do
     actual=$(eval "$cmd" 2>/dev/null || echo "")
@@ -81,13 +82,60 @@ require_cluster() {
   fi
 }
 
-# The 7 apps protected by VolSync, in restore-priority order
+# In restore order. Paths relative to kubernetes/main/apps.
+# Plex is a hand-applied existing claim. Handle it like a plain PVC.
+# namespace source claim kustomization path install workload size owner
 VOLSYNC_APPS=(
-  "home-automation:zwave-js-ui:config-zwave-js-ui-0"
-  "home-automation:zigbee2mqtt:zigbee2mqtt-config"
-  "home-automation:home-assistant:home-assistant-config"
-  "home-automation:node-red:node-red-config"
-  "home-automation:esphome:esphome-config"
-  "home-automation:mealie:mealie"
-  "media:radarr:radarr-config"
+  "home-automation zwave-js-ui config-zwave-js-ui-0 zwave-js-ui home-automation/zwave-js-ui/app home-automation/zwave-js-ui/install.yaml zwave-js-ui 1Gi helm"
+  "home-automation zigbee2mqtt zigbee2mqtt-config zigbee2mqtt home-automation/zigbee2mqtt/app home-automation/zigbee2mqtt/install.yaml zigbee2mqtt 2Gi helm"
+  "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm"
+  "home-automation node-red node-red-config node-red home-automation/node-red/app home-automation/node-red/install.yaml node-red 5Gi helm"
+  "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome 1Gi helm"
+  "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm"
+  "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm"
+  "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr 10Gi git"
+  "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git"
+  "family-ai hermes-profiel-2 hermes-profiel-data-2 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-2 5Gi git"
+  "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git"
+  "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git"
+  "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git"
+  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git"
+  "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git"
+  "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr 2Gi helm"
+  "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git"
+  "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg"
+  "vikunja vikunja vikunja-files vikunja vikunja/vikunja/app vikunja/vikunja/install.yaml vikunja 1Gi git"
 )
+
+lookup_app() {
+  local row
+  for row in "${VOLSYNC_APPS[@]}"; do
+    # shellcheck disable=SC2034 # Fields used by callers
+    read -r ns app pvc ks dir install workload size owner <<< "$row"
+    if [[ $app == "$1" ]]; then
+      secret="$app-volsync-secret"
+      return
+    fi
+  done
+  fatal "Expected a ReplicationSource name from lib.sh, got '$1'"
+}
+
+render_app() {
+  local root
+  root="$(dirname "${BASH_SOURCE[0]}")/../../kubernetes/main/apps"
+  rendered=$(flux build kustomization "$ks" --path "$root/$dir" \
+    --kustomization-file "$root/$install" --dry-run)
+  # shellcheck disable=SC2034 # Used by restore and snapshot listing
+  restic=$(APP="$app" NS="$ns" PVC="$pvc" SECRET="$secret" yq -e -N -o=json -I=0 '
+    select(.kind == "ReplicationSource" and .metadata.name == strenv(APP)
+      and .metadata.namespace == strenv(NS) and .spec.sourcePVC == strenv(PVC))
+    | .spec.restic | select(.moverSecurityContext.runAsUser != null and .repository == strenv(SECRET))
+    | pick(["accessModes","cacheAccessModes","cacheCapacity","cacheStorageClassName",
+        "storageClassName","volumeSnapshotClassName","moverSecurityContext",
+        "moverPodLabels","moverResources","repository"])' <<< "$rendered") ||
+    fatal "Missing or invalid ReplicationSource or mover UID for $ns/$app"
+}
+
+volsync_ks() {
+  printf '%s\n' "${VOLSYNC_APPS[@]}" | awk '!seen[$4]++ {print $4}'
+}

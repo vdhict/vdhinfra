@@ -142,12 +142,9 @@ Run **immediately** after step A.3 (literally seconds matter — stateful apps m
 hack/disaster-recovery/15-pause-stateful.sh
 ```
 
-This suspends the Flux Kustomizations for postgres16 and all 7 VolSync-protected apps so they don't start up with empty data:
-- `postgres16`
-- `home-assistant`, `zwave-js-ui`, `zigbee2mqtt`, `node-red`, `esphome`, `mealie`
-- `radarr`
-
-If any of these had already started with empty PVCs by the time this ran, the script will print warnings — see §A.5 for cleanup.
+This suspends postgres16 and the distinct Flux Kustomizations for all 19
+VolSync sources, including immich-db. Check warnings for missing Kustomizations
+and rerun after they appear. Existing application workloads are scaled to zero.
 
 ### A.4b. Re-create MinIO IAM (forge identities)
 
@@ -187,10 +184,9 @@ bucket, and HTTP 403 on list/get/put/delete in every other bucket plus
   `... forge-volsync`, `mc admin policy remove <alias> forge-backups-rw`,
   `... forge-volsync-rw`.
 
-> **Forge not yet in the DR scripts.** `15-pause-stateful.sh`,
-> `20-restore-postgres.sh` and `30-restore-volsync-*.sh` do not cover
-> `forge-pg` or `forgejo` yet. Until they do, suspend `forge-pg` and `forgejo`
-> by hand at step A.4 (`flux -n flux-system suspend ks forge-pg` and the same for `forgejo`). A
+> **forge-pg is not in the DR scripts.** The forgejo volume is (VolSync), its
+> database is not: `20-restore-postgres.sh` covers postgres16 only. Suspend
+> `forge-pg` by hand at step A.4 (`flux -n flux-system suspend ks forge-pg`). A
 > fresh `forge-pg` pointed at a bucket that already holds WAL will refuse to
 > archive, by design (barman-cloud-check-wal-archive).
 
@@ -216,16 +212,10 @@ Recovery time: **~5–10 minutes** for current ~300 MiB of data. WAL replay adds
 hack/disaster-recovery/30-restore-volsync-all.sh
 ```
 
-This loops over all 7 VolSync apps and runs `30-restore-volsync-app.sh` for each. Per-app it:
-1. Confirms the app's Flux KS is suspended (left over from A.4)
-2. Confirms the app's PVC does not exist (or is empty)
-3. Applies `recovery-templates/<app>-restore.yaml` — a temporary manifest containing the volsync-restore component variables
-4. Waits for the ReplicationDestination to materialize the restored PVC
-5. Verifies the PVC has data
-6. Removes the temporary recovery manifest
-7. Resumes the Flux KS — the app now starts with the restored data
-
-Each app takes **30s–2min** depending on data size. Total ~10 minutes for all 7.
+Restore-all handles 18 claims, starting with home automation. It skips
+`photos/immich-db`. Recover that database manually through CNPG and resume
+its Kustomization separately. Each other Kustomization resumes once at the
+end if all its claims succeeded. Check restored data as described in §B.1a.
 
 ### A.7. Verify everything
 
@@ -233,11 +223,12 @@ Each app takes **30s–2min** depending on data size. Total ~10 minutes for all 
 hack/disaster-recovery/90-verify.sh
 ```
 
-Runs the same checks the cluster-health daily report runs, plus a few DR-specific ones (e.g. `home-assistant.io/states` returns the expected entity count).
+Check cluster health and PVC binding. Verify file contents separately.
 
-### A.8. Re-enable backups
+### A.8. Trigger backups
 
-The recovery scripts leave the system in a state where backups are paused (so they don't immediately overwrite the recovered state with a fresh-but-empty one). Re-enable:
+Check backup schedules separately. This script triggers a postgres16 backup
+and existing ReplicationSources, and reports missing sources.
 
 ```bash
 hack/disaster-recovery/95-resume-backups.sh
@@ -257,14 +248,15 @@ Scenario: just one PVC is corrupted (e.g. zwave store got nuked by a bad upgrade
 hack/disaster-recovery/30-restore-volsync-app.sh zwave-js-ui
 ```
 
-The script:
-1. Suspends the `zwave-js-ui` Flux KS
-2. Scales the Deployment/StatefulSet to 0
-3. Deletes the existing PVC (last chance to abort — script will pause here)
-4. Applies the temporary restore manifest
-5. Waits for restore to complete
-6. Removes the temporary manifest
-7. Scales the workload back, resumes the KS
+Use the ReplicationSource name. Prefix the command with `DR_DRY_RUN=1` to
+preview the plan and destination. The script checks the namespace, reads the
+live request (or the inventory size for an absent claim), and applies the
+rendered ExternalSecret if the repository Secret is missing. It waits for the
+Secret before suspending Flux and staging the restore snapshot.
+
+After snapshot readiness it scales down, waits for pods to release the claim,
+replaces it, waits for binding and restores the previous replica count.
+A single Hermes restore leaves Flux suspended if a sibling claim is missing.
 
 ### §B.1a. Tested restic restore procedure (drill 2026-12-16, chg-2026-12-16-017)
 
@@ -310,11 +302,9 @@ restored in 18 s; restored PVC files=34, newest mtime equal to the source PVC
 (34 files on the PVC; `/config/.esphome` is an emptyDir cache, not backed up).
 Namespace, Secret, snapshot content and PV read back NotFound afterwards.
 
-Known gaps in `hack/disaster-recovery/30-restore-volsync-app.sh` (wq-434): it
-reads the PVC size after deleting the PVC (always 5Gi), hardcodes UID/GID 2000
-(plex/jellyfin/vikunja/dispatcharr run 1000), and `lib.sh` lists 7 of 17 apps.
-Until fixed, prefer the component sequence above with the app's
-`VOLSYNC_CAPACITY`/`VOLSYNC_PUID`/`VOLSYNC_PGID`.
+The revised scripts render mover settings from Git with Flux and yq v4.
+They were tested with mocks only and have not run against a cluster.
+The drill above tested the component procedure.
 
 ### §B.2. Postgres point-in-time recovery (PITR)
 
@@ -426,8 +416,7 @@ cluster DR path is still unverified by drill. Recommended cadence:
 mc ls local/cnpg-backups/postgres16/postgres16/base/ | sort | tail -5
 
 # Find the latest restic snapshot for a VolSync app
-kubectl run -n storage --rm -it restic-list --image=restic/restic:0.17.0 --restart=Never \
-  --env-from=secret/zwave-js-ui-volsync-secret -- snapshots latest
+hack/disaster-recovery/restic-list.sh zwave-js-ui
 
 # Force a fresh manual sync trigger on a ReplicationSource
 kubectl -n home-automation patch replicationsource zwave-js-ui --type merge \
