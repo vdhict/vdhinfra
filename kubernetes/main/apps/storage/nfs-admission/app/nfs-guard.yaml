@@ -1,0 +1,169 @@
+# nfs-guard (tsk-2026-12-21-137). The NAS exports are open to the cluster nodes, so any pod with an inline `nfs:`
+# volume, or any self-made PersistentVolume of type NFS, can read any share. These two policies say where NFS is meant.
+#
+# MODE: AUDIT. validationActions is [Audit, Warn] and failurePolicy Ignore: a violation is written to the API server
+# audit log and shown as a warning to the client; nothing is refused, and a broken expression never blocks a request.
+# Going to enforce: see "Enforce" at the end of this comment.
+#
+# Allow list, matched on namespace + server + path (never on namespace alone). Source: every NFS use in git
+# (inventory 2026-12-21). `${NFS_SERVER}` is the cluster-settings value, substituted by Flux like minio's PV does.
+#   workloads (namespace|server|path):
+#     (all are HelmRelease persistence entries of type nfs, rendered by app-template into inline pod volumes)
+#     media|NFS_SERVER|/volume1/MULTIMEDIA/CalibreBooks            calibre
+#     media|NFS_SERVER|/volume1/MULTIMEDIA                         plex, radarr
+#     media|NFS_SERVER|/volume1/MULTIMEDIA/DS_Download             qbittorrent
+#     media|NFS_SERVER|/volume1/MULTIMEDIA/TVSHOWS/.qbittorrent    qbittorrent
+#     home-automation|NFS_SERVER|/volume1/MULTIMEDIA/MUSIC         music-assistant
+#     home-automation|nas.vdh.lan|/volume1/cluster/scrypted        scrypted (server by host name, as in its manifest)
+#   PersistentVolumes (name|claimRef namespace or '-'|server|path):
+#     minio-nfs|-|NFS_SERVER|/volume1/minio                (static PV, no claimRef; the PVC is in namespace storage)
+#     minio-nfs|storage|NFS_SERVER|/volume1/minio          (the same PV once bound: the PV controller fills in claimRef)
+#     immich-library-nfs|photos|NFS_SERVER|/volume1/family-photos
+#   To add when branch heph/2026-12-21-family-shares merges (do not add earlier): the nas-gezin-sync CronJob mounts
+#   two read-only static PVs (claimRef namespace family-ai, paths /volume1/gezin-test and /volume1/gezin), so two
+#   PV entries `<pv name>|family-ai|NFS_SERVER|<path>`. No inline volume there.
+#   Not on the list on purpose: apps/fp-canary (a one-off proof, referenced by no Kustomization).
+#
+# What it covers (pods AND pod templates: a template is flagged early with a clear message, and the pod itself is
+# checked again when the controller creates it, so a template-less path such as a bare Pod cannot slip through):
+#   Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob:
+#     volumes[].nfs not on the list; volumes[].csi whose driver name contains "nfs" (CSI inline ephemeral volumes, for
+#     example nfs.csi.k8s.io, take server and share in volumeAttributes; none are allowed).
+#   PersistentVolume: spec.nfs not on the list; spec.csi with an nfs driver (none allowed, except rook-ceph.* as below).
+#   StorageClass: provisioner containing "nfs" (except rook-ceph.*, the Ceph NFS gateway, not the NAS) or a
+#     `server` parameter (csi-driver-nfs): a class like that lets any PVC create an NFS volume dynamically.
+# Ephemeral containers cannot add volumes (they only mount volumes the pod already has, and pod volumes are
+# immutable), so they open no new route; pods/ephemeralcontainers updates are not listed. flexVolume is gone from
+# Kubernetes; hostPath onto a node-mounted NFS path and SMB/iSCSI are out of scope here (PSA and the node's own mounts).
+#
+# What it does NOT catch: PVs and pods that already exist (admission only sees changes: list them once with
+# `kubectl get pv -o json` before enforcing); a cluster admin who edits or deletes the policy; a PV that reuses an
+# allowed name, server and path from a different claim when it has no claimRef (minio-nfs, accepted: same share).
+#
+# After the first rollout: read status.typeChecking of both policies and create one canary pod that must give a
+# warning. failurePolicy Ignore hides a rejected expression, so without this the audit is unproven (Argus).
+# Enforce: (1) run audit for a few days and read the audit-log and warning hits; (2) list existing NFS PVs and pods
+# and confirm each is on the list; (3) add the nas-gezin-sync entries if that branch has merged; (4) Sander agrees
+# to the possible user impact (a refused deploy; named stop 7); (5) change validationActions to ["Deny"] and
+# failurePolicy to Fail in one commit, canary on a throwaway namespace first.
+# Test: python3 -m unittest hack/ci/test_nfs_guard.py
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: nfs-guard-workloads
+spec:
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "replicationcontrollers"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    - name: allowed
+      expression: >-
+        [
+          'media|${NFS_SERVER}|/volume1/MULTIMEDIA/CalibreBooks',
+          'media|${NFS_SERVER}|/volume1/MULTIMEDIA',
+          'media|${NFS_SERVER}|/volume1/MULTIMEDIA/DS_Download',
+          'media|${NFS_SERVER}|/volume1/MULTIMEDIA/TVSHOWS/.qbittorrent',
+          'home-automation|${NFS_SERVER}|/volume1/MULTIMEDIA/MUSIC',
+          'home-automation|nas.vdh.lan|/volume1/cluster/scrypted'
+        ]
+    - name: spec
+      expression: >-
+        object.kind == 'Pod' ? dyn(object).spec :
+        (object.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec : dyn(object).spec.template.spec)
+    - name: volumes
+      expression: "has(variables.spec.volumes) ? variables.spec.volumes : []"
+    - name: refused
+      expression: >-
+        variables.volumes.filter(v, has(v.nfs) &&
+          !((request.namespace + '|' + v.nfs.server + '|' + v.nfs.path) in variables.allowed))
+    - name: csiNfs
+      expression: "variables.volumes.filter(v, has(v.csi) && v.csi.driver.contains('nfs'))"
+  validations:
+    - expression: "variables.refused.size() == 0 && variables.csiNfs.size() == 0"
+      messageExpression: >-
+        'nfs-guard: ' + object.kind + ' in namespace ' + request.namespace + ' mounts NFS that is not on the allow list ' +
+        '(namespace, server and path must all match; tsk-2026-12-21-137)'
+      reason: Forbidden
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: nfs-guard-workloads
+spec:
+  policyName: nfs-guard-workloads
+  validationActions: ["Audit", "Warn"]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: nfs-guard-storage
+spec:
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["persistentvolumes"]
+      - apiGroups: ["storage.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["storageclasses"]
+  variables:
+    - name: allowedPvs
+      expression: >-
+        [
+          'minio-nfs|-|${NFS_SERVER}|/volume1/minio',
+          'minio-nfs|storage|${NFS_SERVER}|/volume1/minio',
+          'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos'
+        ]
+    - name: isPv
+      expression: "object.kind == 'PersistentVolume'"
+    - name: pvKey
+      expression: >-
+        variables.isPv && has(dyn(object).spec.nfs) ?
+        object.metadata.name + '|' +
+        (has(dyn(object).spec.claimRef) && has(dyn(object).spec.claimRef.namespace) ? dyn(object).spec.claimRef.namespace : '-') +
+        '|' + dyn(object).spec.nfs.server + '|' + dyn(object).spec.nfs.path : ''
+  validations:
+    - expression: >-
+        !variables.isPv || !has(dyn(object).spec.nfs) || variables.pvKey in variables.allowedPvs
+      messageExpression: >-
+        'nfs-guard: PersistentVolume ' + object.metadata.name + ' is an NFS volume that is not on the allow list ' +
+        '(name, claim namespace, server and path must all match; tsk-2026-12-21-137)'
+      reason: Forbidden
+    - expression: >-
+        !variables.isPv || !has(dyn(object).spec.csi) || !dyn(object).spec.csi.driver.contains('nfs') ||
+        dyn(object).spec.csi.driver.startsWith('rook-ceph.')
+      message: "nfs-guard: a PersistentVolume with an NFS CSI driver is not allowed (tsk-2026-12-21-137)"
+      reason: Forbidden
+    - expression: >-
+        variables.isPv || !(
+          (dyn(object).provisioner.contains('nfs') && !dyn(object).provisioner.startsWith('rook-ceph.')) ||
+          (has(dyn(object).parameters) && 'server' in dyn(object).parameters))
+      message: "nfs-guard: a StorageClass that provisions NFS volumes is not allowed (tsk-2026-12-21-137)"
+      reason: Forbidden
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: nfs-guard-storage
+spec:
+  policyName: nfs-guard-storage
+  validationActions: ["Audit", "Warn"]
