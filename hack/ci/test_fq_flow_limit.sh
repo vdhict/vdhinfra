@@ -52,4 +52,10 @@ run "fq child of mq with handle 0: is replaced by parent" \
 qdisc fq 0: dev enp89s0 parent :1 limit 10000p flow_limit 100p buckets 1024' \
 'qdisc replace dev enp89s0 parent :1 fq flow_limit 2000'
 
+run "a chosen shaper and its children are never touched" \
+'qdisc htb 1: dev eth0 root refcnt 2 r2q 10
+qdisc pfifo_fast 0: dev eth0 parent 1:10 bands 3
+qdisc cake 8003: dev enp89s0 root
+qdisc fq_codel 0: dev eno1 parent :1 limit 10240p' ''
+
 exit $fail
