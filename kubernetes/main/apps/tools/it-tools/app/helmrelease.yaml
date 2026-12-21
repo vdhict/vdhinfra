@@ -13,19 +13,19 @@ spec:
     remediation:
       retries: 3
   upgrade:
-    # app-template 4+ renames the pod label component to controller, so the
-    # Deployment selector (immutable) changes. force recreates the Deployment
-    # (stateless app, no volumes). rollback.force does the same on the way back.
-    force: true
     cleanupOnFail: true
     remediation:
       strategy: rollback
       retries: 3
-  rollback:
-    force: true
   values:
     controllers:
       it-tools:
+        # app-template 4+ renames the pod label component to controller, and a
+        # Deployment selector is immutable. A new Deployment name (it-tools-web)
+        # makes Helm create the new one and delete the old one, both on the
+        # upgrade and on a rollback. upgrade.force cannot do this: it is a PUT,
+        # and Flux ignores it with server-side apply.
+        suffix: web
         containers:
           app:
             image:
