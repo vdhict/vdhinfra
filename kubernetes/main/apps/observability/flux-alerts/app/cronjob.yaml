@@ -15,7 +15,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 120
+      # Includes the image pull. 120 was too tight: on 2026-12-21 22:40Z a cold pull on one node took 2m6s and the Job
+      # was killed although the check itself passed (tsk-2026-12-21-901).
+      activeDeadlineSeconds: 420
       ttlSecondsAfterFinished: 86400
       template:
         spec:
