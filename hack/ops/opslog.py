@@ -39,6 +39,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections import Counter
 
 WT = os.environ.get("OPSLOG_WT") or os.path.expanduser("~/Code/homelab-migration/vdhinfra-opslog")
 # The checkout that holds the logs. Code (ops/ops, .gitleaks.toml) always comes from WT.
@@ -180,6 +181,23 @@ def own_lines():
     return base, own
 
 
+def _drop_landed(base, main, queued, run):
+    """Take out own lines that are already on main, literally: a push that timed out can land after a rebuild made a
+    new commit of the same lines. Counted per copy, and only against lines main gained since base, so an equal line
+    that was there before, or a second equal line of our own, stays. Changes queued and run in place."""
+    for f in LOGS:
+        gained = Counter(main[f].splitlines(keepends=True))
+        gained.subtract(show(base, f).splitlines(keepends=True))
+        for part in (queued, run):      # queued lines come first in the log, so they landed first
+            keep = []
+            for ln in part[f].splitlines(keepends=True):
+                if ln.strip() and gained[ln] > 0:
+                    gained[ln] -= 1
+                else:
+                    keep.append(ln)
+            part[f] = "".join(keep)
+
+
 def rebuild(run=None):
     """C1: put own lines (queued commits, then this run's commit) on top of origin/main and verify exactly."""
     base, own = own_lines()
@@ -192,6 +210,8 @@ def rebuild(run=None):
         if not own[f].endswith(run[f]):
             stop(6, f"{f}: this run's lines are not the tail of the local lines")
         queued[f] = own[f][:len(own[f]) - len(run[f])]
+    _drop_landed(base, main, queued, run)       # before renumbering: a landed id is ours, not taken by another
+    own = {f: queued[f] + run[f] for f in LOGS}
     base_ids = set().union(*(ids(show(base, f)) for f in LOGS))
     new_ids = set().union(*(ids(own[f]) for f in LOGS)) - base_ids
     main_ids = set().union(*(ids(main[f]) for f in LOGS))
@@ -352,6 +372,10 @@ def push(run, committed):
             print("opslog: QUEUED (fetch failed); pushed on the next online run")
             return False
         rebuild(run if committed else None)
+        if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+            print("opslog: own lines were already on main (an earlier push landed)")
+            return True
+        committed = committed and any(run.values())     # no commit of this run left: C3 has nothing to drop
     stop(4, f"push failed 5 times; commit {git('rev-parse', '--short', 'HEAD').stdout.strip()} stays queued in {DATA}")
 
 
@@ -372,6 +396,7 @@ def push(run, committed):
 #   (it never creates the file) and re-sends a record until its write completed, so an exact duplicate is normal and
 #   deduped. Its lines get the same checks as any other (chg on main, actor, term fence, gitleaks). A spool or
 #   pending file that is a symlink or not owned by this user stops the drain (exit 6) with the spool kept.
+#   An empty spool still pushes log commits that wait in the checkout (made offline); without those: no network.
 #   drain-spool [--dry-run]     exit 0 drained/nothing to do, 4 queued/refused, 2 setup, 5 scan, 6 bad line, 7 actor.
 SPOOL = os.environ.get("OPSLOG_SPOOL") or os.path.expanduser("~/.local/state/opslog-spool")
 _CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
@@ -433,6 +458,28 @@ def _term_fence(new):
     return None
 
 
+def flush():
+    """Push queued commits. True = nothing left in the queue, False = still queued."""
+    if not fetch():
+        print("opslog: flush: remote unreachable; nothing pushed")
+        return False
+    rebuild()
+    if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
+        print("opslog: flush: nothing queued")
+        return True
+    return push(None, committed=False)
+
+
+def _push_queue():
+    """Empty spool: push log commits made offline. Without any, stay silent and off the network."""
+    check_setup()
+    if not git("rev-list", "-n", "1", "refs/remotes/origin/main..HEAD", "--", *LOGS).stdout.strip():
+        return 0
+    if git("status", "--porcelain", "--", *LOGS).stdout.strip():
+        stop(2, f"uncommitted ops log lines in {DATA}; queue kept")
+    return 0 if flush() else 4
+
+
 def drain_spool(args):
     dry = "--dry-run" in args
     d, f = _ensure_spool()
@@ -450,7 +497,7 @@ def drain_spool(args):
                 if line.strip() and line + "\n" not in pending:
                     pending.append(line + "\n")
     if not pending:
-        return 0
+        return 0 if dry else _push_queue()
     check_setup()
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():
         stop(2, f"uncommitted ops log lines in {DATA}; spool kept")
@@ -531,14 +578,7 @@ def main():
         return drain_spool(args[1:])
     if args[:1] == ["flush"]:                       # push queued commits now (C6); exit 0 pushed/nothing/queued
         check_setup()
-        if not fetch():
-            print("opslog: flush: remote unreachable; nothing pushed")
-            return 0
-        rebuild()
-        if git("rev-parse", "HEAD").stdout.strip() == git("rev-parse", "refs/remotes/origin/main").stdout.strip():
-            print("opslog: flush: nothing queued")
-            return 0
-        push(None, committed=False)
+        flush()
         return 0
     check_setup()
     if git("status", "--porcelain", "--", *LOGS).stdout.strip():

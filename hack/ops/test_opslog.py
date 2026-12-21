@@ -508,6 +508,23 @@ class TestDrainSpool(Base):
         self.assertEqual(self.files("pending-"), [])
 
 
+    def test_empty_spool_pushes_queued_commits(self):
+        nowhere = str(self.t / "nowhere.git")
+        sh("git", "remote", "set-url", "origin", nowhere, cwd=self.C)
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops")
+        self.assertIn("QUEUED", p.stdout)
+        p = self.drain()                                                       # still offline: stays queued
+        self.assertEqual(p.returncode, 4, p.stderr)
+        sh("git", "remote", "set-url", "origin", str(self.origin), cwd=self.C)
+        self.a_push(new=True)
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.main_log().count('"executed"'), 1)
+        sh("git", "remote", "set-url", "origin", nowhere, cwd=self.C)          # no queue: any fetch would show
+        p = self.drain()
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+
 class TestOffline(Base):
     """Offline numbers (800-899) and a remote that is gone, hangs or comes back."""
     NEW = ("change", "new", "test.res", "low", "--actor", "infra-ops", "--summary", "offline work")
@@ -582,6 +599,32 @@ class TestOffline(Base):
         p = self.opslog("drain-spool", env={"OPSLOG_SPOOL": str(self.t / "spool")})
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(self.main_log().count('"executed"'), 1)
+
+    def test_landed_push_is_not_doubled(self):
+        # a push that timed out lands while the next run pushes its rebuilt copy of the same lines
+        self.assertEqual(self.opslog(*self.NEW, env={"OPSLOG_NOPUSH": "1"}).returncode, 0)
+        old, flag = self.head(self.C), self.t / "landed"
+        sh("git", "fetch", "-q", str(self.C), "HEAD", cwd=self.A)      # A delivers it: C has not seen it land
+        self.hooks(self.C, f"#!/bin/bash\n[ -e '{flag}' ] && exit 0\n: > '{flag}'\n"
+                           f"git -C '{self.A}' push -q origin {old}:refs/heads/main\n")
+        p = self.opslog("change", "event", f"chg-{TODAY}-001", "executed", "--actor", "infra-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(flag.exists())
+        self.assertNotIn("RENUMBERED", p.stderr)
+        self.assertEqual(self.today(), ["001", "001"])
+        self.assertEqual([json.loads(x)["event"] for x in self.main_log().splitlines()[-2:]], ["requested", "executed"])
+
+    def test_equal_lines_survive_landed_check(self):
+        seen = line("chg-2026-12-01-001")                       # also in the base: a legitimate repeat
+        a = line("chg-2026-12-01-001", "executed", step="x")
+        f = self.C / "ops/changes.jsonl"
+        f.write_text(f.read_text() + seen + a + a)
+        sh("git", "commit", "-qam", "queued", cwd=self.C)
+        self.a_push(mutate=lambda r: (r / "ops/changes.jsonl").write_text(
+            (r / "ops/changes.jsonl").read_text() + a))         # one copy landed
+        p = self.opslog("flush")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.main_log().count(seen), self.main_log().count(a)), (2, 2))
 
     def test_offline_number_taken_is_renumbered_in_series(self):
         self.remote(self.t / "nowhere.git")
