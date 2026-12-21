@@ -5,6 +5,8 @@ Same token route as chg-2026-11-04-006: a short-lived admforgejo token minted by
 write:organization + write:repository, needed for POST /orgs/{org}/repos), deleted by SQL in a finally block and
 proven dead (401). The repo is created empty (auto_init false) so the bundle's root commit lands as main; actions on,
 like the reference repo trip-autopilot. The push itself goes through forge-push-cli-token.py afterwards.
+Since chg-2026-12-21-015 (posture K1d) each new repo also gets the `**` branch rule, shape copied from the template repo
+VDHICT/gezin-dashboard exactly as chg-2026-12-20-058 `star` does, with a readback; a repo without it is a FAIL.
 Rollback: `--undo` deletes the repo (only while it is still empty of anything but the bundle).
 Nothing secret is printed.
 """
@@ -21,6 +23,25 @@ fpct = grant.fpct
 
 CHG = "chg-2026-12-21-010"
 ORG, REF = "VDHICT", "VDHICT/print3d-mini"
+TEMPLATE = "VDHICT/gezin-dashboard"
+KEEP = ("enable_push", "enable_push_whitelist", "push_whitelist_usernames", "push_whitelist_deploy_keys", "apply_to_admins",
+        "enable_merge_whitelist", "merge_whitelist_usernames", "enable_status_check", "status_check_contexts", "required_approvals",
+        "block_on_rejected_reviews", "dismiss_stale_approvals", "block_on_outdated_branch", "require_signed_commits",
+        "protected_file_patterns", "unprotected_file_patterns", "block_admin_merge_override")
+
+
+def star_rule(tok, full):
+    """Create the `**` rule from the template repo's rule and read it back; True when POST ok and GET 200."""
+    st, tmpl = grant.api(tok, "GET", "/repos/%s/branch_protections/%%2A%%2A" % TEMPLATE)
+    if st != 200 or not tmpl:
+        print("template %s ** rule: HTTP %d" % (TEMPLATE, st)); return False
+    body = {k: v for k, v in tmpl.items() if k in KEEP}
+    body["rule_name"] = "**"
+    body["push_whitelist_usernames"] = [u for u in body.get("push_whitelist_usernames", []) if u != "pka-forge-pr"]
+    st, _ = grant.api(tok, "POST", "/repos/%s/branch_protections" % full, body)
+    st2, _ = grant.api(tok, "GET", "/repos/%s/branch_protections/%%2A%%2A" % full)
+    print("** rule on %s: POST HTTP %d, readback HTTP %d" % (full, st, st2))
+    return st in (200, 201) and st2 == 200
 REPOS = [a for a in sys.argv[1:] if not a.startswith("--")]
 
 
@@ -57,6 +78,7 @@ def main():
                 print("after: HTTP %d private %s empty %s has_actions %s default_branch %s" % (
                     st, r.get("private"), r.get("empty"), r.get("has_actions"), r.get("default_branch")))
                 ok = ok and st == 200 and r.get("private") is True and r.get("empty") is True and r.get("has_actions") is True
+                ok = star_rule(tok, "%s/%s" % (ORG, REPO)) and ok
     finally:
         fpct.sql("DELETE FROM access_token WHERE name=%s" % fpct.lit(name), write=True)
         print("token rows left: %s" % fpct.sql("SELECT count(*) FROM access_token WHERE name=%s" % fpct.lit(name)))
