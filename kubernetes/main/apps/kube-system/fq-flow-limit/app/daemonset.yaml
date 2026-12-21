@@ -7,12 +7,8 @@
 # Cilium has no Helm value for flow_limit (checked docs, 1.19), and bandwidthManager off would also lose BBR and
 # the egress-bandwidth annotation, so this small tuner raises flow_limit to 2000 on every fq qdisc of the physical
 # NICs and re-checks every 30 s (Cilium re-creates the qdisc on an agent restart or a node reboot).
-# tsk-2026-12-21-950: since Cilium IPsec (tsk-2026-12-20-111) the bandwidth manager is OFF by design (Cilium 1.19.8,
-# pkg/datapath/linux/bandwidth/bandwidth.go probe(): "cannot be used with IPSec"), so after a reboot the NIC runs mq with
-# pfifo_fast leaves and nothing sets fq. The tuner therefore also replaces a pfifo_fast leaf by fq (script: tune.sh,
-# test: hack/ci/test_fq_flow_limit.sh). Side effect to know: bbr and the egress-bandwidth annotation stay off too.
-# Rollback: delete this Kustomization (git revert), then `tc qdisc replace dev <nic> parent <p> fq
-# flow_limit 100` per queue (kernel default of fq; `pfifo_fast` instead of `fq` for the state before 2026-12-20).
+# Rollback: delete this Kustomization (git revert), then `tc qdisc replace dev <nic> parent <p> fq flow_limit 100`
+# per queue, or restart the Cilium agent / reboot the node.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -39,9 +35,23 @@ spec:
       containers:
         - name: tuner
           image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
-          command: ["sh", "/scripts/tune.sh"]
-          volumeMounts:
-            - {name: scripts, mountPath: /scripts, readOnly: true}
+          command:
+            - sh
+            - -c
+            - |
+              WANT=2000
+              while true; do
+                n=0
+                # tsk-2026-12-21-950: "replace ... parent" (not "change ... handle"): the fq children that mq creates
+                # from net.core.default_qdisc=fq have handle 0:, which "change" cannot address.
+                tc qdisc show | awk '/^qdisc fq /{p="root";f="";for(i=1;i<=NF;i++){if($i=="dev")d=$(i+1);if($i=="parent")p=$(i+1);if($i=="flow_limit")f=$(i+1)} print d, p, f}' |
+                while read d p f; do
+                  case "$d" in en*|eth*|eno*|ens*) ;; *) continue ;; esac
+                  [ "$f" = "$WANT"p ] && continue
+                  tc qdisc replace dev "$d" parent "$p" fq flow_limit "$WANT" && echo "set $d $p flow_limit $WANT (was $f)"
+                done
+                sleep 30
+              done
           securityContext:
             runAsUser: 0
             allowPrivilegeEscalation: false
@@ -52,7 +62,3 @@ spec:
           resources:
             requests: {cpu: 5m, memory: 16Mi}
             limits: {memory: 64Mi}
-      volumes:
-        - name: scripts
-          configMap:
-            name: fq-flow-limit-script
