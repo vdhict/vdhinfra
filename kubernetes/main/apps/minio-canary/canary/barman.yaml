@@ -95,7 +95,7 @@ data:
         n=0; until [ "$(SQL "select last_archived_wal from pg_stat_archiver")" = "$W" ] || [ $n -ge 60 ]; do sleep 2; n=$((n+1)); done
         R "wal-archive-on-silo=$(SQL "select last_archived_wal from pg_stat_archiver") failed=$(SQL "select failed_count from pg_stat_archiver")"
         barman-cloud-backup-list $BC s3://barman canary 2>&1 | tail -5
-        R "backup-count-after=$(barman-cloud-backup-list $BC --format json s3://barman canary 2>/dev/null | grep -c '"backup_id"') (expect 2)"
+        R "backup-count-after=$(barman-cloud-backup-list $BC --format json s3://barman canary 2>/dev/null | grep -o '"backup_id"' | wc -l) (expect 2)"
         barman-cloud-check-wal-archive $BC s3://barman canary >/tmp/chk.log 2>&1; R "check-wal-archive-exit=$? (nonzero is fine: archive in use)"
         pg_ctl -D /pgdata/restored -m fast stop >/dev/null 2>&1
         R "verify-done"
