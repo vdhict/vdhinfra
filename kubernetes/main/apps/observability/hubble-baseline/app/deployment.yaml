@@ -1,0 +1,52 @@
+---
+# S0 flow baseline: one pod follows the live flows of Hubble relay and prints a count per tuple every 5 minutes
+# (files/hubble-baseline.sh). Image: the cilium image already running on every node (carries hubble and jq), same digest
+# pin as the DaemonSet, so no new pull. If the stream breaks the container exits 1 and restarts: KubePodCrashLooping.
+# Remove the app after 7 days of data (card tsk-2026-10-05-017).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hubble-baseline
+spec:
+  replicas: 1 # two would count every flow twice
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hubble-baseline
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hubble-baseline
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+        runAsUser: 10000
+        runAsGroup: 10000
+        runAsNonRoot: true
+      containers:
+        - name: collect
+          image: quay.io/cilium/cilium:v1.19.8@sha256:e9f7ee1f2f3a41e44339612e3b6b88170bdde7679c9c9461f287bb27702a8ecf
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/scripts/hubble-baseline.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RELAY, value: "hubble-relay.kube-system.svc.cluster.local.:80"}
+            - {name: WIN, value: "300"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi} # jq keeps only the counters, not the flows
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: scripts
+          configMap: {name: hubble-baseline-script, defaultMode: 0444}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
