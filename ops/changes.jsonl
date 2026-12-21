@@ -9394,3 +9394,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-21-958","event":"executed","payload":{},"ts":"2026-12-21T22:18:26Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-21-958","event":"validated","payload":{"db_after_mb":99,"db_before_mb":{"84":240,"85":238,"86":240},"members":"3/3, leader .84 unchanged, term 25, no alarms","snapshot":"etcd-pre-defrag-20261221T221657Z.db + .age, restore check rc 0"},"ts":"2026-12-21T22:18:48Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-21-958","event":"closed","payload":{},"ts":"2026-12-21T22:18:52Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-21-959","event":"requested","payload":{"reason":"old chart source frozen","requested_by":"user","summary":"lldap app-template 3.7.3 to 5.4.0, PR 211 (tsk-2026-12-21-120); PR title says chg-958 but that id went to etcd defrag"},"resource":"lldap","risk":"medium","ts":"2026-12-21T22:19:58Z"}
