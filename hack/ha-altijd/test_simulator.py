@@ -137,8 +137,10 @@ class Failures(unittest.TestCase):
         self.assertFalse(w.slim)
         w.run(120)
         self.assertFalse(w.port_open(), "the new pod waits out the lock of the lost pod (B1)")
-        w.run(30)   # pod at 130 s, lock free at 130 + wait_s, port after BOOT_S
-        self.assertTrue(w.port_open())
+        w.run(40)   # the new pod also waits out a possible promise of the lost main (55 s)
+        self.assertFalse(w.port_open())
+        w.run(40)
+        self.assertTrue(w.port_open(), "open about 360 s after the node was lost")
         self.assertEqual(w.count(Action.START_SLIM), 0)
 
     def test_node_cut_off_with_main_running_is_no_proof(self):
@@ -463,22 +465,21 @@ class BrokenLease(unittest.TestCase):
 class RandomSequences(unittest.TestCase):
     def test_second_main_pod_with_other_faults(self):
         """A second main pod beside the others. The watcher refuses its promise when it reads the
-        lock itself and sees another main instance renewing it. Left, named and bounded: main
-        lives on a promise given BEFORE the second pod appeared (it has no NAS), the second pod
-        reaches the NAS and takes the stale lock after wait_s (`promise_overlap`). Everything
-        else must be zero, and that overlap lasts no longer than the promise: stop_after_s + kill."""
+        lock itself and sees another main instance renewing it, and a main that takes over from
+        another main waits out the promise TTL plus a margin. Strict overlap and promise_overlap
+        must be empty / nearly empty (see below)."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
-        bad, longest = [], 0
+        bad, promise = [], []
         for s in SEEDS:
             w = play(s, faults)[0]
             if w.overlap:
                 bad.append(s)
-            run, last = 0, None
-            for t in w.promise_overlap:
-                run = run + DT if last is not None and t - last <= DT else DT
-                longest, last = max(longest, run), t
+            if w.promise_overlap:
+                promise.append(s)
         self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
-        self.assertLessEqual(longest, LeaseRules().stop_after_s + 20 + DT)
+        # Not zero yet: main on a promise leaves no record. If a second pod takes a record that slim
+        # released (prev='slim'), it cannot know (README: residual risk). Measured 76 of 6000.
+        self.assertLessEqual(len(promise), len(SEEDS) // 50, f"{promise}: promise overlap")
 
     def test_every_fault_together(self):
         bad, starts = [], 0

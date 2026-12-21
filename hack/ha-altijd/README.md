@@ -75,6 +75,7 @@ silence; see the numbers below.
 | with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix; re-measured 21-12 after the promise rule: the same) |
 | with the lock, no frozen VM, plus a second main pod, watcher promises without reading the lock | 226 of 6000 |
 | the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap`) |
+| the same, plus a main that takes over from another main waits out the promise TTL (45 s) plus 10 s (21-12) | 0 of 6000 two active; 76 of 6000 in `promise_overlap` (was 184). With the lock, every fault: 0 of 20000 outside the wake window, 697 inside it (unchanged) |
 | with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
@@ -158,7 +159,7 @@ The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red.
   `main_starting` (the API shows a main pod younger than wait_s plus boot, Running, not Ready); `main_dead()`
   does not count such a pod. It only delays a takeover, the lock still decides who may switch, and it is
   bounded by the age of the pod, so a crash loop in an old pod still counts as dead. Raising dead_s instead
-  would slow every takeover. Price: main's port opens about 310 s after the node is lost, it was open within
+  would slow every takeover. Price: main's port opens about 360 s (21-12, takeover wait; 310 s before) after the node is lost, it was open within
   290 s before; the test now checks that it is still closed at 290 s and open at 320 s.
 - `test_only_the_nas_gone_main_runs_on_and_can_restart` and
   `test_nas_and_path_gone_nobody_runs_and_main_returns_with_either`: `release()` forgot its fence before the
@@ -180,12 +181,19 @@ Measured (6000 sequences, seeds from 1000000, no frozen VM, plus the second pod)
 after 0 in the strict sense. What is left, in `World.promise_overlap` and bounded by the test to
 stop_after_s + kill_s + one tick (75 s):
 
-- **Promise first, second pod later (184 of 6000 sequences).** Pod 1 has no NAS and runs on a promise that
-  was given while the record was its own or stale. Pod 2 reaches the NAS, waits out the stale record
-  (wait_s) and takes it. Both run until pod 1's promise lapses: the watcher now sees pod 2 renewing and
-  refuses, but a promise already given runs on for up to 45 s plus the stop time. Not closed. Closing it
-  needs the second pod to ask the watcher before it takes a stale record ("is a main living on a promise?")
-  or a promise shorter than the lock wait; both change the protocol, so a choice for Larry and Argus.
+- **Takeover wait (21-12, tsk-2026-12-21-122).** A main instance that takes over a record whose previous
+  owner was another main waits `stop_after_s + 10 s` (55 s, `LeaseRules.takeover_wait_s`) on its own
+  monotonic clock before it goes active. Fresh, empty, slim or own record: no extra wait. Why it works:
+  the watcher stops promising the moment the record changes, so the last promise of pod 1 lapses within its
+  TTL; waiting it out closes the overlap without a protocol round trip. A shorter promise would make main
+  stop more often in real NAS blips. `release()` now writes `prev` (who held it), because a released record
+  has no owner. Also: the watcher counts the last record it read, also when the NAS is gone now, so a NAS
+  outage that starts while another main holds the lock gives no promise until the record was unchanged for
+  wait_s. Price: main recovery after node loss about 360 s (was 310 s).
+- **Still left (76 of 6000, `promise_overlap`, the test allows 2 percent).** Main runs on a promise and
+  leaves no record; the record was freed by slim (`prev='slim'`), so a second pod takes it without the
+  extra wait. Closing it needs main on a promise to be visible in the record (impossible: no NAS) or the
+  second pod to ask the watcher; a choice for Larry and Argus.
 - **Triple fault (not simulated).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not. The
   watcher cannot read, so it promises to pod 2 and two main pods run. The simulator's second pod always has the
   NAS, so this case is not played.

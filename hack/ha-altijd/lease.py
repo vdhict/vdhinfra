@@ -39,6 +39,7 @@ class Record:
     fence: int
     beat: int
     ttl_s: float
+    prev: str = ""   # set by release(): who held it. A main on a promise leaves no other trace.
 
 
 class Store:
@@ -58,6 +59,7 @@ class LeaseRules:
     stop_after_s: float = 45   # holder without a renewal starts to stop here
     kill_s: float = 20         # from the decision to stop until it really cannot switch any more
     tick_s: float = 10         # how often holder and guard look
+    takeover_margin_s: float = 10   # on top of the longest promise, see takeover_wait_s
     max_drift: float = 0.02    # how much faster or slower a clock may run than real time
 
     def __post_init__(self):
@@ -74,6 +76,12 @@ class LeaseRules:
     def wait_s(self) -> float:
         return self.ttl_s + self.margin_s
 
+    def takeover_wait_s(self) -> float:
+        """A main that takes over from ANOTHER main waits this long before it goes active: the
+        longest promise (stop_after_s) plus a margin. The watcher stops promising the moment the
+        record changes, so the other instance's last promise lapses within that time."""
+        return self.stop_after_s + self.takeover_margin_s
+
 
 @dataclass
 class Lease:
@@ -84,11 +92,13 @@ class Lease:
     _looked: bool = False
     _seen: Optional[Record] = None
     _seen_at: float = 0.0
+    _active_at: Optional[float] = None   # takeover from another main: not active before this
     nas_down: bool = False     # the last call met a StoreError (no answer), not a refusal
 
     def valid(self, now: float) -> bool:
         """May I switch and hold the HA address? A clock that went backwards means no."""
-        return self._renewed is not None and 0 <= now - self._renewed < self.rules.stop_after_s
+        return self._renewed is not None and 0 <= now - self._renewed < self.rules.stop_after_s \
+            and (self._active_at is None or now >= self._active_at)
 
     def observe(self, now: float, store: Store) -> Optional[Record]:
         """Call every tick, also without wanting the lock: the waiting time runs from here."""
@@ -113,12 +123,18 @@ class Lease:
             if not self.free(now, rec):
                 return False
             new = Record(self.me, (rec.fence if rec else 0) + 1, 0, self.rules.ttl_s)
+            before = (rec.owner or rec.prev) if rec else ""
+            other_main = bool(self.me.startswith(MAIN) and before.startswith(MAIN) and before != self.me)
             if not store.swap(rec, new):
                 return False
         except StoreError:
             self.nas_down = True
             return False
         self.fence, self._renewed = new.fence, now
+        if other_main:   # own record or fresh or released: no extra wait, an earlier wait stands
+            self._active_at = now + self.rules.takeover_wait_s()
+        elif not (rec and rec.owner == self.me):
+            self._active_at = None
         return True
 
     def renew(self, now: float, store: Store) -> bool:
@@ -140,7 +156,7 @@ class Lease:
         return True
 
     def drop(self) -> None:
-        self.fence = self._renewed = None
+        self.fence = self._renewed = self._active_at = None
 
     def release(self, now: float, store: Store) -> bool:
         """Only after this side is measured off. Lets the other side start without waiting."""
@@ -148,10 +164,10 @@ class Lease:
         try:
             rec = self.observe(now, store)
             done = bool(rec and rec.owner == self.me and rec.fence == fence
-                        and store.swap(rec, Record(FREE, rec.fence, rec.beat + 1, self.rules.ttl_s)))
+                        and store.swap(rec, Record(FREE, rec.fence, rec.beat + 1, self.rules.ttl_s, self.me)))
         except StoreError:
             return False   # no answer: the record may still be ours, so this instance may retake it
-        self.fence = None
+        self.fence = self._active_at = None
         return done
 
 

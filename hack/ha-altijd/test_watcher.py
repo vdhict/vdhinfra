@@ -184,7 +184,8 @@ class LeaseRules(unittest.TestCase):
         w.tick(310, NIGHT, rec(4, "main/a"))
         self.assertFalse(w.promise_to_main(311, "main/b"))
         w.tick(320, NIGHT, replace(OK, lease_rec_read=P.UNKNOWN))
-        self.assertTrue(w.promise_to_main(321, "main/b"), "the watcher cannot read the NAS either")
+        self.assertFalse(w.promise_to_main(321, "main/b"), "cannot read now: the last read still counts")
+        self.assertTrue(w.promise_to_main(310 + w.rules.lease.wait_s(), "main/b"), "no change for wait_s")
 
     def test_a_promise_to_main_delays_the_takeover(self):
         w = Watcher()

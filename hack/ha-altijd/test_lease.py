@@ -48,6 +48,32 @@ class LeaseTest(unittest.TestCase):
         self.assertFalse(slim.acquire(1159, s))
         self.assertTrue(slim.acquire(1160, s))
 
+    def test_takeover_from_another_main_waits_out_the_promise_ttl(self):
+        r = LeaseRules()
+        w = r.takeover_wait_s()
+        self.assertEqual(w, r.stop_after_s + 10)
+        other = Mem(Record("main/a", 3, 5, 90))
+        m = Lease("main/b")
+        m.observe(0, other)
+        t = r.wait_s()
+        self.assertTrue(m.acquire(t, other))
+        self.assertFalse(m.valid(t), "holds the record but is not active yet")
+        self.assertFalse(m.valid(t + w - 1))
+        self.assertTrue(m.acquire(t + w - 1, other), "own record: keeps the wait, no new one")
+        self.assertFalse(m.valid(t + w - 1))
+        self.assertTrue(m.acquire(t + w, other))
+        self.assertTrue(m.valid(t + w))
+        for rec in (None, Record(FREE, 4, 0, 90), Record("slim", 4, 0, 90)):
+            s = Mem(rec)
+            x = Lease("main/c")
+            x.observe(0, s)
+            self.assertTrue(x.acquire(r.wait_s(), s))
+            self.assertTrue(x.valid(r.wait_s()), f"no extra wait after {rec}")
+        own = Mem(Record("main/d", 1, 0, 90))
+        d = Lease("main/d", fence=1)
+        self.assertTrue(d.acquire(0, own))
+        self.assertTrue(d.valid(0), "own record: no extra wait")
+
     def test_holder_stops_long_before_that(self):
         s, main = Mem(), Lease(MAIN)
         main.acquire(0, s)

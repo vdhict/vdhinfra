@@ -202,11 +202,12 @@ class Watcher:
     def _other_main_renewed(self, now: float, instance: str) -> bool:
         """The watcher read the lock itself and another main instance changed it within wait_s.
 
-        If the watcher cannot read the NAS either, this is False: main then keeps running for
-        everyone during a NAS outage (AGR-142). Residual risk: see README, triple fault.
+        The last record that was read counts, also when the NAS is gone now: the other instance
+        then still runs for up to stop_after_s. A watcher that never read the lock (restart) does not
+        refuse, so a NAS outage does not stop main (AGR-142). Residual risk: README, triple fault.
         """
         rec = self._rec
-        if not self._rec_ok or rec is None or not rec.owner.startswith(MAIN) or rec.owner == instance:
+        if rec is None or not rec.owner.startswith(MAIN) or rec.owner == instance:
             return False
         return 0 <= now - self._rec_at < self.rules.lease.wait_s()
 
