@@ -18,6 +18,8 @@ those tags. Nothing here was rendered or run; the render diff in CI is the check
 | `nameOverride` per object | supported | gone, replaced by `prefix`, `suffix`, `forceRename` (`docs/.../upgrades/3-to-4.md:8-16`) | None of the 33 uses it (measured, grep). |
 | Release/fullname | `global.nameOverride` = release name (`app-template/templates/common.yaml:5-9`), fullname = release name (`lib/chart/_names.tpl:14-30`) | identical | Release `it-tools` gives Service, HTTPRoute `it-tools`. |
 | Service account | none unless configured; pod uses `default` | a SA named after the release is created and used when no `serviceAccount` is set (`values/_init.tpl:62-85`, `lib/pod/fields/_serviceAccountName.tpl:11-16`) | New object per app. The v3 syntax `serviceAccount: {create, name}` is read as two SA identifiers and must be rewritten. |
+| ServiceMonitor `jobLabel` | the ServiceMonitor name (`classes/_serviceMonitor.tpl`), normally not a label on the Service, so Prometheus uses the Service name as `job` | `app.kubernetes.io/name` unless `jobLabel` is set (`lib/servicemonitor/fields/`), so `job` is the release name | No change where the Service is named after the release. **`headscale` changes**: `job` goes from `headscale-metrics` to `headscale`. To keep the old value set `jobLabel: app.kubernetes.io/service` on that ServiceMonitor. |
+| Route `backendRefs.name` | first tried as a Service identifier, then used literally (`classes/_route.tpl`) | used literally; an identifier goes in `backendRefs.identifier` | None of the 32 remaining apps puts an identifier in `name` (measured in the values, 2026-12-21). |
 | Token automount | `true` (`lib/pod/_spec.tpl:11`, v3) | `false` (`lib/pod/_spec.tpl:11`, v5) | Apps that call the Kubernetes API need `defaultPodOptions.automountServiceAccountToken: true`. |
 | Deployment strategy default | `Recreate` (`lib/deployment/_valuesToObject.tpl:9`) | same line, same value | Unchanged. |
 | Probes, container securityContext, `enableServiceLinks` | probes off unless `enabled` (`lib/container/fields/_probes.tpl:13-18`), securityContext only when set (`lib/container/_spec.tpl:24-25`), links false | identical lines | Unchanged (diff of both files shows no change). |
@@ -67,9 +69,10 @@ Common (every app, in this order)
    `controllers.<id>.serviceAccount.identifier`. Set `defaultPodOptions.automountServiceAccountToken: true` only for
    apps that call the Kubernetes API. Among the 33 only `database/dragonfly-operator` has an own `serviceAccount` block
    (measured, grep); it is an operator and needs the token.
-6. One app per Flux reconcile; read the checks below; next app.
+6. Render old and new and compare them (section "Render old and new").
+7. One app per Flux reconcile; read the checks below; next app.
 
-Kind 1, without storage (12 apps): steps 1 to 6 only. Order inside: monitoring exporters first (small, no user), then
+Kind 1, without storage (12 apps): steps 1 to 7 only. Order inside: monitoring exporters first (small, no user), then
 tour, lldap, onepassword-connect. Note that `lldap` and `onepassword-connect` have other apps depending on their Service
 names (measured, grep): the Service name must not change. `zwave-js-ui` is a StatefulSet: do not use `suffix` (a new
 StatefulSet name gives a new `volumeClaimTemplates` PVC name and loses the data). Instead delete the old StatefulSet with
@@ -123,6 +126,25 @@ Home Assistant, last, twin first:
    window, read that the integration entities come back and the LoadBalancer answers from the LAN.
 3. Home Assistant is the one with real user impact: Sander decides the moment (named stop 7).
 
+## Render old and new
+
+Needs helm 3.18 or newer; not the Mini (helm is not available to the agents there). Without such a machine, read the
+flux-local diff in the job summary of the PR checks. That diff strips the chart label.
+
+1. Save `spec.values` of the HelmRelease before and after the change as `old.yaml` and `new.yaml`, with
+   `${SECRET_DOMAIN}` replaced by a dummy.
+2. Render both, release name and namespace as in the cluster:
+
+   ```bash
+   helm template <app> app-template-3.7.3.tgz -n <ns> -f old.yaml > a.yaml
+   helm template <app> app-template-5.4.0.tgz -n <ns> -f new.yaml > b.yaml
+   diff a.yaml b.yaml
+   ```
+
+3. Expected: chart label, `component` to `controller`, Deployment name, new ServiceAccount,
+   `automountServiceAccountToken: false`, `jobLabel`. A different Service, PVC, ConfigMap, port, route backend or env
+   is a stop.
+
 ## Apps per kind (measured: `helmrelease.yaml` files with `version: 3.7.3`, 33 in total)
 
 Kind is the heaviest that applies, order LoadBalancer, old label, PVC, none. "PVC rename" means exactly one chart-made
@@ -171,7 +193,8 @@ Counts: kind 1 = 12, kind 2 = 11, kind 3 = 4, kind 4 = 5, Home Assistant = 1, to
 1. `HelmRelease` Ready, revision shows 5.4.0, no rollback event.
 2. New workload `<id>-<suffix>` ready, old workload gone, no leftover ReplicaSet.
 3. Service endpoints are not empty, route is `Accepted` and `ResolvedRefs`, one request through the route answers.
-4. For kind 2 to 4: PVC names and ages unchanged, policy endpoints still selected, LoadBalancer answers.
+4. Apps with a ServiceMonitor: the target is up in Prometheus and its `job` label is what rules and dashboards expect.
+5. For kind 2 to 4: PVC names and ages unchanged, policy endpoints still selected, LoadBalancer answers.
 
 ## Way back
 
