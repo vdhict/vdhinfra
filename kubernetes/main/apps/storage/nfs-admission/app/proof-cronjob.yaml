@@ -1,0 +1,40 @@
+---
+# TEMPORARY proof for nfs-guard (tsk-2026-12-21-137): one object that breaks the rule on purpose, so the audit hit can
+# be read. It never runs: suspend is true, the date does not exist, and 192.0.2.1 is a documentation address
+# (RFC 5737), not a server. Remove this file once the hit has been read, and in any case before going to enforce.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.35.0/cronjob-batch-v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nfs-guard-proof
+  namespace: storage
+spec:
+  schedule: "0 0 31 2 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: proof
+              image: registry.k8s.io/pause:3.10
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 1m, memory: 8Mi}
+                limits: {memory: 16Mi}
+              volumeMounts:
+                - {name: share, mountPath: /share, readOnly: true}
+          volumes:
+            - name: share
+              nfs: {server: 192.0.2.1, path: /proof, readOnly: true}
