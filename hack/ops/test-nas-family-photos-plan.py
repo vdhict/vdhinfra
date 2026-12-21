@@ -29,7 +29,7 @@ if st.get("fail_list") == api and m == "list": save(); out({"success": False, "e
 s.setdefault("rules", {}); s.setdefault("snaps", [])
 R = {"success": True}
 if m == "list" and api == "SYNO.Core.Storage.Volume":
-    R["data"] = {"volumes": [{"display_name": "Volume 1", "status": "normal", "size_free_byte": str(st["free"]), "size_total_byte": "100"}]}
+    R["data"] = {"volumes": [] if st.get("no_volume") else [{"display_name": "Volume 1", "status": "normal", "size_free_byte": str(st["free"]), "size_total_byte": str(st.get("total", 100))}]}
 elif api == "SYNO.Core.FileServ.NFS": R["data"] = {"enable_nfs": True, "enable_nfs_v4": True, "enabled_minor_ver": 1}
 elif m == "list" and api == "SYNO.Core.Share":
     rows = []
@@ -49,7 +49,8 @@ elif m == "delete" and api == "SYNO.Core.Share":
     s["shares"].pop(json.loads(kv["name"])[0], None)
     if st.get("tamper") == "delete": s["rules"]["DATA"] = [{"client": "tampered"}]
 elif m == "save": s["rules"][kv["share_name"]] = json.loads(kv["rule"])
-elif m == "load": R["data"] = {"rule": s["rules"].get(kv["share_name"], [])}
+elif m == "load":
+    R["data"] = {"rule": [{k: v for k, v in r.items() if k != st.get("drop_key")} for r in s["rules"].get(kv["share_name"], [])]}
 elif m == "set_schedule": s["sched"] = True
 elif m == "get_schedule": R["data"] = {"enable_snapshot_schedule": s.get("sched", False), "schedule": {"hour": 4, "min": 55}}
 elif api == "SYNO.DisasterRecovery.Retention" and m == "set": s["ret"] = True
@@ -132,7 +133,9 @@ rc, out, st = run(s3, "--share", "fp-canary", "--rollback", "--execute")
 check("rollback removes an empty share and its own snapshot", rc == 0 and "fp-canary" not in st["share"]["shares"] and st["deleted_snaps"] == ["t"])
 
 s4 = base(); s4["share"]["shares"]["family-photos"] = 1024
-rc, out, st = run(s4, "--rollback", "--execute")
+PROOF = os.path.join(tempfile.mkdtemp(), "ls0")
+open(PROOF, "w").write("0\n")
+rc, out, st = run(s4, "--rollback", "--execute", "--mount-ls-proof", PROOF)
 check("rollback refuses a share that holds data", rc == 1 and "family-photos" in st["share"]["shares"])
 
 rc, out, st = run(base(login_ok=False), "--preflight")
@@ -191,4 +194,46 @@ rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
 check("another share changes during delete: loud stop rc 3", rc == 3 and "LOUD STOP" in out)
 rc, out, st = run(base(fail_at="load"), "--share", "fp-canary", "--execute")
 check("other shares not readable before create: nothing written", rc == 1 and not wr(st, "create"))
+
+# review round 2 (Argus)
+OWNS = [{"time": "own", "worm_lock": False, "desc": OWN}]
+for val in (float("nan"), -1, float("inf")):
+    s = base(); s["share"]["shares"]["fp-canary"] = val
+    rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+    check(f"usage {val} is not empty: refused, share kept", rc == 1 and "fp-canary" in st["share"]["shares"] and not wr(st, "delete", "save"))
+
+s = base(); s["share"]["shares"]["family-photos"] = 0
+rc, out, st = run(s, "--rollback", "--execute")
+check("real share rollback without ls proof: refused before DSM contact", rc == 2 and "mount-ls-proof" in out and not st.get("log"))
+bad = os.path.join(tempfile.mkdtemp(), "ls3")
+open(bad, "w").write("3\n")
+rc, out, st = run(s, "--rollback", "--execute", "--mount-ls-proof", bad)
+check("ls proof with files in it: refused", rc == 2 and not st.get("log"))
+old = os.path.join(tempfile.mkdtemp(), "old")
+open(old, "w").write("0\n")
+os.utime(old, (1, 1))
+rc, out, st = run(s, "--rollback", "--execute", "--mount-ls-proof", old)
+check("stale ls proof: refused", rc == 2 and not st.get("log"))
+rc, out, st = run(s, "--rollback", "--execute", "--mount-ls-proof", PROOF)
+check("real share, usage 0 and fresh ls proof: removed", rc == 0 and "family-photos" not in st["share"]["shares"])
+
+s = base(usage_seq=[0, 0, 5]); s["share"]["shares"]["fp-canary"] = 0
+s["share"]["rules"] = {"fp-canary": []}
+rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
+check("use appears after the NFS rules are gone: share kept, rules put back",
+      rc == 1 and "restored" in out and "fp-canary" in st["share"]["shares"] and len(st["share"]["rules"]["fp-canary"]) == 3
+      and not [x for x in st["log"] if x[:2] == ["call", "SYNO.Core.Share"] and x[3] == "delete"])
+rc, out, st = run(base(), "--rollback", "--share", "fp-canary")
+check("dry-run --rollback shows the way back, not the create plan", rc == 0 and "would delete the share" in out and "would create-share" not in out and not st.get("log"))
+
+rc, out, st = run(base(no_volume=True), "--preflight")
+check("no volume: neat refusal, no traceback", rc == 1 and "not measured" in out and "Traceback" not in out)
+rc, out, st = run(base(total=0), "--preflight")
+check("total 0: neat refusal, no traceback", rc == 1 and "not measured" in out and "Traceback" not in out)
+rc, out, st = run(base(), "--prefl")
+check("abbreviated option refused", rc == 2)
+
+rc, out, st = run(base(drop_key="root_squash"), "--share", "fp-canary", "--execute")
+check("read-back with a missing key: neat stop with way back, no traceback",
+      rc == 1 and "Traceback" not in out and "--rollback --execute" in out and "STOP step nfs-rule" in out)
 print("all ok")
