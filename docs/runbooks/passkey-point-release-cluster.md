@@ -44,7 +44,7 @@ Forgejo access tokens have no expiry field, so the expiry is the rotation: token
 Scopes write:package and read:repository; user `pka-release` in team release-write (packages write, code read, repo
 passkey-point only). Rotate: `hack/ops/pp-release-token-rotate.sh` on the Mini (mints, checks against the registry,
 updates vdhwslin01 auth.json and the Secret, deletes the older tokens). Current: issued 2026-12-21, rotate by 2027-03-21
-(card tsk-2026-12-21-905). Leak: run the script at once.
+(card tsk-2026-12-21-906). Leak: run the script at once.
 
 The Secret `pp-release-registry` is made by that script, not by ExternalSecret: there is no 1Password item for the token yet and
 agents do not write to 1Password. When item `forgejo-pka-release` (field `token`, a dockerconfigjson) exists, use
