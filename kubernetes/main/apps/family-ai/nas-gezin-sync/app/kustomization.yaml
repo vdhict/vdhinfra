@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./pv.yaml
+  - ./cronjob.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: nas-gezin-sync-script
+    namespace: family-ai
+    files:
+      - ./files/sync.py
+generatorOptions:
+  annotations:
+    # code, not a template: Flux substitution must not touch it (tsk-2026-12-21-104)
+    kustomize.toolkit.fluxcd.io/substitute: disabled

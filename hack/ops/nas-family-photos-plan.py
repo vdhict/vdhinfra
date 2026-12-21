@@ -49,7 +49,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DSM = os.environ.get("NAS_FP_DSM") or os.path.join(HERE, "chg-2026-10-21-001-dsm.sh")  # override: tests only
 NODES = ["172.16.2.81", "172.16.2.82", "172.16.2.83"]  # Talos workers, same as the minio and cluster rules
 MIN_FREE_PCT = 25.0  # nas-capacity-rules warns at 20 %
-WRITE_SHARES = {"fp-canary", "family-photos"}  # the only names any action may touch
+CANARIES = {"fp-canary", "gezin-test"}  # the only shares --rollback may remove (empty, own snapshots only)
+WRITE_SHARES = CANARIES | {"family-photos", "gezin"}  # the only names any action may touch
+# tsk-2026-09-26-005 family shares (design 2026-12-20): NFS is read-only for the nodes (the sync job only reads);
+# people write over SMB, which needs DSM users and is NOT reachable from this script (see ALLOWED).
+RO_SHARES = {"gezin-test", "gezin"}
+DESC = {"family-photos": "Immich originals (family photos)", "fp-canary": "Immich originals (family photos)",
+        "gezin-test": "Family share canary (sync job test)", "gezin": "Shared family folder"}
 SNAP_DESC = "nas-family-photos-plan: made by this script, unlocked"  # rollback deletes only snapshots with this desc
 TOTP_REUSE_CODE = "404"
 NFS_FLAVOR = {"kerberos": False, "kerberos_integrity": False, "kerberos_privacy": False, "sys": True}
@@ -68,8 +74,12 @@ def j(x):
     return json.dumps(x, separators=(",", ":"))
 
 
-def nfs_rules():
-    return [{"async": False, "client": ip, "crossmnt": False, "insecure": True, "privilege": "rw",
+def priv(share):
+    return "ro" if share in RO_SHARES else "rw"
+
+
+def nfs_rules(share="family-photos"):
+    return [{"async": False, "client": ip, "crossmnt": False, "insecure": True, "privilege": priv(share),
              "root_squash": "all_admin", "security_flavor": NFS_FLAVOR} for ip in NODES]
 
 
@@ -84,11 +94,11 @@ def steps(share):
     """(name, api, version, method, args, readback_fn_name, undo or None)."""
     return [
         ("create-share", "SYNO.Core.Share", "1", "create",
-         [f"name={share}", "shareinfo=" + j({"name": share, "vol_path": "/volume1", "desc": "Immich originals (family photos)",
+         [f"name={share}", "shareinfo=" + j({"name": share, "vol_path": "/volume1", "desc": DESC[share],
                                               "enable_recycle_bin": False, "enable_share_cow": True,
                                               "enable_share_compress": False, "share_quota": 0, "hidden": False})]),
         ("nfs-rule", "SYNO.Core.FileServ.NFS.SharePrivilege", "1", "save",
-         [f"share_name={share}", "rule=" + j(nfs_rules())]),
+         [f"share_name={share}", "rule=" + j(nfs_rules(share))]),
         ("snapshot-schedule", "SYNO.Core.Share.Snapshot", "1", "set_schedule",
          [f"name={share}", "task_id=-1", "enable_snapshot_schedule=true", "schedule=" + j(SCHEDULE)]),
         # the short form (4 adv fields) gave code 1001; DSM wants all adv fields, as get returns them
@@ -208,7 +218,7 @@ def readback(share, name):
     if name == "nfs-rule":
         rules = (data(call("SYNO.Core.FileServ.NFS.SharePrivilege", "1", "load", f"share_name={share}")) or {}).get("rule") or []
         return sorted((r["client"], r["privilege"], r["root_squash"], bool(r["async"])) for r in rules) == \
-            sorted((ip, "rw", "all_admin", False) for ip in NODES)
+            sorted((ip, priv(share), "all_admin", False) for ip in NODES)
     if name == "snapshot-schedule":
         d = data(call("SYNO.Core.Share.Snapshot", "1", "get_schedule", f"name={share}")) or {}
         s = d.get("schedule") or {}
@@ -294,8 +304,8 @@ def restore_rules(share, orig):
 
 
 def rollback(share):
-    if share != "fp-canary":
-        print("REFUSED: rollback exists for fp-canary only")
+    if share not in CANARIES:
+        print("REFUSED: rollback exists for the canaries only")
         return 2
     problem, sn = rollback_state(share)
     if problem == "ABSENT":
@@ -370,8 +380,8 @@ def main():
     if a.preflight and a.execute:
         print("REFUSED: --preflight and --execute together; run them as two separate commands")
         return 2
-    if a.rollback and a.share != "fp-canary":
-        print("REFUSED: --rollback is for fp-canary only. An empty family-photos share is left standing (harmless); "
+    if a.rollback and a.share not in CANARIES:
+        print("REFUSED: --rollback is for the canaries (fp-canary, gezin-test) only. An empty real share is left standing (harmless); "
               "removing it is done by hand in DSM after someone has looked. Nothing was sent.")
         return 2
     print(f"mode={'EXECUTE' if a.execute else 'DRY-RUN'} share={a.share} action={'rollback' if a.rollback else 'apply'}")
