@@ -134,3 +134,37 @@ The integration API has **no v2**; "v2" lives on the legacy private surface at `
 - Ubiquiti Community Wiki (ubntwiki), UniFi Controller API — legacy `v2/api/site/{site}/trafficrules` (GET/POST/PUT/DELETE), `rest/portconf` (port profiles), `rest/routing`. `https://ubntwiki.com/products/software/unifi-controller/api` — fetched live 2026-06-13.
 
 — Athena
+
+---
+
+## 2026-12-01 re-check (capability & API sweep)
+
+Re-verified every footgun above against the Network Integration API's own OpenAPI spec, diffed across versions
+v10.3.58, v10.4.57, v10.5.67, v10.6.102/106/109, and v11.0.97 (source: a GitHub-hosted mirror of Ubiquiti's own
+published spec, `opastorello/unifi-api-docs`, used because `developer.ui.com` was unreachable from the research
+sandbox — treat as strong circumstantial evidence, not a first-party fetch).
+
+- **The Integration API v1 path surface is frozen**: identical 44 paths, identical verbs, in every version checked.
+  No endpoints added or removed since this doc's 10.3.58 baseline.
+- **Still true, unchanged**: device object is GET+DELETE only (no radio/channel/tx-power write path at any
+  version); `/vpn/servers` and `/vpn/site-to-site-tunnels` remain GET-only; Site Manager API has published exactly
+  one version ever (v1.0.0, all reads); zero event/alarm/IDS/IPS schemas exist anywhere in the Integration API.
+- **Small read-side addition**: `txPowerMode` became a readable (GET-only, not writable) field on the wireless
+  radio schemas as of v11.0.97 — was absent at our 10.4.57 baseline.
+- **Confirmed breaking change in our own dependency, actionable now**: `kashalls/external-dns-unifi-webhook` was
+  renamed/transferred to `home-operations/external-dns-unifi-webhook`, and **v0.11.0 (2026-11-06) dropped
+  Integration API support for DNS entirely and now requires `UNIFI_SITE` to be the console site NAME, not a UUID**
+  (`https://github.com/home-operations/external-dns-unifi-webhook/releases/tag/0.11.0`). We pin image
+  `ghcr.io/kashalls/external-dns-unifi-webhook:v0.8.2` with `UNIFI_SITE: default` — the config value already
+  satisfies the new requirement, but the org rename means **Renovate may silently stop proposing updates** for the
+  old image path. k8s-engineer should confirm the old path still publishes tags, or repoint the HelmRelease.
+- **Legacy `stat/event`/`stat/alarm`/IDS-IPS confirmed still broken on Network 11.x** ("return an error" per the
+  independent Art-of-WiFi UniFi-API-browser tool's README, tested against 11.0.89:
+  `https://github.com/Art-of-WiFi/UniFi-API-browser/blob/master/README.md`).
+- Live UDM version was **not** re-verified this sweep (no network access) — last live-confirmed is still 10.4.57 /
+  OS 5.0.16 from 2026-06-13. Latest version known to the spec mirror is v11.0.97 (2026-11-27), a major-version jump
+  past our baseline — treat as unconfirmed until read live from `/proxy/network/integration/v1/info`.
+
+Full write-up: `docs/research/capability-sweep-2026-12.md`, section 1.
+
+— Atlas
