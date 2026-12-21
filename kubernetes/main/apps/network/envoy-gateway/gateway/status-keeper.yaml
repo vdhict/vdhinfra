@@ -86,7 +86,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: kubectl
-              image: docker.io/bitnamilegacy/kubectl:1.33.4
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               command:
                 - /bin/sh
                 - -c
