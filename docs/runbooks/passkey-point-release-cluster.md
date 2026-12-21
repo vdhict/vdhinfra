@@ -49,3 +49,26 @@ updates vdhwslin01 auth.json and the Secret, deletes the older tokens). Current:
 The Secret `pp-release-registry` is made by that script, not by ExternalSecret: there is no 1Password item for the token yet and
 agents do not write to 1Password. When item `forgejo-pka-release` (field `token`, a dockerconfigjson) exists, use
 `externalsecret-registry.yaml.example` in the app directory and drop the `kubectl apply` line of the script.
+
+## E2E harness image (wq-454, 2026-12-21)
+
+The E2E harness image (`e2e/Containerfile`, not one of the repo release targets) takes the same two stages, as its own pair:
+
+| Stage | Where | What |
+|---|---|---|
+| 1 build | vdhwslin01, user agent | `hack/ops/pp-release/pp-e2e-build <git-dir> <full-commit> <evidence-dir> --push` (copy to `~agent/bin`, with `hack/ops/pp-e2e-grype-gate.sh`): builds amd64 and arm64, syft and grype per child, **the CVE gate**, the ar-015 C4 ldd line, pushes `forge.bluejungle.net/vdhict/passkey-point-e2e:e2e-<short>-unverified`. Bot `pka-release`, no key. |
+| 2 sign | cluster, namespace `pp-release` | `hack/ops/pp-e2e-release-cluster.sh <index-digest> <full-commit> <tools-ref> <base-ref> e2e-<short> release` runs `e2e-sign.sh` from the same ConfigMap: staged tag equals the digest, both children carry the commit and base labels, sign `--recursive`, attest SLSA v1, verify index, children and provenance subject, then tag `e2e-<short>`. |
+
+**The gate (`hack/ops/pp-e2e-grype-gate.sh`, test `test-pp-e2e-grype-gate.sh`).** A Critical, or a High with a fix, refuses.
+An exception row names the four hit fields, the full source commit and an expiry date; its table is empty. Why: the earlier
+gate (block in `chg-2026-10-21-012-e2e-aee4e84-build-sign.sh`) excepted by the four hit fields only, so a later build on
+the same Debian base passed the Critical libxml2 finding (CVE-2026-6653) that ar-015 covers for two digests only; e2e image
+373d5eb (index 6f82286d) went through that way and was never pushed to a pin. The test fails on that input (and on a row
+for another commit, an expired row, a stale grype DB) and the witness section shows the old gate passing it. A new
+exception row goes in together with its accepted-risk line and an Argus ruling for that commit, never before.
+
+**Why the new image needs no exception.** The base is the current node 24 trixie-slim, and the Containerfile purges
+`libxml2`, `libllvm19`, `mesa-libgallium` (GPU path) and `perl-base` after the Playwright install: the only packages that
+carry Critical findings without a fix, none linked by `chrome-headless-shell` (ldd line in the build record, both
+arches). Headless Chromium smoke test on amd64: page, text, screenshot. arm64 cannot run a browser under qemu-user
+(measured: crash at newPage on the amd64 builder); ldd is the check there, and the cluster is amd64.

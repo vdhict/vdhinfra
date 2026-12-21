@@ -3,7 +3,8 @@
 #
 # pp-release: cluster side of the Passkey Point release (AGR-087: releases run on the cluster; tsk-2026-12-02-113
 # follow-up 3 of 2026-12-21). One on-demand Job (hack/ops/pp-release-cluster.sh) signs, attests, verifies and tags the
-# images a build stage pushed under {api,web,roster}-<suffix>-unverified. The cosign key arrives by ExternalSecret from
+# images a build stage pushed under {api,web,roster}-<suffix>-unverified, or (e2e-sign.sh) the E2E harness image under
+# passkey-point-e2e:<suffix>-unverified. The cosign key arrives by ExternalSecret from
 # 1Password Connect (home-infra, passkey-point-cosign); the registry login of the forge bot pka-release is a Secret
 # that is not in git (see docs/runbooks/passkey-point-release-cluster.md). No secret in this directory.
 # Why no build here: all six nodes are amd64 and Talos has user namespaces off, so rootless buildah cannot run and
@@ -24,3 +25,4 @@ configMapGenerator:
         kustomize.toolkit.fluxcd.io/substitute: disabled
     files:
       - release.sh=scripts/release.sh
+      - e2e-sign.sh=scripts/e2e-sign.sh   # wq-454: the E2E harness image (hack/ops/pp-e2e-release-cluster.sh)
