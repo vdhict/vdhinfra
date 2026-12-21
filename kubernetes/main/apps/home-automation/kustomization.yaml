@@ -11,6 +11,7 @@ resources:
   - ./zwave-js-ui/install.yaml
   - ./node-red/install.yaml
   - ./esphome/install.yaml
+  - ./esphome-pqc-proxy/install.yaml
   - ./mealie/install.yaml
   - ./music-assistant/install.yaml
   - ./scrypted/install.yaml
