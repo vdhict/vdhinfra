@@ -28,7 +28,10 @@ if [ "$1" = sh ] && [ "$2" = -c ]; then
   cfg=$FAKE_CFG; [ "$ns" = home-automation ] && [ -n "${FAKE_CFG_LIVE:-}" ] && cfg=$FAKE_CFG_LIVE
   script=${3//\/config/$cfg}; rel=$4
   if [ "$ns" = home-automation ] && [ "${FAKE_RACE:-0}" = 1 ] && [[ $script == *"cur=new"* ]]; then echo race >> "$FAKE_CFG/$rel"; fi
-  shift 3; exec sh -c "$script" "$@"
+  shift 3
+  # FAKE_TRUNC=N: the stream into the pod is cut after N bytes, like the real 196608-byte truncation
+  if [ -n "${FAKE_TRUNC:-}" ] && [[ $script == *'.part'* ]]; then head -c "$FAKE_TRUNC" | sh -c "$script" "$@"; exit $?; fi
+  exec sh -c "$script" "$@"
 fi
 if [ "$1" = python3 ] && [ "$2" = -m ]; then [ "$ns" = ha-twin ] && exit "${FAKE_TWIN_CC_RC:-0}"; exit "${FAKE_CC_RC:-0}"; fi
 if [ "$1" = python3 ] && [ "$2" = -c ]; then cat >/dev/null; echo "${FAKE_CHECK_JSON:-$GOODJSON}"; exit 0; fi
@@ -48,7 +51,7 @@ json.dump({"rel": rel, "new_sha": h, "base_live_sha": base, "time": time.time() 
 PY
 }
 seed() { python3 -c 'import json,os,sys,time;json.dump({"time":time.time()-int(sys.argv[1])},open(os.path.expanduser("~/.ha-twin/seed.json"),"w"))' "$1"; }
-reset() { : > "$FAKE_LOG"; rm -f "$HOME"/.ha-twin/pass/* "$HOME/.ha-twin/seed.json"; rm -rf "$FAKE_CFG"; mkdir -p "$FAKE_CFG/packages"; unset FAKE_RACE FAKE_KUBECTL_FAIL FAKE_CC_RC FAKE_TWIN_CC_RC FAKE_CHECK_JSON FAKE_CM_TIME FAKE_CM_LOADED FAKE_GET_FAIL FAKE_CFG_LIVE FAKE_TWIN_RUN FAKE_LASTDEPLOYED; }
+reset() { : > "$FAKE_LOG"; rm -f "$HOME"/.ha-twin/pass/* "$HOME/.ha-twin/seed.json"; rm -rf "$FAKE_CFG"; mkdir -p "$FAKE_CFG/packages"; unset FAKE_TRUNC FAKE_RACE FAKE_KUBECTL_FAIL FAKE_CC_RC FAKE_TWIN_CC_RC FAKE_CHECK_JSON FAKE_CM_TIME FAKE_CM_LOADED FAKE_GET_FAIL FAKE_CFG_LIVE FAKE_TWIN_RUN FAKE_LASTDEPLOYED; }
 rc() { "$@" >"$T/out" 2>&1; echo $?; }
 
 # --- V3 path allowlist
@@ -109,6 +112,27 @@ reset; seed 10; printf 'old\n' > "$FAKE_CFG/automations.yaml"; stamp automations
 mkdir -p "$FAKE_CFG"/dummy; sed -i.bak 's/x/x/' /dev/null 2>/dev/null
 cp "$HERE/live-apply.sh" "$T/la.sh"; sed -i.bak 's/cp -p "\$rel" /cp -p "\$rel.nonexistent" /' "$T/la.sh"; cp "$HERE/gate-lib.sh" "$HERE/live-gate.sh" "$T/"
 [ "$(rc env HA_TARGET=live bash "$T/la.sh" automations.yaml "$T/new.yaml")" = 1 ] && [ "$(cat "$FAKE_CFG/automations.yaml")" = old ]; ok "snapshot failure: not swapped, live untouched" $?
+
+
+# --- tsk-2026-12-21-911 copy step: hash check in the pod, gzip for big files
+python3 -c 'import sys
+for i in range(6000): sys.stdout.write("- id: auto_%05d\n  alias: test automation number %d with some padding text here\n" % (i, i*7919))' > "$T/big.yaml"
+[ "$(wc -c < "$T/big.yaml")" -gt 300000 ]; ok "copy test file is 300 KB or more" $?
+reset; kube_put home-automation home-assistant packages/big.yaml twin-new "$T/big.yaml"; r=$?
+[ $r = 0 ] && [ "$(sha "$FAKE_CFG/packages/big.yaml.twin-new")" = "$(sha "$T/big.yaml")" ] && [ ! -e "$FAKE_CFG/packages/big.yaml.part" ]; ok "kube_put: 300 KB arrives intact, no .part left" $?
+grep -q ' gz twin-new' "$FAKE_LOG"; ok "kube_put: a 300 KB file travels as a gzip stream" $?
+reset; kube_put home-automation home-assistant packages/s.yaml twin-new "$T/new.yaml"; r=$?
+[ $r = 0 ] && grep -q ' raw twin-new' "$FAKE_LOG" && [ "$(cat "$FAKE_CFG/packages/s.yaml.twin-new")" = "a: 1" ]; ok "kube_put: a small file goes raw" $?
+reset; FAKE_TRUNC=1000 kube_put home-automation home-assistant packages/big.yaml twin-new "$T/big.yaml" 2>"$T/err"; r=$?
+[ $r -ne 0 ] && [ ! -e "$FAKE_CFG/packages/big.yaml.twin-new" ] && [ ! -e "$FAKE_CFG/packages/big.yaml.part" ] && grep -q "HASH MISMATCH" "$T/err"; ok "kube_put: a truncated 300 KB stream fails and puts nothing in place" $?
+reset; FAKE_TRUNC=3 kube_put home-automation home-assistant packages/s.yaml twin-new "$T/big.yaml" 2>/dev/null; [ $? -ne 0 ] && [ ! -e "$FAKE_CFG/packages/s.yaml.twin-new" ]; ok "kube_put: a truncated raw stream also fails" $?
+cp "$T/big.yaml" "$T/big2.yaml"; echo "# x" >> "$T/big2.yaml"
+reset; seed 10; printf 'old\n' > "$FAKE_CFG/automations.yaml"; OLD=$(sha "$FAKE_CFG/automations.yaml"); stamp automations.yaml "$T/big2.yaml" "$OLD"
+[ "$(FAKE_TRUNC=1000 rc env HA_TARGET=live bash "$HERE/live-apply.sh" automations.yaml "$T/big2.yaml")" = 1 ] && [ "$(cat "$FAKE_CFG/automations.yaml")" = old ] && [ ! -e "$FAKE_CFG/automations.yaml.twin-new" ] && ! ls "$FAKE_CFG"/automations.yaml.pre-twin-* >/dev/null 2>&1; ok "live-apply: truncating copy fails, live file not replaced, no leftovers" $?
+reset; seed 10; printf 'old\n' > "$FAKE_CFG/automations.yaml"; stamp automations.yaml "$T/big2.yaml" "$OLD"
+[ "$(rc env HA_TARGET=live bash "$HERE/live-apply.sh" automations.yaml "$T/big2.yaml")" = 0 ] && [ "$(sha "$FAKE_CFG/automations.yaml")" = "$(sha "$T/big2.yaml")" ] && ls "$FAKE_CFG"/automations.yaml.pre-twin-* >/dev/null 2>&1; ok "live-apply: a 300 KB file is applied intact with a rollback snapshot" $?
+reset; seed 10; printf 'old\n' > "$FAKE_CFG/automations.yaml"; stamp automations.yaml "$T/big2.yaml" "$OLD"
+[ "$(FAKE_CC_RC=1 rc env HA_TARGET=live bash "$HERE/live-apply.sh" automations.yaml "$T/big2.yaml")" = 1 ] && [ "$(cat "$FAKE_CFG/automations.yaml")" = old ]; ok "live-apply: rollback after a failed check_config still restores a 300 KB apply" $?
 
 # --- V3 twin-check: exit code and stdin password
 reset; printf 'TWIN_USER=tu\nTWIN_PASS=s3cretpw-test\n' > "$HOME/.ha-twin/admin.env"
