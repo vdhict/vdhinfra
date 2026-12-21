@@ -72,11 +72,9 @@ spec:
           # so it runs read-only as uid 1000 (image default user: nobody).
           init-db:
             image:
-              repository: ghcr.io/onedr0p/postgres-init
-              # :16 resolved read-only on ghcr.io 2026-09-28 (multi-arch
-              # index, linux/amd64 child). Same tag as mealie/authelia,
-              # pinned here because this namespace is manual-review only.
-              tag: 16@sha256:217c47c886965474f5c234b5a35ed008f53b39ea90a3088b31c0da98e1f9284d
+              repository: ghcr.io/home-operations/postgres-init
+              # Moved from onedr0p/ to home-operations/ (tsk-2026-12-21-120); 17.x client against the 16.x server, as grafana does.
+              tag: 17.4@sha256:a9f405688344a8a6f718e2c344438342ad21540986aeb5ab5fa781831eb2c597
             envFrom:
               - secretRef:
                   name: vikunja-initdb
