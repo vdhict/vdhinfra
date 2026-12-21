@@ -5,7 +5,7 @@
 # out; a tar that fails halfway never leaves /config half old, half new.
 cd /work || exit 0
 rm -rf /work/stage; mkdir -p /work/stage
-if tar tf seed.tar >/dev/null 2>&1 && tar xf seed.tar -C /work/stage && cp -a -f /work/stage/. /config/; then
+if tar tf seed.tar >/dev/null 2>&1 && tar xf seed.tar -C /work/stage && cp -r -f /work/stage/. /config/; then
   echo ok > status; echo "seed loaded: $(ls /config/.storage | wc -l) storage files"
 else
   echo failed > status; echo "seed load FAILED"
