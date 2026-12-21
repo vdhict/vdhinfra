@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from lease import FREE, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
-from watcher import (NODES, Action, Answer, P, Probes, Rules, State, Watcher,
+from watcher import (NODES, main_starting_probe, Action, Answer, P, Probes, Rules, State, Watcher,
                      main_may_ask_for_lease)
 
 DT = 10
@@ -272,9 +272,9 @@ class World:
             "ceph": b(self.ceph()) if api else P.UNKNOWN,
             "slim": b(self.slim),
             "lease": b(not self.with_lease or self.slim_lease.valid(self.vm_clock)),
-            "main_starting": (b(self.pod is not None and self.pod_lan() and not self.port_open()
-                                and self.pod_age < BOOT_S + LeaseRules().wait_s()
-                                + LeaseRules().takeover_wait_s() + DT)
+            "main_starting": (main_starting_probe(self.t - self.pod_age, self.t, slack=DT,
+                                                  running=self.pod is not None and self.pod_lan(),
+                                                  ready=self.port_open())
                               if api else P.UNKNOWN),
         }
         if self.with_lease:   # the watcher reads the lock with its own NAS view
