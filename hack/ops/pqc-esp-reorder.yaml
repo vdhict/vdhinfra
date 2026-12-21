@@ -1,0 +1,74 @@
+# Throwaway pods for the ESP reorder measurement (tsk-2026-12-20-144). NOT applied by Flux and not in a kustomization:
+# pqc-measure-esp-reorder.sh creates and removes them. Every pod ends by itself after 10 minutes.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pqc-reorder
+  labels:
+    # needed for hostNetwork + NET_RAW of the capture pod
+    pod-security.kubernetes.io/enforce: privileged
+---
+# Sees the NIC of node02. Only NET_RAW: it cannot change the network and cannot read xfrm keys.
+apiVersion: v1
+kind: Pod
+metadata: {name: capture, namespace: pqc-reorder}
+spec:
+  nodeName: vdhclu01node02
+  hostNetwork: true
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  terminationGracePeriodSeconds: 1
+  containers:
+  - name: c
+    image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
+    command: [sleep, "600"]
+    securityContext:
+      runAsUser: 0
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL], add: [NET_RAW]}
+      seccompProfile: {type: RuntimeDefault}
+    resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: server, namespace: pqc-reorder}
+spec:
+  nodeName: vdhclu01node02
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  terminationGracePeriodSeconds: 1
+  containers:
+  - name: c
+    image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
+    command: [iperf3, -s]
+    securityContext:
+      runAsUser: 65534
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities: {drop: [ALL]}
+      seccompProfile: {type: RuntimeDefault}
+    resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {memory: 256Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: client, namespace: pqc-reorder}
+spec:
+  nodeName: vdhclu01node01
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  terminationGracePeriodSeconds: 1
+  containers:
+  - name: c
+    image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
+    command: [sleep, "600"]
+    securityContext:
+      runAsUser: 65534
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities: {drop: [ALL]}
+      seccompProfile: {type: RuntimeDefault}
+    resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {memory: 256Mi}}
