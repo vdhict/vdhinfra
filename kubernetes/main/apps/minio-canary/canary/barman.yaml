@@ -4,14 +4,14 @@
 # on a FRESH datadir. A Job and not a CNPG Cluster: a Cluster needs the operator, three PVCs and a Pooler for
 # one proof, and the object-store side is what is under test, not the operator. Throwaway Postgres in an emptyDir,
 # synthetic rows only (no link to postgres16 or production data).
-# Job barman-seed2 (MinIO 2024-09-09): initdb, 10000 rows, barman-cloud-backup, 2000 more rows, WAL switch and archive,
-# stop. Job barman-silo2 (Silo 2026-12-16) opens the same datadir: list, restore base backup, WAL replay, rows plus
+# Job barman-seed3 (MinIO 2024-09-09): initdb, 10000 rows, barman-cloud-backup, 2000 more rows, WAL switch and archive,
+# stop. Job barman-silo3 (Silo 2026-12-16) opens the same datadir: list, restore base backup, WAL replay, rows plus
 # md5 compared with an independent generate_series, new rows, new backup, WAL archive on Silo.
-# Read: kubectl -n minio-canary logs job/barman-silo2 -c postgres | grep BARMAN-RESULT
+# Read: kubectl -n minio-canary logs job/barman-silo3 -c postgres | grep BARMAN-RESULT
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: barman-canary-data2
+  name: barman-canary-data3
   namespace: minio-canary
 spec:
   accessModes: [ReadWriteMany]
@@ -34,7 +34,7 @@ data:
         export PATH=/usr/lib/postgresql/16/bin:$PATH
         R() { echo "BARMAN-RESULT $*"; }
         EP=http://127.0.0.1:9000
-        until (exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.0\r\n\r\n' >&3 && head -1 <&3 | grep -q ' 200') 2>/dev/null; do sleep 2; done # no wget or curl in the CNPG image
+        until (exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && head -1 <&3 | grep -q ' 200') 2>/dev/null; do sleep 2; done # no wget or curl in the CNPG image
         PGC="-h /tmp/sock -U postgres"
         BC="--endpoint-url $EP"
         SQL() { psql $PGC -d postgres -At -c "$1"; }
@@ -65,7 +65,7 @@ data:
         export PATH=/usr/lib/postgresql/16/bin:$PATH
         R() { echo "BARMAN-RESULT $*"; }
         EP=http://127.0.0.1:9000
-        until (exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.0\r\n\r\n' >&3 && head -1 <&3 | grep -q ' 200') 2>/dev/null; do sleep 2; done # no wget or curl in the CNPG image
+        until (exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && head -1 <&3 | grep -q ' 200') 2>/dev/null; do sleep 2; done # no wget or curl in the CNPG image
         PGC="-h /tmp/sock -U postgres"
         BC="--endpoint-url $EP"
         SQL() { psql $PGC -d postgres -At -c "$1"; }
@@ -104,7 +104,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: barman-seed2
+  name: barman-seed3
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -113,7 +113,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: barman-seed2
+        app.kubernetes.io/name: barman-seed3
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -126,7 +126,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: barman-canary-data2}
+          persistentVolumeClaim: {claimName: barman-canary-data3}
         - name: scripts
           configMap: {name: barman-canary-scripts, defaultMode: 0555}
         - name: tmp-server
@@ -195,7 +195,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: barman-silo2
+  name: barman-silo3
   namespace: minio-canary
 spec:
   backoffLimit: 0
@@ -204,7 +204,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: barman-silo2
+        app.kubernetes.io/name: barman-silo3
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -217,7 +217,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: barman-canary-data2}
+          persistentVolumeClaim: {claimName: barman-canary-data3}
         - name: scripts
           configMap: {name: barman-canary-scripts, defaultMode: 0555}
         - name: tmp-server
