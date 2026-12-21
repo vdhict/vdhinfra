@@ -59,6 +59,7 @@ class Workdir(unittest.TestCase):
         for d in ("ops/locks", "home", "nofilter", "hack/ops"):
             (self.t / d).mkdir(parents=True)
         shutil.copy(ROOT / "ops/ops", self.t / "ops/ops")
+        shutil.copy(ROOT / "ops/privacy_redact.py", self.t / "ops/privacy_redact.py")
         for n in ("cmdb.yaml", "freeze.yaml"):
             if (ROOT / "ops" / n).exists():
                 shutil.copy(ROOT / "ops" / n, self.t / "ops" / n)

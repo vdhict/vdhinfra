@@ -54,7 +54,7 @@ spec:
                   value: https://172.16.2.1/proxy/network
                 # MAC -> name allowlist for collect_network.py; the MACs live in SOPS cluster-secrets (public repo)
                 - name: NETWORK_WATCH_MACS
-                  value: "${NETWORK_WATCH_MACS}"
+                  value: "v1,${NETWORK_WATCH_MACS}"  # "v1" is skipped by _parse_watch; keeps the scalar valid when a CI render has no secrets
               envFrom:
                 # Optional so the CronJob can run before the 1Password item
                 # exists. notify.py / git_push.py / collect_ha.py all degrade
