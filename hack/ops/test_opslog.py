@@ -777,6 +777,19 @@ class TestReadCopy(DataDirBase):
                 self.assertEqual(stat.S_IMODE(st.st_mode), 0o444)
             self.assertEqual([n for n in os.listdir(d) if n.startswith(".opslog-copy-")], [])
 
+    def test_stamp_only_after_a_fetching_drain(self):
+        self.assertEqual(self.new().returncode, 0)
+        self.assertFalse((self.plain / ".read-copy-ok").exists())              # a plain write fetched nothing
+        p = self.opslog("drain-spool", env=self.rc)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertTrue((self.plain / ".read-copy-ok").is_file())
+        self.assertTrue((self.second / ".read-copy-ok").is_file())
+
+    def test_no_stamp_when_the_remote_is_gone(self):
+        os.replace(self.data_origin, self.t / "gone.git")
+        self.assertNotEqual(self.opslog("drain-spool", env=self.rc).returncode, 0)
+        self.assertFalse((self.plain / ".read-copy-ok").exists())
+
     def test_off_by_default(self):
         self.assertEqual(self.new(env=self.dd).returncode, 0)
         self.assertEqual(os.listdir(self.plain), [])
