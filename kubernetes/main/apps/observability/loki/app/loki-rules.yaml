@@ -173,6 +173,53 @@ data:
                 Count only, no content. Query:
                 sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |= "route=cloud_failed profile=p3" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
+      - name: family-p3-cloud-guard
+        rules:
+          # tsk-2026-12-15-107, inc-2026-12-17-003 follow-up (Heph). Always-on p3 cloud guard
+          # WITHOUT touching Cilium: the first attempt (4e9022b4) moved Hubble to dynamic metrics,
+          # which restarts every Cilium agent and crashlooped two nodes. Here the S0 hubble-baseline
+          # flow lines (metadata only, 5 min windows) and the router's cloud_attempt line (3afc99c3)
+          # are compared in Loki. p3 egress CNP allows only api.anthropic.com and the Studio, so a
+          # p3 -> world:443 flow is a cloud connection. Count only, no content.
+          - alert: FamilyP3CloudFlowWithoutAttemptLine
+            expr: |
+              sum(
+                count_over_time(
+                  {namespace="observability", pod=~"hubble-baseline.*"}
+                    | json | kind="hubble-baseline" | src_wl="hermes-profiel-3"
+                    | dst_ns="reserved" | dst_wl=~".*world.*" | port="443" | dir="EGRESS" | verdict="FORWARDED"
+                  [15m]
+                )
+              ) > 0
+              unless
+              sum(
+                count_over_time(
+                  {namespace="family-ai", pod=~"hermes-profiel-3-.*"} |~ "^cloud_attempt=(ok|failed|refused) profile=p3"
+                  [15m]
+                )
+              ) > 0
+            for: 0s
+            labels:
+              severity: critical
+              component: family-cloud
+              cause: app
+              cause_scope: family-ai
+            annotations:
+              summary: "p3 opened a cloud connection without a router cloud_attempt line (15 min)"
+              description: |
+                The router may have a path to the cloud that does not write its line (tsk-2026-12-15-107).
+                Query: {namespace="observability", pod=~"hubble-baseline.*"} | json | src_wl="hermes-profiel-3" | dst_ns="reserved"
+          - alert: FamilyP3CloudGuardBlind
+            expr: |
+              sum(count_over_time({namespace="observability", pod=~"hubble-baseline.*"} | json | kind="hubble-baseline-run" | nodes="6" [30m])) < 3
+            for: 0s
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app
+              cause_scope: family-ai
+            annotations:
+              summary: "p3 cloud guard cannot see the flows: fewer than 3 complete hubble-baseline runs (6 nodes) in 30 min"
       - name: family-gezin-offender-gate
         rules:
           # tsk-2026-11-20-124 Argus C6/K4 (Sibyl). The gezin plugin's offender gate
