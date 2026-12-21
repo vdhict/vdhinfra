@@ -4,6 +4,8 @@
 # count) to stdout; promtail ships it to Loki (retention 14 d). No IP, pod name, label or payload; replies are skipped.
 # Why follow and not look back: each node keeps only 4095 flows, which is 20 s on the busiest node (197 flows/s, measured
 # 2026-12-21), so asking afterwards for a 120 s window silently misses the busiest nodes.
+# --last 0 = from now on; --all would replay the whole buffer in every window and count it again (measured: 26008
+# instead of 1695 flows in 4 s).
 # The run line counts the nodes that answered and the flows Hubble says it lost: a hole must be visible.
 # Query in Loki: {namespace="observability", pod=~"hubble-baseline.*"}.
 set -uo pipefail
@@ -31,7 +33,7 @@ reduce inputs as $m ({t: {}, nodes: {}, flows: 0, lost: 0};
 n=0
 while :; do
   ws=$(iso)
-  timeout -s INT "$WIN" hubble observe --server "$RELAY" --all --follow -o json --field-mask "$MASK" \
+  timeout -s INT "$WIN" hubble observe --server "$RELAY" --last 0 --follow -o json --field-mask "$MASK" \
     | jq -c -n --arg ws "$ws" "$JQ"
   rc=("${PIPESTATUS[@]}")
   # timeout ends a good window with 124. Anything else means the stream broke: stop, so the restart is visible.
