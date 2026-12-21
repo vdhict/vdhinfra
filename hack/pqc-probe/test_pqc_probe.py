@@ -51,6 +51,19 @@ class Tailnet(unittest.TestCase):
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, hr=3))[0], P.PASS)
         self.assertTrue(P.judge_tailnet(0, METRICS(hi=1, hr=3))[1].startswith("hybrid"))
 
+    def test_allow_classic_named_timeboxed(self):
+        al = P.parse_allow_classic("vdhnblin01@2027-01-04")
+        d = datetime.date
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2026, 12, 21))
+        self.assertEqual(v, P.PASS)
+        self.assertIn("vdhnblin01", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 5))[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1), al, d(2026, 12, 21))[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), None, d(2026, 12, 21))[0], P.FAIL)
+        for bad in ("vdhnblin01", "x@2027-13-01", "@2027-01-04"):
+            with self.assertRaises(ValueError):
+                P.parse_allow_classic(bad)
+
     def test_classic_planted_fault(self):
         v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1))
         self.assertEqual(v, P.FAIL)
