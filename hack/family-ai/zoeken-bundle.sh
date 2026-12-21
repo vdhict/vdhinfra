@@ -3,8 +3,8 @@
 #   hack/family-ai/zoeken-bundle.sh <1|4> <render-dist> [report]
 #
 # <render-dist> = bin/render-bundle --modus live --webzoek profiel-1 output at 3f6329a. Pattern of the canary bf467f3f: the LIVE bundle with the
-# file plugins/webeerlijk/__init__.py swapped (plus the three open-search keys in its instellingen.json), then the answer-filter switch of tsk-2026-12-20-509 re-applied to it (the
-# render knows nothing of it; build-bundle.sh refuses a webeerlijk without that guard). "report": names only, no build.
+# file plugins/webeerlijk/__init__.py swapped (plus the three open-search keys in its instellingen.json), (the answer-filter switch of
+# tsk-2026-12-20-509 is in the source since family-ai-cluster 3771392, so nothing is patched here; build-bundle.sh still refuses a webeerlijk without it). "report": names only, no build.
 # Reversible: git revert of the commit. Prints counts and file names only.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -33,14 +33,6 @@ fi
 cp -R "$TMP/live/." "$TMP/deliv/profiel-$N/"; rm -f "$TMP/deliv/profiel-$N/SHA256SUMS"
 F="$TMP/deliv/profiel-$N/plugins/webeerlijk/__init__.py"
 cp "$DIST/profiel-1/plugins/webeerlijk/__init__.py" "$F"
-python3 -I - "$F" <<'PY'
-import re, sys
-f = sys.argv[1]; src = open(f, encoding="utf-8").read()
-pat = re.compile(r'^(    )ctx\.register_hook\("transform_llm_output", (b\.filter[^\n]*)\)$', re.M)
-if len(pat.findall(src)) != 1: sys.exit("webeerlijk: transform_llm_output registration not found exactly once")
-open(f, "w", encoding="utf-8").write(pat.sub(lambda m: ('    # tsk-2026-12-20-509 (AGR-044, 2026-12-21): "filter": false in instellingen.json = no answer filter\n'
-    '    if _instellingen().get("filter") is not False:\n        ctx.register_hook("transform_llm_output", %s)' % m.group(2)), src))
-PY
 # An adult profile's settings carry the open search switch: from the --webzoek render only the keys webzoek, kind and
 # blok_termen are added; live keys (namen, vooraf_zoeken, filter false of 509) stay exactly as they are.
 python3 -I - "$TMP/deliv/profiel-$N/plugins/webeerlijk/instellingen.json" "$DIST/profiel-1/plugins/webeerlijk/instellingen.json" <<'PY'
@@ -54,5 +46,5 @@ open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(live, ensure_ascii=Fal
 print("instellingen.json: keys added " + ",".join(add))
 PY
 ( cd "$TMP/deliv" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs shasum -a 256 > "$TMP/SHA256SUMS" ) && mv "$TMP/SHA256SUMS" "$TMP/deliv/SHA256SUMS"
-echo "zoeken-bundle: webeerlijk/__init__.py sha256 $(shasum -a 256 "$F" | cut -c1-8) (render $(shasum -a 256 "$DIST/profiel-1/plugins/webeerlijk/__init__.py" | cut -c1-8) + 509 guard)"
+echo "zoeken-bundle: webeerlijk/__init__.py sha256 $(shasum -a 256 "$F" | cut -c1-8) (render $(shasum -a 256 "$DIST/profiel-1/plugins/webeerlijk/__init__.py" | cut -c1-8))"
 ALLOW_BUNDLE_CHANGE="plugins/webeerlijk/__init__.py plugins/webeerlijk/instellingen.json" "$ROOT/hack/family-ai/build-bundle.sh" "$N" "$TMP/deliv"
