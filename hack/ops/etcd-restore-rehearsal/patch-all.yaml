@@ -1,0 +1,15 @@
+# The parts of production's Talos config that matter for an etcd restore: no built-in CNI and production's pod and
+# service ranges. KubePrism (7445) and "no workloads on control planes" are the Talos 1.14 defaults.
+apiVersion: v1alpha1
+kind: KubeFlannelCNIConfig
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+podSubnets: [10.42.0.0/16]
+serviceSubnets: [10.43.0.0/16]
+---
+# Lab only: a kexec reboot would drop the ip= kernel argument that QEMU passes, so every reboot goes through QEMU.
+machine:
+  sysctls:
+    kernel.kexec_load_disabled: "1"

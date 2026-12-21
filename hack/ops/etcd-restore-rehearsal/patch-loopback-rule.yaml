@@ -1,0 +1,8 @@
+# Keep 127.0.0.0/8 on the loopback table before Cilium's from-proxy rule (priority 10, fwmark 0xb00, present with IPsec).
+# Without it a Cilium agent that restarts on a running node dials KubePrism (127.0.0.1:7445) from the cilium_host
+# address, the packets are dropped, and the agent stays in Init until the node reboots.
+apiVersion: v1alpha1
+kind: RoutingRuleConfig
+name: "8"
+dst: 127.0.0.0/8
+table: local
