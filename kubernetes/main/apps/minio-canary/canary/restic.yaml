@@ -62,7 +62,7 @@ data:
     # the marker snapshot carries both manifests
     M=$(find /tmp/rm -name manifest-1.txt | head -1); D=$(dirname "$M")
     for s in seed1 seed2; do
-      n=${s#seed}
+      n=$(echo $s | cut -c5-)
       rm -rf /tmp/rs; mkdir -p /tmp/rs
       restic restore latest --tag $s --target /tmp/rs >/tmp/rs.log 2>&1
       (cd /tmp/rs/tmp/src && sha256sum -c $D/manifest-$n.txt >/tmp/s.log 2>&1) && R "restore-$s-written-by-old-minio-sha256=match" || { R "restore-$s-written-by-old-minio-sha256=MISMATCH"; tail -5 /tmp/s.log; }
