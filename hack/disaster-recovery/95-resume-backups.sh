@@ -21,7 +21,9 @@ metadata:
 spec:
   cluster:
     name: postgres16
-  method: barmanObjectStore
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
 YAML
 ok "  triggered backup postgres16-post-recovery-$TS"
 

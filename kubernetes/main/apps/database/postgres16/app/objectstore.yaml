@@ -1,0 +1,36 @@
+---
+# Object store of postgres16 for the barman-cloud plugin (tsk-2026-12-21-960). Same bucket path and same scoped Secret
+# as the in-tree config it replaces; the server name stays the cluster name, so old backups stay visible.
+# Carried over from the in-tree backup block (cluster.yaml):
+# Daily base backups + continuous WAL archiving to MinIO. Retention
+# is enforced by the ScheduledBackup CRD via barman's --retention
+# policy. 7-day window covers PITR; older backups are pruned by
+# barman on the next backup. Reuses the existing minio-secret root
+# creds (mapped to AWS_* by the cnpg-backup-secret ExternalSecret).
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: postgres16
+spec:
+  retentionPolicy: "7d"
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 768Mi}
+  configuration:
+    destinationPath: s3://cnpg-backups/postgres16
+    endpointURL: http://minio.storage.svc.cluster.local:9000
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-backup-secret
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-backup-secret
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: gzip
+      maxParallel: 4
+    data:
+      compression: gzip
+      immediateCheckpoint: false
+      jobs: 2
