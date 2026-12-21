@@ -92,7 +92,8 @@ class World:
         self.slim = False
         self.twin = self.twin_active = None   # a second main pod, see twin_returns()
         self.actions, self.states, self.overlap = [], [], []
-        if lease:
+        if lease:   # the world starts with a main that has been running for longer than the takeover wait
+            self.guard.start(self.main_clock - LeaseRules().takeover_wait_s() - 1, self.main_store, lambda: False)
             self.guard.start(self.main_clock, self.main_store, lambda: False)
 
     # derived ----------------------------------------------------------------

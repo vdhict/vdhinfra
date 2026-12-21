@@ -77,7 +77,7 @@ class LeaseRules:
         return self.ttl_s + self.margin_s
 
     def takeover_wait_s(self) -> float:
-        """A main that takes over from ANOTHER main waits this long before it goes active: the
+        """A main that goes active (not an own continuous record) waits this long before it goes active: the
         longest promise (stop_after_s) plus a margin. The watcher stops promising the moment the
         record changes, so the other instance's last promise lapses within that time."""
         return self.stop_after_s + self.takeover_margin_s
@@ -97,8 +97,11 @@ class Lease:
 
     def valid(self, now: float) -> bool:
         """May I switch and hold the HA address? A clock that went backwards means no."""
-        return self._renewed is not None and 0 <= now - self._renewed < self.rules.stop_after_s \
-            and (self._active_at is None or now >= self._active_at)
+        return self.held(now) and (self._active_at is None or now >= self._active_at)
+
+    def held(self, now: float) -> bool:
+        """The record is mine and renewed in time, though a takeover wait may still run."""
+        return self._renewed is not None and 0 <= now - self._renewed < self.rules.stop_after_s
 
     def observe(self, now: float, store: Store) -> Optional[Record]:
         """Call every tick, also without wanting the lock: the waiting time runs from here."""
@@ -123,24 +126,24 @@ class Lease:
             if not self.free(now, rec):
                 return False
             new = Record(self.me, (rec.fence if rec else 0) + 1, 0, self.rules.ttl_s)
-            before = (rec.owner or rec.prev) if rec else ""
-            other_main = bool(self.me.startswith(MAIN) and before.startswith(MAIN) and before != self.me)
+            own = bool(rec and rec.owner == self.me)
+            waits = self.me.startswith(MAIN) and not own
             if not store.swap(rec, new):
                 return False
         except StoreError:
             self.nas_down = True
             return False
         self.fence, self._renewed = new.fence, now
-        if other_main:   # own record or fresh or released: no extra wait, an earlier wait stands
+        if waits:   # every main activation except an own record: a main on a promise leaves no trace
             self._active_at = now + self.rules.takeover_wait_s()
-        elif not (rec and rec.owner == self.me):
+        elif not own:
             self._active_at = None
         return True
 
     def renew(self, now: float, store: Store) -> bool:
         """False: not renewed. The holder goes on until valid() ends, unless the lock was taken."""
         self.nas_down = False
-        if not self.valid(now):
+        if not self.held(now):
             return False
         try:
             rec = self.observe(now, store)

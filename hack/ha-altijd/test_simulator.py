@@ -467,7 +467,7 @@ class RandomSequences(unittest.TestCase):
         """A second main pod beside the others. The watcher refuses its promise when it reads the
         lock itself and sees another main instance renewing it, and a main that takes over from
         another main waits out the promise TTL plus a margin. Strict overlap and promise_overlap
-        must be empty / nearly empty (see below)."""
+        must both be empty."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
         bad, promise = [], []
         for s in SEEDS:
@@ -477,9 +477,17 @@ class RandomSequences(unittest.TestCase):
             if w.promise_overlap:
                 promise.append(s)
         self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
-        # Not zero yet: main on a promise leaves no record. If a second pod takes a record that slim
-        # released (prev='slim'), it cannot know (README: residual risk). Measured 76 of 6000.
-        self.assertLessEqual(len(promise), len(SEEDS) // 50, f"{promise}: promise overlap")
+        self.assertEqual(promise, [], f"{len(promise)} of {len(SEEDS)} seeds: promise overlap")
+
+    @unittest.expectedFailure
+    def test_second_main_pod_promise_overlap_known_seeds(self):
+        """OPEN (tsk-2026-12-21-122): 64 of 6000 seeds (1000000 and up) still have promise_overlap with
+        the 55 s takeover wait. Cause: the watcher reads the record with a lag and main stops up to
+        kill_s after its last promise, so stop_after_s + 10 s is not enough; a margin of 40 s closes
+        7 of the 8 first seeds, 1000348 stays open for another reason. Not tolerated: expected failure."""
+        faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
+        for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517):
+            self.assertEqual(play(s, faults)[0].promise_overlap, [], s)
 
     def test_every_fault_together(self):
         bad, starts = [], 0

@@ -48,7 +48,7 @@ class LeaseTest(unittest.TestCase):
         self.assertFalse(slim.acquire(1159, s))
         self.assertTrue(slim.acquire(1160, s))
 
-    def test_takeover_from_another_main_waits_out_the_promise_ttl(self):
+    def test_every_main_activation_waits_out_the_promise_ttl(self):
         r = LeaseRules()
         w = r.takeover_wait_s()
         self.assertEqual(w, r.stop_after_s + 10)
@@ -68,14 +68,17 @@ class LeaseTest(unittest.TestCase):
             x = Lease("main/c")
             x.observe(0, s)
             self.assertTrue(x.acquire(r.wait_s(), s))
-            self.assertTrue(x.valid(r.wait_s()), f"no extra wait after {rec}")
+            self.assertFalse(x.valid(r.wait_s()), f"waits also after {rec}")
+            self.assertFalse(x.valid(r.wait_s() + w - 1))
+            self.assertTrue(x.acquire(r.wait_s() + w, s))   # own record: the wait stands
+            self.assertTrue(x.valid(r.wait_s() + w))
         own = Mem(Record("main/d", 1, 0, 90))
         d = Lease("main/d", fence=1)
         self.assertTrue(d.acquire(0, own))
         self.assertTrue(d.valid(0), "own record: no extra wait")
 
     def test_holder_stops_long_before_that(self):
-        s, main = Mem(), Lease(MAIN)
+        s, main = Mem(Record(MAIN, 1, 0, 90)), Lease(MAIN, fence=1)   # own record: no takeover wait
         main.acquire(0, s)
         s.up = False
         self.assertFalse(main.renew(10, s))
@@ -150,14 +153,15 @@ class MainGuardTest(unittest.TestCase):
     def test_nas_gone_runs_on_a_promise_only(self):
         for ask, runs in ((YES, True), (NO, False)):
             s, g = Mem(), MainGuard()
-            self.assertTrue(g.start(0, s, NO))
+            self.assertFalse(g.start(0, s, NO), "a fresh start waits out the promise TTL")
+            self.assertTrue(g.start(55, s, NO))
             s.up = False
-            got = [g.keep(t, s, ask) for t in range(10, 70, 10)]
+            got = [g.keep(t, s, ask) for t in range(65, 125, 10)]
             self.assertEqual(got[-1], runs)
             self.assertTrue(all(got[:3]), "a short NAS outage changes nothing")
 
     def test_nas_back_from_promise_to_lease_without_a_stop(self):
-        s, g = Mem(), MainGuard()
+        s, g = Mem(Record(MAIN, 1, 0, 90)), MainGuard(lease=Lease(MAIN, fence=1))
         s.up = False
         self.assertTrue(g.start(0, s, YES))
         s.up = True
@@ -173,7 +177,7 @@ class MainGuardTest(unittest.TestCase):
         """Argus B1: a second main pod (one that comes back on a half cut node) must not
         take the lock from the first, and the loser must not live on a promise."""
         s, a, b = Mem(), MainGuard(instance="a"), MainGuard(instance="b")
-        self.assertTrue(a.start(0, s, YES))
+        self.assertFalse(a.start(0, s, YES), "a fresh start waits out the promise TTL")
         both = 0
         for t in range(10, 600, 10):
             ra = a.keep(t, s, YES) if a.may_run(t) else a.start(t, s, YES)
@@ -203,7 +207,9 @@ class MainGuardTest(unittest.TestCase):
         g.stopped(5, s)                      # the NAS did not answer the release
         self.assertFalse(g.may_run(5))
         s.up = True
-        self.assertTrue(g.start(10, s, NO), "same instance, same fence: its own record")
+        self.assertFalse(g.start(10, s, NO), "own record again, the takeover wait of the first start stands")
+        self.assertEqual(s.rec.owner, MAIN + "/a", "same instance, same fence: its own record")
+        self.assertTrue(g.start(55, s, NO))
         self.assertFalse(other.start(10, s, NO), "another instance still waits")
 
 

@@ -76,6 +76,7 @@ silence; see the numbers below.
 | with the lock, no frozen VM, plus a second main pod, watcher promises without reading the lock | 226 of 6000 |
 | the same, watcher refuses its promise when it reads another main instance renewing the lock | 0 of 6000 two active in the strict sense; 184 of 6000 in the named residual below (`promise_overlap`) |
 | the same, plus a main that takes over from another main waits out the promise TTL (45 s) plus 10 s (21-12) | 0 of 6000 two active; 76 of 6000 in `promise_overlap` (was 184). With the lock, every fault: 0 of 20000 outside the wake window, 697 inside it (unchanged) |
+| the same, plus every main activation waits out the promise TTL (45 s) plus 10 s, also after slim or on an empty record (21-12) | 0 of 6000 two active; 64 of 6000 in `promise_overlap` (was 76). With the lock, every fault: 0 of 20000 outside the wake window, 670 of 20000 inside it (was 697); no frozen VM 0 of 20000 |
 | with the lock, no frozen VM, no second pod, after the change | 0 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
@@ -190,10 +191,19 @@ stop_after_s + kill_s + one tick (75 s):
   has no owner. Also: the watcher counts the last record it read, also when the NAS is gone now, so a NAS
   outage that starts while another main holds the lock gives no promise until the record was unchanged for
   wait_s. Price: main recovery after node loss about 360 s (was 310 s).
-- **Still left (76 of 6000, `promise_overlap`, the test allows 2 percent).** Main runs on a promise and
-  leaves no record; the record was freed by slim (`prev='slim'`), so a second pod takes it without the
-  extra wait. Closing it needs main on a promise to be visible in the record (impossible: no NAS) or the
-  second pod to ask the watcher; a choice for Larry and Argus.
+- **Every main activation waits (21-12).** The wait now also applies after `prev='slim'`, after a released
+  or empty record: a main on a promise leaves no trace, so only waiting out the promise TTL proves that no
+  other main runs. Only an own continuous record (same instance, same fence) skips it. A holder in its wait
+  still renews the record (`Lease.held`), it just is not `valid` yet. Price: every main start or recovery is
+  55 s slower (measured: restart of the same main after a clean stop 70 s before, 130 s now; main recovery
+  after node loss 360 s, unchanged because that path already waited; new pod after replicas 0 to 1 130 s,
+  unchanged). The simulator starts with a main that has been running longer than the wait.
+- **Still left (64 of 6000, `promise_overlap`, seeds from 1000000; open).** Not zero. The test over its own
+  150 seeds is strict and passes; `test_second_main_pod_promise_overlap_known_seeds` holds known failing
+  seeds as expected failure. Cause for most: the watcher reads the record with a lag and main stops up to
+  `kill_s` after its last promise, so 45 s plus 10 s is too short. A margin of 40 s (85 s total) closes 7 of
+  the first 8 failing seeds (600 measured); seed 1000348 stays open for another reason, not yet analysed.
+  A bigger margin is a choice for Larry (price: another 30 s on every main start).
 - **Triple fault (not simulated).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not. The
   watcher cannot read, so it promises to pod 2 and two main pods run. The simulator's second pod always has the
   NAS, so this case is not played.
