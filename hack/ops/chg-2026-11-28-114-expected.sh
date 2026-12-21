@@ -13,7 +13,7 @@ command -v sops >/dev/null || { echo "sops missing" >&2; exit 3; }
 TMP="$(mktemp -d)"; chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 OUT="$ROOT/hack/ops/chg-2026-11-28-114-expected.env"
-for p in test test-kind; do
+for p in test test-kind 2 3; do
   mkdir "$TMP/$p"
   sops -d --output-type json "$ROOT/kubernetes/main/apps/family-ai/hermes/profiel-$p/bundle.sops.yaml" > "$TMP/$p.json"
   python3 -I - "$TMP/$p.json" "$TMP/$p" <<'PY'
@@ -37,6 +37,11 @@ print(",".join(out))' "$1"; }
   echo "SOUL_TEST=$(sha "$TMP/test/SOUL.md")"
   echo "SOUL_TEST_KIND=$(sha "$TMP/test-kind/SOUL.md")"
   echo "CLOUD_SOUL_TEST_KIND=$(sha "$TMP/test-kind/plugins/model-providers/family-cloud/cloud-SOUL.md")"
+  echo "LESSTOF_2=$(sha "$TMP/2/plugins/lesstof/__init__.py")"
+  echo "LESSTOF_3=$(sha "$TMP/3/plugins/lesstof/__init__.py")"
+  echo "LESSTOF_TEST_KIND=$(sha "$TMP/test-kind/plugins/lesstof/__init__.py")"
+  echo "CLOUD_2=$(sha "$TMP/2/plugins/model-providers/family-cloud/__init__.py")"
+  echo "CLOUD_3=$(sha "$TMP/3/plugins/model-providers/family-cloud/__init__.py")"
   echo "TOOLSETS_TEST=$(ts "$TMP/test/config.yaml")"
   echo "TOOLSETS_TEST_KIND=$(ts "$TMP/test-kind/config.yaml")"
 } > "$OUT.new"
