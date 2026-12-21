@@ -287,6 +287,28 @@ check("gezin-test rollback removes the empty canary", rc == 0 and "gezin-test" n
 s = base(); s["share"]["shares"]["gezin-test"] = 1024
 rc, out, st = run(s, "--share", "gezin-test", "--rollback", "--execute")
 check("gezin-test rollback refuses a share with data", rc == 1 and "gezin-test" in st["share"]["shares"] and not wr(st, "delete"))
+# --canary-nfs: open gezin-test for the test file and close it again; nothing else can be opened
+rc, out, st = run(base(), "--share", "gezin-test", "--execute")
+privs = lambda st: {x["privilege"] for x in st["share"]["rules"]["gezin-test"]}
+s = base(); s["share"] = st["share"]
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs rw: rule opened, read back, other shares unchanged", rc == 0 and privs(st) == {"rw"} and "other shares unchanged" in out)
+s = base(); s["share"] = st["share"]
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+check("canary-nfs ro: rule closed again", rc == 0 and privs(st) == {"ro"} and len(st["share"]["rules"]["gezin-test"]) == 3)
+s = base(); s["share"] = st["share"]; s["nosave"] = True
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: a save that does not stick is a STOP", rc == 1 and "STOP" in out)
+s = base(); s["share"] = st["share"]; s["share"]["rules"]["gezin-test"][0]["client"] = "172.16.0.0/20"
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: a rule made by hand is left alone", rc == 1 and "REFUSED" in out and not wr(st, "save"))
+rc, out, st = run(base(), "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
+check("canary-nfs: absent share refused", rc == 1 and not wr(st, "save"))
+rc, out, st = run(base(), "--share", "gezin-test", "--canary-nfs", "rw")
+check("canary-nfs without --execute sends nothing", rc == 0 and not st.get("log"))
+for extra in (("--share", "gezin"), ("--share", "family-photos"), ("--share", "fp-canary"), ("--share", "gezin-test", "--rollback")):
+    rc, out, st = run(base(), *extra, "--canary-nfs", "rw", "--execute")
+    check(f"canary-nfs refused for {' '.join(extra)}, zero DSM calls", rc == 2 and not st.get("log"))
 for sh in ("gezin", "family-photos"):
     s = base(); s["share"]["shares"][sh] = 0
     rc, out, st = run(s, "--share", sh, "--rollback", "--execute")

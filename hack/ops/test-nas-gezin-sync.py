@@ -14,6 +14,16 @@ sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
 
+class Manifests(unittest.TestCase):
+    def test_canary_never_mounts_the_real_family_share(self):
+        app = SRC.parents[1]
+        for f in ("cronjob.yaml", "pv.yaml", "kustomization.yaml"):
+            code = "\n".join(x for x in (app / f).read_text().splitlines() if not x.lstrip().startswith("#"))
+            for word in ("/volume1/gezin\n", "/nas/gezin", "nas-gezin-for-test", "../gezin"):
+                self.assertNotIn(word, code + "\n", f)
+        self.assertIn("suspend: true", (app / "cronjob.yaml").read_text())
+
+
 class T(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
