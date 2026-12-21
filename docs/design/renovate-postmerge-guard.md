@@ -35,6 +35,20 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
 - **Not proven by it:** a CronJob or Job that has not run yet (an app with only CronJobs gives `not_measured`);
   operator-run databases beyond their Kustomization's own health checks; an app that is up but broken inside, because
   there is no HTTP probe per app yet. A suspended app is listed as skipped.
+  Also not proven (Argus review, 2026-12-21):
+  - Pods that keep restarting are not visible: the check reads rollout counts, not restart counts, so a pod that is
+    available between two crashes passes.
+  - `skipped` (a suspended Kustomization or HelmRelease) is reported, not judged: the consumer of the verdict has to
+    read the `skipped` list, because `ok` can be returned with some apps skipped.
+  - The RBAC `list` on Deployments, StatefulSets and DaemonSets also shows their environment values to the
+    ServiceAccount (a plain `get` or `list` returns the full pod template). The script prints none of it, but the
+    permission is wider than the output.
+- **Range, not head:** a branch name (`--sha origin/deploy`) is never `ok` on its own: its newest commit can be a log
+  commit that sits on top of an earlier Renovate merge. It needs `--since <last checked sha>` or `--since-hours H`, and
+  then the whole range is compared. The CronJob uses `--since-hours=30` (daily run, so overlapping windows and no
+  stored state; a merge may be checked twice, never missed). An explicit merge sha or `--pr` keeps the first-parent rule.
+  Without a known start the verdict is `not_measured`.
+- **Settle** below 180 seconds is refused (`not_measured`): the two canary queries look back 3 minutes.
 
 Before the CronJob is switched on:
 

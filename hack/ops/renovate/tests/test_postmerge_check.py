@@ -118,7 +118,7 @@ class Fixture(unittest.TestCase):
     def pick(items, kind, name):
         return next(o for o in items if o["kind"] == kind and o["metadata"]["name"] == name)
 
-    def run_check(self, sha, get_items, value="1", prom="http://prom", loki="http://loki"):
+    def run_check(self, sha, get_items, value="1", prom="http://prom", loki="http://loki", settle=180, **kw):
         now = [0.0]
         self.sleeps = 0
 
@@ -130,8 +130,8 @@ class Fixture(unittest.TestCase):
             result = [{"metric": {}, "value": [0, value]}] if value is not None else []
             return {"data": {"result": result}}
 
-        return pmc.check(sha, self.repo, 900, 180, 30, prom, loki, get_items=get_items, fetch=fetch,
-                         clock=lambda: now[0], sleep=sleep)
+        return pmc.check(sha, self.repo, 900, settle, 30, prom, loki, get_items=get_items, fetch=fetch,
+                         clock=lambda: now[0], sleep=sleep, **kw)
 
 
 class Mapping(Fixture):
@@ -301,6 +301,30 @@ class Verdict(Fixture):
         sha = self.commit({f"{APPS}/home/cron/app/app.yaml": "version: 2\n"})
         self.assertEqual(self.run_check(sha, lambda: self.cluster(sha))["verdict"], "not_measured")
 
+    def test_range_covers_a_merge_hidden_behind_a_later_log_commit(self):
+        later = self.commit({"README.md": "log\n"})
+        old_app = lambda: self.cluster(later, a=self.base)  # noqa: E731  app a never got the merge
+        self.assertEqual(self.run_check(later, old_app)["verdict"], "ok")  # the blind spot: head alone says ok
+        result = self.run_check(later, old_app, base=self.base)
+        self.assertEqual(result["verdict"], "not_ok")
+        self.assertEqual(self.run_check(later, lambda: self.cluster(later), base=self.base)["verdict"], "ok")
+
+    def test_base_that_is_not_an_ancestor_is_not_measured(self):
+        self.git("checkout", "-q", "-b", "side", self.base)
+        other = self.commit({"x.md": "x\n"})
+        self.git("checkout", "-q", "main")
+        self.assertRaises(pmc.NotMeasured, self.run_check, self.sha, lambda: self.cluster(self.sha), base=other)
+
+    def test_settle_below_the_canary_window_is_refused(self):
+        self.assertRaises(pmc.NotMeasured, self.run_check, self.sha, lambda: self.cluster(self.sha), settle=60)
+
+    def test_inventory_with_unreadable_lines_is_unknown_never_ok(self):
+        items = self.cluster(self.sha)
+        self.pick(items, "Kustomization", "b")["status"]["inventory"]["entries"] = [{"id": "garbage", "v": "v1"}]
+        result = self.run_check(self.sha, lambda: items)
+        self.assertEqual(result["verdict"], "not_measured")
+        self.assertEqual(result["objects"]["Kustomization/b"]["state"], "unknown")
+
     def test_nothing_flux_renders(self):
         sha = self.commit({"README.md": "z\n"})
         result = self.run_check(sha, lambda: self.cluster(self.sha))
@@ -331,6 +355,24 @@ class CommandLine(Fixture):
             code, text = self.main("--pr", "7")
         self.assertEqual(code, 2)
         self.assertIn("not merged", text)
+
+    def test_branch_name_without_a_range_is_not_measured(self):
+        with mock.patch.object(pmc, "check") as check:
+            code, text = self.main("--sha", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("--since", text)
+        check.assert_not_called()
+
+    def test_since_and_a_full_sha_reach_check(self):
+        fake = {"verdict": "ok", "reason": "r", "objects": {}}
+        with mock.patch.object(pmc, "check", return_value=fake) as check:
+            self.assertEqual(self.main("--sha", "main", "--since", self.base)[0], 0)
+            self.assertEqual(check.call_args.kwargs["base"], self.base)
+            self.assertEqual(self.main("--sha", self.base)[0], 0)  # an explicit merge sha keeps the first-parent rule
+            self.assertIsNone(check.call_args.kwargs["base"])
+
+    def test_since_hours_without_an_older_commit_is_not_measured(self):
+        self.assertEqual(self.main("--sha", "main", "--since-hours", "1")[0], 2)
 
     def test_kubectl_failure_is_not_measured(self):
         with mock.patch.object(pmc.subprocess, "run", return_value=mock.Mock(returncode=1)):

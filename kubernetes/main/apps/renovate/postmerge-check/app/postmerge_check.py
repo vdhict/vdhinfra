@@ -17,7 +17,7 @@ Limits: a CronJob or Job is not proven (it has not run yet); an app whose only w
 not_measured. Databases run by an operator count only through their Kustomization's own wait/health checks. A
 suspended Kustomization or HelmRelease does not apply the change, so it is listed as skipped.
 
-Usage: postmerge_check.py (--sha SHA | --pr N) [--repo DIR] [--timeout 900] [--settle 180] [--interval 30]
+Usage: postmerge_check.py (--sha SHA | --pr N) [--since SHA | --since-hours H] [--repo DIR] [--timeout 900] [--settle 180] [--interval 30]
 Env: PROM_URL, LOKI_URL (empty = that canary is not measured). Needs git, kubectl and PyYAML.
 """
 import argparse
@@ -53,6 +53,7 @@ PATH_KEYS = ("resources", "components", "bases", "crds", "patches", "patchesStra
              "configMapGenerator", "secretGenerator", "replacements", "configurations", "transformers", "generators",
              "validators", "helmCharts", "openapi")
 KFILES = ("kustomization.yaml", "kustomization.yml", "Kustomization")
+MIN_SETTLE = 180  # seconds; the [3m] in the two canary queries below. Change both together.
 Q_HA = 'min(min_over_time(up{namespace="home-automation",service="home-assistant"}[3m]))'
 Q_Z2M = ('sum(count_over_time({namespace="home-automation", app="zigbee2mqtt"} '
          "|~ `topic .zigbee2mqtt/0x[0-9a-f]+', payload` [3m]))")
@@ -90,10 +91,21 @@ class Repo:
             self.git("fetch", "-q", "origin")
         return self.git("rev-parse", "--verify", f"{sha}^{{commit}}").stdout.decode().strip()
 
-    def changed(self, sha):
-        """Files the merge changed, against its first parent (right for squash and for merge commits)."""
-        out = self.git("diff", "--name-only", "--no-renames", "-z", f"{sha}^1", sha).stdout.decode()
+    def changed(self, sha, base=None):
+        """Files changed since `base`; default the first parent (right for squash and for merge commits)."""
+        out = self.git("diff", "--name-only", "--no-renames", "-z", base or f"{sha}^1", sha).stdout.decode()
         return {f for f in out.split("\0") if f}
+
+    def base_before(self, sha, hours):
+        """Newest commit on the first-parent line of `sha` that is older than `hours`: the start of a stateless window."""
+        out = self.git("rev-list", "-1", "--first-parent", f"--before={int(time.time() - hours * 3600)}", sha)
+        base = out.stdout.decode().strip()
+        if not base:
+            raise NotMeasured(f"no commit older than {hours:g}h in the clone, the window start is unknown")
+        return base
+
+    def is_ancestor(self, base, sha):
+        return self.git("merge-base", "--is-ancestor", base, sha, check=False).returncode == 0
 
     def tree(self, rev):
         top = self.git("ls-tree", "--name-only", rev).stdout.decode().split()
@@ -295,6 +307,9 @@ def evaluate(items, names, gone, graph, contains):
             continue  # its inventory still describes the old revision
         entries = [e["id"].split("_") for e in ((ks["status"].get("inventory") or {}).get("entries") or [])]
         own = {(e[-1], e[0], "_".join(e[1:-2])) for e in entries if len(e) >= 4}
+        if entries and not own:  # lines exist but none can be read: we cannot tell what it owns
+            out[f"Kustomization/{name}"] = (UNKNOWN, "inventory lines present but none readable")
+            continue
         parts = {k for k in own if k[0] in WORKLOADS + ("CronJob",)}
         for kind, ns, hr in sorted(k for k in own if k[0] == "HelmRelease"):
             state = out[f"HelmRelease/{ns}/{hr}"] = hr_state(by.get((kind, ns, hr)), oci)
@@ -403,9 +418,15 @@ def watch(look, look_canary, timeout, settle, interval, clock=time.monotonic, sl
         sleep(interval)
 
 
-def check(sha, repo, timeout, settle, interval, prom, loki, get_items=kube_items, fetch=http_json, **timing):
-    changed = repo.changed(sha)
-    new, old = flux_graph(repo.tree(sha)), flux_graph(repo.tree(f"{sha}^1"))
+def check(sha, repo, timeout, settle, interval, prom, loki, get_items=kube_items, fetch=http_json, base=None,
+          **timing):
+    """`base` None = the merge against its first parent. Otherwise the whole range base..sha is checked."""
+    if settle < MIN_SETTLE:  # the canary queries look back [3m]; a shorter settle would hide a dip inside the window
+        raise NotMeasured(f"settle {settle:g}s is below the canary window of {MIN_SETTLE}s")
+    if base and not repo.is_ancestor(base, sha):
+        raise NotMeasured("the base commit is not an ancestor of the checked commit")
+    changed = repo.changed(sha, base)
+    new, old = flux_graph(repo.tree(sha)), flux_graph(repo.tree(base or f"{sha}^1"))
     names, gone, loose = touched(new, old, changed)
 
     def look():
@@ -432,19 +453,28 @@ def main(argv):
     parser.add_argument("--timeout", type=float, default=900)
     parser.add_argument("--settle", type=float, default=180)
     parser.add_argument("--interval", type=float, default=30)
+    # Without one of these, a branch name (a moving head) is never ok: its newest commit alone may hide an earlier merge.
+    parser.add_argument("--since", help="check the whole range SINCE..sha (SINCE = the last checked commit)")
+    parser.add_argument("--since-hours", type=float,
+                        help="stateless window: start at the newest commit older than this (use more than the schedule gap)")
     parser.add_argument("--list", action="store_true", help="only print which Kustomizations the merge touches")
     args = parser.parse_args(argv)
     sha = args.sha or f"PR-{args.pr}"
     try:
         repo = Repo(args.repo)
+        moving = bool(args.sha) and not re.fullmatch(r"[0-9a-f]{40}", args.sha)
         sha = repo.resolve(args.sha or pr_sha(args.pr))
+        base = repo.resolve(args.since) if args.since else \
+            repo.base_before(sha, args.since_hours) if args.since_hours else None
         if args.list:
-            names, gone, loose = touched(flux_graph(repo.tree(sha)), flux_graph(repo.tree(f"{sha}^1")),
-                                         repo.changed(sha))
+            names, gone, loose = touched(flux_graph(repo.tree(sha)), flux_graph(repo.tree(base or f"{sha}^1")),
+                                         repo.changed(sha, base))
             print(json.dumps({"touched": sorted(names), "removed": sorted(gone), "not_rendered": loose}, indent=1))
             return 0
+        if moving and not base:
+            raise NotMeasured("a branch name needs --since or --since-hours, else an earlier merge goes unchecked")
         result = check(sha, repo, args.timeout, args.settle, args.interval,
-                       os.environ.get("PROM_URL", ""), os.environ.get("LOKI_URL", ""))
+                       os.environ.get("PROM_URL", ""), os.environ.get("LOKI_URL", ""), base=base)
     except Exception as e:  # noqa: BLE001  a crash must never read as a verdict about the change
         reason = str(e) if isinstance(e, NotMeasured) else f"the check crashed: {type(e).__name__}"
         result = {"verdict": "not_measured", "reason": reason, "objects": {}}

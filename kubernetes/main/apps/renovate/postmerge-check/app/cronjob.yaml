@@ -74,7 +74,9 @@ spec:
               image: *image
               imagePullPolicy: IfNotPresent
               # /usr/bin/python3: the Alpine one, which is where the image's py3-yaml package lands.
-              command: ["/usr/bin/python3", "/scripts/postmerge_check.py", "--repo=/work/repo", "--sha=origin/deploy"]
+              command: ["/usr/bin/python3", "/scripts/postmerge_check.py", "--repo=/work/repo", "--sha=origin/deploy",
+                  # Daily schedule, no stored state: the window reaches 30h back, so no merge falls between two runs.
+                  "--since-hours=30"]
               env: *env
               resources: *resources
               securityContext: *secure
