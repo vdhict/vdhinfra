@@ -9,7 +9,7 @@ spec:
   chart:
     spec:
       chart: external-dns
-      version: 1.20.0
+      version: 1.24.0
       sourceRef:
         kind: HelmRepository
         name: external-dns
@@ -36,6 +36,11 @@ spec:
             name: external-dns-secret
             key: api-token
     extraArgs:
+      # STAGE 1 (tsk-2026-12-21-119): dry-run while chart 1.20.0 -> 1.24.0; removed in stage 2 after a clean plan.
+      - --dry-run
+      # ExternalDNS >= 0.22 defaults to external-dns.kubernetes.io/ with no fallback;
+      # our manifests use the alpha prefix (target, hostname, controller=none).
+      - --annotation-prefix=external-dns.alpha.kubernetes.io/
       - --gateway-name=envoy-internal
     policy: sync
     sources: ["gateway-httproute"]
