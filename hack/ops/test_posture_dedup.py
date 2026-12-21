@@ -31,6 +31,9 @@ _TODAY = dt.datetime.now(dt.timezone.utc).date()
 D1, D2 = _TODAY.isoformat(), (_TODAY + dt.timedelta(days=1)).isoformat()
 
 
+OPS_DATA = ("ops/changes.jsonl", "ops/incidents.jsonl", "ops/cmdb.yaml", "ops/evidence/")
+
+
 def leak(file="hack/x.sh", rule="generic-api-key", line=7, clone="/tmp/argus-aaaa", end=None):
     return {"Description": "Detected a Generic API Key", "RuleID": rule, "StartLine": line, "EndLine": end or line,
             "File": f"{clone}/{file}", "Fingerprint": f"{clone}/{file}:{rule}:{line}", "Secret": "REDACTED"}
@@ -60,9 +63,8 @@ class Workdir(unittest.TestCase):
             (self.t / d).mkdir(parents=True)
         shutil.copy(ROOT / "ops/ops", self.t / "ops/ops")
         shutil.copy(ROOT / "ops/privacy_redact.py", self.t / "ops/privacy_redact.py")
-        for n in ("cmdb.yaml", "freeze.yaml"):
-            if (ROOT / "ops" / n).exists():
-                shutil.copy(ROOT / "ops" / n, self.t / "ops" / n)
+        shutil.copy(ROOT / "ops/freeze.yaml", self.t / "ops/freeze.yaml")
+        shutil.copy(ROOT / "hack/ops/fixtures/ops-cmdb.yaml", self.t / "ops/cmdb.yaml")   # never the live cmdb
         (self.t / "ops/changes.jsonl").write_text("")
         (self.t / "ops/incidents.jsonl").write_text("")
         env = {"HOME": str(self.t / "home"), "OPS_LINT_TEST": "1", "OPS_LINT_FILTER_DIR": str(self.t / "nofilter")}
@@ -330,6 +332,8 @@ class BaselineFile(unittest.TestCase):
             self.assertEqual(set(e), {"finding_id", "check", "rule", "file", "line", "end_line", "span", "reason"})
             key = {"check": "gitleaks", "key": f"{e['rule']}|{e['file']}|{e['line']}|{e['span']}"}
             self.assertEqual(scan.finding_id(key), e["finding_id"], e["file"])
+            if e["file"].startswith(OPS_DATA) and not (ROOT / e["file"]).exists():
+                continue                               # the ops data left this repo: nothing here to compare
             # bound to the content on this branch: the span hash still matches the file as committed
             self.assertEqual(scan.gitleaks_span_hash(ROOT, e["file"], e["line"], e["end_line"]), e["span"], e["file"])
 

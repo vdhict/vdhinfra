@@ -16,14 +16,19 @@ lines to main. Called through hack/ops/opslog.sh. Argus conditions (argus-opslog
       reader's pattern accepts it, and never used by the online series, which steps over it. `incident new` still
       needs a fetch first (ops/ops _sync_guard). A git connection that hangs counts as offline.
 Subcommands: drain-spool, flush (push queued commits).
-Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renumbered), 4 push refused, 5 secret scan, 6 not append-only, 7 actor.
+Exit codes: 0 ok/queued, 2 setup, 3 unused since 2026-12-20 (a taken id is renumbered), 4 push refused, 5 secret scan, 6 not append-only, 7 actor,
+8 drain-spool went well but a read copy was not refreshed.
   C6  push credential: the plain push (keychain / credential helper) is tried first; when it fails for lack of a
       usable credential (no keychain in an ssh/launchd/cron context) the push is retried once with a short-lived
       GitHub App installation token minted in memory (same route as hack/ops/gh-app-push.sh, via
       GIT_CONFIG_* env so the token is in no argv and in no output). The GitHub token itself is never touched. With no
       credential at all the commit stays queued (never dropped) and the next run, `opslog.sh flush` or the drain job
       pushes it. A refusal that is not a credential problem (hook, branch rule) still drops the commit (C3).
-Env: OPS_DATA_DIR (the ops/ directory of a separate data checkout, detached on its origin/main; default
+Read copy: with a separate data checkout, every run ends by putting the committed changes, incidents and cmdb as plain
+read-only files in the ops/ directories named in OPS_READ_COPY, so readers keep their fixed paths. drain-spool first
+fetches the data checkout, so lines from other writers arrive too. See read_copy().
+Env: OPS_READ_COPY (ops/ directories, separated by ":"; default none; needs OPS_DATA_DIR);
+OPS_DATA_DIR (the ops/ directory of a separate data checkout, detached on its origin/main; default
 OPSLOG_WT/ops: code and data in one checkout), OPSLOG_NET_TIMEOUT (seconds per git network call, default 120);
 OPSLOG_WT, OPSLOG_NOPUSH=1 (commit only), OPSLOG_BOT_NAME; GH_APP_ID, GH_APP_INSTALLATION_ID,
 GH_APP_PRIVATE_KEY_FILE (else read from the gh-app-refresh LaunchAgent plist, OPSLOG_GH_APP_PLIST);
@@ -38,6 +43,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 
@@ -45,6 +51,8 @@ WT = os.environ.get("OPSLOG_WT") or os.path.expanduser("~/Code/homelab-migration
 # The checkout that holds the logs. Code (ops/ops, .gitleaks.toml) always comes from WT.
 DATA = os.path.dirname(os.path.abspath(os.environ["OPS_DATA_DIR"])) if os.environ.get("OPS_DATA_DIR") else WT
 LOGS = ("ops/changes.jsonl", "ops/incidents.jsonl")
+COPIED = (*LOGS, "ops/cmdb.yaml")
+READ_COPY = [d for d in os.environ.get("OPS_READ_COPY", "").split(":") if d]
 OFFLINE = range(800, 900)   # keep equal to OFFLINE_IDS in ops/ops
 NET = ("fetch", "push", "ls-remote")
 TIMED_OUT = 124
@@ -575,8 +583,108 @@ def drain_spool(args):
     return 0
 
 
+def _copy_refused(target, name):
+    """Why this file may not be written, or None. In a git checkout a copy must be invisible to git: ignored, or
+    tracked with skip-worktree set (the time between the switch and the removal from main). Otherwise it would make
+    the checkout dirty, which stops the fast-forward, or be committed to the public repo."""
+    env = dict(os.environ, LC_ALL="C")
+
+    def q(*a):
+        return subprocess.run(["git", "-C", target, *a], capture_output=True, text=True, env=env, timeout=60)
+    inside = q("rev-parse", "--is-inside-work-tree")
+    if inside.returncode:
+        return None if "not a git repository" in inside.stderr else "git cannot read this checkout"
+    if q("ls-files", "-v", "--", name).stdout.startswith("S "):
+        return None
+    if q("check-ignore", "-q", "--", name).returncode == 0:      # never true for a tracked file
+        return None
+    return "git would see it (neither ignored nor skip-worktree)"
+
+
+def _place(target, name, data):
+    """Atomic, and only when the content differs. Mode 0444: a tool that still appends to the copy fails loudly
+    instead of losing its line at the next refresh. A symlink is replaced, never followed."""
+    path = os.path.join(target, name)
+    if os.path.isfile(path) and not os.path.islink(path):
+        with open(path, "rb") as fh:
+            if fh.read() == data and not os.stat(path).st_mode & 0o222:
+                return
+    fd, tmp = tempfile.mkstemp(prefix=".opslog-copy-", dir=target)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.chmod(tmp, 0o444)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def read_copy(refresh=False):
+    """Put HEAD's logs and cmdb (origin/main plus queued lines) in every OPS_READ_COPY directory. False = a copy is
+    not fresh; said on stderr, and the previous copy stays. Never stops the run: the log line itself is safe."""
+    if not READ_COPY:
+        return True
+    ok = True
+
+    def bad(msg):
+        nonlocal ok
+        ok = False
+        sys.stderr.write(f"opslog: READ COPY NOT REFRESHED: {msg}\n")
+    if DATA == WT:
+        bad("OPS_READ_COPY needs a separate data checkout (OPS_DATA_DIR)")
+        return ok
+    try:
+        if refresh:
+            if git("status", "--porcelain", "--", *LOGS).stdout.strip():
+                bad(f"uncommitted ops log lines in {DATA}; copying the last commit")
+            elif fetch():
+                rebuild()
+            else:
+                bad("data remote unreachable; copying what is here")
+    except SystemExit:                             # stop() already said why
+        ok = False
+    content = {}
+    for f in COPIED:
+        p = subprocess.run(["git", "-C", DATA, "show", f"HEAD:{f}"], capture_output=True, timeout=120)
+        if p.returncode:
+            bad(f"{f} is not in the data checkout")
+        else:
+            content[os.path.basename(f)] = p.stdout
+    for d in READ_COPY:
+        if not os.path.isabs(d) or os.path.basename(d.rstrip("/")) != "ops" or not os.path.isdir(d):
+            bad(f"{d} is not an existing absolute ops/ directory")
+            continue
+        if os.path.realpath(d) == os.path.realpath(os.path.join(DATA, "ops")):
+            bad(f"{d} is the data checkout itself")
+            continue
+        for name, data in content.items():
+            try:
+                why = _copy_refused(d, name)
+                if why:
+                    bad(f"{d}/{name}: {why}")
+                else:
+                    _place(d, name, data)
+            except (OSError, subprocess.SubprocessError) as e:
+                bad(f"{d}/{name}: {type(e).__name__}")
+    return ok
+
+
 def main():
     args = sys.argv[1:]
+    drain = args[:1] == ["drain-spool"]
+    try:
+        rc = run_command(args)
+    except SystemExit as e:
+        rc = e.code
+    if drain and "--dry-run" in args:
+        return rc
+    if not read_copy(refresh=drain) and drain and not rc:
+        return 8                                   # a drain may be repeated; other commands keep their own code
+    return rc
+
+
+def run_command(args):
     if args[:1] == ["drain-spool"]:
         return drain_spool(args[1:])
     if args[:1] == ["flush"]:                       # push queued commits now (C6); exit 0 pushed/nothing/queued

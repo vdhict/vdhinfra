@@ -32,10 +32,17 @@ PY
 OWN=$(grep -v '^#' "$repo/hack/git-hooks/owner-allow.txt" | head -1)
 [ -n "$FAM" ] && [ -n "$OWN" ] || { echo "STOP: no family term / owner token"; exit 1; }
 cp "$repo/ops/ops" "$T/ops/ops"; cp "$repo/hack/git-hooks/owner-allow.txt" "$repo/hack/git-hooks/term-allow.txt" "$T/hack/git-hooks/"
-cp "$repo/ops/cmdb.yaml" "$repo/ops/freeze.yaml" "$repo/ops/privacy_redact.py" "$T/ops/" 2>/dev/null
+cp "$repo/ops/freeze.yaml" "$repo/ops/privacy_redact.py" "$T/ops/" 2>/dev/null
+cp "$here/fixtures/ops-cmdb.yaml" "$T/ops/cmdb.yaml"
 mkdir -p "$T/ops/locks"
-# existing-log fixture: the repo's own changes.jsonl / incidents.jsonl
-cp "$repo/ops/changes.jsonl" "$T/ops/changes.jsonl"; cp "$repo/ops/incidents.jsonl" "$T/ops/incidents.jsonl"
+# existing-log fixture: made-up lines, never the live log
+cat >"$T/ops/changes.jsonl" <<'LOG'
+{"actor":"k8s-engineer","chg":"chg-2026-01-01-001","event":"requested","payload":{"reason":"seed","resource":"app.test","risk":"low","summary":"seed"},"ts":"2026-01-01T00:00:00Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-01-01-001","event":"planned","payload":{"n":{"a":["x"]}},"ts":"2026-01-01T00:01:00Z"}
+LOG
+cat >"$T/ops/incidents.jsonl" <<'LOG'
+{"actor":"k8s-engineer","event":"opened","inc":"inc-2026-01-01-001","payload":{"severity":"sev3","summary":"seed"},"ts":"2026-01-01T00:00:00Z"}
+LOG
 OPS="$T/ops/ops"
 run() { env OPS_LINT_TEST=1 OPS_LINT_CLIENT_TERMS="${CT:-$T/terms/client-terms.sha256}" OPS_LINT_FAMILY_LIST="${FL:-$FAMILY_REAL}" \
   OPS_LINT_FILTER_DIR="$FILTER_DIR" python3 -I "$OPS" "$@" >"$T/out" 2>"$T/err"; }
