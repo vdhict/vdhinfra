@@ -7,6 +7,7 @@ set -euo pipefail
 root=$(cd "${1:-.}" && pwd)
 PROMTOOL=${PROMTOOL:-promtool}
 YQ=${YQ:-yq}
+command -v "$YQ" >/dev/null 2>&1 || { echo "promtool-tests: yq (mikefarah v4) not found: '$YQ'. Install it or set YQ=/path/to/yq." >&2; exit 2; }
 tests="$root/hack/promtool-tests"
 apps=kubernetes/main/apps
 
