@@ -144,6 +144,19 @@
         "main"
       ],
       "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/local-bench",
+      "key_file": "~/.ssh/forge-local-bench-push",
+      "title": "vdhmini01 local-bench push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 147,
+      "deploy_key_id": 139,
+      "fingerprint": "SHA256:IUdrjMMWRNDMc+DtCVKcm1FUyaQyOEF3wHf6jrMwLfM",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
     }
   ],
   "wire_held": [
