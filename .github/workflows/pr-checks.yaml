@@ -8,6 +8,7 @@
 # sops-encrypted (hack/ci/sops-encrypted-check.py: gitleaks skips *.sops.yaml, so this proves each SOPS file is really encrypted, no key needed).
 # gitleaks-judged (hack/ci/gitleaks-judged-check.py: the nightly posture scan's working-tree gitleaks run, every hit must be judged in .gitleaks.toml / .gitleaksignore / posture-baseline.json; tsk-2026-12-21-106).
 # privacy-guard (hack/ci/privacy-guard.py: the repo is PUBLIC; new MAC / public IP lines in a PR turn it red, `privacy-ok: <reason>` excepts; card tsk-2026-12-21-118).
+# ha-altijd (hack/ha-altijd: decision logic, simulator and config filter of the slim Home Assistant, stdlib only; card tsk-2026-12-21-122).
 # Local equivalent of every job: the commands are plain shell, see each `run:` block.
 name: pr-checks
 
@@ -114,6 +115,20 @@ jobs:
         run: python3 hack/ci/test_flux_substitute_check.py
       - name: Strict post-build substitution (as Flux does it)
         run: python3 hack/ci/flux-substitute-check.py .
+
+  ha-altijd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Watcher rules
+        run: python3 hack/ha-altijd/test_watcher.py
+      - name: Config filter (and the twin filter it reuses)
+        run: python3 hack/ha-altijd/test_confilter.py && python3 hack/ha-twin/test_sanitize.py
+      - name: Simulator, never two Home Assistants active
+        run: python3 hack/ha-altijd/test_simulator.py
 
   sops-encrypted:
     runs-on: ubuntu-latest
