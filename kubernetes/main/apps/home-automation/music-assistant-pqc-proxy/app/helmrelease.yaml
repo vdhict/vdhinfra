@@ -1,0 +1,141 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app music-assistant-pqc-proxy
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: music-assistant-pqc-proxy
+  maxHistory: 2
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    # PQC track B, gap (i), same option D as esphome-pqc-proxy (docs/design/pqc-residual-gaps-20261221.md):
+    # music-assistant runs hostNetwork, so Envoy to its web UI and API (8095, WebSocket included) crosses the LAN in
+    # plaintext whenever Envoy and music-assistant sit on different nodes (Cilium IPsec only covers pod CIDR
+    # destinations). This pod-network proxy is pinned (required podAffinity) to the node that runs music-assistant and
+    # forwards to that node's own IP, so the hop to the host stays on the host. Envoy to this proxy is a pod to pod hop
+    # and therefore covered by IPsec. Only 8095 goes through here: the audio streams (8097, the players pull them from
+    # the host IP) and the player protocols never use the route and are not touched.
+    # Phase 1: the HTTPRoute of music-assistant still points at music-assistant itself.
+    controllers:
+      music-assistant-pqc-proxy:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/nginxinc/nginx-unprivileged
+              tag: 1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
+            env:
+              TZ: Europe/Amsterdam
+              HOST_IP:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.hostIP
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *port
+                  periodSeconds: 10
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+        pod:
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: music-assistant
+                      app.kubernetes.io/instance: music-assistant
+
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+
+    service:
+      app:
+        controller: *app
+        ports:
+          http:
+            port: *port
+
+    configMaps:
+      nginx:
+        data:
+          default.conf.template: |
+            map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+            server {
+              listen 8080;
+              client_max_body_size 0;
+              location / {
+                # Double dollar: Flux postBuild turns it into one, then the envsubst of the image fills HOST_IP
+                proxy_pass http://$${HOST_IP}:8095;
+                proxy_http_version 1.1;
+                proxy_set_header Host $http_host;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection $connection_upgrade;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_read_timeout 3600s;
+                proxy_buffering off;
+              }
+            }
+
+    persistence:
+      template:
+        type: configMap
+        name: music-assistant-pqc-proxy-nginx
+        advancedMounts:
+          music-assistant-pqc-proxy:
+            app:
+              - path: /etc/nginx/templates/default.conf.template
+                subPath: default.conf.template
+                readOnly: true
+      confd:
+        type: emptyDir
+        globalMounts:
+          - path: /etc/nginx/conf.d
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      nginx-cache:
+        type: emptyDir
+        globalMounts:
+          - path: /var/cache/nginx

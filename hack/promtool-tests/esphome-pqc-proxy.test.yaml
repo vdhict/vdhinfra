@@ -15,6 +15,7 @@ tests:
       - {alertname: EsphomePqcProxyDown, eval_time: 6m, exp_alerts: []}
       - {alertname: EsphomePqcProxyDown, eval_time: 9m, exp_alerts: [{exp_labels: {severity: warning, component: esphome-pqc-proxy, target_role: pqc-hop, target_friendly: esphome-pqc-proxy, instance: "http://esphome-pqc-proxy.home-automation.svc.cluster.local:8080/"}}]}
       - {alertname: BlackboxProbeFailure, eval_time: 15m, exp_alerts: []}
+      - {alertname: MusicAssistantPqcProxyDown, eval_time: 15m, exp_alerts: []}
   # Restart fixes it: probe back to 1, alert gone.
   - interval: 1m
     input_series:

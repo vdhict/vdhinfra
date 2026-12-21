@@ -217,3 +217,33 @@ spec:
       labels:
         target_friendly: esphome-pqc-proxy
         target_role: pqc-hop
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/probe_v1.json
+#
+# PQC track B gap (i): the music-assistant-pqc-proxy hop, same shape as esphome-pqc-proxy above. The proxy is pinned
+# to the node that runs music-assistant and forwards to that node's own IP. If music-assistant moves to another node,
+# the proxy answers 502 until it is restarted. A GET through the proxy returns 200 only when the whole hop works.
+# Fails closed: nothing falls back to plain text over the LAN. Alert: MusicAssistantPqcProxyDown (own rule,
+# excluded from the generic BlackboxProbeFailure through target_role pqc-hop).
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: music-assistant-pqc-proxy
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: blackbox-exporter
+spec:
+  jobName: blackbox-music-assistant-pqc-proxy
+  prober:
+    url: blackbox-exporter.observability.svc.cluster.local:9115
+    path: /probe
+  module: http_2xx
+  interval: 30s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - http://music-assistant-pqc-proxy.home-automation.svc.cluster.local:8080/
+      labels:
+        target_friendly: music-assistant-pqc-proxy
+        target_role: pqc-hop
