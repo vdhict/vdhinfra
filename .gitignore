@@ -63,3 +63,6 @@ __pycache__/
 
 # Local-only Claude Code instructions (loaded next to CLAUDE.md, never committed)
 CLAUDE.local.md
+
+# Temp files of the ops log read copy (hack/ops/opslog.py), left behind by a killed run
+.opslog-copy-*
