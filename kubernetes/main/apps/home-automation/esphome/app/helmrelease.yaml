@@ -68,8 +68,8 @@ spec:
           - "{{ .Release.Name }}.${SECRET_DOMAIN}"
         rules:
           - backendRefs:
-              - name: esphome-pqc-proxy
-                port: 8080
+              - name: esphome
+                port: 6052
 
     persistence:
       config:
