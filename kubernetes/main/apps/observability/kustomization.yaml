@@ -27,6 +27,7 @@ resources:
   - ./cronjob-failure-team/install.yaml
   - ./flux-alerts/install.yaml
   - ./mypka-wires-alerts/install.yaml
+  - ./hubble-baseline/install.yaml
   - ./teamregie-flows/install.yaml
   - ./externalsecret-alerts/install.yaml
   - ./nas-capacity-rules/install.yaml
