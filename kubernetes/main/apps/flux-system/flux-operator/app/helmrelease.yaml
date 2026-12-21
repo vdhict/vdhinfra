@@ -15,6 +15,9 @@ spec:
     # Flux Web UI (port 9080) at gitops.<domain>, behind Authelia (securitypolicy.yaml). Anonymous inside
     # means: one fixed identity, read only (rbac.yaml). baseURL is not needed for Anonymous.
     web:
+      # chart NetworkPolicy lets every namespace reach 9080 (Authelia bypass); replaced by networkpolicy.yaml
+      networkPolicy:
+        create: false
       config:
         authentication:
           type: Anonymous
