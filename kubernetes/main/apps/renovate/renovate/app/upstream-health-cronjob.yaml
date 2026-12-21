@@ -1,0 +1,128 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/batch/cronjob_v1.json
+# upstream-health (tsk-2026-12-21-120, AGR-029: outdated is a defect). Every Monday 05:10 it clones vdhinfra (read
+# only), lists every image and chart, and flags the ones whose upstream is archived, moved, deprecated, gone or
+# unmaintained (no release or push for 12 months). One JSON line on stdout goes to Loki; the Loki rule
+# UpstreamHealthFlagged (observability/loki) turns a count above 0 into a warning, which the alertmanager sends to
+# the card receiver. Known and carded cases sit in config/upstream-health.json under "accepted" and do not count.
+# Same shape as the renovate CronJob: the App key is mounted only in the token initContainer, the scan container
+# sees a 1 h token in RAM. Egress: the renovate CiliumNetworkPolicy matches on app.kubernetes.io/name: renovate.
+# Back out: suspend: true, or git revert.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: upstream-health
+spec:
+  schedule: "10 5 * * 1"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: renovate
+            app.kubernetes.io/component: upstream-health
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 12021
+            fsGroup: 12021
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: token
+              image: ghcr.io/renovatebot/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
+              imagePullPolicy: IfNotPresent
+              args: ["node", "/scripts/gh-app-token.mjs"]
+              env:
+                - name: GITHUB_APP_ID
+                  value: "3302753"
+                - name: GITHUB_APP_INSTALLATION_ID
+                  value: "122063656"
+                - name: GITHUB_APP_KEY_PATH
+                  value: /secrets/github-app-key.pem
+                - name: TOKEN_OUT
+                  value: /run/gh-token/token
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: github-app-key
+                  mountPath: /secrets
+                  readOnly: true
+                - name: gh-token
+                  mountPath: /run/gh-token
+          containers:
+            - name: upstream-health
+              image: ghcr.io/renovatebot/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
+              imagePullPolicy: IfNotPresent
+              # Keep the image ENTRYPOINT; only the command it runs is ours.
+              args: ["bash", "/scripts/upstream-health.sh"]
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: gh-token
+                  mountPath: /run/gh-token
+                  readOnly: true
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
+            - name: gh-token
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi
+            - name: scripts
+              configMap:
+                name: renovate-scripts
+                defaultMode: 0755
+            - name: config
+              configMap:
+                name: upstream-health-config
+            - name: github-app-key
+              secret:
+                secretName: renovate-github-app
+                defaultMode: 0440
+                items:
+                  - key: github-app-key.pem
+                    path: github-app-key.pem
