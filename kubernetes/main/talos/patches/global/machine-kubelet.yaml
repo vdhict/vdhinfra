@@ -4,6 +4,10 @@ machine:
       rotate-server-certificates: "true"
     extraConfig:
       serializeImagePulls: false
+      # Image GC earlier than the 85/80 default: /var (containerd) filled to 60% with unused images
+      # and the CephNodeDiskspaceWarning predict_linear alert fired (tsk-2026-12-20-903). Revert = delete both lines.
+      imageGCHighThresholdPercent: 50
+      imageGCLowThresholdPercent: 35
     extraMounts:
       - destination: /var/openebs/local
         type: bind
