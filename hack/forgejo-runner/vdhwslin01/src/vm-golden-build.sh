@@ -170,9 +170,12 @@ write_files:
   - path: /etc/tmpfiles.d/forgejo-runner.conf
     content: |
       d /run/forgejo-runner 0755 root root -
+  # 2026-12-21: Docker Hub's anonymous pull limit (100 per window per office IP) turned every CI job red
+  # in 0-2 s, because each throwaway VM pulls its job image again. mirror.gcr.io is Google's free
+  # no-account mirror of docker.io; dockerd falls back to Hub when the mirror lacks an image.
   - path: /etc/docker/daemon.json
     content: |
-      {"ipv6": false, "log-driver": "local"}
+      {"ipv6": false, "log-driver": "local", "registry-mirrors": ["https://mirror.gcr.io"]}
 runcmd:
   - [systemd-tmpfiles, --create, /etc/tmpfiles.d/forgejo-runner.conf]
   - [systemctl, daemon-reload]
