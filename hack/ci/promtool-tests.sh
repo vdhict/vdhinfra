@@ -32,7 +32,7 @@ trap 'rm -rf "$work"' EXIT
 run_one() {
   local file=$1 name line source mode dir rules
   name=$(basename "$file" .test.yaml)
-  line=$(grep "^$name|" <<<"$table" || true)
+  line=$(awk -F'|' -v n="$name" '$1 == n' <<<"$table")
   [ -n "$line" ] || { echo "FAIL $name: no line in the table of hack/ci/promtool-tests.sh"; return 1; }
   IFS='|' read -r _ source mode <<<"$line"
   [ -f "$root/$source" ] || { echo "FAIL $name: $source does not exist"; return 1; }
@@ -69,9 +69,13 @@ for file in "$tests"/*.test.yaml; do
   pids+=($!) names+=("$name")
 done
 failed=0
+# A table line without its test file means coverage was dropped by a rename or delete.
+while IFS='|' read -r name _; do
+  [ -z "$name" ] || [ -f "$tests/$name.test.yaml" ] || { echo "FAIL $name: in the table, but $name.test.yaml is gone"; failed=$((failed + 1)); }
+done <<<"$table"
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || failed=$((failed + 1))
   cat "$work/${names[$i]}.log"
 done
-echo "${#pids[@]} tests, $failed failed"
+echo "${#pids[@]} tests run, $failed failed"
 [ "$failed" -eq 0 ]
