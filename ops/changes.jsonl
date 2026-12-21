@@ -9172,3 +9172,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-21-903","event":"validated","payload":{"note":"12 of 12 disabled_by user read back; unavailable 231 to 219; other flightradar24 entities unchanged"},"ts":"2026-12-21T07:08:47Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-21-903","event":"closed","payload":{"note":"done"},"ts":"2026-12-21T07:08:51Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-21-904","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"geheugen plugin and vangnet uit (AGR-044) phase3 (1 2 3), tsk-2026-12-20-991 and tsk-2026-12-20-509"},"resource":"family-ai-hermes","risk":"low","ts":"2026-12-21T07:15:00Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-21-905","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"tsk-2026-12-06-301 track F F3 vdhclu01node03 v1.12.6 -> v1.12.12 via hack/ops/track-f-step.sh; AGR-109: tests are the gate"},"resource":"cluster-track-f","risk":"high","ts":"2026-12-21T07:22:51Z"}
