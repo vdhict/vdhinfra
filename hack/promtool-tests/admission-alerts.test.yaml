@@ -1,41 +1,48 @@
 ---
 # promtool unit tests for PrometheusRule admission-alerts (tsk-2026-12-21-139).
 # Not deployed; kept outside kubernetes/ so `just validate` does not read it.
-#
-# Run from a scratch dir (annotations stripped):
-#   yq '.spec | del(.groups[].rules[].annotations)' \
-#     <repo>/kubernetes/main/apps/observability/admission-alerts/app/prometheusrule.yaml > rules.yaml
-#   cp <repo>/hack/promtool-tests/admission-alerts.test.yaml .
-#   promtool test rules admission-alerts.test.yaml
-# Mutation control: raise the threshold to 2000 and T1 must FAIL at 3h.
+# Run: hack/ci/promtool-tests.sh
+# Mutation control: raise the threshold to 2000 and every `loop` case must FAIL.
 rule_files:
   - rules.yaml
 evaluation_interval: 1m
 
 tests:
-  # T1  the loop as measured: +70 about every 17 minutes -> FIRES.
-  # T2  one deploy that is denied 30 times in a minute -> SILENT (`for`).
-  # T3  audit-only policy with many hits -> SILENT.
-  # T4  a policy that never denies -> SILENT.
+  # loop      +70 about every 17 minutes, as measured -> FIRES.
+  # failover  the same loop; API server a disappears at 100m, b takes over from 0 -> keeps FIRING.
+  # reset     the same loop; the one API server restarts at 102m, counter back to 0 -> keeps FIRING.
+  # burst     30 denials at 60m and 30 more at 80m, then nothing -> SILENT (`for` is longer than the window).
+  # audit     audit-only policy with many hits -> SILENT.
+  # quiet     never denies -> SILENT.
   - interval: 1m
     input_series:
       - series: 'apiserver_validating_admission_policy_check_total{policy="loop",enforcement_action="deny",instance="a"}'
         values: '0x16 70x16 140x16 210x16 280x16 350x16 420x16 490x16 560x16 630x16 700x16 770x16 840x16'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="failover",enforcement_action="deny",instance="a"}'
+        values: '0x16 70x16 140x16 210x16 280x16 350x14 stale'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="failover",enforcement_action="deny",instance="b"}'
+        values: '_x100 0x16 70x16 140x16 210x16 280x16 350x16 420x16'
+      - series: 'apiserver_validating_admission_policy_check_total{policy="reset",enforcement_action="deny",instance="a"}'
+        values: '0x16 70x16 140x16 210x16 280x16 350x16 0x16 70x16 140x16 210x16 280x16 350x16 420x16'
       - series: 'apiserver_validating_admission_policy_check_total{policy="burst",enforcement_action="deny",instance="a"}'
-        values: '0x60 30x160'
+        values: '0x60 30x19 60x140'
       - series: 'apiserver_validating_admission_policy_check_total{policy="audit",enforcement_action="audit",instance="a"}'
         values: '0+10x220'
       - series: 'apiserver_validating_admission_policy_check_total{policy="quiet",enforcement_action="deny",instance="a"}'
         values: '0x220'
     alert_rule_test:
-      - eval_time: 30m
+      - eval_time: 60m
         alertname: AdmissionPolicyDenialLoop
         exp_alerts: []
-      - eval_time: 119m
+      - eval_time: 95m
         alertname: AdmissionPolicyDenialLoop
-        exp_alerts:
-          - exp_labels: {policy: loop, severity: warning, cause: admission}
+        exp_alerts: &firing
+          - exp_labels: {policy: loop, severity: warning, cause: admission, cause_scope: loop}
+          - exp_labels: {policy: failover, severity: warning, cause: admission, cause_scope: failover}
+          - exp_labels: {policy: reset, severity: warning, cause: admission, cause_scope: reset}
+      - eval_time: 125m
+        alertname: AdmissionPolicyDenialLoop
+        exp_alerts: *firing
       - eval_time: 3h
         alertname: AdmissionPolicyDenialLoop
-        exp_alerts:
-          - exp_labels: {policy: loop, severity: warning, cause: admission}
+        exp_alerts: *firing
