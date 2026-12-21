@@ -3,7 +3,7 @@
 
 Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | enable-pulls | rollback-<name>
   escrow-read  restricted user pka-escrow-read: team escrow-read (read, code unit only, includes ALL repos) in
-               VDHICT and mypka, plus read collaborator on mypka-bot/passkey-point-dotnet; its own ed25519 key in
+               VDHICT and mypka, plus read collaborator on VDHICT/passkey-point-dotnet; its own ed25519 key in
                ~/.ssh/forge-escrow-read (0600). Sees every repo, can write none.
   pr-identity  restricted user pka-forge-pr: team pr-write (write, explicit repo list = the registry repos) in VDHICT;
                added to the push whitelist of the `**` rule on those repos only. The `main` rule is untouched, and a
@@ -79,8 +79,8 @@ def escrow(execute):
             tid = make_team(tok, org, "escrow-read", "read", {"repo.code": "read"}, True)
             code, _ = api(tok, "PUT", "/teams/%d/members/pka-escrow-read" % tid)
             need(code, (204,), "add member to %s team" % org)
-        code, _ = api(tok, "PUT", "/repos/mypka-bot/passkey-point-dotnet/collaborators/pka-escrow-read", {"permission": "read"})
-        need(code, (204,), "read collaborator on mypka-bot/passkey-point-dotnet")
+        code, _ = api(tok, "PUT", "/repos/VDHICT/passkey-point-dotnet/collaborators/pka-escrow-read", {"permission": "read"})
+        need(code, (204,), "read collaborator on VDHICT/passkey-point-dotnet")
     fp = subprocess.run(["ssh-keygen", "-l", "-E", "sha256", "-f", str(SSH / "forge-escrow-read")], capture_output=True, text=True).stdout.split()[1]
     print("fingerprint", fp)
 

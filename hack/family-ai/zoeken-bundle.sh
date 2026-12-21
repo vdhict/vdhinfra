@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Open search (family-ai-cluster 3f6329a, conditions C1-C6) in one adult profile's SOPS bundle (tsk-2026-12-11-204).
-#   hack/family-ai/zoeken-bundle.sh <1|4> <render-dist> [report]
+#   hack/family-ai/zoeken-bundle.sh <1|4|test> <render-dist> [report]   (test = the synthetic adult team test profile)
 #
 # <render-dist> = bin/render-bundle --modus live --webzoek profiel-1 output at 3f6329a. Pattern of the canary bf467f3f: the LIVE bundle with the
 # file plugins/webeerlijk/__init__.py swapped (plus the three open-search keys in its instellingen.json), (the answer-filter switch of
@@ -9,7 +9,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 N="${1:-}"; DIST="${2:-}"; MODE="${3:-build}"
-case "$N" in 1|4) ;; *) die "usage: $0 <1|4> <render-dist> [report]";; esac
+case "$N" in 1|4|test) ;; *) die "usage: $0 <1|4|test> <render-dist> [report]";; esac
 [ -f "$DIST/profiel-1/plugins/webeerlijk/__init__.py" ] || die "no render at $DIST"
 ROOT="$(git rev-parse --show-toplevel)"
 LIVE="$ROOT/kubernetes/main/apps/family-ai/hermes/profiel-$N/bundle.sops.yaml"; [ -f "$LIVE" ] || die "no live bundle for profiel-$N"
