@@ -270,4 +270,28 @@ check("restore read-back differs: manual restore steps printed", rc == 1 and "NO
 s = base(fail_at="delete"); s["share"]["shares"]["fp-canary"] = 0; s["share"]["rules"] = {"fp-canary": list(ORIG)}
 rc, out, st = run(s, "--share", "fp-canary", "--rollback", "--execute")
 check("share delete fails: old rules back", rc == 1 and st["share"]["rules"]["fp-canary"] == ORIG)
+# tsk-2026-09-26-005: family shares gezin-test (canary) and gezin (real), NFS read-only, same latches
+rc, out, st = run(base(), "--share", "gezin-test", "--execute")
+check("gezin-test canary: 7 steps read back, NFS ro for 3 nodes, other shares unchanged",
+      rc == 0 and out.count("(read back)") == 7 and "gezin-test" in st["share"]["shares"]
+      and len(st["share"]["rules"]["gezin-test"]) == 3
+      and all(r["privilege"] == "ro" and r["root_squash"] == "all_admin" for r in st["share"]["rules"]["gezin-test"])
+      and "other shares unchanged" in out)
+rc, out, st = run(base(), "--share", "gezin", "--execute")
+check("gezin real share: created ro", rc == 0 and all(r["privilege"] == "ro" for r in st["share"]["rules"]["gezin"]))
+rc, out, st = run(base(), "--share", "fp-canary", "--execute")
+check("fp-canary still rw", rc == 0 and all(r["privilege"] == "rw" for r in st["share"]["rules"]["fp-canary"]))
+s = base(); s["share"]["shares"]["gezin-test"] = 0
+rc, out, st = run(s, "--share", "gezin-test", "--rollback", "--execute")
+check("gezin-test rollback removes the empty canary", rc == 0 and "gezin-test" not in st["share"]["shares"])
+s = base(); s["share"]["shares"]["gezin-test"] = 1024
+rc, out, st = run(s, "--share", "gezin-test", "--rollback", "--execute")
+check("gezin-test rollback refuses a share with data", rc == 1 and "gezin-test" in st["share"]["shares"] and not wr(st, "delete"))
+for sh in ("gezin", "family-photos"):
+    s = base(); s["share"]["shares"][sh] = 0
+    rc, out, st = run(s, "--share", sh, "--rollback", "--execute")
+    check(f"{sh} can never be removed: zero DSM calls", rc == 2 and "REFUSED" in out and not st.get("log") and sh in st["share"]["shares"])
+for bad in ("gezin-persoon", "DATA", "gezin-test/../DATA"):
+    rc, out, st = run(base(), "--share", bad, "--execute")
+    check(f"share name {bad} refused, zero DSM calls", rc == 2 and not st.get("log"))
 print("all ok")

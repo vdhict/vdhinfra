@@ -1,0 +1,18 @@
+---
+# The sync job needs no network at all: the NFS mount is made by the node's kubelet, not by the pod, and the job
+# only copies between volumes. Explicit empty rules keep that true even if default-deny.yaml ever changes
+# (same pattern as kennis-prive-vullen).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nas-gezin-sync
+  namespace: family-ai
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nas-gezin-sync
+  ingress:
+    - {}
+  egress:
+    - {}
