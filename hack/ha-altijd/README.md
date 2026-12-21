@@ -72,7 +72,8 @@ silence; see the numbers below.
 | without the lock, every fault | 3482 of 6000 |
 | without the lock, no frozen VM | 3523 of 6000 |
 | with the lock, no frozen VM | 0 of 20000 |
-| with the lock, every fault | 0 of 20000 outside the wake window, 691 of 20000 inside it |
+| with the lock, every fault | 0 of 20000 outside the wake window, 697 of 20000 inside it (691 before the B1 fix) |
+| with the lock, no frozen VM, plus a second main pod (open, see B1) | 226 of 6000 |
 | with the lock, main runs on without NAS and without question | 1967 of 6000 |
 | with the lock, main stops without NAS | 0 of 6000 |
 
@@ -126,10 +127,52 @@ node freezes has the same window; the simulator does not model a frozen node.
 - A node that is cut off: main stops itself, its pod cannot be removed, so there is no proof and slim does not
   take over. The house has no HA until the node is back or the pod is gone. Taking an expired lock as proof
   would close this; that is a choice for the Argus check, not made here.
-- Two main pods at once (an old one on a lost node) are left to Kubernetes; the fence stops the older one at its
-  next renewal.
+- Two main pods at once (an old one that comes back on a half cut-off node). The fence alone did not stop this:
+  the lock of 841e8d56 counted as free for anyone with the same role, so the two took it from each other at
+  every tick (Argus B1; `TwoMains` on the old `lease.py`: overlap in 360 of 360 ticks). Now every pod is its own
+  instance in the lock, a second instance waits out the lock like slim does, and the watcher promises to one
+  instance at a time. Still open: one pod holds the lock on the NAS while the other cannot reach the NAS and
+  lives on the watcher's promise, which only says that slim stays off
+  (`test_second_main_pod_with_other_faults`, a known red test; see "Price and open points of B1").
+- A cut path between Mini and cluster: the Mini then sees every node DOWN. That is no proof that main is off;
+  only the lock and main's self stop stand between the two HAs then.
 - The guard beside slim and around main must be something that fails closed (it dies, HA dies). Step 5.
-- The NAS adapter (atomic write on the share) is not built; the tests use an in-memory store.
+- The NAS adapter is not built; the tests use an in-memory store. Conditions for it:
+  - The NAS can lose a record or put an old one back. Write with fsync, keep the lock file outside snapshot
+    restore, and let only the two guards write it.
+  - Real compare-and-swap does not exist on an SMB or NFS share. So a small CAS endpoint with If-Match on a
+    version, tested against the real NAS before step 5.
+  - `promise_to_main()` and `tick()` serialised with a lock in the watcher.
+  - Lock and question channel authenticated and write-restricted.
+
+### Price and open points of B1 (21-12)
+
+The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red. Causes and choices:
+
+- `test_node_lost_main_moves`: the lost pod cannot release its lock, so the new pod waits it out (wait_s,
+  120 s from its first look). Meanwhile the watcher counted main as dead from the first missing port and
+  started a takeover at dead_s (180 s), put main on 0 and removed the waiting pod. Choice: a new probe
+  `main_starting` (the API shows a main pod younger than wait_s plus boot, Running, not Ready); `main_dead()`
+  does not count such a pod. It only delays a takeover, the lock still decides who may switch, and it is
+  bounded by the age of the pod, so a crash loop in an old pod still counts as dead. Raising dead_s instead
+  would slow every takeover. Price: main's port opens about 310 s after the node is lost, it was open within
+  290 s before; the test now checks that it is still closed at 290 s and open at 320 s.
+- `test_only_the_nas_gone_main_runs_on_and_can_restart` and
+  `test_nas_and_path_gone_nobody_runs_and_main_returns_with_either`: `release()` forgot its fence before the
+  NAS confirmed. When the NAS did not answer, the same instance no longer knew its own record and had to wait
+  it out like a stranger (240 s without HA instead of 60; no return within 200 s). Choice: keep the fence
+  until the NAS confirms the release. Safe: only the same instance with the same fence counts its record as
+  free, and no one else can have taken it without changing the record.
+- Open, found by the new random fault "second main pod" (7 of 150 seeds with two active): one pod holds the
+  lock, the other cannot reach the NAS and gets the watcher's promise. Closing it means the watcher promises
+  only after its own fresh read of the lock shows it free, the asker's, or unchanged for wait_s. With the NAS
+  gone for everyone that means no promise, so main stops: that conflicts with the choice above for AGR-142
+  and is a decision for Larry and Argus, not taken here.
+
+Open choice, decided later: after step 5 an expired lock may count as proof that a cut-off main is off, only
+if the lock was seen unchanged for wait_s, main_port is DOWN, the API reports the node of the main pod
+NotReady for at least dead_s, and B1 and the CAS are solved with a self stop that provably fails closed.
+Remaining risk: a frozen node that wakes.
 
 ## Config filter
 

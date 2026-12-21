@@ -157,6 +157,17 @@ class LeaseRules(unittest.TestCase):
             out = [a for a, _ in w.tick(t, FOUR, replace(OFF, slim=slim))]
             self.assertEqual(Action.RELEASE_LEASE in out, want)
 
+    def test_a_promise_goes_to_one_main_instance_at_a_time(self):
+        w = Watcher()
+        w.tick(0, NIGHT, DEAD)
+        self.assertTrue(w.promise_to_main(10, "main/a"))
+        self.assertFalse(w.promise_to_main(20, "main/b"), "B1: not to a second instance")
+        self.assertTrue(w.promise_to_main(20, "main/a"))
+        self.assertTrue(w.promise_to_main(20 + w.rules.lease.wait_s(), "main/b"), "after it ran out")
+        r = Watcher.restore(w.snapshot())
+        r.tick(500, NIGHT, DEAD)
+        self.assertFalse(r.promise_to_main(510, "main/b"), "restarted: whom it promised is unknown")
+
     def test_a_promise_to_main_delays_the_takeover(self):
         w = Watcher()
         w.tick(0, NIGHT, DEAD)

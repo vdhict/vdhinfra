@@ -144,13 +144,15 @@ class Lease:
 
     def release(self, now: float, store: Store) -> bool:
         """Only after this side is measured off. Lets the other side start without waiting."""
-        fence, _ = self.fence, self.drop()
+        fence, self._renewed = self.fence, None   # off now; the fence is kept until the NAS confirms
         try:
             rec = self.observe(now, store)
-            return bool(rec and rec.owner == self.me and rec.fence == fence
+            done = bool(rec and rec.owner == self.me and rec.fence == fence
                         and store.swap(rec, Record(FREE, rec.fence, rec.beat + 1, self.rules.ttl_s)))
         except StoreError:
-            return False
+            return False   # no answer: the record may still be ours, so this instance may retake it
+        self.fence = None
+        return done
 
 
 @dataclass

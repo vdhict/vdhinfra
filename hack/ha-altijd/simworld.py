@@ -3,6 +3,8 @@
 Pessimistic where the design is unsure: a main HA that lost Ceph, its port or its
 heartbeat still counts as running (its automations may go on). Seconds are simulated.
 Simplified: a pod on a cut-off node is not replaced elsewhere, and a node never freezes.
+twin_returns() adds a second main pod at the same time (Argus B1): every pod is its own
+instance in the lock.
 
 World(lease=False) is the design before the lock had an expiry; the tests use it to show
 that the simulator does find two active HAs. Overlaps are kept in two lists: `overlap`,
@@ -61,7 +63,7 @@ class World:
         self.record = Record(FREE, 7, 0, 90)
         self.lost_reply = self.cut_main_nas = False
         self.rules = Rules()
-        self.guard = MainGuard()
+        self.guard = MainGuard(instance="pod1")
         self.main_store = NasStore(self, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
         self.slim_lease = Lease(SLIM)
         self.slim_store = NasStore(self, lambda: self.nas and self.vm_lan())
@@ -84,8 +86,10 @@ class World:
         self.replicas, self.main_broken, self.main_hung = 1, False, False
         self.pod, self.active, self.port_age = 2, True, BOOT_S  # pod: node number or None
         self.ghosts, self.dead_node_s, self.term_s = [], 0, 0
+        self.pod_age, self.pods_made = BOOT_S + LeaseRules().wait_s(), 1
         # slim
         self.slim = False
+        self.twin = self.twin_active = None   # a second main pod, see twin_returns()
         self.actions, self.states, self.overlap = [], [], []
         if lease:
             self.guard.start(self.main_clock, self.main_store, lambda: False)
@@ -133,8 +137,9 @@ class World:
             self.vm_clock += self.dt * self.vm_rate
         self._cluster()
         self._main()
+        self._twin()
         self._vm()
-        both = self.active and self.slim
+        both = self.active and self.slim or self.active and self.twin_active
         address = self.with_lease and self.main_addr() and self.slim_addr
         if (both or address) and not self.vm_frozen:
             woke = self.wake_t is not None and self.t - self.wake_t < LeaseRules().latest_off_s()
@@ -148,6 +153,8 @@ class World:
         else:
             self.cluster_boot = max(0, self.cluster_boot - self.dt)
         self.ghosts = [n for n in self.ghosts if not (self.api() and self.node_on[n])]
+        if self.pod is not None:
+            self.pod_age += self.dt
         if self.pod is not None and not self.node_ok(self.pod):
             self._main_off()
             self.dead_node_s += self.dt
@@ -165,21 +172,57 @@ class World:
             self.term_s = 0
         if self.pod is None and self.replicas and self.ceph():
             free = [n for n in range(NODES) if self.node_on[n] and not self.node_cut[n]]
-            self.pod, self.port_age = free[self.t // DT % len(free)], 0
-            self.guard = MainGuard()
+            self.pod, self.port_age, self.pod_age = free[self.t // DT % len(free)], 0, 0
+            self.pods_made += 1
+            self.guard = MainGuard(instance="pod%d" % self.pods_made)
 
     def _main_off(self):
         if self.active and self.with_lease and self.pod is not None:
             self.guard.stopped(self.main_clock, self.main_store)
         self.active, self.port_age, self.main_dying = False, 0, None
 
-    def _ask(self):
+    def twin_returns(self):
+        """An old main pod comes back on a node that was half cut off: the API had given it up
+        and started a new pod, but this one still reaches the NAS and keeps trying to run.
+        It is its own instance with its own guard; it never answers to the watcher."""
+        self.twin, self.twin_active = MainGuard(instance="twin"), False
+        self.twin_store = NasStore(self, lambda: self.nas)
+        return self
+
+    @property
+    def twin_back(self):
+        return self.twin is not None
+
+    @twin_back.setter
+    def twin_back(self, on):
+        """For random sequences: on, the old pod returns; off, it is gone (killed, no release)."""
+        if on:
+            self.twin_returns()
+        else:
+            self.twin = self.twin_active = None
+
+    def _twin(self):
+        if self.twin is None or not self.with_lease or not self.beat():
+            return
+        if self.twin_active:
+            if not self.twin.keep(self.main_clock, self.twin_store, self._twin_ask):
+                self.twin_active = False
+                self.twin.stopped(self.main_clock, self.twin_store)
+        elif self.twin.start(self.main_clock, self.twin_store, self._twin_ask):
+            self.twin_active = True
+
+    def _ask(self, instance=None, store=None):
         """Main's guard asks the watcher for a promise, when it has no lease."""
+        guard = self.guard if instance is None else self.twin
+        store = store or self.main_store
         if self.without_nas == "stop":
             return False
         if self.without_nas == "run":
-            return not self.main_store.reachable()
-        return self._watcher_answers() and self.w.promise_to_main(self.vm_clock)
+            return not store.reachable()
+        return self._watcher_answers() and self.w.promise_to_main(self.vm_clock, guard.lease.me)
+
+    def _twin_ask(self):
+        return self._ask("twin", self.twin_store)
 
     def _watcher_answers(self):
         return (self.vm_to_cluster() and self.pod_lan() and self.watcher_alive and not self.vm_frozen)
@@ -221,6 +264,9 @@ class World:
             "ceph": b(self.ceph()) if api else P.UNKNOWN,
             "slim": b(self.slim),
             "lease": b(not self.with_lease or self.slim_lease.valid(self.vm_clock)),
+            "main_starting": (b(self.pod is not None and self.pod_lan() and not self.port_open()
+                                and self.pod_age < BOOT_S + LeaseRules().wait_s() + DT)
+                              if api else P.UNKNOWN),
         }
         v.update({k: P.UNKNOWN for k in self.unknown if k in v})
         nodes = tuple(b(cl and self.node_ok(n) and not self.node_cut[n]) for n in range(NODES))

@@ -170,6 +170,16 @@ class MainGuardTest(unittest.TestCase):
         self.assertFalse(g.may_run(5))
         self.assertEqual(s.rec.owner, FREE)
 
+    def test_unconfirmed_release_keeps_the_own_record(self):
+        s, g, other = Mem(), MainGuard(instance="a"), MainGuard(instance="b")
+        g.start(0, s, NO)
+        s.up = False
+        g.stopped(5, s)                      # the NAS did not answer the release
+        self.assertFalse(g.may_run(5))
+        s.up = True
+        self.assertTrue(g.start(10, s, NO), "same instance, same fence: its own record")
+        self.assertFalse(other.start(10, s, NO), "another instance still waits")
+
 
 if __name__ == "__main__":
     unittest.main()

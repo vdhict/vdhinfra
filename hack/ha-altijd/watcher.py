@@ -80,6 +80,9 @@ class Probes:
     ceph: P = P.UNKNOWN
     slim: P = P.UNKNOWN                # UP running, DOWN measured stopped
     lease: P = P.UNKNOWN               # UP: slim holds a valid lease now
+    # UP: the API shows a main pod younger than wait_s + boot, Running, not yet Ready. Its guard
+    # waits out the lock of a lost pod (Argus B1); that is a start, not a dead main.
+    main_starting: P = P.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -106,7 +109,7 @@ def main_healthy(p: Probes) -> bool:
 
 def main_dead(p: Probes) -> bool:
     """Reason to start looking, not proof. Unknown is not dead."""
-    return p.main_port is P.DOWN or p.main_heartbeat is P.DOWN
+    return (p.main_port is P.DOWN or p.main_heartbeat is P.DOWN) and p.main_starting is not P.UP
 
 
 def vm_sees_home(p: Probes) -> bool:
@@ -148,6 +151,8 @@ class Watcher:
     _main_up_since: Optional[float] = None  # when main was released during a return
     # Slim stays off until then. None: just restarted, promises of before are unknown.
     _promised_until: Optional[float] = 0.0
+    # The main instance that holds the promise. "?" after a restart: whom it promised is unknown.
+    _promised_to: Optional[str] = None
     _manual: bool = False
     _told: Dict[str, bool] = field(default_factory=dict)
 
@@ -158,7 +163,8 @@ class Watcher:
     @classmethod
     def restore(cls, data: dict, rules: Rules = Rules()) -> "Watcher":
         """Always restarts in STANDBY: a slim found running is stopped, then proof starts over."""
-        return cls(rules=rules, memory=Memory(**data), _promised_until=None)
+        return cls(rules=rules, memory=Memory(**data), _promised_until=None,
+                   _promised_to="?")
 
     # main's question ----------------------------------------------------------
     def answer_main_start(self) -> Answer:
@@ -168,11 +174,18 @@ class Watcher:
             return Answer.WAIT
         return Answer.GO
 
-    def promise_to_main(self, now: float) -> bool:
-        """Main asks this when it cannot use the NAS. True: slim stays off for wait_s from now."""
+    def promise_to_main(self, now: float, instance: str = "") -> bool:
+        """Main asks this when it cannot use the NAS. True: slim stays off for wait_s from now.
+
+        One main instance at a time (Argus B1): while a promise to another instance, or to an
+        unknown one after a restart, still runs, a second instance gets no.
+        """
         if self.answer_main_start() is not Answer.GO or self._leased is not P.DOWN:
             return False
-        self._promised_until = now + self.rules.lease.wait_s()
+        if self._promised_to not in (None, instance) and (
+                self._promised_until is None or now < self._promised_until):
+            return False
+        self._promised_until, self._promised_to = now + self.rules.lease.wait_s(), instance
         return True
 
     # tick -----------------------------------------------------------------------

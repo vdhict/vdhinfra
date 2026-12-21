@@ -136,6 +136,8 @@ class Failures(unittest.TestCase):
         w.run(170)
         self.assertFalse(w.slim)
         w.run(120)
+        self.assertFalse(w.port_open(), "the new pod waits out the lock of the lost pod (B1)")
+        w.run(30)   # pod at 130 s, lock free at 130 + wait_s, port after BOOT_S
         self.assertTrue(w.port_open())
         self.assertEqual(w.count(Action.START_SLIM), 0)
 
@@ -325,6 +327,22 @@ class Gaps(unittest.TestCase):
                 self.assertEqual(w.overlap + w.wake_overlap, [], name)
 
 
+class TwoMains(unittest.TestCase):
+    """Argus B1: an old main pod that comes back beside a running one. On the lease of
+    841e8d56 the two took the lock from each other at every tick."""
+
+    def test_second_main_instance_never_runs_beside_the_first(self):
+        w = World().run(300).twin_returns().run(3600)
+        self.assertEqual(w.overlap + w.wake_overlap, [])
+        self.assertTrue(w.port_open())
+        self.assertFalse(w.twin_active)
+
+    def test_second_main_takes_over_only_after_the_first_is_gone(self):
+        w = World().run(300).twin_returns().run(60)
+        w.set(replicas=0).run(600)
+        self.assertEqual(w.overlap + w.wake_overlap, [])
+
+
 class NasGone(unittest.TestCase):
     """The choice for main when its NAS route is gone: run on only with the watcher's promise."""
 
@@ -416,8 +434,8 @@ class BrokenLease(unittest.TestCase):
     def test_promise_is_not_kept(self):
         real = Watcher.promise_to_main
 
-        def forget(w, now):
-            ok = real(w, now)
+        def forget(w, now, instance=""):
+            ok = real(w, now, instance)
             w._promised_until = 0
             return ok
 
@@ -443,6 +461,16 @@ class BrokenLease(unittest.TestCase):
 
 
 class RandomSequences(unittest.TestCase):
+    @unittest.expectedFailure
+    def test_second_main_pod_with_other_faults(self):
+        """Open (21-12): a second main pod beside the others. One pod holds the lock on the NAS,
+        the other cannot reach the NAS and gets the watcher's promise, which only says that
+        slim stays off. Fix before step 5: the watcher promises only when its own read of the
+        lock shows it free, the asker's, or unchanged for wait_s."""
+        faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
+        bad = [s for s in SEEDS if play(s, faults)[0].overlap]
+        self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
+
     def test_every_fault_together(self):
         bad, starts = [], 0
         for seed in SEEDS:
