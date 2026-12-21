@@ -8,6 +8,7 @@ resources:
   - ./oidc-open-webui-secret.yaml   # chg-2026-09-26-001 v4
   - ./oidc-vikunja-secret.yaml      # chg-2026-09-28-003
   - ./httproute-gezin.yaml          # chg-2026-11-20-060
+  - ./referencegrant-flux-system.yaml  # Flux Web UI behind Authelia
 configMapGenerator:
   - name: authelia-configmap
     files:
