@@ -4,12 +4,12 @@
 WHY THIS EXISTS (inc-2026-08-30-002)
 ------------------------------------
 sensor.netwerk_electric_consumption_kwh_2 ("Netwerk Stube") accumulated a
-long-term statistic of 168,608 kWh for a device that draws 18 W — 1,069 years'
+long-term statistic of 168,608 kWh for a device that draws 18 W, 1,069 years'
 worth. It ran undetected from May to August 2026 and skewed the Energy dashboard.
 
 The mechanism, confirmed live on 2026-08-30: its Z-Wave node is flapping
-(alive→dead→alive→dead across 29–30 Aug) and while flapping it emitted a
-spurious BACKWARD JUMP — 285.95 → 122.15 kWh at 05:05. HA's `total_increasing`
+(alive to dead to alive to dead across 29-30 Aug) and while flapping it emitted a
+spurious BACKWARD JUMP, 285.95  to  122.15 kWh at 05:05. HA's `total_increasing`
 handling reads every backward jump as "the meter was replaced, count from zero"
 and adds the whole re-climb as fresh consumption: ~164 kWh injected in one
 morning.
@@ -23,9 +23,10 @@ A. Backward jumps on `total_increasing` kWh sensors  <- the primary detector
 B. 24 h forward deltas implying an impossible average power (backstop)
 C. Instantaneous power that is physically impossible (counter overflow, e.g.
    sensor.stroomblok_electric_w at 107,374,182.9 W = 2^30 * 0.1)
-D. Z-Wave nodes reporting `dead` — the usual root cause of A
+D. Z-Wave nodes reporting `dead`, the usual root cause of A
 
-Read-only: it reports, it never writes to HA state.
+Read-only: it never writes to HA. Findings go to the log (a ENERGY_SANITY line)
+and energy_sanity.json; a Loki rule raises one team card. No push to a phone.
 
 WHY THE RESET RULE IS PURELY VALUE-BASED
 ----------------------------------------
@@ -36,14 +37,14 @@ distinction is the whole rule, and it deliberately uses NO name matching.
 An earlier draft suppressed rollovers by matching names like "vandaag"/"today".
 Two problems killed it, both found at QA:
   * Unanchored, it matched "Apparat*uur*" and "Sch*uur*", blinding the detector
-    on sensor.apparatuur_electric_consumption_kwh — a Z-Wave sibling of the very
+    on sensor.apparatuur_electric_consumption_kwh, a Z-Wave sibling of the very
     sensor this check exists for.
   * Even anchored, plenty of legitimate meters roll to zero with no period token
     in the name at all: sensor.evcc_garage_session_energy resets after every
     charging session. A name-based rule alerts each time the car finishes.
 
 Measured over 7 days × 162 total_increasing sensors: 26 roll-to-zero events, all
-legitimate, all correctly ignored on value alone — and exactly one sensor
+legitimate, all correctly ignored on value alone, and exactly one sensor
 flagged, the genuinely broken one.
 
 The accepted trade-off: corruption that happens to land at exactly zero is
@@ -63,7 +64,6 @@ import os
 import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, "/scripts")
 from lib import RAW_DIR, ha_get, http_post_json, log, now_iso, write_json  # noqa: E402
@@ -72,7 +72,7 @@ from lib import RAW_DIR, ha_get, http_post_json, log, now_iso, write_json  # noq
 RESET_MIN_KWH = 5.0
 
 # A drop landing at or below this is a rollover, not corruption. See the module
-# docstring — this is the entire discriminator.
+# docstring, this is the entire discriminator.
 NEAR_ZERO_KWH = 1.0
 
 # Backstop only; the reset detector is the sensitive one. The largest legitimate
@@ -85,23 +85,12 @@ MAX_PLAUSIBLE_DAILY_KWH = 240.0
 MAX_PLAUSIBLE_W = 20_000
 
 # Whole-house and inverter aggregates legitimately carry large values, so the
-# MAGNITUDE checks (B and C) skip them. The RESET check does not — a reset in a
+# MAGNITUDE checks (B and C) skip them. The RESET check does not, a reset in a
 # grid meter matters most of all, and the value rule makes scanning them safe.
 AGGREGATE_HINTS = (
     "p1_meter", "electricity_meter", "evcc_", "connect_energiemeter",
     "zonneplan", "growatt", "autolader",
 )
-
-
-def quiet_hours(now: datetime | None = None) -> bool:
-    """True from 23:00 up to 07:00 Europe/Amsterdam: no sound or vibration then (AGR-074).
-
-    In that window the check only raises the persistent notification in HA and
-    sends no push to the phone. The CronJob runs at 07:15, so this is a guard
-    against a changed schedule or a manual run, not the normal path.
-    """
-    t = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Amsterdam"))
-    return t.hour >= 23 or t.hour < 7
 
 
 def is_aggregate(entity_id: str) -> bool:
@@ -116,7 +105,7 @@ def num(value):
 
 
 def select_candidates(states) -> list[tuple[str, str]]:
-    """Every `total_increasing` kWh sensor — aggregates deliberately included.
+    """Every `total_increasing` kWh sensor, aggregates deliberately included.
 
     Factored out so --selftest can assert on it directly; the pinned ids in
     _MUST_SCAN must all survive this selection.
@@ -144,12 +133,12 @@ def worst_backward_jump(vals: list[float]) -> tuple[float, float]:
 
 
 def is_corrupting(worst: float, landed: float) -> bool:
-    """The rule. Value only — no names. See the module docstring."""
+    """The rule. Value only, no names. See the module docstring."""
     return worst > RESET_MIN_KWH and landed > NEAR_ZERO_KWH
 
 
 def history(entity_id: str, start: datetime, end: datetime) -> list[float]:
-    """State history. end_time is mandatory — see the footgun note."""
+    """State history. end_time is mandatory, see the footgun note."""
     qs = urllib.parse.urlencode(
         {
             "filter_entity_id": entity_id,
@@ -167,7 +156,6 @@ def history(entity_id: str, start: datetime, end: datetime) -> list[float]:
 def main() -> int:
     base = os.environ.get("HA_URL", "")
     token = os.environ.get("HA_TOKEN", "")
-    target = os.environ.get("HA_NOTIFY_TARGET", "")
     if not base or not token:
         log("energy_sanity: missing HA_URL/HA_TOKEN, skipping")
         return 0
@@ -185,7 +173,7 @@ def main() -> int:
         attrs = s.get("attributes") or {}
         name = attrs.get("friendly_name") or eid
 
-        # D: dead Z-Wave nodes — the cause, not the symptom. `asleep` is normal
+        # D: dead Z-Wave nodes, the cause, not the symptom. `asleep` is normal
         # for battery devices and must never be flagged.
         if "node_status" in eid:
             if s.get("state") == "dead":
@@ -216,7 +204,7 @@ def main() -> int:
         worst, landed = worst_backward_jump(vals)
         if is_corrupting(worst, landed):
             resets.append(
-                f"{name}: dropped {worst:,.1f} kWh to {landed:,.1f} — HA will add "
+                f"{name}: dropped {worst:,.1f} kWh to {landed:,.1f}, HA will add "
                 f"that back as phantom consumption ({eid})"
             )
 
@@ -239,48 +227,34 @@ def main() -> int:
 
     total = len(resets) + len(impossible_energy) + len(impossible_power) + len(dead_nodes)
     if total == 0:
-        log(f"energy_sanity: clean — {len(candidates)} sensors scanned, no resets, no dead nodes")
+        log(f"energy_sanity: clean, {len(candidates)} sensors scanned, no resets, no dead nodes")
         return 0
 
     lines: list[str] = []
     if resets:
         lines.append("Meter resets (these corrupt the Energy dashboard):")
-        lines += [f"  • {x}" for x in resets]
+        lines += [f"  - {x}" for x in resets]
     if impossible_energy:
         lines.append("Impossible daily energy:")
-        lines += [f"  • {x}" for x in impossible_energy]
+        lines += [f"  - {x}" for x in impossible_energy]
     if impossible_power:
         lines.append("Impossible power reading:")
-        lines += [f"  • {x}" for x in impossible_power]
+        lines += [f"  - {x}" for x in impossible_power]
     if dead_nodes:
         lines.append("Dead Z-Wave nodes (the usual cause of the above):")
-        lines += [f"  • {x}" for x in dead_nodes]
+        lines += [f"  - {x}" for x in dead_nodes]
     body = "\n".join(lines)
     log(f"energy_sanity: {total} finding(s) across {len(candidates)} sensors\n{body}")
 
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    http_post_json(
-        f"{base}/api/services/persistent_notification/create",
-        {
-            "notification_id": "energy_sanity",
-            "title": "⚠️ Energie: verdachte meterwaarden",
-            "message": body,
-        },
-        headers=headers,
-    )
-    if target and quiet_hours():
-        log("energy_sanity: quiet hours (23:00-07:00), no push sent")
-    elif target:
-        http_post_json(
-            f"{base}/api/services/notify/{target}",
-            {"title": "⚠️ Energie: verdachte meterwaarden", "message": body},
-            headers=headers,
-        )
+    # One machine-readable line per run; the Loki rule EnergySanityFindings
+    # (loki-rules.yaml) turns it into one team card. No push, no write to HA.
+    print(f"ENERGY_SANITY findings={total} resets={len(resets)} impossible_energy={len(impossible_energy)} "
+          f"impossible_power={len(impossible_power)} dead_nodes={len(dead_nodes)}", flush=True)
     return 0
 
 
 # Regression pins. These exercise the REAL selection function and the REAL rule,
-# not a parallel harness — an earlier round of this change was QA-failed for
+# not a parallel harness, an earlier round of this change was QA-failed for
 # testing a value-only rule while shipping a different one.
 _MUST_SCAN = (
     # over-matched by the old name regex; must stay scanned
@@ -311,12 +285,6 @@ def selftest() -> int:
     for worst, landed, want, what in cases:
         if is_corrupting(worst, landed) != want:
             bad.append(f"rule: expected flag={want} for {what}")
-
-    # Quiet hours: 23:00 up to 07:00 Europe/Amsterdam (winter time, UTC+1).
-    for hh, mm, want in ((22, 59, False), (23, 0, True), (3, 30, True), (6, 59, True), (7, 0, False), (7, 15, False)):
-        utc = datetime(2026, 12, 21, hh, mm, tzinfo=ZoneInfo("Europe/Amsterdam")).astimezone(timezone.utc)
-        if quiet_hours(utc) != want:
-            bad.append(f"quiet_hours: expected {want} at {hh:02d}:{mm:02d}")
 
     # Selection: against the live entity set when HA_URL/HA_TOKEN are set (read only),
     # otherwise against a small synthetic set that holds the pinned ids.

@@ -400,3 +400,30 @@ data:
                 baseline. Possible wiped prefix. Old versions stay recoverable for
                 30 days once bucket versioning is on (design step 10). Query:
                 {job="minio-audit", app="{{ $labels.app }}"} |~ `Delete`
+  energy-sanity.yaml: |
+    groups:
+      - name: energy-sanity
+        rules:
+          # CronJob observability/health-energy-sanity (07:15 daily) logs one
+          # "ENERGY_SANITY findings=<n> ..." line per run. A run with findings
+          # keeps this alert active for 25 h, so a finding that persists (for
+          # example a dead Z-Wave node) is one card, not one per day, and it
+          # resolves by itself after the first clean day. Card only (severity
+          # warning, no component that joins the push routes): no phone push
+          # (AGR-141), nothing at night (AGR-074).
+          - alert: EnergySanityFindings
+            expr: |
+              sum(count_over_time({namespace="observability", container="energy-sanity"} |~ `ENERGY_SANITY findings=[1-9]` [25h])) > 0
+            for: 0s
+            labels:
+              severity: warning
+              component: energy-sanity
+              cause: energy-statistics
+            annotations:
+              summary: "Energy check: suspicious meter values or dead Z-Wave node"
+              description: |
+                The daily energy check found a backward jump on a total_increasing
+                kWh sensor (HA counts the re-climb as consumption), an impossible
+                value, or a dead Z-Wave node. Details of the last run:
+                {namespace="observability", container="energy-sanity"} |= "energy_sanity"
+                Runbook: docs/runbooks/energy-statistics-corruption.md (PR 129).
