@@ -45,9 +45,10 @@ spec:
           'system:serviceaccount:kube-system:job-controller',
           'system:serviceaccount:flux-system:kustomize-controller'
         ])
-    # A finished Job is deleted in the foreground (ttlSecondsAfterFinished): the garbage collector takes the last
-    # finalizer off with an UPDATE. Without this the Job never goes away and the collector retries for ever
-    # (tsk-2026-12-21-139). It is let through only on an object already being deleted, with an unchanged spec.
+    # Presumed, not confirmed (tsk-2026-12-21-139): a finished Job is deleted in the foreground
+    # (ttlSecondsAfterFinished) and the garbage collector takes the last finalizer off with an UPDATE. Denied, the
+    # Job never goes away and the collector retries for ever. It is let through only on an object already being
+    # deleted, with an unchanged spec. Its other updates (ownerReferences on a live object) stay denied.
     - name: not-the-garbage-collector-finishing-a-delete
       expression: >-
         !(request.userInfo.username == 'system:serviceaccount:kube-system:generic-garbage-collector' &&
@@ -88,7 +89,7 @@ spec:
     - expression: "!variables.refInVolumes && !variables.refInEnv && !variables.refInPullSecrets"
       messageExpression: >-
         'devtenant-ops-token-guard: ' + request.userInfo.username + ' may not reference Secret ' +
-        variables.tokens.join(' or ') + ' (only the CronJob/Job controllers, Flux and admin users may; chg-2026-10-13-004, inc-2026-10-23-001).'
+        variables.tokens.join(' or ') + ' (only the CronJob/Job controllers, Flux, admin users and the garbage collector finishing a delete may; chg-2026-10-13-004, inc-2026-10-23-001).'
       reason: Forbidden
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json

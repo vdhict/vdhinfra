@@ -74,6 +74,38 @@ class Guard(unittest.TestCase):
                 self.assertFalse(self.allowed(GC, make(deleted=True), make()))  # only the new object claims a delete
                 other = make(secret='harmless', deleted=True)
                 self.assertFalse(self.allowed(GC, make(deleted=True), other))  # adds the reference while deleting
+                changed = make(deleted=True)
+                self.containers(changed)[0]['image'] = 'b'
+                self.assertFalse(self.allowed(GC, changed, make(deleted=True)))  # same secret, other image
+
+    @staticmethod
+    def containers(obj):
+        spec = obj['spec']
+        spec = spec.get('jobTemplate', {}).get('spec', spec)
+        return spec.get('template', {}).get('spec', spec)['containers']
+
+    def test_every_way_to_reference_the_secret(self):
+        n = TOKENS[1]
+        env = {'env': [{'name': 'A', 'valueFrom': {'secretKeyRef': {'name': n, 'key': 'k'}}}]}
+        env_from = {'envFrom': [{'secretRef': {'name': n}}]}
+        c = {'name': 'c', 'image': 'a'}
+        specs = {
+            'env': {'containers': [{**c, **env}]},
+            'envFrom': {'containers': [{**c, **env_from}]},
+            'initContainers': {'containers': [c], 'initContainers': [{**c, **env}]},
+            'projected': {'containers': [c], 'volumes': [
+                {'name': 'v', 'projected': {'sources': [{'secret': {'name': n}}]}}]},
+            'csi': {'containers': [c], 'volumes': [
+                {'name': 'v', 'csi': {'driver': 'd', 'nodePublishSecretRef': {'name': n}}}]},
+            'imagePullSecrets': {'containers': [c], 'imagePullSecrets': [{'name': n}]},
+        }
+        for how, spec in specs.items():
+            new = {'kind': 'Pod', 'metadata': {'name': 'x'}, 'spec': spec}
+            gone = {**new, 'metadata': {'name': 'x', 'deletionTimestamp': '2026-12-21T00:00:00Z'}}
+            with self.subTest(how=how):
+                self.assertFalse(self.allowed(SA + 'devtenant-build:mack-dev', new))
+                self.assertFalse(self.allowed(GC, new))
+                self.assertTrue(self.allowed(GC, gone, gone))
 
     def test_others_stay_denied_on_an_object_being_deleted(self):
         for user in (SA + 'devtenant-build:mack-dev', SA + 'kube-system:generic-garbage-collector2',
