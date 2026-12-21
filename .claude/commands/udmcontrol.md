@@ -94,8 +94,20 @@ You can't proactively monitor UniFi releases from this skill, but **any session 
 
 ### Network 10.x — what changed (CONFIRMED)
 
-- **`stat/event` and `stat/alarm` are gone (404).** Polling for network events no longer works. For events/alarms use the **Alarm Manager → custom webhook** (push) instead — configure an alarm that POSTs to a downstream collector rather than polling the controller. (Background on the poller breakage: `reference_unifi_v10_poller_breakage` memory.)
+- **`stat/event` and `stat/alarm` are gone (404).** Polling for network events no longer works. For events/alarms use the **Alarm Manager → custom webhook** (push) instead — configure an alarm that POSTs to a downstream collector rather than polling the controller. (Background on the poller breakage: `reference_unifi_v10_poller_breakage` memory.) Re-confirmed on Network 11.0.89 per the 2026-12 capability sweep — still broken, no restoration.
 - **Integration API now rate-limits.** Expect `429` with `Retry-After`; pace writes (one every 1–2 s already in our anti-patterns) and back off on `Retry-After` rather than retry-spamming.
+
+### external-dns-unifi-webhook — upstream rename + breaking change (2026-12 sweep)
+
+`kashalls/external-dns-unifi-webhook` (the image behind the `external-dns-unifi` HelmRelease, pinned
+`ghcr.io/kashalls/external-dns-unifi-webhook:v0.8.2`) was renamed/transferred to
+`home-operations/external-dns-unifi-webhook`, and its **v0.11.0 (2026-11-06) dropped Integration API support for
+DNS entirely and now requires `UNIFI_SITE` to be the console site NAME, not a UUID.** Our `UNIFI_SITE: default`
+already satisfies the new requirement, but **the org rename means Renovate may silently stop proposing updates**
+for the old `ghcr.io/kashalls/...` image path — check whether it still publishes tags before assuming Renovate will
+catch this one; if not, repoint the HelmRelease to `ghcr.io/home-operations/external-dns-unifi-webhook`. See
+`docs/research/capability-sweep-2026-12.md` section 1 and the 2026-12-01 addendum in
+`docs/research/unifi-api-access-2026-06.md`.
 
 ### Further reference
 
