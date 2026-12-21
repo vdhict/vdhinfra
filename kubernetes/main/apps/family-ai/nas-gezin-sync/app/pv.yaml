@@ -1,0 +1,60 @@
+---
+# Two read-only NFS PVs for the TEST profile: its own home share (gezin-test) and the shared family share (gezin).
+# Same mount options as minio-nfs (nfsvers=3, hard, nolock, ...) plus `ro`. Static binding by claimRef: only the
+# PVC named here can bind, and only the sync job mounts that PVC; the hermes pod never does (design option B).
+# A per-person PV pair is needed because a PV binds to one claim: the next person gets their own pair.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-gezin-test-nfs-ro
+spec:
+  capacity: {storage: 10Gi}
+  volumeMode: Filesystem
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: family-ai, name: nas-gezin-test-nfs-ro}
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/gezin-test
+    readOnly: true
+  mountOptions: [nfsvers=3, nconnect=8, hard, noatime, nolock, ro]
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-gezin-for-test-nfs-ro
+spec:
+  capacity: {storage: 10Gi}
+  volumeMode: Filesystem
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: family-ai, name: nas-gezin-for-test-nfs-ro}
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/gezin
+    readOnly: true
+  mountOptions: [nfsvers=3, nconnect=8, hard, noatime, nolock, ro]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-gezin-test-nfs-ro
+  namespace: family-ai
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: nas-gezin-test-nfs-ro
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-gezin-for-test-nfs-ro
+  namespace: family-ai
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: nas-gezin-for-test-nfs-ro
+  resources: {requests: {storage: 10Gi}}

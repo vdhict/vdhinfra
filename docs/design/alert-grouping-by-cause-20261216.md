@@ -25,6 +25,7 @@ separate incidents).
 | `host` | relabel `component=aiops-hosts`, `target_friendly` = one of the Macs | `host` / `target_friendly` |
 | `hygiene` | relabel `component=aiops-certs|tokens|renovate` | empty |
 | `app` | kps kubernetes-apps, kubernetes-resources; own rules with any other `component`; CNPG, KubeJobFailed, CronJobNoRecentSuccess | `namespace` |
+| `admission` | own rule `AdmissionPolicyDenialLoop` (sets both labels itself) | `policy` |
 | `unclassified` | fallback for anything left | `alertname` (same as today) |
 
 Where the labels come from:
