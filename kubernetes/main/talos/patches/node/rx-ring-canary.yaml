@@ -1,0 +1,14 @@
+# tsk-2026-12-21-950: RX ring of the igc NIC, CANARY on vdhclu01node02 only (nodes[].patches in talconfig.yaml).
+# node02 counts rx_fifo_errors and rx_missed_errors in bursts (bulk flows), about 5x node01; the igc default ring is 256
+# descriptors, the driver maximum 4096 (drivers/net/ethernet/intel/igc/igc.h IGC_DEFAULT_RXD, IGC_MAX_RXD). 2048 is a
+# first step, not the maximum. Talos 1.14.8 renders this through EthernetConfig (pkg/machinery/config/types/network).
+# Landing: one node at a time, never 06:45 to 08:30, the node with Home Assistant only after agreement. Applying
+# resets the link for a moment (igc close and open), which also resets the qdisc to the boot default; the fq-flow-limit
+# tuner puts fq back within 30 s.
+# Rollback: remove this file and its line in talconfig.yaml, regenerate, apply the node again (ring returns to the
+# driver default 256 on the next link reset), or `talosctl -n <ip> apply-config` of the previous rendered config.
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: enp89s0
+rings:
+  rx: 2048
