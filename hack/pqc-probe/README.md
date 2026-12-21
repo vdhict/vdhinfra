@@ -65,7 +65,7 @@ launchd job does not pass the flag yet.
 ## Options
 
 `--endpoints FILE`, `--dry-run` (no card, no push, no state change; evidence only if `--evidence-dir` is given), `--force`,
-`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`.
+`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`, `--tailnet`.
 
 ## Run
 
