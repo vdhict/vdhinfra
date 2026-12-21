@@ -20,10 +20,10 @@ F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot e
 | F3.0 day | Talos v1.12.6 to v1.12.12: node02, master01, master02, master03 | Mon 21-12 10:00-14:00 | high | `talosctl rollback` on the node |
 | F3.0 night | Talos v1.12.12: node01 (CNPG switchover first), node03 | Tue 22-12 01:00-04:00 | high | `talosctl rollback` on the node |
 | F6 | `cluster-secrets` under Flux (SOPS decryption on the flux-system KS) | Wed 06-01-2027 14:00-15:00 | high | git revert; old Secret restored from pre-step copy |
-| F3.1 day | Talos to v1.13.13: node02 + 3 CP | Mon 04-01-2027 10:00-14:00 | high | `talosctl rollback` |
-| F3.1 night | Talos v1.13.13: node01, node03 | Tue 05-01-2027 01:00-04:00 | high | `talosctl rollback` |
-| F3.2 day | Talos to v1.14.8: node02 + 3 CP (etcd 3.6 to 3.7, see §5.4) | Thu 07-01-2027 10:00-14:00 | high | `talosctl rollback` until the 3rd CP; after that etcd restore (manual) |
-| F3.2 night | Talos v1.14.8: node01, node03 | Fri 08-01-2027 01:00-04:00 | high | `talosctl rollback` |
+| F3.1 day | Talos to v1.13.14: node02 + 3 CP. **Done 21-12** (Sander brought it forward, 08:50) | Mon 21-12 | high | `talosctl rollback` |
+| F3.1 night | Talos v1.13.14: node01, node03. **Done 21-12** (by day, approved) | Mon 21-12 | high | `talosctl rollback` |
+| F3.2 day | Talos to v1.14.8: node02 + 3 CP (etcd 3.6 to 3.7, see §5.4). **Done 21-12** (etcd 3.7.4, cluster version 3.7) | Mon 21-12 | high | `talosctl rollback` until the 3rd CP; after that etcd restore (manual) |
+| F3.2 night | Talos v1.14.8: node01, node03. **Done 21-12** | Mon 21-12 | high | `talosctl rollback` |
 | F3.3 day (new) | Talos to v1.15.x: node02 + 3 CP. Only if 1.15.x is released at least 14 days and the upgrade path 1.14.8 to 1.15 and the image factory schematic are confirmed (to be verified; Talos 1.14 loses community support when 1.15.0 ships, around 27-12) | Mon 11-01-2027 10:00-14:00 | high | `talosctl rollback` |
 | F3.3 night (new) | Talos v1.15.x: node01, node03 | Tue 12-01-2027 01:00-04:00 | high | `talosctl rollback` |
 | (pause) | no production steps 23-12 to 03-01 (holidays, family at home) | owner decision 12-12 | | |
@@ -264,8 +264,8 @@ node01 and node03 (night). Ceph 81 active+clean between workers; etcd 3/3 betwee
 | Sub-step | Day (10:00-14:00): node02, master01-03 | Night (01:00-04:00): node01, node03 |
 |---|---|---|
 | F3.0 to v1.12.12 | Mon 21-12 | Tue 22-12 |
-| F3.1 to v1.13.13 | Mon 04-01-2027 | Tue 05-01-2027 |
-| F3.2 to v1.14.8 | Thu 07-01-2027 | Fri 08-01-2027 |
+| F3.1 to v1.13.14 | **done 21-12** | **done 21-12** |
+| F3.2 to v1.14.8 | **done 21-12** | **done 21-12** |
 | F3.3 to v1.15.x (new, conditions in §0) | Mon 11-01-2027 | Tue 12-01-2027 |
 
 At least 24 h between sub-steps, so a nightly VolSync and CNPG backup lands on each version.
@@ -301,6 +301,10 @@ rollback` of a CP to 1.13 (etcd 3.6) is no longer safe. Therefore:
 
 Proposal: archive that runbook in prep and replace it with `docs/runbooks/talos-k8s-upgrade-track-f.md` (version as a
 parameter, built on the wrapper). That replacement goes to Argus as the new runbook review.
+
+### 5.6 Result of 21-12 (tsk-2026-12-21-502)
+
+All six nodes run Talos v1.14.8 (measured), Kubernetes v1.35.12, no rollback. Evidence: `ops/evidence/tsk-2026-12-06-301/track-f-F3-*-v1.13.14-*` and `-v1.14.8-*` (private backup tree). Finding: talhelper with `talosVersion: v1.14.8` renders Kube*Config documents that conflict with the v1alpha1 patches (and `$$patch: delete` on `cluster.apiServer.admissionControl` fails). Fix in `talenv.yaml`: `talosContractVersion: v1.13.14` feeds `talconfig.yaml`, the installer tag follows `talosVersion` through `patches/global/machine-install.yaml`; the rendered config stays as before, so apply-config changed only the install image. Follow-up (not urgent): migrate the patches to the 1.14 documents, then drop `talosContractVersion`. F3.3 (v1.15.x) must use the same pin or that migration.
 
 ## 6. F4: Kubernetes 1.35.12 to 1.36.8, then 1.37.x
 
