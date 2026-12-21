@@ -80,8 +80,11 @@ class Probes:
     ceph: P = P.UNKNOWN
     slim: P = P.UNKNOWN                # UP running, DOWN measured stopped
     lease: P = P.UNKNOWN               # UP: slim holds a valid lease now
-    # UP: the API shows a main pod younger than wait_s + boot, Running, not yet Ready. Its guard
-    # waits out the lock of a lost pod (Argus B1); that is a start, not a dead main.
+    # UP: the API shows a main pod Running, not yet Ready, younger than boot + wait_s + takeover_wait_s
+    # (MAIN_BOOT_S + 120 + 85 s). Its guard waits out the lock of a lost pod (wait_s) and then the
+    # takeover wait before it opens its port (Argus B1, V5); that is a start, not a dead main. The age
+    # is that of the pod object (metadata.creationTimestamp), see main_starting_probe(), never the
+    # time the watcher first saw the pod: a restarted watcher must not open a fresh window.
     main_starting: P = P.UNKNOWN
     # The watcher's own read of the lock record, with its own NAS view. lease_rec_read UP: lease_rec
     # is what it read (None: no record); anything else: it could not read the NAS either.
@@ -105,6 +108,20 @@ class Memory:
     """What must survive a restart of the watcher. The caller stores it."""
     last_return_night: Optional[str] = None
     owes_scale_up: bool = False    # we put main on 0 and did not put it back yet
+
+
+MAIN_BOOT_S = 60   # a main process needs about this long from start to an open port
+
+
+def main_starting_probe(created_at: Optional[float], now: float, running: bool, ready: bool,
+                        rules: Rules = Rules(), slack: float = 0) -> P:
+    """The probe main_starting from the main pod object. created_at is the pod's creationTimestamp
+    as epoch seconds (None: not known, UNKNOWN), now the same clock. The window is boot + wait_s +
+    takeover_wait_s: a new pod waits out the old lock, then the promise of the lost main."""
+    if created_at is None:
+        return P.UNKNOWN
+    window = MAIN_BOOT_S + rules.lease.wait_s() + rules.lease.takeover_wait_s() + slack
+    return P.UP if running and not ready and now - created_at < window else P.DOWN
 
 
 def main_healthy(p: Probes) -> bool:

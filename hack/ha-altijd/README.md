@@ -164,7 +164,7 @@ The fix of B1 (commit 4d6cc757 and the next one) made three simulator tests red.
 - `test_node_lost_main_moves`: the lost pod cannot release its lock, so the new pod waits it out (wait_s,
   120 s from its first look). Meanwhile the watcher counted main as dead from the first missing port and
   started a takeover at dead_s (180 s), put main on 0 and removed the waiting pod. Choice: a new probe
-  `main_starting` (the API shows a main pod younger than wait_s plus boot, Running, not Ready); `main_dead()`
+  `main_starting` (the API shows a main pod Running, not Ready, younger than boot + wait_s + takeover_wait_s = 60 + 120 + 85 s; the age is the pod's own age from `metadata.creationTimestamp`, never the time the watcher first saw it: `main_starting_probe()`); `main_dead()`
   does not count such a pod. It only delays a takeover, the lock still decides who may switch, and it is
   bounded by the age of the pod, so a crash loop in an old pod still counts as dead. Raising dead_s instead
   would slow every takeover. Price: main's port opens about 400 s (21-12, takeover wait 85 s; 360 s with 55 s, 310 s before) after the node is lost, it was open within
@@ -234,7 +234,7 @@ stop_after_s + kill_s + one tick (75 s):
   the cause inside the twin's guard is not proven. Likely the same family as the triple fault below.
 - **Triple fault (played since 21-12, V2).** Pod 1 sees the NAS and holds the lock; pod 2 and the watcher do not.
   The watcher cannot read, so it promises to pod 2 and two main pods run. Measured with the fault
-  `cut_slim_nas` plus `cut_main_nas` and the second pod: 1 of 6000 sequences with two active (1004462), 42 of 6000
+  `cut_slim_nas` plus `cut_main_nas` and the second pod: 1 of 6000 sequences with two active (1004462, one step of 10 s), 42 of 6000
   in `promise_overlap`. Chosen, not closed: refusing the promise when the watcher cannot read would stop main in
   every NAS outage (AGR-142). One more consequence, also chosen: the watcher lifts its blindness when the router
   is UP and the read fails, so after a router blip with the NAS still gone the remembered record counts again.
@@ -244,14 +244,29 @@ stop_after_s + kill_s + one tick (75 s):
   that can switch, in a double fault (NAS gone for the watcher and pod 2 while pod 1 runs). It is a residual
   risk, not a bug that is left open by accident. Owner: Hestia. Live (step 4) does not start before the NAS
   adapter exists and these seeds (1002540, 1003590, 1005558) are either closed or accepted by Sander as stop 7
-  (possible user impact).
+  (possible user impact). Measured 21-12 (6000 sequences from 1000000): the longest run of those three is 30 s,
+  pinned at 75 s or less by `test_promise_overlap_lasts_at_most_75_s`, and per seed at its measured
+  length (30, 20 and 10 s, 22-12) so a longer overlap fails the build. The triple fault is longer: its 42
+  `promise_overlap` seeds have a longest run of 1020 s (measured), so that bound does not hold there.
+- **Gate for step 4 (live), Argus 21-12:** step 4 goes live only when ALL of this holds: the NAS adapter exists
+  (V6), the time source of the VM is measured, the watcher's clock-skew tolerance for `main_starting`
+  is defined and tested in both directions (a pod clock ahead extends the window, behind shortens it;
+  a missing creationTimestamp gives UNKNOWN), and seed 1004462 (two active, one step of 10 s, measured
+  22-12), the three double-fault seeds of V1 (1002540, 1003590, 1005558) and the 42 `promise_overlap`
+  seeds of the triple fault (`TRIPLE`) are closed OR accepted by Sander as stop 7 (possible user
+  impact, in his own words). Until then step 4 stays off. The test
+  `test_triple_fault_seed_1004462_keeps_the_invariant` is an `expectedFailure`: it turns into an unexpected
+  success the day the seed is closed, and that is the signal to update this gate.
 - **V4, a watcher restart during a NAS outage (Argus 21-12, derived, not re-measured).** A restarted watcher
   remembers no promise and knows no record, so main's next question gets no answer for wait_s (120 s) and main
-  stops for that time. Price of AGR-142 done safely; the adapter must keep the watcher's own restart rare
+  stops for that time. Measured 21-12 (`test_watcher_restart_during_a_nas_outage_stops_main_about_140_s`): main's
+  port was closed 140 s (wait_s plus ticks), the same for outage ages 200 to 7200 s and every phase of the promise,
+  no overlap. Price of AGR-142 done safely; the adapter must keep the watcher's own restart rare
   (a supervised process, no routine restarts during a NAS outage). Owner: Heph.
 - **V5 (21-12).** `main_starting` counts a pod younger than boot plus wait_s plus `takeover_wait_s`, because a new
   pod waits for the old lock and then the takeover wait. The window was without `takeover_wait_s`, so the
-  watcher could count a waiting pod as dead 85 s too early. Test: `test_main_starting_covers_the_lock_wait_and_the_takeover_wait`
+  watcher could count a waiting pod as dead 85 s too early. The age counts from the pod's creation time
+  (`main_starting_probe()`, tests in `test_watcher.py`), so a restarted watcher does not open a new window. Test: `test_main_starting_covers_the_lock_wait_and_the_takeover_wait`
   (red with the old window).
 - **V6, conditions for the adapter, owner Heph, all before step 4:** CAS with If-Match, fsync, authenticated
   lock and question channel, `promise_to_main()` and `tick()` serialised, fail closed, CLOCK_BOOTTIME in the VM
