@@ -19,9 +19,8 @@
 #     minio-nfs|-|NFS_SERVER|/volume1/minio                (static PV, no claimRef; the PVC is in namespace storage)
 #     minio-nfs|storage|NFS_SERVER|/volume1/minio          (the same PV once bound: the PV controller fills in claimRef)
 #     immich-library-nfs|photos|NFS_SERVER|/volume1/family-photos
-#   To add when branch heph/2026-12-21-family-shares merges (do not add earlier): the nas-gezin-sync CronJob mounts
-#   two read-only static PVs (claimRef namespace family-ai, paths /volume1/gezin-test and /volume1/gezin), so two
-#   PV entries `<pv name>|family-ai|NFS_SERVER|<path>`. No inline volume there.
+#     nas-gezin-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-test  (nas-gezin-sync, read-only, not active yet)
+#     nas-gezin-for-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin   (nas-gezin-sync, read-only, not active yet)
 #   Not on the list on purpose: apps/fp-canary (a one-off proof, referenced by no Kustomization).
 #
 # What it covers (pods AND pod templates: a template is flagged early with a clear message, and the pod itself is
@@ -43,8 +42,8 @@
 # After the first rollout: read status.typeChecking of both policies and create one canary pod that must give a
 # warning. failurePolicy Ignore hides a rejected expression, so without this the audit is unproven (Argus).
 # Enforce: (1) run audit for a few days and read the audit-log and warning hits; (2) list existing NFS PVs and pods
-# and confirm each is on the list; (3) add the nas-gezin-sync entries if that branch has merged; (4) Sander agrees
-# to the possible user impact (a refused deploy; named stop 7); (5) change validationActions to ["Deny"] and
+# and confirm each is on the list; (3) Sander agrees
+# to the possible user impact (a refused deploy; named stop 7); (4) change validationActions to ["Deny"] and
 # failurePolicy to Fail in one commit, canary on a throwaway namespace first.
 # Test: python3 -m unittest hack/ci/test_nfs_guard.py
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
@@ -130,7 +129,9 @@ spec:
         [
           'minio-nfs|-|${NFS_SERVER}|/volume1/minio',
           'minio-nfs|storage|${NFS_SERVER}|/volume1/minio',
-          'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos'
+          'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos',
+          'nas-gezin-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-test',
+          'nas-gezin-for-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin'
         ]
     - name: isPv
       expression: "object.kind == 'PersistentVolume'"
