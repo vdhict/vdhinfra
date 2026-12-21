@@ -91,7 +91,12 @@ spec:
     # deploy/kustomization.yaml (v16 f739ab04 to base3-137a465 index dcd5310b, python 3.13.18, playwright 1.66.1, grype 0 critical with a fix) and
     # the WIRE_IMAGE label of the seven wires; nothing else under /deploy (bin/ and tests changed outside it). Argus not asked for this range.
     # Rollback: this block back to commit f0642db (image v16-7f7a65a stays served).
-    commit: 7a2cb18ad5f2c5169c45adee74640490c3a92026
+    # image base3-8599ee7 + weerbutler live (chg-2026-12-21-949, tsk-2026-12-21-123, tsk-2026-11-09-955, Heph 2026-12-21): range 7a2cb18..dde28a2 =
+    # image digest base3-137a465 dcd5310b to base3-8599ee7 index ba72f9a4 (amd64 8646ce77; wire_run keeps a cached tokens.json only when refresh token, client id and
+    # client secret match) with the seven WIRE_IMAGE labels, and PR 11 (weerbutler live cutover C6, Argus GO with conditions, shadow condition met: externalsecret,
+    # networkpolicy, kustomization). Rest of the range (bin/, runner/, tests/, ci) is outside /deploy. Rollback: this block back to commit 7a2cb18
+    # (image base3-137a465 stays served).
+    commit: dde28a2d75b819c0dbf679e4e04f09100eae90a7
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
