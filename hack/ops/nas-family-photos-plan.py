@@ -261,14 +261,19 @@ def execute(share):
     return 0
 
 
+STILL_OPEN = ("ATTENTION: gezin-test may still be WRITABLE over NFS. Try --canary-nfs ro again; if that fails, close it by hand "
+              "in DSM: Control Panel, Shared Folder, gezin-test, NFS Permissions.")
+
+
 def canary_nfs(share, want):
     """tsk-2026-09-26-005: open gezin-test for writing over NFS so a job can put the test file there, and close it again.
-    Only our own rules are replaced: anything else on the share means someone changed it by hand, then nothing is sent."""
+    Only our own rules (one per node, any mix of ro and rw) are replaced: anything else means someone changed them by hand,
+    then nothing is sent."""
     try:
-        ours = nfs_ok(share, "ro") or nfs_ok(share, "rw")
+        have = sorted((x["client"], x["privilege"] in ("ro", "rw"), x["root_squash"], bool(x["async"])) for x in (nfs_load(share) or []))
     except (KeyError, TypeError):
-        ours = False
-    if not ours:
+        have = None
+    if have != sorted((ip, True, "all_admin", False) for ip in NODES):
         print("REFUSED: the NFS rules of the share are not the script's own (or not measured); nothing changed")
         return 1
     rules = [dict(x, privilege=want) for x in nfs_rules(share)]
@@ -277,8 +282,11 @@ def canary_nfs(share, want):
         good = bool(r.get("success")) and nfs_ok(share, want)
     except (KeyError, TypeError):
         good = False
-    print(f"nfs rule {want} (read back)" if good else f"STOP: nfs rule {want} not confirmed; run --canary-nfs ro again or --rollback")
-    return 0 if good else 1
+    if not good:
+        print(f"STOP: nfs rule {want} not confirmed")
+        return 1
+    print("nfs rule rw (read back): OPEN until --canary-nfs ro" if want == "rw" else "nfs rule ro (read back): closed")
+    return 0
 
 
 def rollback_state(share):
@@ -393,6 +401,14 @@ def guarded(share, fn):
 
 
 def main():
+    rc, canary = _main()
+    if rc and canary:  # every failed open or close says so, also a failed login or an unreadable share list
+        print(STILL_OPEN)
+    return rc
+
+
+def _main():
+    """(exit code, True when a --canary-nfs run reached the NAS)."""
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--share", default="family-photos")
     ap.add_argument("--preflight", action="store_true")
@@ -402,20 +418,20 @@ def main():
     a = ap.parse_args()
     if a.share not in WRITE_SHARES:
         print("bad share name: only " + " and ".join(sorted(WRITE_SHARES)) + " are allowed")
-        return 2
+        return 2, False
     if a.preflight and a.execute:
         print("REFUSED: --preflight and --execute together; run them as two separate commands")
-        return 2
+        return 2, False
     if a.rollback and a.share not in CANARIES:
         print("REFUSED: --rollback is for the canaries (fp-canary, gezin-test) only. An empty real share is left standing (harmless); "
               "removing it is done by hand in DSM after someone has looked. Nothing was sent.")
-        return 2
+        return 2, False
     if a.canary_nfs and (a.share != "gezin-test" or a.rollback or a.preflight):
         print("REFUSED: --canary-nfs is for gezin-test only, without --rollback or --preflight. Nothing was sent.")
-        return 2
+        return 2, False
     if a.canary_nfs and not a.execute:
         print(f"DRY-RUN: would set the NFS rule of gezin-test to {a.canary_nfs} for {', '.join(NODES)}. Nothing sent.")
-        return 0
+        return 0, False
     print(f"mode={'EXECUTE' if a.execute else 'DRY-RUN'} share={a.share} action={'rollback' if a.rollback else 'apply'}")
     if not (a.execute or a.preflight) and a.rollback:
         print("would refuse unless the share usage is a real number exactly 0")
@@ -425,28 +441,28 @@ def main():
         print("would re-check usage and snapshots after the rules are gone")
         print("would delete the share: SYNO.Core.Share 1 delete (last)")
         print("nothing sent.")
-        return 0
+        return 0, False
     if not (a.execute or a.preflight):
         for name, api, ver, method, args in steps(a.share):
             print(f"would {name}: {api} {ver} {method} " + " ".join(x if len(x) < 70 else x[:67] + "..." for x in args))
         print("nothing sent. Next: --preflight, then --share fp-canary --execute, then rollback, then the real share.")
-        return 0
+        return 0, False
     if not login():
         print("FAIL login; stopped")
-        return 2
+        return 2, bool(a.canary_nfs)
     try:
         ok, lines = preflight(a.share)
         print("\n".join(lines))
         if a.preflight:
-            return 0 if ok else 1
+            return 0 if ok else 1, bool(a.canary_nfs)
         if a.rollback:
-            return guarded(a.share, rollback)
+            return guarded(a.share, rollback), bool(a.canary_nfs)
         if a.canary_nfs:
-            return guarded(a.share, lambda sh: canary_nfs(sh, a.canary_nfs))
+            return guarded(a.share, lambda sh: canary_nfs(sh, a.canary_nfs)), bool(a.canary_nfs)
         if not ok or any("exists=True" in x for x in lines):
             print("REFUSED: preflight not ok or the share already exists")
-            return 1
-        return guarded(a.share, execute)
+            return 1, bool(a.canary_nfs)
+        return guarded(a.share, execute), bool(a.canary_nfs)
     finally:
         _dsm("logout")
 

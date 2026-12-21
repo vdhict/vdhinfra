@@ -21,7 +21,7 @@
 #     immich-library-nfs|photos|NFS_SERVER|/volume1/family-photos
 #     nas-gezin-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-test  (nas-gezin-sync, read-only, not active yet)
 #     nas-gezin-for-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin   (nas-gezin-sync, read-only, not active yet)
-#   Not on the list on purpose: apps/fp-canary (a one-off proof, referenced by no Kustomization).
+#   Not on the list on purpose: apps/fp-canary (a one-off proof, applied by directory scan).
 #
 # What it covers (pods AND pod templates: a template is flagged early with a clear message, and the pod itself is
 # checked again when the controller creates it, so a template-less path such as a bare Pod cannot slip through):

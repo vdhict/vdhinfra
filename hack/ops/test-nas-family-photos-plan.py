@@ -292,13 +292,26 @@ rc, out, st = run(base(), "--share", "gezin-test", "--execute")
 privs = lambda st: {x["privilege"] for x in st["share"]["rules"]["gezin-test"]}
 s = base(); s["share"] = st["share"]
 rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
-check("canary-nfs rw: rule opened, read back, other shares unchanged", rc == 0 and privs(st) == {"rw"} and "other shares unchanged" in out)
+check("canary-nfs rw: rule opened, read back, other shares unchanged", rc == 0 and "OPEN until" in out and privs(st) == {"rw"} and "other shares unchanged" in out)
 s = base(); s["share"] = st["share"]
 rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
 check("canary-nfs ro: rule closed again", rc == 0 and privs(st) == {"ro"} and len(st["share"]["rules"]["gezin-test"]) == 3)
 s = base(); s["share"] = st["share"]; s["nosave"] = True
 rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
-check("canary-nfs: a save that does not stick is a STOP", rc == 1 and "STOP" in out)
+check("canary-nfs: a save that does not stick is a STOP and says it may be open", rc == 1 and "STOP" in out and "may still be WRITABLE" in out)
+import copy
+opened = copy.deepcopy(st["share"])
+for x in opened["rules"]["gezin-test"][:2]: x["privilege"] = "rw"
+s = base(); s["share"] = copy.deepcopy(opened)
+rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+check("canary-nfs ro: a half-open rule list is closed too", rc == 0 and privs(st) == {"ro"} and "closed" in out)
+for name, kw in (("failed login", {"login_ok": False}), ("failed load", {"fail_at": "load"}), ("failed save", {"fail_at": "save"})):
+    s = base(); s["share"] = copy.deepcopy(opened); s.update(kw)
+    rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "ro", "--execute")
+    check(f"canary-nfs ro: {name} says the share may still be writable", rc != 0 and "may still be WRITABLE" in out)
+s = base(); s["share"] = copy.deepcopy(opened)
+for x in s["share"]["rules"]["gezin-test"]: x["privilege"] = "ro"
+st = s
 s = base(); s["share"] = st["share"]; s["share"]["rules"]["gezin-test"][0]["client"] = "172.16.0.0/20"
 rc, out, st = run(s, "--share", "gezin-test", "--canary-nfs", "rw", "--execute")
 check("canary-nfs: a rule made by hand is left alone", rc == 1 and "REFUSED" in out and not wr(st, "save"))
