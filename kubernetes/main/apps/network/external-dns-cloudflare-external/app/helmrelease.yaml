@@ -9,7 +9,7 @@ spec:
   chart:
     spec:
       chart: external-dns
-      version: 1.20.0
+      version: 1.24.0
       sourceRef:
         kind: HelmRepository
         name: external-dns
@@ -36,6 +36,9 @@ spec:
             name: external-dns-secret
             key: api-token
     extraArgs:
+      # ExternalDNS >= 0.22 defaults to external-dns.kubernetes.io/ with no fallback;
+      # our manifests use the alpha prefix (target, hostname, controller=none).
+      - --annotation-prefix=external-dns.alpha.kubernetes.io/
       - --gateway-name=envoy-external
       - --cloudflare-proxied
       - --crd-source-apiversion=externaldns.k8s.io/v1alpha1
