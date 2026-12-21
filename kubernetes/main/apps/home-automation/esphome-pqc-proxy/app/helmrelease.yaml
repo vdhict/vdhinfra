@@ -6,14 +6,9 @@ metadata:
   name: &app esphome-pqc-proxy
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: esphome-pqc-proxy
   maxHistory: 2
   install:
     remediation:
@@ -31,6 +26,10 @@ spec:
     # hop and therefore covered by IPsec. Plain HTTP on both legs, WebSocket upgrade passed through (ESPHome dashboard).
     controllers:
       esphome-pqc-proxy:
+        # app-template 4+ renames the pod label component to controller; a Deployment selector is
+        # immutable, so a new name (suffix) makes Helm create the new one and delete the old one
+        # (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -122,7 +121,7 @@ spec:
     persistence:
       template:
         type: configMap
-        name: esphome-pqc-proxy-nginx
+        name: esphome-pqc-proxy
         advancedMounts:
           esphome-pqc-proxy:
             app:
