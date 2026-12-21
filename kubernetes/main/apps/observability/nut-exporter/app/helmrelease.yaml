@@ -7,14 +7,9 @@ metadata:
   name: nut-exporter
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: nut-exporter
   install:
     remediation:
       retries: 3
@@ -37,6 +32,11 @@ spec:
           type: RuntimeDefault
     controllers:
       nut-exporter:
+        # app-template 4+ renames the pod label component to controller, and a
+        # Deployment selector is immutable. A new Deployment name (nut-exporter-web)
+        # makes Helm create the new one and delete the old one, both on the
+        # upgrade and on a rollback (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         replicas: 1
         containers:
           app:
