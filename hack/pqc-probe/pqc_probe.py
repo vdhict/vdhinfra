@@ -28,6 +28,10 @@ OPENSSL = "/opt/homebrew/bin/openssl"
 SSH = "/usr/bin/ssh"
 NC = "/usr/bin/nc"
 CURL = "/usr/bin/curl"
+TAILSCALE_CANDIDATES = ("/opt/homebrew/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+                        "/usr/local/bin/tailscale")
+WG_HYBRID = ("wireguard_handshake_hybrid_initiator_completed", "wireguard_handshake_hybrid_responder_completed")
+WG_CLASSIC = ("wireguard_handshake_initiator_completed", "wireguard_handshake_responder_completed")
 def _newest_kubectl():
     """The newest kubectl binary under the mise installs (the shim needs a project dir and fails under ssh or launchd)."""
     base = os.path.expanduser("~/.local/share/mise/installs/aqua-kubernetes-kubernetes-kubectl")
@@ -475,6 +479,58 @@ def save_state(path, state):
     os.replace(tmp, p)
 
 
+# ---------------------------------------------------------------- tailnet (tailscaled metrics)
+
+def tailscale_bin():
+    for c in TAILSCALE_CANDIDATES:
+        if os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def parse_wg_counters(text):
+    """Counter name -> int for the four WireGuard handshake counters present in `tailscale debug metrics` output."""
+    want = set(WG_HYBRID + WG_CLASSIC)
+    found = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] in want:
+            try:
+                found[parts[0]] = int(parts[1])
+            except ValueError:
+                pass
+    return found
+
+
+def judge_tailnet(rc, text):
+    """(verdict, observed). Hybrid only when every counter is present, no classic handshake was counted and at least
+    one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass."""
+    if rc != 0:
+        return ERROR, "not measurable: tailscale debug metrics failed (rc=%s)" % rc
+    c = parse_wg_counters(text)
+    missing = [n for n in WG_HYBRID + WG_CLASSIC if n not in c]
+    if missing:
+        return ERROR, "not measurable: %d of 4 handshake counters missing" % len(missing)
+    hyb = sum(c[n] for n in WG_HYBRID)
+    cla = sum(c[n] for n in WG_CLASSIC)
+    counts = "hybrid=%d classic=%d" % (hyb, cla)
+    if cla > 0:
+        return FAIL, "classic: %s" % counts
+    if hyb > 0:
+        return PASS, "hybrid: %s" % counts
+    return ERROR, "not measurable: no handshake counted yet (%s)" % counts
+
+
+def probe_tailnet():
+    base = {"name": "tailnet-wireguard", "hostport": "tailscaled", "kind": "tailnet", "expect": "hybrid"}
+    exe = tailscale_bin()
+    if exe is None:
+        return dict(base, observed="not measurable: tailscale binary not found", verdict=ERROR)
+    rc, out = checked_cmd([exe, "debug", "metrics"], 15)
+    v, o = judge_tailnet(rc, out)
+    return dict(base, observed=o, verdict=v)
+
+
 # ---------------------------------------------------------------- output
 
 def format_table(results):
@@ -520,7 +576,7 @@ def quiet_hours(now_local):
 
 # ---------------------------------------------------------------- main flow
 
-def run_probe(rows, discovery=True):
+def run_probe(rows, discovery=True, tailnet=False):
     """Returns dict: verdict (PASS/DEVIATION/BLIND), results, deviations [(scope, text, cardable)], notes."""
     passed = set()
     out = {"passed": passed, "results": [], "deviations": [], "notes": [], "blind": False}
@@ -554,6 +610,8 @@ def run_probe(rows, discovery=True):
             out["notes"].append("discovery skipped by option")
         out["results"] = [f.result() for f in futs]
         out["results"] += [f.result() for f in unclassified]
+    if tailnet:
+        out["results"].append(probe_tailnet())
     for r in out["results"]:
         if r["verdict"] == PASS:
             passed.add(r["name"])
@@ -581,6 +639,7 @@ def main(argv=None, now_utc=None, now_local=None):
     ap.add_argument("--token-file", default=DEFAULT_TOKEN_FILE)
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--state-file", default=DEFAULT_STATE)
+    ap.add_argument("--tailnet", action="store_true", help="also check the tailnet WireGuard handshakes (hybrid or classic)")
     ap.add_argument("--no-push", action="store_true", help="never call pka-alert (tests)")
     a = ap.parse_args(argv)
 
@@ -609,7 +668,7 @@ def execute(a, now_utc):
     def log(s):
         print("pqc-probe: " + s)
 
-    res = run_probe(rows, discovery=not a.no_discovery)
+    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet)
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     devs = res["deviations"]

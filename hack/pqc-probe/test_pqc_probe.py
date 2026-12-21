@@ -36,6 +36,55 @@ def T(group=None, tls=True):
     return {"tls": tls, "group": group if tls else None}
 
 
+def METRICS(hi=0, hr=0, ci=0, cr=0, drop=None):
+    rows = [("wireguard_handshake_hybrid_initiator_completed", hi), ("wireguard_handshake_hybrid_responder_completed", hr),
+            ("wireguard_handshake_initiator_completed", ci), ("wireguard_handshake_responder_completed", cr)]
+    lines = ["# TYPE localbackend_peer_wireguard_state_handshake gauge", "localbackend_peer_wireguard_state_handshake 0"]
+    for n, v in rows:
+        if n != drop:
+            lines += ["# TYPE %s counter" % n, "%s %d" % (n, v)]
+    return "\n".join(lines) + "\n"
+
+
+class Tailnet(unittest.TestCase):
+    def test_hybrid(self):
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, hr=3))[0], P.PASS)
+        self.assertTrue(P.judge_tailnet(0, METRICS(hi=1, hr=3))[1].startswith("hybrid"))
+
+    def test_classic_planted_fault(self):
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1))
+        self.assertEqual(v, P.FAIL)
+        self.assertTrue(o.startswith("classic"))
+        self.assertEqual(P.judge_tailnet(0, METRICS(cr=2))[0], P.FAIL)
+
+    def test_not_measurable_is_never_ok(self):
+        self.assertEqual(P.judge_tailnet(1, METRICS(hi=9))[0], P.ERROR)
+        self.assertEqual(P.judge_tailnet(0, "")[0], P.ERROR)
+        self.assertEqual(P.judge_tailnet(0, METRICS())[0], P.ERROR)
+        for n in P.WG_HYBRID + P.WG_CLASSIC:
+            v, o = P.judge_tailnet(0, METRICS(hi=9, hr=9, drop=n))
+            self.assertEqual(v, P.ERROR)
+            self.assertTrue(o.startswith("not measurable"))
+
+    def test_probe_stopped_tailscaled_and_missing_binary(self):
+        with patch.object(P, "tailscale_bin", return_value="/x/tailscale"), \
+                patch.object(P, "checked_cmd", return_value=(1, "failed to connect to local tailscaled")):
+            r = P.probe_tailnet()
+        self.assertEqual((r["verdict"], r["expect"], r["kind"]), (P.ERROR, "hybrid", "tailnet"))
+        with patch.object(P, "tailscale_bin", return_value=None):
+            self.assertEqual(P.probe_tailnet()["verdict"], P.ERROR)
+
+    def test_run_probe_flag(self):
+        with patch.object(P, "tcp_open", return_value=True), patch.object(P, "check_tooling",
+                                                                          return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
+                patch.object(P, "tailscale_bin", return_value="/x/tailscale"), \
+                patch.object(P, "checked_cmd", return_value=(0, METRICS(ci=1))):
+            res = P.run_probe([], discovery=False, tailnet=True)
+            self.assertEqual([d[0] for d in res["deviations"]], ["tailnet-wireguard"])
+            self.assertTrue(res["deviations"][0][2])
+            self.assertEqual(P.run_probe([], discovery=False)["results"], [])
+
+
 class Verdicts(unittest.TestCase):
     def test_pq(self):
         self.assertEqual(P.judge_tls("pq", True, T("X25519MLKEM768"), T("X25519MLKEM768"))[0], P.PASS)
