@@ -125,7 +125,7 @@ git -C "$REPO" fetch -q origin main 2>/dev/null || note "git fetch failed; using
 ON_MAIN=0
 if [ -n "$SHA" ] && git -C "$REPO" cat-file -e "$SHA^{commit}" 2>/dev/null && git -C "$REPO" merge-base --is-ancestor "$SHA" origin/main; then ON_MAIN=1; fi
 LIVE_HTTPS=$(stores | awk '$4=="https"' | wc -l | tr -d ' ')
-LIVE_TLSENV=$(k -n $NS get deploy onepassword-connect -o jsonpath='{.spec.template.spec.containers[*].env[*].name}' | tr ' ' '\n' | grep -c '^OP_HTTPS_PORT$')
+LIVE_TLSENV=$(k -n $NS get deploy onepassword-connect-web -o jsonpath='{.spec.template.spec.containers[*].env[*].name}' | tr ' ' '\n' | grep -c '^OP_HTTPS_PORT$')
 note "applied? sha on origin/main=$ON_MAIN, https stores live=$LIVE_HTTPS, Connect OP_HTTPS_PORT=$LIVE_TLSENV"
 if [ "$ON_MAIN" = 0 ]; then
   note "plan B not applied (${SHA:-no --sha} is not on origin/main): nothing done (no Job, no sync, no revert)"
@@ -213,7 +213,7 @@ Evidence $(basename "$OUT")." || return 1
   done
   SHA=$SHA_BACK
   note "rollback: Flux applied the revert $(el)"
-  k -n $NS rollout status deploy/onepassword-connect --timeout=300s >/dev/null 2>&1 && note "rollback: Connect rolled out" || note "rollback: Connect rollout not complete"
+  k -n $NS rollout status deploy/onepassword-connect-web --timeout=300s >/dev/null 2>&1 && note "rollback: Connect rolled out" || note "rollback: Connect rollout not complete"
   readback_http || return 1
   note "ROLLBACK DONE in $(( $(date +%s) - tr ))s (trigger to readback OK), total $(el)"
 }
@@ -290,7 +290,7 @@ done
 PUB_H=$(printf '%s\n' "$PUB_PEM" | body_hash)
 DT_H=$(cm_pem devtenant-build onepassword-connect-ca | body_hash)
 note "pinned CA fingerprint $(printf '%s\n' "$PUB_PEM" | fp)"
-k -n $NS rollout status deploy/onepassword-connect --timeout=180s >/dev/null 2>&1 && pass "deploy/onepassword-connect rolled out" || fail "deploy/onepassword-connect rollout not complete"
+k -n $NS rollout status deploy/onepassword-connect-web --timeout=180s >/dev/null 2>&1 && pass "deploy/onepassword-connect-web rolled out" || fail "deploy/onepassword-connect-web rollout not complete"
 k -n $NS rollout status deploy/external-secrets --timeout=180s >/dev/null 2>&1 && pass "deploy/external-secrets rolled out" || fail "deploy/external-secrets rollout not complete"
 case " $(k -n $NS get deploy external-secrets -o jsonpath='{.spec.template.spec.containers[0].env[*].name}') " in
   *" SSL_CERT_DIR "*) pass "ESO controller has SSL_CERT_DIR" ;; *) fail "ESO controller lacks SSL_CERT_DIR" ;; esac
