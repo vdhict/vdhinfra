@@ -99,7 +99,11 @@ spec:
     # travel-vdh live (chg-2026-12-21-956, tsk-2026-10-07-005, Larry 2026-12-21): range dde28a2..b54f0e1 = WIRE_MODE shadow to live on
     # travel-vdh (writes its own state and run report, Graph GET only) and the alert.env field in its ExternalSecret; image digest unchanged.
     # Rollback: this block back to commit dde28a2, or set suspend true on CronJob travel-vdh.
-    commit: b54f0e1d365d770aae87b639421978a6e65b9a66
+    # image base4-fdb9cc6 (chg-2026-12-21-960, tsk-2026-10-07-005, Heph 2026-12-21): range b54f0e1..32dfa39 = image digest base3-8599ee7 ba72f9a4 to
+    # base4-fdb9cc6 index 2005f4f0 (amd64 365950aa) with the seven WIRE_IMAGE labels; nothing else under /deploy. In the image: travel-vdh flights go to
+    # trip-autopilot through the exchange repo (PR 17, Argus GO with conditions, met), fetch-sources stops on an unreadable source.
+    # Rollback: this block back to commit b54f0e1 (image base3-8599ee7 stays served).
+    commit: 32dfa395cba9ec08a065e8dae4660195d1f19783
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
