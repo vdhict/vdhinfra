@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/ocirepository_v1.json
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: pgadmin
+spec:
+  interval: 15m
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    # bjw-s app-template 5.x (tsk-2026-12-21-120); components/app-template stays on 4.6.2.
+    tag: 5.4.0
+  url: oci://ghcr.io/bjw-s-labs/helm/app-template
