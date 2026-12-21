@@ -479,12 +479,11 @@ class RandomSequences(unittest.TestCase):
         self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
         self.assertEqual(promise, [], f"{len(promise)} of {len(SEEDS)} seeds: promise overlap")
 
-    @unittest.expectedFailure
     def test_second_main_pod_promise_overlap_known_seeds(self):
-        """OPEN (tsk-2026-12-21-122): 64 of 6000 seeds (1000000 and up) still have promise_overlap with
-        the 55 s takeover wait. Cause: the watcher reads the record with a lag and main stops up to
-        kill_s after its last promise, so stop_after_s + 10 s is not enough; a margin of 40 s closes
-        7 of the 8 first seeds, 1000348 stays open for another reason. Not tolerated: expected failure."""
+        """tsk-2026-12-21-122: seeds that once had promise_overlap. 1000348: the second pod stopped
+        without the NAS confirming, its old record stayed; main started on the watcher's promise;
+        when the NAS came back the pod took its own old record as continuous and went active at once.
+        Now an own record counts as continuous only if the instance did not stop since."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
         for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517):
             self.assertEqual(play(s, faults)[0].promise_overlap, [], s)

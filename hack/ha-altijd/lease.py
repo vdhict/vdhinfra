@@ -93,6 +93,7 @@ class Lease:
     _seen: Optional[Record] = None
     _seen_at: float = 0.0
     _active_at: Optional[float] = None   # takeover from another main: not active before this
+    _stopped: bool = False     # release() ran: the record may still be ours, but main may run elsewhere
     nas_down: bool = False     # the last call met a StoreError (no answer), not a refusal
 
     def valid(self, now: float) -> bool:
@@ -127,13 +128,15 @@ class Lease:
                 return False
             new = Record(self.me, (rec.fence if rec else 0) + 1, 0, self.rules.ttl_s)
             own = bool(rec and rec.owner == self.me)
-            waits = self.me.startswith(MAIN) and not own
+            # an own record only counts as continuous while this instance did not stop since: after a stop
+            # (also an unconfirmed one) main may have started elsewhere on a promise meanwhile
+            waits = self.me.startswith(MAIN) and not (own and not self._stopped)
             if not store.swap(rec, new):
                 return False
         except StoreError:
             self.nas_down = True
             return False
-        self.fence, self._renewed = new.fence, now
+        self.fence, self._renewed, self._stopped = new.fence, now, False
         if waits:   # every main activation except an own record: a main on a promise leaves no trace
             self._active_at = now + self.rules.takeover_wait_s()
         elif not own:
@@ -163,7 +166,7 @@ class Lease:
 
     def release(self, now: float, store: Store) -> bool:
         """Only after this side is measured off. Lets the other side start without waiting."""
-        fence, self._renewed = self.fence, None   # off now; the fence is kept until the NAS confirms
+        fence, self._renewed, self._stopped = self.fence, None, True   # off now; the fence is kept until the NAS confirms
         try:
             rec = self.observe(now, store)
             done = bool(rec and rec.owner == self.me and rec.fence == fence
@@ -198,6 +201,7 @@ class MainGuard:
     def start(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
         if not self.lease.acquire(now, store) and self.lease.nas_down and ask():
             self._promised = now
+            self.lease._stopped = False   # running again by this instance's own start: its record is continuous
         return self.may_run(now)
 
     def keep(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:

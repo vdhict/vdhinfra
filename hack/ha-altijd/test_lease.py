@@ -209,7 +209,7 @@ class MainGuardTest(unittest.TestCase):
         s.up = True
         self.assertFalse(g.start(10, s, NO), "own record again, the takeover wait of the first start stands")
         self.assertEqual(s.rec.owner, MAIN + "/a", "same instance, same fence: its own record")
-        self.assertTrue(g.start(85, s, NO))
+        self.assertTrue(g.start(95, s, NO))
         self.assertFalse(other.start(10, s, NO), "another instance still waits")
 
 
