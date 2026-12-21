@@ -9323,3 +9323,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-21-938","event":"closed","payload":{},"ts":"2026-12-21T12:28:30Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-21T12:23:10Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-21-939","event":"executed","payload":{"commit":"5628008d","family_cloud":"f76ac047","gezin":"28c8cfe1","profiles":"test-kind","tsk":"tsk-2026-12-21-909"},"ts":"2026-12-21T12:32:28Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-21-940","event":"requested","payload":{"reason":"tsk-2026-11-09-955 livegang weerbutler, Argus GO with conditions","requested_by":"user","summary":"weerbutler WIRE_MODE=live (cluster-wires PR), then vdhinfra pin; ntfy.sh egress; rollback shadow or suspend"},"resource":"k8s.mypka.wires.weerbutler","risk":"medium","ts":"2026-12-21T12:33:05Z"}
