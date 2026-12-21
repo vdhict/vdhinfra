@@ -17,14 +17,12 @@
  {
   "admins": "true",
   "can_push": "true",
-  "deploy_keys": "false",
+  "deploy_keys": "true",
   "kind": "branch",
   "merge_users": [],
   "merge_whitelist": "false",
   "push_teams": [],
-  "push_users": [
-   "mypka-bot"
-  ],
+  "push_users": [],
   "repo": "vdhict/passkey-point-dotnet",
   "rule": "main",
   "whitelist": "true"
