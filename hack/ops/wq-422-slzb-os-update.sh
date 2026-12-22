@@ -55,12 +55,15 @@ OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/sl
 SHA_NEW="7c36239a2ee86cd4855262eebbefef1efa4f1fbfd47ce7cd30dea54da96b55e6"; SIZE_NEW=2860752
 SHA_OLD="2d884f900650e681cab8b3a6fb898496741fd5a78d24fc9a1f65db1fce41a214"; SIZE_OLD=2654592
 ZB_FW="20260311"                                  # radio firmware must NOT change in this change
+export LC_ALL=C                                   # comm and sort need one collation; without a UTF-8 locale the base was unreadable (2026-12-22)
 NS=home-automation; DEPLOY=zigbee2mqtt
 PRIV="${HOME}/backups/vdhinfra-private-20261206/ops/evidence/wq-422"
 OPSLOG="${HOME}/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
 LOKI_PORT=13122
 CANARY_MIN=${CANARY_MIN:-45}                      # canary and baseline window: 45 min since 2026-12-22, battery devices report sparsely (Argus, chg-2026-12-22-015 RED was a 30 min artefact)
 HA_CLI=${HA_CLI:-${HOME}/Code/homelab-migration/ha-cli.sh}
+PROBE_WAIT_S=${PROBE_WAIT_S:-60}                  # canary: wait after the get requests for the answers
+LOCK_FILE=${LOCK_FILE:-$(cd "$(dirname "${OPSLOG}")/../.." 2>/dev/null && pwd)/ops/locks/ha.integ.zigbee2mqtt}   # slot, same repo as the ops log
 MIN_BASE_LINES=200                                # 30 min norm is ~550; below = radio already silent
 MIN_BASE_DEV=5                                    # norm is ~12 reporting devices (of 25, 3 offline) per 30 to 45 min
 DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
@@ -157,7 +160,7 @@ download_started() {
     up=$(slzb_uptime_min)
     if isnum "$up" && isnum "$pre_up" && [ "$up" -lt "$pre_up" ]; then DL_SIGNAL="uptime reset ($pre_up -> $up min)"; return 0; fi
     if [ -n "${SLZB_LOG_FILE:-}" ] && tail -n +"$((from + 1))" "$SLZB_LOG_FILE" 2>/dev/null \
-         | grep -v 'SocketServer |' | grep -Eiq "$OTA_LOG_RE"; then DL_SIGNAL="OTA line in the device log"; return 0; fi
+         | grep -v 'SocketServer |' | grep -v '\[CORE OTA\] starting' | grep -Eiq "$OTA_LOG_RE"; then DL_SIGNAL="OTA line in the device log"; return 0; fi
   done
   DL_SIGNAL=""; return 1
 }
@@ -238,10 +241,37 @@ canary_verdict() {
   if [ "$(int "$C_LINES")" -ge $(( $(int "$B_LINES") * 8 / 10 )) ] && [ "$(int "$C_DEV")" -ge $(( $(int "$B_DEV") - $(allowed_missing "$B_DEV") )) ] \
      && [ "$(int "$C_INV")" = 0 ] && [ "$C_ZB" = "$ZB_FW" ]; then echo GREEN; else echo RED; fi
 }
+# lock_ok <chg-id>: the slot ops/locks/ha.integ.zigbee2mqtt exists and names this change (reason=<chg>, whole word).
+lock_ok() { grep -Eq "reason=$1([^0-9]|$)" "$LOCK_FILE" 2>/dev/null; }
+# z2m_get <0x id>: ask one device for its state the way Z2M offers it: publish zigbee2mqtt/<id>/get {"state":""}
+# from inside the Z2M pod (its own broker credentials, never printed). A failure is not fatal: the device then
+# simply stays silent and counts as missing. Only ever called at the end of the canary window.
+z2m_get() {
+  [[ "$1" =~ ^0x[0-9a-f]{16}$ ]] || { log "z2m_get: refused id"; return 1; }
+  kubectl -n $NS exec deploy/$DEPLOY -c app -- node -e '
+    const m=require("mqtt"),fs=require("fs"),e=process.env;
+    let s=e.ZIGBEE2MQTT_CONFIG_MQTT_SERVER; if(!s){const t=fs.readFileSync("/config/configuration.yaml","utf8").match(/^\s*server:\s*(\S+)/m); s=t&&t[1].replace(/[\x27"]/g,"");}
+    const c=m.connect(s,{username:e.ZIGBEE2MQTT_CONFIG_MQTT_USER,password:e.ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD});
+    c.on("connect",()=>c.publish("zigbee2mqtt/"+process.argv[1]+"/get",JSON.stringify({state:""}),()=>c.end()));
+    c.on("error",()=>process.exit(1)); setTimeout(()=>process.exit(1),15000)' "$1" >/dev/null 2>&1 || log "z2m_get: publish for $1 failed (device counts as silent)"
+  return 0
+}
+# probe_silent: mains devices (plugs, lamps) publish only when asked. Ask every base device not yet heard, wait,
+# list again; the answers count. A dead device does not answer and stays in MISSING.
+probe_silent() {
+  local id n=0
+  for id in $MISSING; do z2m_get "$id" && n=$((n + 1)); done
+  log "canary: asked $n silent base devices for their state, waiting ${PROBE_WAIT_S}s"
+  sleep "$PROBE_WAIT_S"
+  loki_up || log "Loki port-forward not ready after the state requests"
+  C_RAW=$(dev_list $((CANARY_MIN + PROBE_WAIT_S / 60 + 1))); canary_set
+}
 canary() {  # lines >= 80% of baseline, base devices reporting >= base - allowed_missing, no INVALID_PARAM, radio fw unchanged
   sleep $((CANARY_MIN * 60))
   loki_up || log "Loki port-forward not ready before the canary queries"
-  C_LINES=$(dev_lines $CANARY_MIN); C_RAW=$(dev_list $CANARY_MIN); canary_set; C_INV=$(invalid $CANARY_MIN)
+  C_LINES=$(dev_lines $CANARY_MIN); C_RAW=$(dev_list $CANARY_MIN); canary_set
+  if [ -n "$MISSING" ]; then log "canary: heard on their own ${C_DEV:-?}/${B_DEV:-?}; silent: $(names_of "$MISSING")"; probe_silent; fi
+  C_INV=$(invalid $CANARY_MIN)
   C_ZB=$(slzb_param zbRev)
   log "canary: lines=${C_LINES:-?} (base $B_LINES) devices=${C_DEV:-?} (base $B_DEV) invalid=${C_INV:-?} radio=${C_ZB:-?}"
   log "canary base devices that reported: ${C_DEV:-?}/${B_DEV:-?} (allowed missing $(allowed_missing "${B_DEV:-0}")); silent: $(names_of "$MISSING")"
@@ -477,6 +507,10 @@ OWNER_AT_HOME=no; [ "$OWNER_STATE" = home ] && OWNER_AT_HOME=yes   # never log t
 log "owner at home per HA: $OWNER_AT_HOME"
 if [ "$MODE" = "--go" ] && [ "$WINDOW" = day ] && [ "$OWNER_STATE" != home ]; then
   die "owner not home per HA: stop, fallback moment per the chg record"
+fi
+if [ "$MODE" = "--go" ]; then
+  lock_ok "$CHG" || die "slot ops/locks/ha.integ.zigbee2mqtt is not held by $CHG (missing or another change): take the slot first, do not run two changes at once"
+  log "slot ha.integ.zigbee2mqtt held by $CHG"
 fi
 ESP=$(slzb_param espRev); ZB=$(slzb_param zbRev)
 log "preflight: SLZB-OS=$ESP radio=$ZB"
