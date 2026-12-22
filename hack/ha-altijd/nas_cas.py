@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import collections
 import fcntl
 import hashlib
 import hmac
@@ -64,6 +65,54 @@ from lease import FREE, MAIN, SLIM, Record, Store, StoreError
 PATH = "/lock"
 MAX_BODY = 4096
 POD_AUDIENCE = "ha-altijd-cas"   # the token is of no use anywhere else, and no other token is of use here
+CLIENT_TIMEOUT_S = 5.0           # what a guard waits for one answer; the server must be done well before that
+SYNOACL = "/usr/syno/bin/synoacltool"   # present on DSM only
+
+
+def _no_dsm_acl(path: str, tool: Optional[str] = None):
+    """DSM can put an ACL on a file next to the mode bits, and then the bits do not say who can write (M4).
+
+    Only the answer "It's Linux mode" (no ACL) passes; an ACL, an error or an unknown answer is a refusal.
+    Without the tool there is no DSM ACL to ask about. The wording is what DSM is known to print and has not
+    been measured on our NAS: nas_proef.py rights shows the real answer.
+    """
+    tool = SYNOACL if tool is None else tool
+    if not os.path.exists(tool):
+        return
+    r = subprocess.run([tool, "-get", path], capture_output=True, text=True, errors="replace", timeout=5)
+    if "It's Linux mode" not in r.stdout + r.stderr:
+        raise PermissionError("DSM ACL on this path (or the answer is not understood), keep it outside a shared "
+                              "folder: " + path)
+
+
+class FairSlots:
+    """A semaphore that serves in order of arrival. The stock one lets a thread that just released take the slot
+    again before the one that waited, so a flood of bad tokens could keep the real one out (M1)."""
+
+    def __init__(self, n: int):
+        self._mu, self._free, self._queue = threading.Lock(), n, collections.deque()
+
+    def acquire(self, timeout: float) -> bool:
+        with self._mu:
+            if self._free and not self._queue:
+                self._free -= 1
+                return True
+            turn = threading.Event()
+            self._queue.append(turn)
+        if turn.wait(timeout):
+            return True
+        with self._mu:
+            if turn.is_set():   # handed over between the timeout and the lock
+                return True
+            self._queue.remove(turn)
+            return False
+
+    def release(self):
+        with self._mu:
+            if self._queue:
+                self._queue.popleft().set()   # the slot goes straight to the oldest waiter
+            else:
+                self._free += 1
 
 
 def _etag(seq: int) -> str:
@@ -205,12 +254,14 @@ class PodTokens:
     SKEW_S = 60
     MAX_LIFE_S = 25 * 3600   # the component asks for 24 h; a longer token is not one of ours
     SLOTS = 4                # openssl checks at the same time: the claims are read before the signature (L3)
+    WAIT_S = 2.0             # longest wait for a slot
+    CHECK_S = 3.5            # wait and openssl together; below CLIENT_TIMEOUT_S, the rest is for TLS and the path
 
     def __init__(self, keys_dir: str, issuer: str, audience: str, namespace: str, account: str, clock=time.time):
         self._dir, self._iss, self._aud, self._ns, self._sa, self._clock = keys_dir, issuer, audience, namespace, account, clock
         if not all((issuer, audience, namespace, account)):
             raise ValueError("issuer, audience, namespace and service account are all required")
-        self._slots = threading.BoundedSemaphore(self.SLOTS)
+        self._slots = FairSlots(self.SLOTS)
         if not self._keys():
             raise ValueError("no public key (*.pem) in " + keys_dir)
         subprocess.run(["openssl", "version"], check=True, capture_output=True, timeout=5)
@@ -222,6 +273,7 @@ class PodTokens:
             st = os.stat(p)
             if st.st_mode & 0o022 or st.st_uid not in (0, os.geteuid()):
                 raise PermissionError("writable by others, or owned by another user: " + p)
+            _no_dsm_acl(p)
         return keys
 
     def _signed(self, alg: str, signed: bytes, sig: bytes) -> bool:
@@ -229,14 +281,16 @@ class PodTokens:
             sig = _der_sig(sig)
         elif alg != "RS256":   # none, HS256 and the rest: never
             return False
-        if not self._slots.acquire(timeout=5):
+        end = time.monotonic() + self.CHECK_S
+        if not self._slots.acquire(self.WAIT_S):
             return False
         try:
             with tempfile.NamedTemporaryFile(prefix="cas-sig-") as f:
                 f.write(sig)
                 f.flush()
                 return any(subprocess.run(["openssl", "dgst", "-sha256", "-verify", k, "-signature", f.name],
-                                          input=signed, capture_output=True, timeout=5).returncode == 0
+                                          input=signed, capture_output=True,
+                                          timeout=max(0.05, end - time.monotonic())).returncode == 0
                            for k in self._keys())
         finally:
             self._slots.release()
@@ -521,6 +575,7 @@ def load_tokens(path: str) -> Dict[str, str]:
     """Role -> token from a file that only its owner may read."""
     if os.stat(path).st_mode & 0o077:
         raise PermissionError("token file must be mode 600")
+    _no_dsm_acl(path)
     with open(path) as f:
         tokens = json.load(f)
     if not tokens or not all(r in (MAIN, SLIM) and isinstance(t, str) and len(t) >= 16 for r, t in tokens.items()):
@@ -715,7 +770,7 @@ class CasStore(Store):
             raise StoreError("no answer from the NAS: %s" % type(e).__name__)
 
 
-def http_transport(url: str, token, timeout: float = 5.0, cafile: Optional[str] = None,
+def http_transport(url: str, token, timeout: float = CLIENT_TIMEOUT_S, cafile: Optional[str] = None,
                    insecure_ok: bool = False) -> Callable:
     """`token` is the token or a function that gives it: the kubelet replaces a pod token while we run."""
     u = urllib.parse.urlsplit(url)

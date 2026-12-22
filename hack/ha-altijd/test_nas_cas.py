@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The NAS adapter: a CAS endpoint with If-Match (Argus V6). Real HTTP on 127.0.0.1, real files, stdlib only."""
 import base64
+import contextlib
 import http.client
+import io
 import io
 import json
 import os
@@ -925,6 +927,42 @@ class PodCredential(unittest.TestCase):
                 t.join(10)
         self.assertEqual(peak[0], 4)
 
+    def test_a_flood_of_forged_tokens_does_not_keep_the_real_one_out(self):   # M1
+        tok, stop, real = self.token(), threading.Event(), subprocess.run
+        forged = tok[:tok.rindex(".") + 1] + "A" * 342
+
+        def slow(*a, **kw):   # a NAS that takes its time for one openssl check
+            time.sleep(0.05)
+            return real(*a, **kw)
+
+        def flood():
+            while not stop.is_set():
+                self.pods.uid(forged)
+        with mock.patch.object(nas_cas.subprocess, "run", slow):
+            threads = [threading.Thread(target=flood, daemon=True) for _ in range(16)]
+            for t in threads:
+                t.start()
+            time.sleep(0.3)
+            try:
+                took = []
+                for _ in range(5):
+                    start = time.monotonic()
+                    self.assertEqual(self.pods.uid(tok), UID_A)
+                    took.append(time.monotonic() - start)
+            finally:
+                stop.set()
+                for t in threads:
+                    t.join(10)
+        self.assertLess(max(took), nas_cas.PodTokens.CHECK_S)
+
+    def test_a_key_with_a_dsm_acl_is_refused(self):   # M4
+        def acl(path, tool=None):
+            if str(path).endswith(".pem"):
+                raise PermissionError("acl")
+        with mock.patch.object(nas_cas, "_no_dsm_acl", acl):
+            with self.assertRaises(PermissionError):
+                nas_cas.PodTokens(self.keys, self.ISS, "a", "b", "c")
+
     def test_keys_of_another_user_are_refused(self):   # L4
         tok = self.token()
         self.assertEqual(self.pods.uid(tok), UID_A)
@@ -1030,6 +1068,96 @@ class Component(unittest.TestCase):
             self.assertEqual(len(targets), 1, name)
             for app in ("home-assistant", "ha-twin"):
                 self.assertTrue(re.fullmatch(targets[0], app), (name, app))
+
+
+class FairShare(unittest.TestCase):   # M1
+    def test_a_waiter_gets_the_slot_before_the_one_that_released_it(self):
+        slots, order = nas_cas.FairSlots(1), []
+        self.assertTrue(slots.acquire(1))
+
+        def waiter(name):
+            slots.acquire(5)
+            order.append(name)
+            slots.release()
+        threads = [threading.Thread(target=waiter, args=(n,)) for n in range(5)]
+        for t in threads:
+            t.start()
+            time.sleep(0.05)   # arrival order
+        slots.release()
+        self.assertTrue(slots.acquire(5))   # the releaser asks again at once: it queues behind all five
+        self.assertEqual(order, [0, 1, 2, 3, 4])
+        for t in threads:
+            t.join(5)
+
+    def test_a_waiter_that_gives_up_loses_no_slot(self):
+        slots = nas_cas.FairSlots(1)
+        self.assertTrue(slots.acquire(1))
+        self.assertFalse(slots.acquire(0.01))
+        slots.release()
+        self.assertTrue(slots.acquire(0.01))
+        self.assertFalse(slots.acquire(0.01))
+
+    def test_the_server_is_done_before_the_client_gives_up(self):
+        self.assertLess(nas_cas.PodTokens.WAIT_S, nas_cas.PodTokens.CHECK_S)
+        self.assertLess(nas_cas.PodTokens.CHECK_S, nas_cas.CLIENT_TIMEOUT_S - 1)
+        self.assertEqual(nas_cas.http_transport.__defaults__[0], nas_cas.CLIENT_TIMEOUT_S)
+
+
+class DsmAcl(unittest.TestCase):   # M4
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def tool(self, text, code=0):
+        p = os.path.join(self.dir, "synoacltool")
+        with open(p, "w") as f:
+            f.write('#!/bin/sh\ncat <<"X"\n%s\nX\nexit %d\n' % (text, code))
+        os.chmod(p, 0o755)
+        return p
+
+    def test_only_linux_mode_passes(self):
+        nas_cas._no_dsm_acl(self.dir, self.tool("(synoacltool.c, 350)It's Linux mode", 255))
+        for text in ("ACL version: 1\n  [0] user:x:allow:rwxpdDaARWcCo:fd-- (level:0)", "", "command failed"):
+            with self.assertRaises(PermissionError):
+                nas_cas._no_dsm_acl(self.dir, self.tool(text))
+
+    def test_without_the_tool_there_is_nothing_to_ask(self):
+        nas_cas._no_dsm_acl(self.dir, os.path.join(self.dir, "none"))
+
+    def test_token_file_with_an_acl_is_refused(self):
+        path = os.path.join(self.dir, "tokens")
+        with open(path, "w") as f:
+            f.write('{"slim": "0123456789abcdef"}')
+        os.chmod(path, 0o600)
+        with mock.patch.object(nas_cas, "SYNOACL", self.tool("ACL version: 1")):
+            with self.assertRaises(PermissionError):
+                nas_cas.load_tokens(path)
+
+
+class NasProof(unittest.TestCase):
+    """nas_proef.py, the kit for the proof on the real NAS, against a server here."""
+
+    def test_prepare_and_measure(self):
+        import nas_proef
+        top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, top)
+        d = os.path.join(top, "kit")
+        nas_proef.prepare(d, "127.0.0.1")
+        pods = nas_cas.PodTokens(os.path.join(d, "pubkeys"), nas_proef.ISSUER, nas_cas.POD_AUDIENCE,
+                                 nas_proef.NAMESPACE, nas_proef.ACCOUNT)
+        srv = nas_cas.serve(os.path.join(top, "data"), nas_cas.load_tokens(os.path.join(d, "tokens.json")),
+                            certfile=os.path.join(d, "tls.crt"), keyfile=os.path.join(d, "tls.key"),
+                            same_volume_ok=True, pods=pods)
+        self.addCleanup(srv.server_close)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = nas_proef.measure(d, "https://127.0.0.1:%d" % srv.server_port, floods=4, tries=3)
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("PASSED", out.getvalue())
+        with self.assertRaises(FileExistsError):
+            nas_proef.prepare(d, "127.0.0.1")
 
 
 class StillOff(unittest.TestCase):
