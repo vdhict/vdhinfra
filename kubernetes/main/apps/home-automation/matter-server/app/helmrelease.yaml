@@ -105,6 +105,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
     persistence:
       proxy-config:
         type: configMap

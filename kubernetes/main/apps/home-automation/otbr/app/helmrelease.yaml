@@ -107,6 +107,8 @@ spec:
     defaultPodOptions:
       hostNetwork: true
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
     persistence:
       proxy-config:
         type: configMap

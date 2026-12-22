@@ -54,6 +54,8 @@ spec:
         pod:
           automountServiceAccountToken: false
           priorityClassName: system-node-critical
+          securityContext:
+            seccompProfile: { type: RuntimeDefault }
           nodeSelector:
             kubernetes.io/hostname: vdhclu01node03
     persistence:
