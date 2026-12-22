@@ -13,11 +13,11 @@ Given a merge commit (or a merged PR) this answers one question: does everything
 Verdict and exit code: ok = 0, not_ok = 1 (measured, and wrong), not_measured = 2. Not measured is never ok.
 It changes nothing: `kubectl get` and `git fetch` only. No revert, no merge, no alert.
 
-Limits: a CronJob or Job is not proven (it has not run yet); an app whose only workload is a CronJob gives
-not_measured. Databases run by an operator count only through their Kustomization's own wait/health checks. A
+Limits: an app whose only workload is a CronJob is judged on its newest finished Job; a version that has not run
+yet is listed as skipped (previous run succeeded) or gives not_measured. Images are compared, not scripts or config. Databases run by an operator count only through their Kustomization's own wait/health checks. A
 suspended Kustomization or HelmRelease does not apply the change, so it is listed as skipped.
 
-Usage: postmerge_check.py (--sha SHA | --pr N) [--since SHA | --since-hours H] [--repo DIR] [--timeout 900] [--settle 180] [--interval 30]
+Usage: postmerge_check.py (--sha SHA | --pr N) [--since SHA | --since-hours H] [--renovate-only] [--repo DIR] [--timeout 900] [--settle 180] [--interval 30]
 Env: PROM_URL, LOKI_URL (empty = that canary is not measured). Needs git, kubectl and PyYAML.
 """
 import argparse
@@ -44,10 +44,13 @@ EXIT = {"ok": 0, "not_ok": 1, "not_measured": 2}
 WATCH = ("kubernetes", "infrastructure", ".sourceignore")  # same list as flux-deploy-promote.yaml
 ROOT = ("flux-system", "kubernetes/main/cluster")          # the FluxInstance sync; everything else hangs below it
 SOURCE = "flux-system"
+# Squash commit titles Renovate writes (:semanticCommits plus the scopes in .renovaterc.json5). A team commit that
+# happens to match is checked too, which is harmless.
+RENOVATE_SUBJECT = re.compile(r"^(fix|chore|feat|ci|build)\((container|helm|mise|github-release|github-action|deps)\)!?: ")
 GITHUB_REPO = "vdhict/vdhinfra"
 KINDS = ("kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io,"
          "ocirepositories.source.toolkit.fluxcd.io,gitrepositories.source.toolkit.fluxcd.io,"
-         "deployments.apps,statefulsets.apps,daemonsets.apps,cronjobs.batch")
+         "deployments.apps,statefulsets.apps,daemonsets.apps,cronjobs.batch,jobs.batch")
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet")
 PATH_KEYS = ("resources", "components", "bases", "crds", "patches", "patchesStrategicMerge", "patchesJson6902",
              "configMapGenerator", "secretGenerator", "replacements", "configurations", "transformers", "generators",
@@ -95,6 +98,12 @@ class Repo:
         """Files changed since `base`; default the first parent (right for squash and for merge commits)."""
         out = self.git("diff", "--name-only", "--no-renames", "-z", base or f"{sha}^1", sha).stdout.decode()
         return {f for f in out.split("\0") if f}
+
+    def renovate_merges(self, base, sha):
+        """Renovate merge commits in base..sha on the first-parent line, newest first."""
+        out = self.git("log", "--first-parent", "-z", "--format=%H%x09%s", f"{base}..{sha}").stdout.decode()
+        rows = (line.split("\t", 1) for line in out.split("\0") if line)
+        return [commit for commit, subject in rows if RENOVATE_SUBJECT.match(subject)]
 
     def base_before(self, sha, hours):
         """Newest commit on the first-parent line of `sha` that is older than `hours`: the start of a stateless window."""
@@ -178,11 +187,13 @@ def rendered_files(tree, start):
 
 def flux_graph(tree):
     """{Kustomization name: {files, defined_in, ours}} for everything reachable from the Flux sync."""
-    graph = {ROOT[0]: {"files": rendered_files(tree, ROOT[1]), "defined_in": None, "ours": True}}
+    graph = {ROOT[0]: {"files": rendered_files(tree, ROOT[1]), "defined_in": None, "ours": True,
+                       "namespace": "flux-system"}}
     todo = [ROOT[0]]
     while todo:
         for f in sorted(graph[todo.pop()]["files"]):
-            if b"kustomize.toolkit.fluxcd.io/" not in tree[f]:
+            # configMap files are rendered too and may name the API (this script does): only YAML holds manifests
+            if not f.endswith((".yaml", ".yml")) or b"kustomize.toolkit.fluxcd.io/" not in tree[f]:
                 continue
             for doc in yaml.load_all(tree[f], Loader=Loader):
                 if not isinstance(doc, dict) or doc.get("kind") != "Kustomization" or \
@@ -194,7 +205,9 @@ def flux_graph(tree):
                 ref = spec.get("sourceRef") or {}
                 ours = ref.get("kind") == "GitRepository" and ref.get("name") == SOURCE
                 graph[name] = {"files": rendered_files(tree, spec.get("path") or ".") if ours else set(),
-                               "defined_in": f, "ours": ours}
+                               "defined_in": f, "ours": ours,
+                               # most are applied into flux-system by cluster-apps; some name their own namespace
+                               "namespace": doc["metadata"].get("namespace") or "flux-system"}
                 todo.append(name)
     return graph
 
@@ -290,7 +303,39 @@ def workload_state(obj):
     return (OK if have >= want else PENDING), f"{have}/{want} updated and available"
 
 
-def evaluate(items, names, gone, graph, contains):
+def images(pod_spec):
+    return sorted(c.get("image", "") for k in ("initContainers", "containers") for c in pod_spec.get(k) or [])
+
+
+def cronjob_state(cronjob, jobs):
+    """A CronJob-only app is judged on its newest finished Job, as far as that Job says something about this version."""
+    if cronjob is None:
+        return PENDING, "not in the cluster"
+    spec, meta = cronjob.get("spec") or {}, cronjob["metadata"]
+    if spec.get("suspend"):
+        return SKIPPED, "suspended, the change is not applied"
+    finished = []
+    for job in jobs:
+        owned = job["metadata"].get("namespace") == meta.get("namespace") and any(
+            o.get("kind") == "CronJob" and o.get("name") == meta["name"]
+            for o in job["metadata"].get("ownerReferences") or [])
+        done = [c for c in (job.get("status") or {}).get("conditions") or []
+                if c.get("type") in ("Complete", "Failed") and c.get("status") == "True"]
+        if owned and done:
+            finished.append((job["metadata"].get("creationTimestamp", ""), done[0]["type"] == "Complete", job))
+    if not finished:
+        return UNKNOWN, "no finished Job to read"
+    _, good, job = max(finished, key=lambda f: f[0])
+    want = images(((spec.get("jobTemplate") or {}).get("spec") or {}).get("template", {}).get("spec") or {})
+    current = images((job["spec"].get("template") or {}).get("spec") or {}) == want
+    if current:
+        return (OK, "last Job with this version succeeded") if good else (FAILED, "last Job with this version failed")
+    if good:  # reported, not judged: the new version has not had its turn; if it fails there, KubeJobFailed tells
+        return SKIPPED, "new version has not run yet, the last run of the previous one succeeded"
+    return UNKNOWN, "new version has not run yet and the previous run failed"
+
+
+def evaluate(items, names, gone, graph, contains, gone_ns=None):
     """One look at the cluster: {object: (state, why)} for everything the merge touched."""
     by = {}
     for o in items:
@@ -298,10 +343,10 @@ def evaluate(items, names, gone, graph, contains):
     oci = {(k[1], k[2]): o for k, o in by.items() if k[0] == "OCIRepository"}
     out = {}
     for name in sorted(gone):
-        there = by.get(("Kustomization", "flux-system", name))
+        there = by.get(("Kustomization", (gone_ns or {}).get(name, "flux-system"), name))
         out[f"Kustomization/{name}"] = (PENDING, "removed in Git, still there") if there else (OK, "removed")
     for name in sorted(names):
-        ks = by.get(("Kustomization", "flux-system", name))
+        ks = by.get(("Kustomization", graph[name]["namespace"], name))
         state = out[f"Kustomization/{name}"] = ks_state(ks, graph[name]["ours"], contains)
         if state[0] != OK:
             continue  # its inventory still describes the old revision
@@ -320,7 +365,9 @@ def evaluate(items, names, gone, graph, contains):
         for key in sorted(k for k in parts if k[0] in WORKLOADS):
             out["/".join(key)] = workload_state(by[key]) if key in by else (PENDING, "not in the cluster")
         if parts and all(k[0] == "CronJob" for k in parts):
-            out[f"CronJob of {name}"] = (UNKNOWN, "only CronJobs, the new version has not run yet")
+            jobs = [o for o in items if o["kind"] == "Job"]
+            for key in sorted(parts):
+                out["/".join(key)] = cronjob_state(by.get(key), jobs)
     return out
 
 
@@ -418,20 +465,41 @@ def watch(look, look_canary, timeout, settle, interval, clock=time.monotonic, sl
         sleep(interval)
 
 
+def scope(repo, sha, base, renovate_only):
+    """(graph at sha, names, gone, {gone: namespace}, loose, newest commit that must be applied)."""
+    new = flux_graph(repo.tree(sha))
+    if renovate_only:  # each Renovate merge against its own parent, the team's other commits are not judged
+        merges = repo.renovate_merges(base, sha)
+        steps = [(c, f"{c}^1") for c in merges]
+        need = merges[0] if merges else base
+    else:
+        steps, need = [(sha, base)], sha
+    hit, lost, loose, gone_ns = set(), set(), set(), {}
+    for head, start in steps:
+        after = new if head == sha else flux_graph(repo.tree(head))
+        before = flux_graph(repo.tree(start or f"{head}^1"))
+        names, gone, missed = touched(after, before, repo.changed(head, start))
+        hit |= names
+        lost |= gone
+        loose |= set(missed)
+        gone_ns.update({n: before[n]["namespace"] for n in gone})
+    return new, hit & set(new), (lost | hit) - set(new), gone_ns, sorted(loose), need
+
+
 def check(sha, repo, timeout, settle, interval, prom, loki, get_items=kube_items, fetch=http_json, base=None,
-          **timing):
+          renovate_only=False, **timing):
     """`base` None = the merge against its first parent. Otherwise the whole range base..sha is checked."""
     if settle < MIN_SETTLE:  # the canary queries look back [3m]; a shorter settle would hide a dip inside the window
         raise NotMeasured(f"settle {settle:g}s is below the canary window of {MIN_SETTLE}s")
     if base and not repo.is_ancestor(base, sha):
         raise NotMeasured("the base commit is not an ancestor of the checked commit")
-    changed = repo.changed(sha, base)
-    new, old = flux_graph(repo.tree(sha)), flux_graph(repo.tree(base or f"{sha}^1"))
-    names, gone, loose = touched(new, old, changed)
+    if renovate_only and not base:
+        raise NotMeasured("renovate-only needs a window (--since or --since-hours)")
+    new, names, gone, gone_ns, loose, need = scope(repo, sha, base, renovate_only)
 
     def look():
         items = get_items()
-        return evaluate(items, names, gone, new, lambda applied: repo.contains(applied, sha)), items
+        return evaluate(items, names, gone, new, lambda applied: repo.contains(applied, need), gone_ns), items
 
     verdict, reason, states = watch(look, lambda items: canary(items, prom, loki, fetch),
                                     timeout, settle, interval, **timing)
@@ -439,6 +507,9 @@ def check(sha, repo, timeout, settle, interval, prom, loki, get_items=kube_items
         verdict, reason = "not_measured", f"{len(loose)} changed file(s) that no Flux Kustomization renders"
     if verdict == "ok" and not names and not gone:
         reason = "nothing that Flux renders changed; canary ok"
+    skipped = sum(s == SKIPPED for s, _ in states.values())
+    if verdict == "ok" and skipped:
+        reason = f"{reason}; {skipped} not proven, see skipped"
     return {"verdict": verdict, "reason": reason, "kustomizations": len(names) + len(gone), "not_rendered": loose,
             "skipped": sorted(k for k, (s, _) in states.items() if s == SKIPPED),
             "objects": {k: {"state": s, "why": w} for k, (s, w) in states.items()}}
@@ -457,6 +528,8 @@ def main(argv):
     parser.add_argument("--since", help="check the whole range SINCE..sha (SINCE = the last checked commit)")
     parser.add_argument("--since-hours", type=float,
                         help="stateless window: start at the newest commit older than this (use more than the schedule gap)")
+    parser.add_argument("--renovate-only", action="store_true",
+                        help="in the window, check only what Renovate merge commits touched")
     parser.add_argument("--list", action="store_true", help="only print which Kustomizations the merge touches")
     args = parser.parse_args(argv)
     sha = args.sha or f"PR-{args.pr}"
@@ -467,14 +540,16 @@ def main(argv):
         base = repo.resolve(args.since) if args.since else \
             repo.base_before(sha, args.since_hours) if args.since_hours else None
         if args.list:
-            names, gone, loose = touched(flux_graph(repo.tree(sha)), flux_graph(repo.tree(base or f"{sha}^1")),
-                                         repo.changed(sha, base))
+            if args.renovate_only and not base:
+                raise NotMeasured("renovate-only needs a window (--since or --since-hours)")
+            _, names, gone, _, loose, _ = scope(repo, sha, base, args.renovate_only)
             print(json.dumps({"touched": sorted(names), "removed": sorted(gone), "not_rendered": loose}, indent=1))
             return 0
         if moving and not base:
             raise NotMeasured("a branch name needs --since or --since-hours, else an earlier merge goes unchecked")
         result = check(sha, repo, args.timeout, args.settle, args.interval,
-                       os.environ.get("PROM_URL", ""), os.environ.get("LOKI_URL", ""), base=base)
+                       os.environ.get("PROM_URL", ""), os.environ.get("LOKI_URL", ""), base=base,
+                       renovate_only=args.renovate_only)
     except Exception as e:  # noqa: BLE001  a crash must never read as a verdict about the change
         reason = str(e) if isinstance(e, NotMeasured) else f"the check crashed: {type(e).__name__}"
         result = {"verdict": "not_measured", "reason": reason, "objects": {}}

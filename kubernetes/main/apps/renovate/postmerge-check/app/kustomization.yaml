@@ -6,6 +6,7 @@ resources:
   - ./rbac.yaml
   - ./networkpolicy.yaml
   - ./cronjob.yaml
+  - ./prometheusrule.yaml
 configMapGenerator:
   - name: renovate-postmerge-check-script
     options:

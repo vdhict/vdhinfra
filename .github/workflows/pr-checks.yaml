@@ -134,6 +134,12 @@ jobs:
           python3 -m unittest hack/ci/test_ops_token_guard.py
           # tsk-2026-12-22-123: code running in the family chat stays in its fence
           python3 -m unittest hack/family-ai/test_open_webui_code.py
+      - name: Renovate policy and post-merge check (offline tests)
+        run: |
+          set -euo pipefail
+          python3 hack/ops/renovate/tests/test_renovate_policy.py
+          python3 hack/ops/renovate/tests/test_postmerge_check.py
+          python3 hack/ops/renovate/tests/test_prometheus_ingress.py
       - name: NAS share plan and family sync job (offline tests)
         run: |
           set -euo pipefail

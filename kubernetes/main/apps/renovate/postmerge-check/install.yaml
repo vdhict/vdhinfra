@@ -1,8 +1,6 @@
 ---
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-# NOT ACTIVE: no kustomization.yaml references this file, so Flux does not create it (tsk-2026-11-20-933, slice 1 of
-# docs/design/renovate-postmerge-guard.md, which also lists what has to happen before it is added to
-# ../kustomization.yaml).
+# Read-only check after Renovate merges (tsk-2026-11-20-933, docs/design/renovate-postmerge-guard.md).
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
