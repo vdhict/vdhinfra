@@ -19,11 +19,15 @@ Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identi
                gave 404 on passkey-point-dotnet, docx-render, local-bench). Per registry repo except control_repo:
                add to team vdhict/pr-write if missing; add pka-forge-pr to the `**` rule push whitelist where missing
                (the `main` rule is never touched); add the repo restriction to the EXISTING token forge-pr-chg-2026-12-20-035
-               (no new token). Dry run prints the diff. --execute writes evidence before/after under
-               ops/evidence/<chg> and rollback-pr-identity-sync.sh there (removes exactly what was added).
+               (no new token). Dry run prints the diff. A repo
+               without an exact `main` rule (push whitelist-only, pka-forge-pr and team pr-write not on it) is skipped
+               with "SKIP no main protection". --execute: JSON-aware, compare-and-set whitelist edits, fails closed on
+               malformed data or readback mismatch; evidence and an executable rollback-pr-identity-sync.sh are written
+               BEFORE each mutation to ops/evidence/<chg>-<UTC stamp>/ (unique per run, never overwritten).
+               Steps rollback-team <tid> <repo>, rollback-rule <rid> <uid>, rollback-token <repo> are idempotent.
 Dry run (no --execute) only reads. Needs the forge-pg and forgejo pod via kubectl (hack/ops/lib/forge_admin_token).
 """
-import json, os, pathlib, subprocess, sys
+import contextlib, json, os, pathlib, shlex, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 import forge_admin_token as fat
@@ -132,26 +136,69 @@ PR_TOKEN = "forge-pr-chg-2026-12-20-035"
 PR_USER = "pka-forge-pr"
 
 
-def plan_sync(repos, team_repos, rules, uid, tok_repos):
+def parse_wl(s):
+    """Whitelist column -> list of int ids. Empty / `null` is an empty list. Anything else that is not a JSON list of
+    ints raises ValueError (callers fail closed)."""
+    if s is None or not s.strip() or s.strip() == "null":
+        return []
+    v = json.loads(s)
+    if not isinstance(v, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in v):
+        raise ValueError("whitelist is not a list of ints")
+    return v
+
+
+def wl_add(s, uid):
+    ids = parse_wl(s)
+    if int(uid) not in ids:
+        ids.append(int(uid))
+    return json.dumps(ids, separators=(",", ":"))
+
+
+def wl_remove(s, uid):
+    return json.dumps([i for i in parse_wl(s) if i != int(uid)], separators=(",", ":"))
+
+
+def main_is_safe(row, uid, tid):
+    """row: (can_push, enable_whitelist, user_whitelist, team_whitelist) of the exact `main` rule, or None.
+    Safe = the rule exists, push is whitelist-only, and neither pka-forge-pr nor team pr-write may push. (The forge's
+    main rules require no approvals or status checks today, measured 2026-12-22; the protection that holds is the
+    push whitelist, which is what the original pr-identity step relied on.)"""
+    if row is None:
+        return False
+    can_push, enable_wl, uwl, twl = row
+    if enable_wl not in ("t", True):
+        return False
+    try:
+        return int(uid) not in parse_wl(uwl) and int(tid) not in parse_wl(twl)
+    except ValueError:
+        return False
+
+
+def plan_sync(repos, team_repos, rules, uid, tok_repos, main_rules, tid):
     """Pure diff. repos: registry repos (any case). team_repos / tok_repos: sets of lowercase owner/repo.
-    rules: {lowercase owner/repo: (rule_id, whitelist_json_string)} for the `**` rule. Returns the missing sets."""
+    rules: {lowercase owner/repo: (rule_id, whitelist_json_string)} for the `**` rule.
+    main_rules: {lowercase owner/repo: (can_push, enable_whitelist, user_wl, team_wl)} of the exact `main` rule.
+    A repo without a safe main rule is skipped entirely (skip_main): nothing is granted there."""
     want = [r.lower() for r in repos]
+    skip_main = [r for r in want if not main_is_safe(main_rules.get(r), uid, tid)]
+    want = [r for r in want if r not in skip_main]
     add_team = [r for r in want if r not in team_repos]
     add_tok = [r for r in want if r not in tok_repos]
-    add_rule, no_rule = [], []
+    add_rule, no_rule, malformed = [], [], []
     for r in want:
         if r not in rules:
             no_rule.append(r)
             continue
         rid, wl = rules[r]
         try:
-            ids = json.loads(wl) if wl and wl.strip() else []
+            ids = parse_wl(wl)
         except ValueError:
-            no_rule.append(r)
+            malformed.append(r)
             continue
         if int(uid) not in ids:
             add_rule.append((r, rid))
-    return {"team": add_team, "rule": add_rule, "token": add_tok, "no_rule": no_rule}
+    return {"team": add_team, "rule": add_rule, "token": add_tok, "no_rule": no_rule,
+            "skip_main": skip_main, "malformed": malformed}
 
 
 def read_sync_state(repos):
@@ -168,53 +215,142 @@ def read_sync_state(repos):
         parts = line.split("|")
         if len(parts) == 3:
             rules[parts[0]] = (parts[1], parts[2])
+    main_rules = read_main_rules()
     if not fat.token_id(PR_TOKEN, PR_USER):
         sys.exit("token %s not found: not minting a new one" % PR_TOKEN)
-    return uid, tid, team_repos, tok_repos, rules
+    return uid, tid, team_repos, tok_repos, rules, main_rules
+
+
+def read_main_rules():
+    out = {}
+    for line in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.can_push, pb.enable_whitelist, pb.whitelist_user_i_ds, pb.whitelist_team_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$main$$").split("\n"):
+        parts = line.split("|")
+        if len(parts) == 5:
+            out[parts[0]] = (parts[1], parts[2], parts[3], parts[4])
+    return out
 
 
 def fmt_plan(plan):
-    return ("team pr-write +%d %s; `**` whitelist +%d %s; token restriction +%d %s; no `**` rule (skipped) %s"
+    return ("team pr-write +%d %s; `**` whitelist +%d %s; token restriction +%d %s; no `**` rule (skipped) %s; "
+            "malformed `**` whitelist %s; SKIP no main protection %s"
             % (len(plan["team"]), plan["team"], len(plan["rule"]), [r for r, _ in plan["rule"]], len(plan["token"]),
-               plan["token"], plan["no_rule"]))
+               plan["token"], plan["no_rule"], plan["malformed"], plan["skip_main"]))
+
+
+def set_rule_wl(rid, new_fn):
+    """JSON-aware, compare-and-set update of the `**` rule whitelist. Fails closed (SystemExit) on malformed data or
+    when the row changed under us. Returns (old, new)."""
+    cur = fat.sql("select whitelist_user_i_ds from protected_branch where id=%d and branch_name=$$**$$" % int(rid))
+    try:
+        new = new_fn(cur)
+    except ValueError:
+        sys.exit("FAILED: malformed whitelist on rule %s, nothing written" % rid)
+    if new == cur:
+        return cur, new
+    n = fat.sql("update protected_branch set whitelist_user_i_ds=%s where id=%d and branch_name=$$**$$ and whitelist_user_i_ds is not distinct from %s returning id"
+                % (fat.lit(new), int(rid), fat.lit(cur)), write=True)
+    if n.strip() != str(int(rid)):
+        sys.exit("FAILED: rule %s changed during update, nothing more is written" % rid)
+    back = fat.sql("select whitelist_user_i_ds from protected_branch where id=%d" % int(rid))
+    if back != new:
+        sys.exit("FAILED: readback mismatch on rule %s" % rid)
+    return cur, new
+
+
+class Journal:
+    """Evidence dir, unique per run, never overwritten. Reversal line is on disk BEFORE its mutation."""
+    def __init__(self, chg, now=None):
+        stamp = (now or __import__("datetime").datetime.now(__import__("datetime").timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+        self.dir = HERE.parents[2] / "ops" / "evidence" / ("%s-%s" % (chg, stamp))
+        self.dir.mkdir(parents=True, exist_ok=False)
+        self.rb = self.dir / "rollback-pr-identity-sync.sh"
+        self._append(self.rb, "#!/bin/sh\n# rollback pr-identity-sync %s: undoes what that run did (idempotent, run on the Mini)\nset -e\n" % chg)
+        os.chmod(self.rb, 0o755)
+
+    @staticmethod
+    def _append(path, text):
+        with open(path, "a") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+
+    def note(self, name, text):
+        self._append(self.dir / name, text if text.endswith("\n") else text + "\n")
+
+    def reversal(self, step, *args):
+        cmd = "python3 -I %s %s %s" % (shlex.quote(str(HERE / "forge-identities.py")), step, " ".join(shlex.quote(str(a)) for a in args))
+        self._append(self.rb, cmd.strip() + "\n")
+        self.note("journal.log", "reversal written: %s %s" % (step, " ".join(str(a) for a in args)))
 
 
 def pr_sync(ex, chg="tsk-2026-12-22-102"):
     repos = [k["repo"] for k in REG["keys"] if k["repo"] != REG["control_repo"] and k.get("status") == "active"]
-    uid, tid, team_repos, tok_repos, rules = read_sync_state(repos)
-    plan = plan_sync(repos, team_repos, rules, uid, tok_repos)
+    uid, tid, team_repos, tok_repos, rules, main_rules = read_sync_state(repos)
+    plan = plan_sync(repos, team_repos, rules, uid, tok_repos, main_rules, tid)
     print("registry repos (active, not control):", len(repos))
     print("diff:", fmt_plan(plan))
+    for r in plan["skip_main"]:
+        print("SKIP no main protection: %s (no exact `main` rule with push whitelist-only that excludes pka-forge-pr; nothing granted)" % r)
     if not ex:
         print("dry run: nothing changed")
         return plan
-    ev = HERE.parents[2] / "ops" / "evidence" / chg
-    ev.mkdir(parents=True, exist_ok=True)
-    (ev / "pr-identity-sync-before.txt").write_text(fmt_plan(plan) + "\n")
-    undo = ["#!/bin/sh", "# rollback pr-identity-sync %s: removes exactly what that run added (run on the Mini, kubectl to forge-pg)" % chg,
-            "# needs hack/ops/lib/forge_admin_token for the team API call; token rows are removed by SQL below"]
-    if plan["team"]:
-        with fat.temp_token(chg + "-sync", "write:admin,write:organization,write:repository", log=print) as tok:
-            for r in plan["team"]:
+    if plan["malformed"]:
+        sys.exit("FAILED: malformed `**` whitelist on %s, nothing written" % plan["malformed"])
+    j = Journal(chg)
+    j.note("pr-identity-sync-before.txt", fmt_plan(plan))
+    touched = sorted(set(plan["team"]) | {r for r, _ in plan["rule"]} | set(plan["token"]))
+    rule_ids = dict(plan["rule"])
+    with contextlib.ExitStack() as stack:
+        tok = stack.enter_context(fat.temp_token(chg + "-sync", "write:admin,write:organization,write:repository", log=print)) if plan["team"] else None
+        for r in touched:
+            if not main_is_safe(read_main_rules().get(r), uid, tid):
+                j.note("journal.log", "ABORT: main protection of %s no longer safe" % r)
+                sys.exit("FAILED: main protection of %s changed, stopping before any further mutation" % r)
+            if r in plan["team"]:
+                j.reversal("rollback-team", tid, r)
+                j.note("journal.log", "team add %s" % r)
                 code, _ = api(tok, "PUT", "/teams/%s/repos/%s" % (tid, r))
                 need(code, (204,), "team repo %s" % r)
-        undo.append("# team: DELETE /teams/%s/repos/<owner>/<repo> for: %s" % (tid, " ".join(plan["team"])))
-    for r, rid in plan["rule"]:
-        n = fat.sql("update protected_branch set whitelist_user_i_ds=replace(whitelist_user_i_ds, $$]$$, $$,%s]$$) where id=%s and branch_name=$$**$$ and whitelist_user_i_ds like $$[%%$$ returning id" % (uid, int(rid)), write=True)
-        print("whitelist updated on rule", n)
-        undo.append("# rule %s (%s): remove ,%s from whitelist_user_i_ds (update protected_branch ... replace(.., ',%s]', ']') where id=%s)" % (rid, r, uid, uid, rid))
-    for r in plan["token"]:
-        o, rp = r.split("/", 1)
-        fat.restrict_to_repo(PR_TOKEN, PR_USER, o, rp)
-        undo.append("# token: delete from access_token_resource_repo where token_id=(token %s) and repo_id=(%s)" % (PR_TOKEN, r))
-    (ev / "rollback-pr-identity-sync.sh").write_text("\n".join(undo) + "\n")
-    uid, tid, team_repos, tok_repos, rules = read_sync_state(repos)
-    after = plan_sync(repos, team_repos, rules, uid, tok_repos)
-    (ev / "pr-identity-sync-after.txt").write_text("remaining diff: " + fmt_plan(after) + "\n")
+            if r in rule_ids:
+                j.reversal("rollback-rule", rule_ids[r], uid)
+                j.note("journal.log", "rule %s (%s) whitelist add uid" % (rule_ids[r], r))
+                old, new = set_rule_wl(rule_ids[r], lambda cur: wl_add(cur, uid))
+                j.note("journal.log", "rule %s whitelist %s -> %s" % (rule_ids[r], old, new))
+                print("whitelist updated on rule", rule_ids[r])
+            if r in plan["token"]:
+                j.reversal("rollback-token", r)
+                j.note("journal.log", "token restriction add %s" % r)
+                o, rp = r.split("/", 1)
+                fat.restrict_to_repo(PR_TOKEN, PR_USER, o, rp)
+    uid, tid, team_repos, tok_repos, rules, main_rules = read_sync_state(repos)
+    after = plan_sync(repos, team_repos, rules, uid, tok_repos, main_rules, tid)
+    j.note("pr-identity-sync-after.txt", "remaining diff: " + fmt_plan(after))
     print("after:", fmt_plan(after))
-    if after["team"] or after["rule"] or after["token"]:
+    if after["team"] or after["rule"] or after["token"] or after["malformed"]:
         sys.exit("READBACK: diff not empty after execute")
+    print("evidence:", j.dir)
     return plan
+
+
+def rollback_team(tid, repo):
+    with fat.temp_token("pr-identity-sync-rollback", "write:admin,write:organization,write:repository", log=print) as tok:
+        code, _ = api(tok, "DELETE", "/teams/%s/repos/%s" % (int(tid), repo))
+        need(code, (204, 404), "remove %s from team %s" % (repo, tid))
+
+
+def rollback_rule(rid, uid):
+    set_rule_wl(rid, lambda cur: wl_remove(cur, uid))
+    print("rule %s: uid removed from whitelist" % rid)
+
+
+def rollback_token(repo):
+    o, rp = repo.lower().split("/", 1)
+    tid = fat.token_id(PR_TOKEN, PR_USER)
+    if not tid:
+        sys.exit("token %s not found" % PR_TOKEN)
+    fat.sql("delete from access_token_resource_repo where token_id=%d and repo_id=(select id from repository where lower(owner_name)=%s and lower_name=%s)"
+            % (int(tid), fat.lit(o), fat.lit(rp)), write=True)
+    print("token restriction removed for", repo)
 
 
 def escrow_api_token(ex):
@@ -266,5 +402,14 @@ if __name__ == "__main__":
     if step == "pr-identity-sync":
         c = [a[6:] for a in sys.argv if a.startswith("--chg=")]
         pr_sync(ex, c[0] if c else "tsk-2026-12-22-102")
+        sys.exit(0)
+    if step == "rollback-team":
+        rollback_team(sys.argv[2], sys.argv[3])
+        sys.exit(0)
+    if step == "rollback-rule":
+        rollback_rule(sys.argv[2], sys.argv[3])
+        sys.exit(0)
+    if step == "rollback-token":
+        rollback_token(sys.argv[2])
         sys.exit(0)
     {"escrow-read": escrow, "pr-identity": pr, "escrow-api-token": escrow_api_token, "enable-pulls": enable_pulls}.get(step, lambda e: sys.exit(__doc__))(ex)
