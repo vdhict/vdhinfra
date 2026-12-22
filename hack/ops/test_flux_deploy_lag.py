@@ -35,6 +35,10 @@ def patch_mail(minutes):
         t.strftime("%a, %d %b %Y %H:%M:%S %z").encode())
 
 
+def patch_commit(minutes, *paths):
+    return patch_mail(minutes) + b"---\n" + diff(*paths) + b"-- \n2.0\n\n"
+
+
 A, M = "a" * 40, "b" * 40
 
 
@@ -170,6 +174,22 @@ class T(unittest.TestCase):
         rc, out = run(GitHub(ahead=diff(b"kubernetes/x.yaml"), patch=b"\n\n<!DOCTYPE html>"))
         self.assertEqual(rc, 1, out)
         self.assertIn("age unknown", out)
+
+    def test_clock_starts_at_oldest_watched_commit_not_oldest_commit(self):
+        # 2026-12-22 07:50: ops/ log commits from hours before must not age a kubernetes/ change made a minute ago
+        patch = patch_commit(167, b"ops/changes.jsonl") + patch_commit(100, b"ops/x") + patch_commit(1, b"kubernetes/x.yaml")
+        rc, out = run(GitHub(ahead=diff(b"kubernetes/x.yaml"), patch=patch))
+        self.assertEqual(rc, 0, out)
+
+    def test_old_watched_commit_after_young_unwatched_still_alerts(self):
+        patch = patch_commit(60, b"ops/a") + patch_commit(45, b"docs/a", b"kubernetes/x.yaml") + patch_commit(2, b"ops/b")
+        rc, out = run(GitHub(ahead=diff(b"kubernetes/x.yaml"), patch=patch))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("LAG", out)
+
+    def test_no_watched_commit_in_the_patch_falls_back_to_the_oldest(self):
+        rc, out = run(GitHub(ahead=diff(b"kubernetes/x.yaml"), patch=patch_commit(90, b"ops/a")))
+        self.assertEqual(rc, 1, out)
 
     def test_applied_has_changes_main_lacks(self):
         rc, out = run(GitHub(back=diff(b"docs/a")))
