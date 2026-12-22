@@ -9,7 +9,7 @@
         patches:
           - target:
               kind: Deployment
-              name: home-assistant
+              name: home-assistant|ha-twin
             patch: |
               apiVersion: apps/v1
               kind: Deployment

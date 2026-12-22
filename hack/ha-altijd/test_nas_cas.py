@@ -5,6 +5,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -842,7 +843,7 @@ class PodCredential(unittest.TestCase):
                                       lambda: self.now)
 
     def token(self, uid=UID_A, alg="RS256", key=None, head=None, ns="home-automation", sa="home-assistant", **claims):
-        c = {"iss": self.ISS, "aud": [nas_cas.POD_AUDIENCE], "exp": self.NOW + 3600, "nbf": self.NOW,
+        c = {"iss": self.ISS, "aud": [nas_cas.POD_AUDIENCE], "exp": self.NOW + 3600, "nbf": self.NOW, "iat": self.NOW,
              "kubernetes.io": {"namespace": ns, "serviceaccount": {"name": sa, "uid": UID_B}, "pod": {"name": "x", "uid": uid}}}
         c.update(claims)
         signed = _b64(json.dumps(head or {"alg": alg}).encode()) + "." + _b64(json.dumps(c).encode())
@@ -870,6 +871,31 @@ class PodCredential(unittest.TestCase):
                "long": "a" * 5000}
         for why, tok in bad.items():
             self.assertIsNone(self.pods.uid(tok), why)
+
+    def test_a_deeply_nested_token_is_refused_not_a_crash(self):
+        deep = _b64(("[" * 1400 + "]" * 1400).encode())
+        self.assertIsNone(self.pods.uid("a." + deep + ".c"))
+        self.assertIsNone(self.pods.uid(self.token().split(".")[0] + "." + deep + ".c"))
+
+    def test_a_token_that_lives_too_long_or_has_no_iat_is_refused(self):
+        self.assertIsNotNone(self.pods.uid(self.token(exp=self.NOW + 25 * 3600)))
+        self.assertIsNone(self.pods.uid(self.token(exp=self.NOW + 25 * 3600 + 1)))
+        self.assertIsNone(self.pods.uid(self.token(iat=None)))
+
+    def test_keys_others_can_write_are_refused(self):
+        keys = os.path.join(self.dir, "pubkeys")
+        shutil.copytree(self.keys, keys)
+        pem = os.path.join(keys, "RS256.pem")
+        for path, safe in ((keys, 0o755), (pem, 0o644)):
+            pods = nas_cas.PodTokens(keys, self.ISS, nas_cas.POD_AUDIENCE, "home-automation", "home-assistant",
+                                     lambda: self.now)
+            for bit in (0o020, 0o002):
+                os.chmod(path, safe | bit)
+                with self.assertRaises(PermissionError):
+                    nas_cas.PodTokens(keys, self.ISS, "a", "b", "c")
+                self.assertIsNone(pods.uid(self.token()), "changed while running")
+            os.chmod(path, safe)
+            self.assertEqual(pods.uid(self.token()), UID_A)
 
     def test_a_token_ends(self):
         tok = self.token()
@@ -927,6 +953,24 @@ class PodCredential(unittest.TestCase):
         with open(files[UID_B], "w") as f:
             f.write(self.token(UID_B, exp=self.now + 3600))
         self.assertEqual(b.read().owner, FREE)
+        conn = http.client.HTTPSConnection("127.0.0.1", srv.server_address[1], timeout=5,
+                                           context=ssl.create_default_context(cafile=crt))
+        self.addCleanup(conn.close)
+        conn.request("PUT", "/lock", body=b"[" * 2000 + b"]" * 2000, headers={"Authorization": "Bearer " + TOK[SLIM]})
+        self.assertEqual(conn.getresponse().status, 400)
+
+
+class Component(unittest.TestCase):
+    """L2: the same component fits Home Assistant and the twin, so a proof on the twin proves something."""
+
+    def test_both_patch_targets_match_main_and_twin(self):
+        top = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kubernetes", "main")
+        for name in ("kustomization.yaml", "helmrelease-patch.yaml"):
+            with open(os.path.join(top, "components", "ha-altijd", name)) as f:
+                targets = re.findall(r"kind: (?:HelmRelease|Deployment)\n\s+name: (\S*\|\S*)", f.read())
+            self.assertEqual(len(targets), 1, name)
+            for app in ("home-assistant", "ha-twin"):
+                self.assertTrue(re.fullmatch(targets[0], app), (name, app))
 
 
 class StillOff(unittest.TestCase):
