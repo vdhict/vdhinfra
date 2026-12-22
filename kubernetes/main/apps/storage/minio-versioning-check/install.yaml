@@ -1,6 +1,6 @@
 ---
-# One-shot: wired in by apps/storage/kustomization.yaml after the canary reported PASS. Remove that line once the
-# result is read. Running it again takes a new PR with its own Argus line on that head.
+# NOT wired in yet. To run: add `- minio-versioning-check/install.yaml` to apps/storage/kustomization.yaml in
+# its own PR, after the canary reported PASS and with an Argus line on that head.
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
