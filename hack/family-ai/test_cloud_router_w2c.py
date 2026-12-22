@@ -23,7 +23,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-PLUGIN = Path(os.environ["FC_PLUGIN"])
+PLUGIN = Path(os.environ.get("FC_PLUGIN", "/nonexistent"))
+NEEDS_PLUGIN = unittest.skipUnless(PLUGIN.is_file(), "FC_PLUGIN not set (family-cloud plugin lives in the family-ai repo)")
 PRICE = {"input": 3.0, "output": 15.0, "cache_read": 0.3, "cache_write": 3.75}
 
 
@@ -63,6 +64,7 @@ OK_RESPONSE = {"id": "msg_x", "type": "message", "role": "assistant", "model": "
                          "cache_creation_input_tokens": 0}}
 
 
+@NEEDS_PLUGIN
 class W2c(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
