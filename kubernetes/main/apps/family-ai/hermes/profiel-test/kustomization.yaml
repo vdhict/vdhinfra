@@ -17,7 +17,7 @@ labels:
     includeSelectors: true
     includeTemplates: true
 components:
-  - ../components/start-robust   # tsk-2026-12-20-993
+  - ../components/start-robust-913   # temporary: tsk-2026-12-22-913 on the test profile first
   - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
