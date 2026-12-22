@@ -3,7 +3,7 @@
 # Not deployed; kept outside kubernetes/ so `just validate` does not read it.
 # Run: hack/ci/promtool-tests.sh
 # Lease names: Cilium 1.19 `cilium-l2announce-<ns>-<svc>`, from 1.20.5 `cilium-l2announce-<ns>.<svc>`.
-# Mutation control: drop the `unless on (lease_dotted)` part and `new`/`roll` must FAIL; drop `> time() - 120` and `stale` must FAIL.
+# Mutation control: drop the `unless on (lease_dotted)` part and `new`/`roll` must FAIL; drop `> timestamp(...) - 120` and `stale` must FAIL.
 rule_files:
   - rules.yaml
 evaluation_interval: 30s

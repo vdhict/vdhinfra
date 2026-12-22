@@ -23,9 +23,12 @@
 #
 # The expression builds the expected Lease name from kube-state-metrics'
 # service ingress series and subtracts the Leases that are being renewed. A
-# Lease not renewed for 2 minutes does not count (normal age is under 30s,
-# measured 2026-12-22): Cilium only cleans up Leases without a holder, so after
-# a rename an old one could stay and hide a real loss. It is written
+# Lease not renewed for 2 minutes does not count. Counted from now the normal
+# age is up to about 77 seconds (at most 17s when sampled plus the 1 minute
+# scrape interval, 2026-12-22); the age is taken against the sample's own
+# timestamp(), so a stalled scrape does not make every Lease look old. Cilium
+# only cleans up Leases without a holder, so after a rename an old one could
+# stay and hide a real loss. It is written
 # WITHOUT `$` capture groups on purpose (constant label + label_join), so
 # Flux postBuild substitution cannot touch it.
 #
@@ -70,10 +73,10 @@ spec:
               "lease_dotted", ".", "lease_prefix", "service"
             )
             unless on (lease)
-              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120)
+              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > timestamp(kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}) - 120)
             unless on (lease_dotted)
               label_join(
-                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120,
+                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > timestamp(kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}) - 120,
                 "lease_dotted", "", "lease"
               )
           for: 3m
@@ -111,10 +114,10 @@ spec:
               "lease_dotted", ".", "lease_prefix", "service"
             )
             unless on (lease)
-              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120)
+              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > timestamp(kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}) - 120)
             unless on (lease_dotted)
               label_join(
-                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120,
+                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > timestamp(kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}) - 120,
                 "lease_dotted", "", "lease"
               )
           for: 3m
