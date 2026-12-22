@@ -176,9 +176,7 @@ data:
         rules:
           # wq-144 / tsk-2026-11-26-902 (Sibyl). Counts ONLY lines carrying the
           # route marker `cloud_failed`; no message content is read or shown.
-          # Scope: hermes-profiel-3 only (the profile with a cloud route). p2 runs
-          # plugin baba6f5b with no cloud egress by design (every cloud try is a
-          # cloud_failed), p1/p4 have no cloud route: all excluded on purpose.
+          # Separate alerts for cloud profiles p1, p2 and p3.
           # Measured norm (agent.log, 38 d): p3 = 5 cloud_failed in total, max 2 per
           # day, 0 on 6 of the last 7 days. p95 of daily counts = 2, x2 = 4, so the
           # threshold is "more than 3 in 24 h" (min 3 rule respected).
@@ -220,6 +218,22 @@ data:
               description: |
                 Count only, no content. Query:
                 sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-2-.*"} |= "route=cloud_failed profile=p2" [24h]))
+                Refunds / cloud route follow-up: Mack's team.
+          - alert: FamilyP1CloudRouteFailing
+            expr: |
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-1-.*"} |= "route=cloud_failed profile=p1" [24h])) > 3
+            for: 10m
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
+              profile: p1
+            annotations:
+              summary: "p1 cloud route fell back {{ $value }} times in 24h (norm: max 2/day)"
+              description: |
+                Count only, no content. Query:
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-1-.*"} |= "route=cloud_failed profile=p1" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
       - name: family-p3-cloud-guard
         rules:
@@ -294,6 +308,34 @@ data:
               description: |
                 The router may have a path to the cloud that does not write its line (tsk-2026-12-15-107).
                 Query: {namespace="observability", pod=~"hubble-baseline.*"} | json | src_wl="hermes-profiel-2" | dst_ns="reserved"
+          - alert: FamilyP1CloudFlowWithoutAttemptLine
+            expr: |
+              sum(
+                count_over_time(
+                  {namespace="observability", pod=~"hubble-baseline.*"}
+                    | json | kind="hubble-baseline" | src_wl="hermes-profiel-1"
+                    | dst_ns="reserved" | dst_wl=~".*world.*" | port="443" | dir="EGRESS" | verdict="FORWARDED"
+                  [15m]
+                )
+              ) > 0
+              unless
+              sum(
+                count_over_time(
+                  {namespace="family-ai", pod=~"hermes-profiel-1-.*"} |~ "^cloud_attempt=(ok|failed|refused) profile=p1"
+                  [30m]
+                )
+              ) > 0
+            for: 0s
+            labels:
+              severity: critical
+              component: family-cloud
+              cause: app
+              cause_scope: family-ai
+            annotations:
+              summary: "p1 opened a cloud connection without a router cloud_attempt line (15 min)"
+              description: |
+                The router may have a path to the cloud that does not write its line (tsk-2026-12-15-107).
+                Query: {namespace="observability", pod=~"hubble-baseline.*"} | json | src_wl="hermes-profiel-1" | dst_ns="reserved"
           - alert: FamilyP3CloudGuardBlind
             expr: |
               (sum(count_over_time({namespace="observability", pod=~"hubble-baseline.*"} | json | kind="hubble-baseline-run" | nodes="6" [30m])) or vector(0)) < 3
