@@ -32,8 +32,7 @@ address is shared by the Mini, the MacBook (pka-alert) and the cluster. Until
 pka-alert pushes got 429 (Mack, AGR-078). The heartbeat topic is retired. Only
 the alert topic remains (subscribe to it). It is secret and lives in:
 
-- the cluster: SOPS secret `kube-prometheus-stack/app/alertmanager-ntfy.sops.yaml`
-  (full receiver URLs, read by Alertmanager through `url_file`);
+- the cluster: no longer (the SOPS secret `alertmanager-ntfy` was mounted in no pod and is removed, tsk-2026-12-20-113);
 - each Mac: `~/.config/aiops/ntfy.env` (mode 600), never in Git.
 
 ## The dead man's switch: on the LAN, ntfy only for a real loss
