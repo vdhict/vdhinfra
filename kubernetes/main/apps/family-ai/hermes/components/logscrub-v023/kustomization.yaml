@@ -15,8 +15,15 @@ configMapGenerator:
         kustomize.toolkit.fluxcd.io/substitute: disabled
 patches:
   # the ConfigMap has no name hash, and Python reads sitecustomize at start: bump this to roll the pod on a content change
+  # strategic merge: base/deployment.yaml has no pod-template annotations map, so a JSON6902 add on the key fails
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
-      - op: add
-        path: /spec/template/metadata/annotations/family-ai~1logscrub-rev
-        value: "v023-1"
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hermes-profiel
+      spec:
+        template:
+          metadata:
+            annotations:
+              family-ai/logscrub-rev: "v023-1"
