@@ -2,6 +2,7 @@
 
 - Replaces `docs/runbooks/talos-upgrade-1.13.4.md` (moved to `docs/archive/`; its 12 deltas are in the plan §5.5).
 - Plan and dates: `docs/design/track-f-cluster-update-plan-20261212.md`. Card tsk-2026-12-06-301.
+- Next nights, Cilium 1.20 (29-12) and Kubernetes 1.36 (30-12): `docs/runbooks/cilium-1.20-and-k8s-1.36-nights.md`.
 - Tool: `hack/ops/track-f-step.sh` runs one step with its gates. This runbook says when to run it, what to commit
   first, and what to do when it stops.
 - Regime: AGR-109, tests are the gate. On top of that, Atlas requires one Argus verdict per F2/F3/F4 step
@@ -33,15 +34,16 @@ Exit codes: 0 green, 2 usage, 3 pre-check red (nothing changed), 4 rolled back, 
 6 snapshot red (nothing changed).
 
 Run it from the Mini, in a checkout of `origin/main` (the wrapper refuses a real run when the talos directory or
-the script differ from main), after `eval "$(mise env -s bash)"` (talosctl 1.14.4, etcdutl 3.6.14 from
+the script differ from main), after `eval "$(mise env -s bash)"` (talosctl 1.14.4, etcdutl 3.7.4 from
 `github:etcd-io/etcd`, talhelper, kubectl). Talos access: `~/.talos/config` (the `kubernetes/main/talosconfig`
 path in `.justfile` does not exist; talosctl falls back to `~/.talos/config`). The wrapper always passes
 `-e` with all control-plane IPs, minus the node being upgraded, so the API stays reachable while
 master01 (the only endpoint in `~/.talos/config`) reboots.
 
 Unattended night runs: start it in a detached tmux session or a launchd one-shot at the slot time. The wrapper
-enforces the slot itself: night steps start only between 01:00 and 04:59, day steps between 07:00 and 19:59, and
-nothing runs from 23-12-2026 to 03-01-2027 (holiday freeze, owner decision 12-12).
+enforces the slot itself: night steps start only between 01:00 and 04:59 and day steps between 07:00 and 19:59.
+There is no date stop (the holiday stop of 12-12 was withdrawn by the owner on 22-12-2026); `FREEZE_FROM` and
+`FREEZE_TO` in the wrapper can set one again. A step with possible user impact is asked first.
 
 ## 2. The commit that goes with a step (the downgrade footgun)
 
@@ -80,7 +82,7 @@ stays in the backup dir.
 
 ## 3. Pre-check (every run, also `--dry-run`)
 
-Tools and talosconfig; git (talos dir and script equal `origin/main`); slot window and holiday freeze; ops lock
+Tools and talosconfig; git (talos dir and script equal `origin/main`); slot window and date stop (if set); ops lock
 free; backup dir `0700` with at least 5 GB free; talenv guard (§2); etcd 3 members, no errors, one leader, raft
 index converged; Ceph HEALTH_OK (or only the chronic BLUESTORE_SLOW_OP_ALERT / DB_DEVICE_STALLED_READ_ALERT),
 all PGs active+clean, 3 OSDs up/in, 3 mons; Flux: every non-suspended Kustomization and HelmRelease Ready
@@ -111,7 +113,8 @@ version 3.6.0, mode 600.
 after the readback (`etcdutl snapshot status` runs on the plaintext) the wrapper writes
 `etcd-track-f-<tag>-<UTC>.db.age` with `age -r <recipient>`. The recipient is the one public key in
 `config/talos-backups/RECIPIENT.age-pub`; the private key lives only in 1Password (item `talos-backup-age-key`,
-vault `Private` of Sander, not `home-infra`: the agent service account can read all of `home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
+vault `Employee` of the owner's VDH account (not `Private`), not `home-infra`: the agent service account can read all of
+`home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
 - Recipient file missing or invalid: **F2 runs with a WARN** (plaintext only); **F3 and F4 refuse** at
   pre-check (exit 3, before lock, snapshot or change).
 - The wrapper never deletes. The plaintext `.db` stays until `hack/ops/track-f-backup-retention.sh --apply`
@@ -161,43 +164,86 @@ HA `GET /api/` returns 200 (token from `config/hasskey`, passed to curl on stdin
 
 ### 6.1 Manual recovery after an F3.2 or F4 halt (etcd restore)
 
-This is manual because it resets etcd and throws away every cluster write since the snapshot. Rehearse it on
-the test cluster before F3.2. Outline (Sidero "disaster recovery"):
+This is manual because it resets etcd and throws away every cluster write since the snapshot. Rehearsed on 2026-12-21 on a
+test cluster (3 CPs, 2 workers, Talos 1.14.8, Cilium with IPsec; `hack/ops/etcd-restore-rehearsal/`): from 1.36.8 back to
+1.35.12, twice. Running pods kept serving; the API was away for about 2 minutes with a 10 MB database (production: 238 MB
+before the defrag of 2026-12-21, 139 MB after, so expect longer). Round 1 used the plain snapshot and new pods hung; round 2 used step 3 and new pods started at once.
 
-1. Stop all writers you can: `flux suspend` the root Kustomization.
-2. For F4: revert the talenv commit and render, so the CPs get the old control-plane images.
-3. `talosctl -n <each CP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL`. This wipes etcd
-   data on that CP. Only do it with the snapshot from §4 verified and the owner informed.
-4. Decrypt the snapshot (§6.2), then `talosctl -n <one CP> bootstrap --recover-from="$D/etcd.db"`; the other
-   CPs join. (Flags of steps 3-4: confirm on the test cluster rehearsal.) Then `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`.
-5. For F4: `talosctl upgrade-k8s --to <old>` to bring kubelets back; check all §5.2 lines on the old version.
-6. `flux resume`; run `track-f-step.sh --dry-run` for the step to get a full gate read.
+Steps marked (not rehearsed) come from the review of 2026-12-21; the test cluster had no Flux, CNPG, Rook or HA.
+
+0. Loopback rule on every node (tsk-2026-12-21-505): `talosctl -n <node IP> -e <node IP> get routingrulestatus` lists
+   `127.0.0.0/8`. This works without the Kubernetes API. Without the rule no new Cilium pod starts.
+1. (not rehearsed) Stop the writers. `flux suspend` of the root is not enough: the other Kustomizations and all HelmReleases
+   keep reconciling, and the restore brings back the state from before the suspend. So:
+   - first revert the cause in git (for F4 the talenv commit) and check that the `deploy` branch has the revert, so that a
+     Flux that does wake up applies the right thing;
+   - then scale to 0, in this order: `flux-system/flux-operator`, `source-controller`, `kustomize-controller`,
+     `helm-controller`; `database/cloudnative-pg`; `rook-ceph/rook-ceph-operator`. Databases and Ceph keep running.
+   If the API is already gone, do only the git part here; step 6 does the scaling.
+2. For F4: render the old config, then `talosctl apply-config --mode=no-reboot` on the three CPs, so they get the old
+   control-plane images.
+3. Decrypt the snapshot (§6.2) in one ssh session on the Mini and stay in it: `$D` exists only there. Raise the revision:
+   `etcdutl snapshot restore "$D/etcd.db" --data-dir "$D/bump" --bump-revision 1000000000 --mark-compacted`; the file to use is
+   `$D/bump/member/snap/db`. **Why:** a plain restore puts the revision back, while kubelets and controllers wait for a newer
+   one. The cluster then says Ready, but new pods stay Pending. `etcdutl version` must be the same minor as etcd in Talos (3.7).
+4. Keep the present state first; the reset cannot be undone:
+   `talosctl -n 172.16.2.84 -e 172.16.2.84 etcd snapshot "$D/before-reset.db"`. If etcd no longer answers:
+   `talosctl -n <CP> -e <CP> cp /var/lib/etcd/member/snap/db "$D/before-reset"`. Check it with `etcdutl snapshot status`.
+   No copy: stop and decide with the owner.
+   Then, with the snapshot of step 3 verified and the owner informed, on 172.16.2.84, .85 and .86 at once:
+   `talosctl -n <CP> -e <CP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL --wait=false`.
+   This wipes all of `/var` on that node, not only etcd. Measured 2026-12-21: the CPs hold no Rook mon, OSD or local PV; check
+   again before you do it. Wait until `talosctl -n <CP> -e <CP> service etcd` says `Preparing` on all three.
+5. `talosctl -n <one CP> -e <that CP> bootstrap --recover-from="$D/bump/member/snap/db" --recover-skip-hash-check`; the other
+   CPs join by themselves. The hash check must be skipped because step 3 changed the file.
+6. (not rehearsed) As soon as `kubectl get --raw /readyz` answers: scale the six controllers of step 1 to 0 again. The
+   restore brought their old replica counts back, so they may run for a few seconds; the git revert covers that gap.
+7. For F4: apply the old config to each worker (`apply-config --mode=no-reboot`). **Not** `upgrade-k8s --to <old>`: Talos
+   refuses it ("unsupported upgrade path 1.36->1.35"). Node objects show the old version from the snapshot at first, so
+   read the real one with `talosctl get kubeletspec`.
+8. Prove it with new work, not with `Ready`: a new Deployment with a Service on every worker must start and answer.
+9. (not rehearsed) Compare what etcd remembers with what really runs, before any operator comes back:
+   - **CNPG:** per cluster `.status.currentPrimary` against the pod where `select pg_is_in_recovery()` is `f`. Different (a
+     switchover after the snapshot): do not start the operator; correct the status first.
+   - **Rook:** `rook-ceph-mon-endpoints` against `ceph mon dump`, and `ceph status`.
+   - **Volumes:** a PVC made after the snapshot is gone from the API while its image still exists; a PVC deleted after the
+     snapshot is back without data. List both; delete nothing.
+10. Scale back up: Rook, then CNPG (each healthy before the next), then the Flux controllers, `flux-operator` last. Check all
+    §5.2 lines on the old version, then run `track-f-step.sh --dry-run` for the step to get a full gate read.
+11. `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`: it holds plaintext cluster secrets. The retention script deletes it.
+
+**Proven before F4 (2026-12-22):** a real `.age` snapshot opens with the owner's key (§6.2).
 
 ### 6.2 Decrypting a snapshot (the private key never touches the Mini's disk)
 
-The age identity is fetched on the MacBook (vdhmbp01, 1Password with Touch ID) and streamed over ssh into
-`age -d -i -` on the Mini. It only exists in a pipe; there is no key file to move aside afterwards. The
-decrypted snapshot goes to a fresh `mktemp -d` under the Mini's `$TMPDIR` (the secret-guard hook allows
-decryption only there or in a session scratchpad; over ssh `$TMPDIR` can be unset, so the block uses `getconf DARWIN_USER_TEMP_DIR`) and is moved to `~/.local/state/track-f/aside/` when done.
+The owner fetches the age identity with the 1Password CLI (app unlocked) on vdhnblin01 or the MacBook (vdhmbp01) and
+pipes it over ssh into `age -d -i -` on the Mini. 1Password sends the item as JSON; `grep` passes only the key line on to
+`age`. The key exists only in the pipe: never write it to a file. The decrypted snapshot goes to a fresh `mktemp -d`
+under the Mini's `$TMPDIR` (the secret-guard hook allows decryption only there or in a session scratchpad; over ssh
+`$TMPDIR` can be unset, so the block uses `getconf DARWIN_USER_TEMP_DIR`) and is moved to `~/.local/state/track-f/aside/`
+when done.
 
 ```bash
-# on the MacBook (vdhmbp01); field name to confirm once Larry's team has created the item
-SNAP=/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-<tag>-<UTC>.db.age
-op read "op://Private/talos-backup-age-key/<private-key-field>" | ssh vdhmini01 "
-  eval \"\$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash)\"
+# on vdhnblin01 or the MacBook; <vdh-account> as shown by `op account list`; on vdhnblin01 the ssh alias is mini-host
+SNAP=etcd-track-f-<tag>-<UTC>.db.age
+env -u OP_SERVICE_ACCOUNT_TOKEN op item get talos-backup-age-key --account <vdh-account> --vault Employee \
+  --format json --reveal | ssh vdhmini01 "
+  export PATH=/opt/homebrew/bin:\$HOME/.local/share/mise/shims:\$PATH
+  cd ~/Code/homelab-migration/vdhinfra && eval \"\$(mise env -s zsh)\"
   D=\$(mktemp -d \"\$(getconf DARWIN_USER_TEMP_DIR)track-f-restore.XXXXXX\"); chmod 700 \"\$D\"
-  age -d -i - -o \"\$D/etcd.db\" '$SNAP' && etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
+  grep -oE 'AGE-SECRET-KEY-[A-Z0-9-]+' | head -1 |
+    age -d -i - -o \"\$D/etcd.db\" \"\$HOME/Code/homelab-migration/config/talos-backups/$SNAP\" &&
+    etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
 ```
 
 Then, on the Mini, optionally prove the file restores as etcd data (`etcdutl snapshot restore "$D/etcd.db"
---data-dir "$D/restore-check"`; on Talos the real restore is `talosctl bootstrap --recover-from`, §6.1 step 4).
+--data-dir "$D/restore-check"`; on Talos the real restore is `talosctl bootstrap --recover-from`, §6.1 step 5).
 Afterwards: `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>` and the retention script deletes it (class E).
 
-The ssh/1Password leg has not run yet (no real key exists); the age and etcdutl steps were tested 2026-12-12 with a throwaway keypair made in a session scratchpad (not the real key): wrapper `snapshot
-agetest` encrypted it, `age -d -i -` (identity on stdin) decrypted it, and `etcdutl snapshot status` gave the same
-hash, revision and key count as the plaintext; sha256 equal; `etcdutl snapshot restore` rc 0. Evidence:
-`~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-snapshot-agetest-20261212T054119Z.txt`, `track-f-C4v2-age-roundtrip-20261212T054147Z.txt`,
-`track-f-C4v2-etcdutl-restore-check-20261212T054256Z.txt`.
+Proven on 2026-12-22 from vdhnblin01 with the real key: a `.db.age` snapshot opened, 9423 keys, revision 367024135,
+equal to the plaintext copy, which was then deleted. From the MacBook the same command applies; it was not run there.
+The age and etcdutl steps alone were also tested on 2026-12-12 with a throwaway keypair (sha256 equal,
+`etcdutl snapshot restore` rc 0).
 
 ## 7. Night and day, node order (F3)
 
@@ -237,7 +283,7 @@ All files below are in `~/backups/vdhinfra-private-20261206/ops/evidence/tsk-202
 | Git render vs live, all 6 nodes | 0 diff lines (Git equals what runs) | `apply-config --dry-run`, measured by hand 12-12 03:4x UTC |
 
 Not yet exercised: the real action and rollback paths (by design they only run in a slot), the CNPG
-switchover, and the etcd restore (test cluster, before F3.2).
+switchover. The etcd restore was rehearsed on 2026-12-21 (§6.1), on a test cluster with its own data.
 
 ## 9. Key material retention (Argus C4, before F3)
 

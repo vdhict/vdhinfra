@@ -12,7 +12,7 @@
     <string>-o</string><string>BatchMode=yes</string>
     <string>-o</string><string>ConnectTimeout=15</string>
     <string>mini-host</string>
-    <string>/usr/bin/python3 -I /Users/sheijden/pka-pqc-probe/pqc_probe.py --evidence-dir /Users/sheijden/.local/state/pqc-probe/evidence</string>
+    <string>/usr/bin/python3 -I /Users/sheijden/pka-pqc-probe/pqc_probe.py --evidence-dir /Users/sheijden/.local/state/pqc-probe/evidence --tailnet --tailnet-allow-classic vdhnblin01@2027-01-04</string>
   </array>
   <key>WorkingDirectory</key><string>/Users/sheijden/pka-pqc-probe</string>
   <key>EnvironmentVariables</key>

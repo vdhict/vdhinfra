@@ -42,6 +42,19 @@
       "readback": "forge-read"
     },
     {
+      "repo": "VDHICT/passkey-point-dotnet",
+      "key_file": "~/.ssh/forge-passkey-point-dotnet-push",
+      "title": "vdhmini01 passkey-point-dotnet push (tsk-2026-12-07-105)",
+      "status": "active",
+      "public_key_id": 148,
+      "deploy_key_id": 140,
+      "fingerprint": "SHA256:Zd8erjKH1aIGuJCitbIQ3HGHz5gpMn4F5GqZJ30tFLo",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "forge-read"
+    },
+    {
       "repo": "VDHICT/gezin-dashboard",
       "key_file": "~/.ssh/forge-gezin-dashboard-push",
       "title": "vdhmini01 gezin-dashboard push (chg-2026-11-13-002 wq-140; chg-2026-12-20-032)",
@@ -157,6 +170,71 @@
         "main"
       ],
       "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/mailcontrole",
+      "key_file": "~/.ssh/forge-mailcontrole-push",
+      "title": "vdhmini01 mailcontrole push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 149,
+      "deploy_key_id": 141,
+      "fingerprint": "SHA256:bJqGnEWKMUohIpsJWBPiuPDumuDxqhxnAr3Aqn9tn6Y",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/mail-afspraken",
+      "key_file": "~/.ssh/forge-mail-afspraken-push",
+      "title": "vdhmini01 mail-afspraken push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 150,
+      "deploy_key_id": 142,
+      "fingerprint": "SHA256:zRDA2P68XflCVgovTTLuuXVIdPF/HpyatMyNL/7aUvc",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/proofread",
+      "key_file": "~/.ssh/forge-proofread-push",
+      "title": "vdhmini01 proofread push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 151,
+      "deploy_key_id": 143,
+      "fingerprint": "SHA256:WjcXfaHTudfT7UxFcQUo9PbDnYGjQuaRDOCg5ApMp8E",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/travel-vdh",
+      "key_file": "~/.ssh/forge-travel-vdh-push",
+      "title": "vdhmini01 travel-vdh push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 152,
+      "deploy_key_id": 144,
+      "fingerprint": "SHA256:ZHumpsMlqhGDTWQuCQxGVBgoRnoT58zIEN2WSArV7MM",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/alert",
+      "key_file": "~/.ssh/forge-alert-push",
+      "title": "vdhmini01 alert push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 153,
+      "deploy_key_id": 145,
+      "fingerprint": "SHA256:9BsoCA07hx+dGW3vS1EiLnO4jL6Qw4SEciGaYmMu/Ik",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
     }
   ],
   "wire_held": [
@@ -238,6 +316,22 @@
       "tested": "scratch repo with copied rules: branch push ok, push to main refused (protected branch), PR created, squash merge refused (500, PR stays open, main unchanged), merge commit 405",
       "landing": "forge-land does NOT merge as this identity; the PR lands on main by the repo deploy key (forge-deploy-key-push.py, ff only) after the status check is green",
       "rollback": "restore the `**` whitelists from ops/evidence/chg-2026-12-20-035/pr-identity-rules-before.tsv, DELETE team pr-write, DELETE /admin/users/pka-forge-pr, delete the token row, remove both key files"
+    },
+    {
+      "name": "mypka-bot",
+      "chg": "tsk-2026-12-22-109",
+      "purpose": "team bot: push and PR work for the myPKA wires on its own repos (measured 2026-12-22); 2 tokens and 1 SSH key, no deploy keys",
+      "forge_user_id": 3,
+      "access": "unrestricted user (not site admin); team mypka-write in VDHICT (id 3; permission write; unit types 1 to 5 write = code, issues, pulls, releases, wiki; unit types 9 and 10 at access mode 1) on 7 repos: cluster-wires-exchange, gezin-dashboard, passkey-point-dotnet, pka-tennis-sync, pka-voetbal-sync, prikbord, print3d",
+      "tested": "measured 2026-12-22 by SQL readback of team, team_repo, team_user, team_unit"
+    },
+    {
+      "name": "pka-release",
+      "chg": "tsk-2026-12-22-109",
+      "purpose": "Passkey Point release: publishes packages (hack/ops/pp-release-token-rotate.sh, docs/runbooks/passkey-point-release-cluster.md)",
+      "forge_user_id": 13,
+      "access": "unrestricted user (not site admin); team release-write in VDHICT (id 8; permission read; unit type 1 code at access mode 1, unit type 9 packages at access mode 2) on VDHICT/passkey-point only; 1 token, no SSH key; scopes per the runbook",
+      "tested": "measured 2026-12-22 by SQL readback of team, team_repo, team_user, team_unit"
     }
   ]
 }

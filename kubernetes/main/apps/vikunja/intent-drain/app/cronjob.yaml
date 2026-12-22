@@ -4,7 +4,8 @@
 # intent_drain.py validates, plans acks / duplicates / conflicts / dead letters, checks the
 # invariant and prints ONE summary line of counts (Argus C4). It never writes the vault.
 #
-# DRY_RUN=1 and NO ACK_ENABLED: the code refuses anything else (exit 78). Every move happens only
+# LIVE canary (tsk-2026-09-22-006): DRY_RUN=0, ACK_ENABLED=1, MAX_ACK=1. Rollback: revert to DRY_RUN=1, no ACK_ENABLED, no MAX_ACK.
+# (Before: DRY_RUN=1 and NO ACK_ENABLED: the code refuses anything else, exit 78.) Every move happens only
 # in the pod's throwaway clone; nothing is committed or pushed. ACK_ENABLED is added only after
 # Argus C1 (MacBook applier reconcile) and C3 (Forgejo branch/tag protection) are met and read back.
 #
@@ -58,7 +59,9 @@ spec:
                 - {name: PYTHONUNBUFFERED, value: "1"}
                 - {name: GIT_CONFIG_NOSYSTEM, value: "1"}
                 - {name: INTENT_SHARED_CODE, value: /srv/shared}
-                - {name: DRY_RUN, value: "1"}
+                - {name: DRY_RUN, value: "0"}
+                - {name: ACK_ENABLED, value: "1"}
+                - {name: MAX_ACK, value: "1"}     # canary: one ack per run; raise after ack-verify is clean
                 # Argus C5, checked by every run before it touches the queue: the allowed name
                 # must resolve, these must answer REFUSED (exit 5 otherwise).
                 - {name: DNS_ALLOWED, value: forgejo-ssh.devtools.svc.cluster.local}

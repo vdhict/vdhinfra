@@ -5,6 +5,8 @@ import importlib.util
 import io
 import os
 import pathlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -12,6 +14,29 @@ SRC = pathlib.Path(__file__).resolve().parents[2] / "kubernetes/main/apps/family
 spec = importlib.util.spec_from_file_location("sync", SRC)
 sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
+
+
+class Manifests(unittest.TestCase):
+    def test_canary_never_mounts_the_real_family_share(self):
+        app = SRC.parents[1]
+        for f in ("cronjob.yaml", "pv.yaml", "kustomization.yaml"):
+            code = "\n".join(x for x in (app / f).read_text().splitlines() if not x.lstrip().startswith("#"))
+            for word in ("/volume1/gezin\n", "/nas/gezin", "nas-gezin-for-test", "../gezin"):
+                self.assertNotIn(word, code + "\n", f)
+
+    @unittest.skipUnless(shutil.which("kustomize"), "kustomize not installed")
+    def test_family_share_component_switches_on(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = pathlib.Path(t) / "x"
+            shutil.copytree(SRC.parents[2], d, ignore=shutil.ignore_patterns("__pycache__"))
+            build = lambda: subprocess.run(["kustomize", "build", str(d / "app")], capture_output=True, text=True, check=True).stdout
+            off = build()
+            with open(d / "app/kustomization.yaml", "a") as k:
+                k.write("components:\n  - ../gezin\n")
+            on = build()
+        self.assertEqual((off.count("kind: PersistentVolume\n"), on.count("kind: PersistentVolume\n")), (1, 2))
+        self.assertEqual((off.count("/nas/gezin"), on.count("/nas/gezin")), (0, 2))  # argument and mount
+        self.assertEqual(on.count("readOnly: true") - off.count("readOnly: true"), 3)  # PV, mount and volume
 
 
 class T(unittest.TestCase):

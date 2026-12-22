@@ -60,15 +60,47 @@ chk_b1() { # deploy path want_sha
   out="$(printf '%s\n' "$out" | grep -v '^regelnummers')"
   [ "$rc" = 0 ] && echo "PASS B1 $1 $2 sha ${got:0:8} exit 0 ($out)" || { echo "FAIL B1 $1 $2 exit $rc ($out)"; B1FAIL=1; FAIL=1; }
 }
-chk_b1 hermes-profiel-test /opt/data/SOUL.md 88fae54b06094dc170dcce342a819cd79bc2aa41bacf8c1a5cce6c7efe4e9287
-chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md ab8d4b8164f24677d61c7e427e8ce75b9ab52e8c6120521ab86f8ca86b989a05
-chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md ae71a71e2072b59f1a63544c4910017ba21ebed3e5721fb5d7e1345855f7f89e
+# expected values come from the bundles in git (chg-2026-11-28-114-expected.sh writes them; tsk-2026-12-20-991)
+# strict parse (Argus, PR 247): KEY=value lines only, never sourced as code
+EXPF="$HERE/chg-2026-11-28-114-expected.env"
+if [ -f "$EXPF" ] && ! grep -v -E '^(#.*|[A-Z0-9_]+=[0-9a-z_,.-]*)$' "$EXPF" | grep -q .; then
+  while IFS='=' read -r k v; do case "$k" in ''|'#'*) ;; *) printf -v "$k" '%s' "$v";; esac; done < "$EXPF"
+else echo "FAIL no valid chg-2026-11-28-114-expected.env (run chg-2026-11-28-114-expected.sh on the key host)"; FAIL=1; fi
+chk_b1 hermes-profiel-test /opt/data/SOUL.md "${SOUL_TEST:-missing}"
+chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md "${SOUL_TEST_KIND:-missing}"
+chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md "${CLOUD_SOUL_TEST_KIND:-missing}"
 # SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
+# v0.23.6 ships one extra built-in skill (skills/productivity/microsoft-office, 59 against 58; tsk-2026-11-13-108). It is left
+# out of the set on both sides and asserted DISABLED in each test pod's config.yaml below, so it is never offered to a profile.
 # Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
-skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -path ./skills/productivity/microsoft-office -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+# Names only (no content): while profiel-1 still runs v0.22.5 the skill TEXTS differ from the v0.23.6 test pods (image upgrade),
+# so the content is compared test against test-kind (same image) and the names against profiel-1. Back to a full content
+# comparison with profiel-1 once profiel-1 runs the same image (tsk-2026-11-13-108).
+skpaths() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -path ./skills/productivity/microsoft-office -prune -o -name SKILL.md -print | sort | sha256sum | cut -c1-12' 2>/dev/null; }
+b="$(skset hermes-profiel-1)"; bp="$(skpaths hermes-profiel-1)"; t1="$(skset hermes-profiel-test)"
 for p in test test-kind; do
-  a="$(skset hermes-profiel-$p)"; b="$(skset hermes-profiel-1)"
-  [ -n "$a" ] && [ "$a" = "$b" ] && ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)" || bad "B1 hermes-profiel-$p SKILL.md set $a != profiel-1 $b"
+  a="$(skset hermes-profiel-$p)"; ap="$(skpaths hermes-profiel-$p)"
+  if [ -n "$a" ] && [ "$a" = "$b" ]; then ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)"
+  elif [ -n "$ap" ] && [ "$ap" = "$bp" ] && [ "$a" = "$t1" ]; then ok "B1 hermes-profiel-$p SKILL.md names == profiel-1 names ($ap), texts == profiel-test ($a; profiel-1 still on another image)"
+  else bad "B1 hermes-profiel-$p SKILL.md set $a (names $ap) != profiel-1 $b (names $bp) / profiel-test $t1"; fi
+done
+for p in test test-kind; do
+  n="$(kubectl -n $NS exec "deploy/hermes-profiel-$p" -c app -- sh -c 'grep -c "^    - \"microsoft-office\"" /opt/data/config.yaml' 2>/dev/null)"
+  d="$(kubectl -n $NS exec "deploy/hermes-profiel-$p" -c app -- sh -c 'test -d /opt/data/skills/productivity/microsoft-office && echo present || echo absent' 2>/dev/null)"
+  { [ "$d" = absent ] || [ "$n" = 1 ]; } && ok "B1 hermes-profiel-$p microsoft-office skill ($d) is absent or disabled in config.yaml" || bad "B1 hermes-profiel-$p microsoft-office skill present ($d) and not disabled (count=$n)"
+done
+# The skill set above skips ./cache/uv, so its origin is asserted here (tsk-2026-12-21-962): a test pod has no uv package
+# that profiel-1 does not have. Seen once: a root kubectl exec running a Hermes web tool seeded 159 packages
+# (inc-2026-12-17-004). Read-only; the trailing "ok" makes a failed exec a FAIL, never an empty (= green) set.
+uvset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && { [ ! -d cache/uv ] || find cache/uv -name "*.dist-info" | sed "s|.*/||"; } && echo ok' 2>/dev/null | LC_ALL=C sort -u; }
+base="$(uvset hermes-profiel-1)"
+for p in test test-kind; do
+  got="$(uvset hermes-profiel-$p)"
+  if printf '%s\n' "$base" | grep -qx ok && printf '%s\n' "$got" | grep -qx ok; then
+    n="$(LC_ALL=C comm -23 <(printf '%s\n' "$got") <(printf '%s\n' "$base") | grep -c .)"
+    [ "$n" = 0 ] && ok "B1 hermes-profiel-$p uv cache: no package that profiel-1 lacks" || bad "B1 hermes-profiel-$p uv cache: $n packages that profiel-1 lacks"
+  else bad "B1 hermes-profiel-$p uv cache not readable"; fi
 done
 [ "$B1FAIL" = 0 ] && echo "B1-POD PASS" || echo "B1-POD FAIL"
 
@@ -103,10 +135,12 @@ for l in L[i+1:]:
     if not l.startswith("    - "): break
     out.append(l.strip()[2:].strip("\""))
 print(",".join(out))')"
+  # hard deny, independent of expected.env (Argus, PR 247)
+  case ",$got," in *,terminal,*|*,file,*|*,code*|*,code_execution,*) bad "B5 $1 toolsets '$got' carry terminal/file/code"; return;; esac
   [ "$got" = "$2" ] && ok "B5 $1 toolsets == $2 (no terminal/file/code)" || bad "B5 $1 toolsets '$got' != $2"
 }
-want_ts hermes-profiel-test "memory,session_search,kennis,web"
-want_ts hermes-profiel-test-kind "memory,gezin"
+want_ts hermes-profiel-test "${TOOLSETS_TEST:-missing}"
+want_ts hermes-profiel-test-kind "${TOOLSETS_TEST_KIND:-missing}"
 
 # 5. kennis (Argus C4/B8): own collection 200, everything else 403; no /prive part; family counts unchanged
 KQ='import json,os,sys,urllib.request,urllib.error
@@ -155,16 +189,17 @@ else
 fi
 
 # 6. B11: family plugins unchanged (readback)
-for spec in "hermes-profiel-2 lesstof/__init__.py 372a47adaf8cd27bdaa80c2428d0dfea9cc673759d812e702dc7fa974d7ec2ad" \
-            "hermes-profiel-3 lesstof/__init__.py e34e2c8d673f8b18c2550827a6f307b7b3472f729a56c4e6870a13aa468d82e5" \
-            "hermes-profiel-2 model-providers/family-cloud/__init__.py fce64f6c5bfcb8e98fff0398de086b9d4061ce7bf7839fd8689e4d435e65648d" \
-            "hermes-profiel-3 model-providers/family-cloud/__init__.py 4929225ebefd74f6fee0b5e2aeb4c8eb68488420a940e094b85235726024bf68"; do
+# B11 (tsk-2026-12-20-991): the pod bytes must equal the bundles in git (expected.env), not a frozen older hash
+for spec in "hermes-profiel-2 lesstof/__init__.py ${LESSTOF_2:-missing}" \
+            "hermes-profiel-3 lesstof/__init__.py ${LESSTOF_3:-missing}" \
+            "hermes-profiel-2 model-providers/family-cloud/__init__.py ${CLOUD_2:-missing}" \
+            "hermes-profiel-3 model-providers/family-cloud/__init__.py ${CLOUD_3:-missing}"; do
   read -r dpl f want <<<"$spec"
   got="$(podsha "$dpl" "/opt/data/plugins/$f")"
-  [ "$got" = "$want" ] && ok "B11 $dpl $f ${want:0:8} unchanged" || bad "B11 $dpl $f ${got:0:8} != ${want:0:8}"
+  [ "$got" = "$want" ] && ok "B11 $dpl $f ${want:0:8} == git bundle" || bad "B11 $dpl $f ${got:0:8} != ${want:0:8}"
 done
 got="$(podsha hermes-profiel-test-kind /opt/data/plugins/lesstof/__init__.py)"
-[ "$got" = e34e2c8d673f8b18c2550827a6f307b7b3472f729a56c4e6870a13aa468d82e5 ] && ok "test-kind lesstof e34e2c8d (Mack exact names)" || bad "test-kind lesstof ${got:0:8}"
+[ "$got" = "${LESSTOF_TEST_KIND:-missing}" ] && ok "test-kind lesstof ${got:0:8} == git bundle" || bad "test-kind lesstof ${got:0:8}"
 
 # 7. squid port 3135 denies internal targets (Argus C10)
 SQ='import sys,urllib.request,urllib.error
@@ -179,7 +214,25 @@ kubectl -n $NS exec deploy/web-extract -- python3 -I -B -c "$SQ" http://172.16.2
 # 8. Open WebUI records + C2 + C3 static (empty test system prompts), lldap shape (C1, C8 email)
 EMPTY="$D/.empty-system-$STAMP"; : > "$EMPTY"
 "$HERE/chg-2026-11-28-112-owui-run.sh" "$EMPTY" "$EMPTY" "$D/check-owui-$STAMP.txt" verify >/dev/null 2>&1 \
-  && ok "OWUI verify (C1-C3 static, C2 task model), see check-owui-$STAMP.txt" || bad "OWUI verify, see check-owui-$STAMP.txt"
+  && ok "OWUI verify (C1-C3 static, C2 task model), see check-owui-$STAMP.txt" || {
+  # tsk-2026-12-20-991: bin/owui-startscherm (21-12) now writes a start-screen block into params.system of the test models, so
+  # "system prompt == empty" is no longer the right assertion. Accept ONLY that one failing item, and replace it by the
+  # B1 term check (names, persona) on the live system prompt of each test model (the reason the prompt was neutralised).
+  OW="$D/check-owui-$STAMP.txt"; V="$(grep '^VERIFY' "$OW" 2>/dev/null)"
+  only="$(echo "$V" | tr -d "[]'" | sed 's/^VERIFY //' | tr ',' '\n' | sed 's/^ *//' | grep -v 'system prompt == neutralised' | grep -c .)"
+  if [ -n "$V" ] && [ "$only" = 0 ]; then
+    for m in test test-kind; do
+      sp="$(kubectl -n $NS exec deploy/open-webui -c app -- python3 -I -B -c 'import sqlite3,json,sys
+c=sqlite3.connect("file:/app/backend/data/webui.db?mode=ro",uri=True)
+r=c.execute("select params from model where id=?",("hermes-agent-profiel-"+sys.argv[1],)).fetchone()
+sys.stdout.write((json.loads(r[0] or "{}").get("system") or "") if r else "")' "$m" 2>/dev/null)"
+      out="$(printf '%s' "$sp" | /usr/bin/python3 -I -B "$B1/b1_check_stdin.py" "$B1/prompt-controle" "$TERMEN" "$B1/persona-toegestaan.txt")"; rc=$?
+      out="$(printf '%s\n' "$out" | grep -v '^regelnummers')"
+      [ -n "$sp" ] && [ "$rc" = 0 ] && ok "OWUI system prompt hermes-agent-profiel-$m: B1 term check clean ($out)" || bad "OWUI system prompt hermes-agent-profiel-$m: B1 term check rc=$rc len=${#sp}"
+    done
+    ok "OWUI verify (C1-C3 static, C2 task model) apart from the empty-prompt item, see check-owui-$STAMP.txt"
+  else bad "OWUI verify, see check-owui-$STAMP.txt"; fi
+}
 mv "$EMPTY" "${TMPDIR:-/tmp}/" 2>/dev/null || true
 "$HERE/chg-2026-11-28-112-lldap-run.sh" "$D/check-lldap-$STAMP.txt" verify >/dev/null 2>&1 \
   && ok "lldap verify, see check-lldap-$STAMP.txt" || bad "lldap verify, see check-lldap-$STAMP.txt"

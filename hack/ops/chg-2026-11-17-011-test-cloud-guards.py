@@ -134,8 +134,8 @@ def lock_tests():
        and api.cnps[m.LOCK]['metadata']['annotations']['family-cloud/reason'] == 'transitions_unreadable')
     ok('lock: the unreadable run latched (state.locked) and kept the offgate', st.get('locked', {}).get('triggers', [{}])[0].get('t') == 'transitions_unreadable' and m.OFFGATE in api.cnps)
     lock_spec = api.cnps[m.LOCK]['spec']
-    ok('lock: the lock CNP is deny-only for p2/p3 + probe, private ranges excepted (Studio reachable)',
-       lock_spec['endpointSelector']['matchExpressions'][0]['values'] == ['hermes-profiel-2', 'hermes-profiel-3', 'family-cloud-probe']
+    ok('lock: the lock CNP is deny-only for p1/p2/p3 + probe, private ranges excepted (Studio reachable)',
+       lock_spec['endpointSelector']['matchExpressions'][0]['values'] == ['hermes-profiel-1', 'hermes-profiel-2', 'hermes-profiel-3', 'family-cloud-probe']
        and lock_spec['egressDeny'][0]['toCIDRSet'][0]['except'] == m.PRIVATE and 'egress' not in lock_spec)
     os.chmod(trans, 0o600)
     rc, o = lock_run(m)

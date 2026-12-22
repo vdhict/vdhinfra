@@ -23,7 +23,7 @@
 #          removed unless empty (mc rb without --force), so no backup data can
 #          be deleted by a rollback.
 #
-# CONSTRAINTS (runs in quay.io/minio/mc, which has bash + coreutils but NO
+# CONSTRAINTS (runs in docker.io/pgsty/mc, which has bash + coreutils but NO
 # grep/sed/awk/jq): bash builtins + coreutils + mc only. Must also run on
 # macOS bash 3.2 for the local rehearsal, so no bash-4 features.
 #

@@ -8,6 +8,9 @@
 # never by ../kustomization.yaml. ./bundle.sops.yaml = SOUL from Mack's bin/test-prompts (sha256 88fae54b, B1 exit 0),
 # profiel-1 config.yaml + generic plugins, kennis -> vakkennis-test only, webeerlijk names = made-up test names
 # (ev chg-2026-11-28-114/01). Rebuild: hack/family-ai/build-bundle.sh test <delivery>.
+# tsk-2026-12-22-914: ./bundle.sops.yaml is the full render of the source, no per-file patches: family-ai-cluster 2689ca4,
+#   bin/render-bundle --testprofielen --modus live --webzoek profiel-test --extern-plugins hack/family-ai/plugins, then
+#   hack/family-ai/build-bundle.sh test <render>. gz sha fef75652. Rollback: git revert -> ab6d530f.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test"
@@ -18,6 +21,7 @@ labels:
     includeTemplates: true
 components:
   - ../components/start-robust   # tsk-2026-12-20-993
+  - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
   - ./externalsecret.yaml
@@ -69,3 +73,16 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 2Gi
+  # tsk-2026-11-13-108 canary: Hermes v0.23.6 on this TEST profile only (family profiles stay on the base pin v0.22.5).
+  # Revert: git revert of the commit that adds this patch (and the bundle change).
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/initContainers/1/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b

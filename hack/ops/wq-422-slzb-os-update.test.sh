@@ -288,6 +288,148 @@ check "R accepted but uptime never resets -> 5"                      '[ "$(rs no
 check "R uptime < 15 min but not lower than before -> 5 (no proof of reboot)" '[ "$(rs higher)" = 5 ]'
 check "R never answers again -> 1 (state unknown)"                   '[ "$(rs gone)" = 1 ]'
 
+# ---------------------------------------------------------------- C5 per-device baseline and canary (chg-2026-12-22-015 RED)
+( PASS=0; FAIL=0; load
+  D="0x0000000000000001 0x0000000000000002 0x0000000000000003 0x0000000000000004 0x0000000000000005 0x0000000000000006 0x0000000000000007 0x0000000000000008 0x0000000000000009 0x000000000000000a 0x000000000000000b 0x000000000000000c"
+  OFF1=0x54ef441000d52d4b; OFF2=0xa4c13874a5e6db97
+  raw() { printf '@ok\n'; printf '%s\n' "$@" | sort; }
+  CANARY_MIN=45
+  check "C5 window is 45 min"                           '[ "$CANARY_MIN" = 45 ]'
+  # fake ha-cli: three devices fully unavailable, one of the working ones has one unavailable entity only
+  fake="$WORK/ha-cli.sh"
+  cat > "$fake" <<'EOS'
+#!/usr/bin/env bash
+echo "binary_sensor.0x54ef441000d52d4b_contact  unavailable  (Deursensor)"
+echo "sensor.0x54ef441000d52d4b_battery  unavailable  (Deursensor Batterij)"
+echo "sensor.0xa4c13874a5e6db97_soil  unavailable  (Boddemsensor boom)"
+echo "sensor.0x0000000000000001_battery = 87  (Woonkamer Batterij)"
+echo "sensor.0x0000000000000001_voltage  unavailable  (Woonkamer Spanning)"
+echo "select.0xa4c138312930cf77_power_on_behavior  unavailable  (Stekker Power-on behavior)"
+EOS
+  chmod +x "$fake"; HA_CLI="$fake"
+  check "C5 ha_scan reads"                              'ha_scan'
+  check "C5 two fully unavailable devices found"        '[ "$(printf "%s\n" "$HA_UNAVAIL" | grep -c .)" = 2 ]'
+  check "C5 partly unavailable device is not excluded"  '! printf "%s\n" "$HA_UNAVAIL" | grep -q 0000000000000001'
+  check "C5 config-only entity does not mark a device unavailable" '! printf "%s\n" "$HA_UNAVAIL" | grep -q cf77'
+  check "C5 name logged with the id"                    '[ "$(dev_name $OFF1)" = "$OFF1 (Deursensor)" ]'
+  HA_CLI=/nonexistent; check "C5 ha_scan unreadable returns 1" '! ha_scan'
+  HA_UNAVAIL="$OFF1
+$OFF2"; HA_NAMES=""
+  B_RAW=$(raw $D $OFF1); baseline_set
+  check "C5 unavailable device left out of the base"    '[ "$B_DEV" = 12 ] && [ "$EXCL" = "$OFF1" ]'
+  B_RAW=$(raw $D); baseline_set
+  check "C5 base of 12 talkers"                         '[ "$B_DEV" = 12 ] && [ -z "$EXCL" ]'
+  B_RAW=""; baseline_set; check "C5 unreadable Loki leaves B_DEV empty" '[ -z "$B_DEV" ]'
+  B_RAW=$(raw $D); baseline_set
+  cs() { C_RAW=$(raw "$@"); canary_set; }
+  set -- $D; cs "$@"
+  check "C5 all base devices back: none missing"        '[ "$C_DEV" = 12 ] && [ -z "$MISSING" ]'
+  cs $(printf '%s ' $D | cut -d" " -f3-)
+  check "C5 two silent devices are named"               '[ "$C_DEV" = 10 ] && [ "$(printf "%s\n" "$MISSING" | grep -c .)" = 2 ]'
+  check "C5 allowed missing: 12 -> 2, 7 -> 1, 3 -> 1"   '[ "$(allowed_missing 12)" = 2 ] && [ "$(allowed_missing 7)" = 1 ] && [ "$(allowed_missing 3)" = 1 ]'
+  B_LINES=558; C_LINES=540; C_INV=0; C_ZB=20260311
+  check "C5 the 22-12 case (10 of 12) is GREEN"         '[ "$(canary_verdict)" = GREEN ]'
+  cs $(printf '%s ' $D | cut -d" " -f4-)
+  check "C5 three silent of 12 is RED"                  '[ "$(canary_verdict)" = RED ]'
+  C_RAW=""; canary_set; check "C5 unreadable canary list is UNREADABLE" '[ "$(canary_verdict)" = UNREADABLE ]'
+  echo "$PASS $FAIL" > "$WORK/c5" )
+read -r p f < "$WORK/c5"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# ---------------------------------------------------------------- upload route (2026-12-22): local .bin to POST /esp32update
+# The SLZB-OS v3.2.8 web UI (Settings, OTA, "Core OTA Update") submits #esp32otaForm: multipart/form-data, one file
+# field named "update", POST /esp32update (read from the device's own /js/functions.js, 2026-12-22).
+rm -f "$WORK/fake-port"; : > "$WORK/fake-req"; echo 200 > "$WORK/fake-code"; printf 'ok' > "$WORK/fake-reply"
+install -d "$WORK/fw"
+printf 'firmware-bytes-new' > "$WORK/fw/slzb-os-v3.4.7-ota.bin"; printf 'firmware-bytes-old' > "$WORK/fw/slzb-os-v3.2.8-ota.bin"
+UP_SHA=$(shasum -a 256 "$WORK/fw/slzb-os-v3.4.7-ota.bin" | cut -d' ' -f1); UP_SZ=$(wc -c < "$WORK/fw/slzb-os-v3.4.7-ota.bin" | tr -d ' ')
+OLD_SHA=$(shasum -a 256 "$WORK/fw/slzb-os-v3.2.8-ota.bin" | cut -d' ' -f1); OLD_SZ=$(wc -c < "$WORK/fw/slzb-os-v3.2.8-ota.bin" | tr -d ' ')
+if fake_slzb; then
+  FAKE="http://127.0.0.1:$(cat "$WORK/fake-port")"
+  req() { jq -r "$1" < "$WORK/fake-req" | tail -1; }
+  reqall() { jq -r "$1" < "$WORK/fake-req"; }
+  nreq() { wc -l < "$WORK/fake-req" | tr -d ' '; }
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U 200 reply -> ota_upload returns 0"                     '[ "$RC" = 0 ]'
+  check "U one request sent"                                       '[ "$(nreq)" = 1 ]'
+  check "U method is POST"                                         '[ "$(req .method)" = POST ]'
+  check "U path is /esp32update without a query string"            '[ "$(req .path)" = /esp32update ]'
+  check "U content type is multipart/form-data"                    '[[ "$(req .ctype)" == multipart/form-data\;* ]]'
+  check "U form field is named update, file name kept"             'reqall .body | grep -q "name=\"update\"; filename=\"slzb-os-v3.4.7-ota.bin\""'
+  check "U body carries the file bytes"                            'reqall .body | grep -q "firmware-bytes-new"'
+  check "U body has no action=8 / fwUrl (that is the URL route)"   '! reqall .body | grep -Eq "action=8|fwUrl"'
+  # hash check right before the upload: a wrong hash or size stops with exit 3 and sends NOTHING
+  : > "$WORK/fake-req"
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "0000$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U wrong sha256 -> exit 3, nothing sent"                   '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$((UP_SZ + 1))" ); RC=$?
+  check "U wrong size -> exit 3, nothing sent"                     '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/missing.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U missing file -> exit 3, nothing sent"                   '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--dry-run; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U dry-run never uploads (exit 3, nothing sent)"           '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U no mode never uploads"                                  '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  echo 500 > "$WORK/fake-code"
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U HTTP 500 -> ota_upload returns non-zero"                '[ "$RC" != 0 ]'
+  # update_step in upload mode: the pinned new file goes to /esp32update, 500 -> exit 3 like the URL route
+  uu() {  # uu <http code>: prints "<exit> <requests> <path> <z2m restarts> <watchdog restores>"
+    echo "$1" > "$WORK/fake-code"; : > "$WORK/fake-req"; : > "$WORK/esp"; : > "$WORK/z2m"; : > "$WORK/kc"
+    install -d "$WORK/fw"; printf 'firmware-bytes-new' > "$WORK/fw/slzb-os-v3.4.7-ota.bin"   # cleanup (EXIT trap) deletes FWDIR, as in a real run
+    ( load; SLZB="$FAKE"; MODE=--go; OTA_MODE=upload; FWDIR="$WORK/fw"; SHA_NEW="$UP_SHA"; SIZE_NEW="$UP_SZ"; sleep() { :; }
+      slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.7'; }
+      slzb_uptime_min() { :; }
+      z2m_restart() { echo x >> "$WORK/z2m"; return 0; }
+      kubectl() { echo "$*" >> "$WORK/kc"; }
+      OLD_WD=aan; WD_SET=1; trap cleanup EXIT
+      update_step ) >/dev/null 2>&1
+    echo "$? $(nreq) $(req .path) $(wc -l < "$WORK/z2m" | tr -d ' ') $(grep -c 'runbook.z2m_watchdog\":\"aan' "$WORK/kc")"
+  }
+  check "U update_step upload 500 -> exit 3, 1 POST to /esp32update, no Z2M restart, watchdog restored" '[ "$(uu 500)" = "3 1 /esp32update 0 1" ]'
+  check "U update_step upload 200 -> continues (exit 0), 1 POST to /esp32update" '[ "$(uu 200)" = "0 1 /esp32update 0 1" ]'
+  # URL route stays as it was: no /esp32update, a POST /api2
+  : > "$WORK/fake-req"; echo 200 > "$WORK/fake-code"
+  ( load; SLZB="$FAKE"; MODE=--go; OTA_MODE=url; sleep() { :; }; slzb_param() { printf 'v3.4.7'; }; slzb_uptime_min() { :; }; update_step ) >/dev/null 2>&1
+  check "U URL route unchanged: POST /api2"                        '[ "$(req .path)" = /api2 ] && [ "$(req .method)" = POST ]'
+  kill "$FAKE_PID" 2>/dev/null; wait "$FAKE_PID" 2>/dev/null
+else
+  bad "U fake SLZB did not start"
+fi
+# rollback in upload mode flashes the pinned OLD file by upload, in url mode by URL
+rbm() {  # rbm <mode>: prints what flash() received
+  ( load; OTA_MODE="$1"; FWDIR="$WORK/fw"; slzb_param() { printf 'v3.4.7'; }; z2m_restart() { return 0; }
+    flash() { echo "$1" > "$WORK/flash-arg"; return 0; }; rollback t >/dev/null 2>&1 )
+  cat "$WORK/flash-arg"
+}
+check "U rollback url mode -> flash(URL_OLD)"                      '[ "$(rbm url)" = "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin" ]'
+# flash() picks the route: upload mode never calls ota_post
+fr() {  # fr <mode>: prints "<ota_post calls> <ota_upload calls> <upload file basename>"
+  : > "$WORK/fr"
+  ( load; OTA_MODE="$1"; FWDIR="$WORK/fw"; sleep() { :; }; slzb_uptime_min() { :; }; slzb_param() { printf 'v3.4.7'; }
+    ota_post() { echo post >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    ota_upload() { echo "up $(basename "$1")" >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    flash "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin" v3.4.7 ) >/dev/null 2>&1
+  echo "$(grep -c '^post' "$WORK/fr") $(grep -c '^up' "$WORK/fr") $(grep '^up' "$WORK/fr" | cut -d' ' -f2)"
+}
+check "U flash url mode -> ota_post only"                          '[ "$(fr url)" = "1 0 " ]'
+check "U flash upload mode -> ota_upload of the NEW file only"     '[ "$(fr upload)" = "0 1 slzb-os-v3.4.7-ota.bin" ]'
+frb() {  # flash of the OLD url in upload mode picks the OLD file
+  : > "$WORK/fr"
+  ( load; OTA_MODE=upload; FWDIR="$WORK/fw"; sleep() { :; }; slzb_uptime_min() { :; }; slzb_param() { printf 'v3.2.8'; }
+    ota_upload() { echo "up $(basename "$1")" >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    flash "$URL_OLD" v3.2.8 ) >/dev/null 2>&1
+  cat "$WORK/fr"
+}
+check "U flash upload mode with the OLD url -> old file"           '[ "$(frb)" = "up slzb-os-v3.2.8-ota.bin" ]'
+# argument parsing
+pm() { ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc $OTA_MODE" ); }
+check "U --ota-mode default is url"                                '[ "$(pm --dry-run)" = "0 url" ]'
+check "U --ota-mode upload"                                        '[ "$(pm --dry-run --ota-mode upload)" = "0 upload" ]'
+check "U --ota-mode url"                                           '[ "$(pm --dry-run --ota-mode url)" = "0 url" ]'
+check "U --ota-mode bogus -> 2"                                    '[ "$(pm --dry-run --ota-mode ftp | cut -d" " -f1)" = 2 ]'
+check "U --ota-mode without a value -> 2"                          '[ "$(pm --dry-run --ota-mode | cut -d" " -f1)" = 2 ]'
+check "U --ota-mode upload with --go and --phase restart parses"   '[ "$(pm --go chg-2026-12-22-020 --phase restart --ota-mode upload | cut -d" " -f1)" = 0 ]'
+
 # ---------------------------------------------------------------- argument parsing (wq-423)
 pa() {  # pa <args...>: prints "<rc> <MODE> <CHG> <WINDOW> <OWNER_HOME>"
   ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc ${MODE:--} ${CHG:--} $WINDOW $OWNER_HOME" )
@@ -309,6 +451,87 @@ check "A --phase restart"                                      '[ "$(pa --dry-ru
 check "A --phase bogus -> 2"                                   '[ "$(pa --dry-run --phase reboot | cut -d" " -f1)" = 2 ]'
 check "A --phase without a value -> 2"                         '[ "$(pa --dry-run --phase | cut -d" " -f1)" = 2 ]'
 check "A script exits 2 on bad args before any work"           '"$HERE/wq-422-slzb-os-update.sh" --go >/dev/null 2>&1; [ $? = 2 ]'
+
+# ---------------------------------------------------------------- canary active probe, lock, locale, OTA log (2026-12-22)
+# The 22-12 RED: 13 of 19 base devices heard passively, 5 mains devices only publish when asked. The canary asks the
+# silent ones (z2m_get, stubbed here: the real one publishes <id>/get through the Z2M pod) and counts the answers.
+( PASS=0; FAIL=0; load; sleep() { :; }
+  B_LINES=900; B_DEV=19; C_INV=0
+  ALL=""; for i in $(seq 1 19); do ALL="$ALL$(printf '0x%016x' "$i")"$'\n'; done
+  BASE_SET=$(printf '%s' "$ALL" | sed '/^$/d')
+  PASSIVE=$(printf '%s' "$ALL" | head -13)                       # heard on their own
+  SILENT5=$(printf '%s' "$ALL" | sed -n 14,18p)                  # mains devices, answer a get
+  DEAD1=$(printf '%s' "$ALL" | sed -n 19p)                       # really dead: never answers
+  CANARY_MIN=0; PROBE_WAIT_S=0; GOT=""; ASKED=""
+  cs() { C_RAW=$(printf '@ok\n%s\n%s\n' "$PASSIVE" "$GOT" | sed '/^$/d'); canary_set; }
+  dev_list() { printf '@ok\n%s\n%s\n' "$PASSIVE" "$GOT" | sed '/^$/d'; }
+  dev_lines() { echo 885; }; invalid() { echo 0; }; slzb_param() { echo 20260311; }; loki_up() { return 0; }
+  z2m_get() { ASKED="$ASKED $1"; case " $(echo $SILENT5) " in *" $1 "*) GOT="$GOT$1"$'\n' ;; esac; return 0; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P 13 of 19 passive, 5 silent answer a get, 1 dead -> 18/19 GREEN"  '[ "$VERDICT" = GREEN ] && [ "$C_DEV" = 18 ]'
+  check "P only the silent base devices were asked (6, not the 13 heard)"    '[ "$(echo $ASKED | wc -w | tr -d " ")" = 6 ]'
+  # a real dead device must stay RED: 3 dead (more than allowed missing 3 -> need 4 dead)
+  GOT=""; z2m_get() { ASKED="$ASKED $1"; return 0; }                           # nobody answers
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P nobody answers the get (6 silent, 3 allowed) -> RED"             '[ "$VERDICT" = RED ] && [ "$C_DEV" = 13 ]'
+  GOT=""; z2m_get() { case " $(echo $SILENT5 | cut -d" " -f1-2) " in *" $1 "*) GOT="$GOT$1"$'\n' ;; esac; return 0; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P 2 of 6 silent answer, 4 stay dead -> RED"                         '[ "$VERDICT" = RED ] && [ "$C_DEV" = 15 ]'
+  echo "$PASS $FAIL" > "$WORK/p1" )
+read -r p f < "$WORK/p1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+( PASS=0; FAIL=0; load; sleep() { :; }
+  B_LINES=900; B_DEV=19; BASE_SET=$(printf '0x%016x\n' $(seq 1 19))
+  CANARY_MIN=0; PROBE_WAIT_S=0; ASKED=0
+  dev_list() { printf '@ok\n%s\n' "$BASE_SET"; }; dev_lines() { echo 900; }; invalid() { echo 0; }
+  slzb_param() { echo 20260311; }; loki_up() { return 0; }; z2m_get() { ASKED=1; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P all heard passively -> GREEN and no get is sent"                  '[ "$VERDICT" = GREEN ] && [ "$ASKED" = 0 ]'
+  dev_list() { :; }; VERDICT=""; canary >/dev/null 2>&1
+  check "P Loki unreadable -> UNREADABLE, still no get"                      '[ "$VERDICT" = UNREADABLE ] && [ "$ASKED" = 0 ]'
+  echo "$PASS $FAIL" > "$WORK/p2" )
+read -r p f < "$WORK/p2"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# z2m_get: one kubectl exec into the Z2M pod, topic <id>/get with the state payload; failure is not fatal
+( PASS=0; FAIL=0; load; KL="$WORK/kubectl.args"; : > "$KL"
+  kubectl() { printf '%s\n' "$*" >> "$KL"; return 0; }
+  z2m_get 0x00000000000000aa
+  check "G z2m_get goes through kubectl exec in home-automation"             'grep -q "exec" "$KL" && grep -q "home-automation" "$KL"'
+  check "G z2m_get names the device topic and its get"                       'grep -q "0x00000000000000aa" "$KL"'
+  check "G z2m_get rejects a non 0x id (no injection)"                       '! z2m_get "0x1; rm -rf /" ; [ "$(grep -c "^-n home-automation exec" "$KL")" = 1 ]'
+  kubectl() { return 1; }
+  check "G a failed publish is not fatal"                                    'z2m_get 0x00000000000000bb'
+  echo "$PASS $FAIL" > "$WORK/g1" )
+read -r p f < "$WORK/g1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# lock gate: the slot ops/locks/ha.integ.zigbee2mqtt must name this change
+( PASS=0; FAIL=0; load; L="$WORK/lock.x"
+  LOCK_FILE="$L"
+  check "L no lock file -> refused"                                          '! lock_ok chg-2026-12-22-021'
+  echo "ha-engineer ts=2026-12-22T10:35:58Z reason=chg-2026-12-22-020" > "$L"
+  check "L lock held by another change -> refused"                           '! lock_ok chg-2026-12-22-021'
+  check "L lock held by this change -> ok"                                   'lock_ok chg-2026-12-22-020'
+  check "L chg id is matched whole, not as prefix"                           '! lock_ok chg-2026-12-22-02'
+  echo "$PASS $FAIL" > "$WORK/l1" )
+read -r p f < "$WORK/l1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# locale: the base must be readable without a UTF-8 locale (comm and sort need one collation)
+( PASS=0; FAIL=0
+  check "X script sets LC_ALL=C itself (comm and sort stay consistent)"      '[ "$(env -u LC_ALL -u LANG LANG=C bash -c "WQ422_LIB=1; source $HERE/wq-422-slzb-os-update.sh; echo \$LC_ALL")" = C ]'
+  echo "$PASS $FAIL" > "$WORK/x1" )
+read -r p f < "$WORK/x1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# "[CORE OTA] starting" is the device announcing the OTA task, not a download: no "download started"
+( PASS=0; FAIL=0; load; DL_START_S=10; DL_POLL_S=5; sleep() { :; }
+  slzb_param() { printf 'v3.2.8'; }; slzb_uptime_min() { echo 5000; }
+  SLZB_LOG_FILE="$WORK/core.log"; printf '12:00:00 [CORE OTA] starting core OTA\n12:00:01 no event clients!\n' > "$SLZB_LOG_FILE"
+  download_started 5000 0; rc=$?
+  check "O '[CORE OTA] starting' alone is not a download sign"              '[ "$rc" = 1 ]'
+  printf '12:00:05 [CORE OTA] downloading 1024 bytes\n' >> "$SLZB_LOG_FILE"
+  download_started 5000 0; rc=$?
+  check "O a real downloading line still counts"                            '[ "$rc" = 0 ]'
+  echo "$PASS $FAIL" > "$WORK/o1" )
+read -r p f < "$WORK/o1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

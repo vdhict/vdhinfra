@@ -1,0 +1,78 @@
+---
+# The nightly, guarded refresh of the channel list (tsk-2026-10-25-008):
+# ./refresh.py. Dispatcharr's own refresh timer stays off (job.yaml).
+# 04:15: after the database moves (until 03:00) and the Wi-Fi step (03:10).
+# No retries: a second run would refresh again. A failed run (third skipped
+# night in a row, or a loss) reaches the team through the KubeJobFailed rule,
+# silent (AGR-074).
+# Start over after a real shrink of the provider list: delete the Dispatcharr
+# setting pka_refresh_state.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/batch/v1/cronjob.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dispatcharr-refresh
+spec:
+  schedule: "15 4 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 14400
+      template:
+        metadata:
+          labels:
+            # the label network-policies/app/dispatcharr.yaml already admits
+            app.kubernetes.io/name: dispatcharr-bootstrap
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: refresh
+              image: docker.io/library/python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962
+              command: ["python3", "-B", "/scripts/refresh.py"]
+              env:
+                # filled from job.yaml by the kustomization: one home for the group choice
+                - name: CHANNEL_GROUPS
+                  value: ""
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                # films and series: Dutch and English categories only; "" switches VOD work off.
+                # No "$" in it: Flux post-build substitution reads this file.
+                - name: VOD_CATEGORIES
+                  value: '^(NL|EN|UK|US) ?[|]'
+                - name: DISPATCHARR_URL
+                  value: http://dispatcharr.dispatcharr.svc.cluster.local:9191
+                - name: DISPATCHARR_ADMIN_USER
+                  valueFrom:
+                    secretKeyRef: {name: dispatcharr-admin, key: DISPATCHARR_ADMIN_USER}
+                - name: DISPATCHARR_ADMIN_PASS
+                  valueFrom:
+                    secretKeyRef: {name: dispatcharr-admin, key: DISPATCHARR_ADMIN_PASS}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: scripts
+              configMap:
+                name: dispatcharr-refresh
+                defaultMode: 0444
+            - name: tmp
+              emptyDir: {sizeLimit: 16Mi}

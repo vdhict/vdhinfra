@@ -1,0 +1,123 @@
+---
+# promtool unit tests for PrometheusRule cilium-l2-rules (tsk-2026-12-21-135).
+# Not deployed; kept outside kubernetes/ so `just validate` does not read it.
+# Run: hack/ci/promtool-tests.sh
+# Lease names: Cilium 1.19 `cilium-l2announce-<ns>-<svc>`, from 1.20.5 `cilium-l2announce-<ns>.<svc>`.
+# Mutation control: drop the `unless on (lease_dotted)` part and `new`/`roll` must FAIL; drop `> timestamp(...) - 120` and `stale` must FAIL.
+rule_files:
+  - rules.yaml
+evaluation_interval: 30s
+
+tests:
+  # Gateways (critical) and other services (warning), the same cases for both:
+  # old    only the 1.19 name, renewed                         -> SILENT
+  # new    only the 1.20 name, renewed                         -> SILENT
+  # roll   the 1.19 name until 20m, the 1.20 name from 20m on  -> SILENT
+  # back   the 1.20 name until 20m, the 1.19 name from 20m on  -> SILENT
+  # none   never a Lease                                       -> FIRES
+  # lost   the 1.20 name, deleted at 20m                       -> FIRES after that
+  # stale  the 1.19 name is left behind, not renewed after 20m -> FIRES after that
+  - interval: 30s
+    input_series:
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.1", namespace="network", service="envoy-network-envoy-old"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.2", namespace="network", service="envoy-network-envoy-new"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.3", namespace="network", service="envoy-network-envoy-roll"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.4", namespace="network", service="envoy-network-envoy-back"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.5", namespace="network", service="envoy-network-envoy-none"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.6", namespace="network", service="envoy-network-envoy-lost"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.0.7", namespace="network", service="envoy-network-envoy-stale"}'
+        values: '1x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network-envoy-network-envoy-old"}'
+        values: '0+30x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network.envoy-network-envoy-new"}'
+        values: '0+30x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network-envoy-network-envoy-roll"}'
+        values: '0+30x40 stale'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network.envoy-network-envoy-roll"}'
+        values: '_x40 1200+30x40'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network.envoy-network-envoy-back"}'
+        values: '0+30x40 stale'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network-envoy-network-envoy-back"}'
+        values: '_x40 1200+30x40'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network.envoy-network-envoy-lost"}'
+        values: '0+30x40 stale'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-network-envoy-network-envoy-stale"}'
+        values: '0+30x40 1200x40'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.1.1", namespace="home-automation", service="old"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.1.2", namespace="home-automation", service="new"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.1.3", namespace="home-automation", service="none"}'
+        values: '1x80'
+      - series: 'kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip="10.0.1.4", namespace="home-automation", service="stale"}'
+        values: '1x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-home-automation-old"}'
+        values: '0+30x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-home-automation.new"}'
+        values: '0+30x80'
+      - series: 'kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease="cilium-l2announce-home-automation-stale"}'
+        values: '0+30x40 1200x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CiliumL2AnnounceLeaseMissingGateway
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CiliumL2AnnounceLeaseMissingGateway
+        exp_alerts:
+          - exp_labels: &gwnone
+              severity: critical
+              component: cilium
+              namespace: network
+              service: envoy-network-envoy-none
+              lease_prefix: cilium-l2announce-network
+              lease: cilium-l2announce-network-envoy-network-envoy-none
+              lease_dotted: cilium-l2announce-network.envoy-network-envoy-none
+      - eval_time: 35m
+        alertname: CiliumL2AnnounceLeaseMissingGateway
+        exp_alerts:
+          - exp_labels: *gwnone
+          - exp_labels:
+              severity: critical
+              component: cilium
+              namespace: network
+              service: envoy-network-envoy-lost
+              lease_prefix: cilium-l2announce-network
+              lease: cilium-l2announce-network-envoy-network-envoy-lost
+              lease_dotted: cilium-l2announce-network.envoy-network-envoy-lost
+          - exp_labels:
+              severity: critical
+              component: cilium
+              namespace: network
+              service: envoy-network-envoy-stale
+              lease_prefix: cilium-l2announce-network
+              lease: cilium-l2announce-network-envoy-network-envoy-stale
+              lease_dotted: cilium-l2announce-network.envoy-network-envoy-stale
+      - eval_time: 15m
+        alertname: CiliumL2AnnounceLeaseMissing
+        exp_alerts:
+          - exp_labels: &svcnone
+              severity: warning
+              component: cilium
+              namespace: home-automation
+              service: none
+              lease_prefix: cilium-l2announce-home-automation
+              lease: cilium-l2announce-home-automation-none
+              lease_dotted: cilium-l2announce-home-automation.none
+      - eval_time: 35m
+        alertname: CiliumL2AnnounceLeaseMissing
+        exp_alerts:
+          - exp_labels: *svcnone
+          - exp_labels:
+              severity: warning
+              component: cilium
+              namespace: home-automation
+              service: stale
+              lease_prefix: cilium-l2announce-home-automation
+              lease: cilium-l2announce-home-automation-stale
+              lease_dotted: cilium-l2announce-home-automation.stale

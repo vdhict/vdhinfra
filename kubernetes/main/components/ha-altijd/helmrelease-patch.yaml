@@ -1,0 +1,43 @@
+---
+# JSON patch: a strategic merge drops the empty POSTGRES_HOST from the values (measured with kustomize 22-12).
+# A post-renderer and not chart values: this is plain Kubernetes, the same for every chart version. The API token
+# of the default account goes away with it; Home Assistant itself does not talk to the Kubernetes API.
+- op: add
+  path: /spec/postRenderers
+  value:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: home-assistant|ha-twin
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: home-assistant
+              spec:
+                template:
+                  spec:
+                    serviceAccountName: home-assistant
+                    containers:
+                      - name: app
+                        volumeMounts:
+                          - {name: ha-altijd-podinfo, mountPath: /etc/podinfo, readOnly: true}
+                          - {name: ha-altijd-cas, mountPath: /etc/ha-altijd, readOnly: true}
+                    volumes:
+                      - name: ha-altijd-podinfo
+                        downwardAPI:
+                          items:
+                            - path: uid
+                              fieldRef: {fieldPath: metadata.uid}
+                      - name: ha-altijd-cas
+                        projected:
+                          defaultMode: 0400
+                          sources:
+                            # 24 h: the kubelet renews at 80%, so an API outage of a few hours does not end it
+                            - serviceAccountToken: {path: token, audience: ha-altijd-cas, expirationSeconds: 86400}
+                            # only ca.crt, never the key; optional: without it the lock fails, Home Assistant starts
+                            - secret:
+                                name: ha-altijd-cas-tls
+                                optional: true
+                                items: [{key: ca.crt, path: ca.crt}]

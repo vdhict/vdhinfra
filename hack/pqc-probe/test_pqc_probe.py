@@ -5,6 +5,8 @@ import datetime
 import io
 import json
 import os
+import plistlib
+import shlex
 import sys
 import tempfile
 import unittest
@@ -51,6 +53,29 @@ class Tailnet(unittest.TestCase):
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, hr=3))[0], P.PASS)
         self.assertTrue(P.judge_tailnet(0, METRICS(hi=1, hr=3))[1].startswith("hybrid"))
 
+    def test_allow_classic_named_timeboxed(self):
+        al = P.parse_allow_classic("vdhnblin01@2027-01-04")
+        d = datetime.date
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2026, 12, 21))
+        self.assertEqual(v, P.PASS)
+        self.assertIn("vdhnblin01", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 5))[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1), al, d(2026, 12, 21))[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), None, d(2026, 12, 21))[0], P.FAIL)
+        # the end date itself is still tolerated
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 4))[0], P.PASS)
+        for bad in ("", "vdhnblin01", "x@2027-13-01", "@2027-01-04", "x@", "x@20270104", "x@2027-W01-1",
+                    "x@2027-1-4", "x@2027-01-04T00:00", "x@2027-01-04\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                P.parse_allow_classic(bad)
+
+    def test_empty_allow_classic_flag_is_an_error(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = P.main(["--force", "--no-push", "--dry-run", "--tailnet-allow-classic", ""])
+        self.assertEqual(rc, 2)
+        self.assertIn("bad --tailnet-allow-classic", out.getvalue())
+
     def test_classic_planted_fault(self):
         v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1))
         self.assertEqual(v, P.FAIL)
@@ -92,6 +117,217 @@ class Tailnet(unittest.TestCase):
             self.assertEqual([d[0] for d in res["deviations"]], ["tailnet-wireguard"])
             self.assertTrue(res["deviations"][0][2])
             self.assertEqual(P.run_probe([], discovery=False)["results"], [])
+
+
+class TailnetDelta(unittest.TestCase):
+    """Verdict on the increase since the previous run (counters are cumulative since tailscaled started)."""
+    def C(self, hi=0, hr=0, ci=0, cr=0):
+        return {"wireguard_handshake_hybrid_initiator_completed": hi, "wireguard_handshake_hybrid_responder_completed": hr,
+                "wireguard_handshake_initiator_completed": ci, "wireguard_handshake_responder_completed": cr}
+
+    def test_old_classic_does_not_stay_red(self):
+        prev = self.C(hi=1, ci=3)
+        v, o = P.judge_tailnet(0, METRICS(hi=4, ci=3), prev=prev)
+        self.assertEqual(v, P.PASS)
+        self.assertIn("hybrid=3 classic=0", o)
+
+    def test_new_classic_is_fail(self):
+        v, o = P.judge_tailnet(0, METRICS(hi=4, ci=4), prev=self.C(hi=1, ci=3))
+        self.assertEqual(v, P.FAIL)
+        self.assertIn("classic=1", o)
+
+    def test_no_new_handshake_is_not_a_pass(self):
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=self.C(hi=1, ci=3))[0], P.ERROR)
+
+    def test_first_run(self):
+        v, o = P.judge_tailnet(0, METRICS(hi=2), prev=None)  # L1: nothing to compare with, so never a pass
+        self.assertEqual(v, P.ERROR)
+        self.assertIn("first run", o)
+        v, o = P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=None)
+        self.assertEqual(v, P.ERROR)
+        self.assertIn("baseline", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(), prev=None)[0], P.ERROR)
+
+    def test_counter_reset_after_restart(self):
+        prev = self.C(hi=10, ci=3)
+        v, o = P.judge_tailnet(0, METRICS(hi=1), prev=prev)
+        self.assertEqual(v, P.RESTART)
+        self.assertIn("restarted", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1, hi=1), prev=prev)[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(), prev=prev)[0], P.RESTART)
+
+    def test_allow_applies_to_the_increase(self):
+        al = ("vdhnblin01", datetime.date(2027, 1, 4))
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=4), al, datetime.date(2026, 12, 23), prev=self.C(hi=1, ci=3))
+        self.assertEqual(v, P.PASS)
+        self.assertIn("tolerated", o)
+
+    def test_baseline_parse(self):
+        self.assertIsNone(P.tailnet_baseline({}))
+        self.assertIsNone(P.tailnet_baseline({"tailnet": {"counters": {"x": 1}}}))
+        c = self.C(hi=1)
+        c["wireguard_handshake_initiator_completed"] = True
+        self.assertIsNone(P.tailnet_baseline({"tailnet": {"counters": c}}))
+        self.assertEqual(P.tailnet_baseline({"tailnet": {"counters": self.C(hi=2)}}), self.C(hi=2))
+
+    def test_state_roundtrip_through_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = os.path.join(d, "s.json")
+            args = ["--force", "--no-push", "--no-discovery", "--tailnet", "--state-file", st,
+                    "--evidence-dir", os.path.join(d, "ev"), "--card-url", "http://127.0.0.1:9/x", "--token-file", os.path.join(d, "t")]
+            runs = [METRICS(hi=1, ci=3), METRICS(hi=3, ci=3), METRICS(hi=3, ci=3), METRICS(hi=1, ci=3)]
+            outs = []
+            for m in runs:
+                with patch.object(P, "tcp_open", return_value=True), patch.object(P, "check_tooling", return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
+                        patch.object(P, "tailscale_bin", return_value="/x/tailscale"), patch.object(P, "checked_cmd", return_value=(0, m)), \
+                        patch.object(P, "tailscaled_start", return_value="2026-12-20T11:01:03Z pid 9373"), \
+                        patch.object(P, "post_card", return_value=(True, "ok")), patch.object(P, "load_endpoints", return_value=[]), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    P.main(args)
+                outs.append(out.getvalue())
+            self.assertIn("baseline", outs[0])
+            self.assertIn("hybrid: hybrid=2 classic=0", outs[1])
+            self.assertIn("no handshake counted since the last run", outs[2])
+            self.assertIn("restarted", outs[3])
+            self.assertEqual(json.load(open(st))["tailnet"]["counters"]["wireguard_handshake_hybrid_initiator_completed"], 1)
+
+
+class TailnetRestart(unittest.TestCase):
+    """Argus M1 on PR 342: a restart that catches up with the stored counters within one interval must not pass."""
+    BEFORE, AFTER = "2026-12-20T11:01:03Z pid 9373", "2026-12-23T03:00:00Z pid 9999"
+    AT = "2026-12-22T14:27:46Z"
+    HI, CR = "wireguard_handshake_hybrid_initiator_completed", "wireguard_handshake_responder_completed"
+
+    def state(self, start=None, hi=1, cr=3):
+        t = {"at": self.AT, "counters": {self.HI: hi, "wireguard_handshake_hybrid_responder_completed": 0,
+                                         "wireguard_handshake_initiator_completed": 0, self.CR: cr}}
+        if start:
+            t["proc_start"] = start
+        return {"failing": {}, "tailnet": t}
+
+    ALLOW = ("--tailnet-allow-classic", "old@2099-01-01")
+
+    def run_main(self, state, metrics, starts, extra=ALLOW):
+        with tempfile.TemporaryDirectory() as d:
+            st = os.path.join(d, "s.json")
+            P.save_state(st, state)
+            args = ["--force", "--no-push", "--no-discovery", "--tailnet", "--state-file", st, "--evidence-dir",
+                    os.path.join(d, "ev"), "--token-file", os.path.join(d, "t")] + list(extra)
+            with patch.object(P, "tcp_open", return_value=True), patch.object(P, "load_endpoints", return_value=[]), \
+                    patch.object(P, "check_tooling", return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
+                    patch.object(P, "tailscale_bin", return_value="/x/tailscale"), \
+                    patch.object(P, "checked_cmd", return_value=(0, metrics)), \
+                    patch.object(P, "tailscaled_start", side_effect=list(starts)), \
+                    patch.object(P, "post_card", return_value=(True, "ok")) as post, \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = P.main(args)
+            row = next(l for l in out.getvalue().splitlines() if l.startswith("tailnet-wireguard"))
+            return rc, row, P.load_state(st)["tailnet"], post
+
+    def test_restart_that_caught_up_is_never_pass(self):
+        rc, row, t, post = self.run_main(self.state(self.BEFORE), METRICS(hi=2, cr=3), [self.AFTER] * 2)
+        self.assertEqual(rc, 1)
+        self.assertIn("RESTART", row)
+        self.assertNotIn("PASS", row)
+        self.assertEqual(t["proc_start"], self.AFTER)
+        self.assertEqual(t["counters"][self.HI], 2)
+        post.assert_called_once()
+
+    def test_same_process_is_judged_on_the_increase(self):
+        rc, row, t, _ = self.run_main(self.state(self.BEFORE), METRICS(hi=2, cr=3), [self.BEFORE] * 2)
+        self.assertEqual(rc, 0)
+        self.assertIn("increase since the last run", row)
+
+    def test_old_baseline_without_start_time_still_judges(self):
+        rc, row, t, _ = self.run_main(self.state(), METRICS(hi=2, cr=3), [self.BEFORE] * 2)
+        self.assertEqual(rc, 0)
+        self.assertIn("hybrid=1 classic=0 (increase since the last run)", row)
+        self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_old_baseline_process_younger_than_baseline_is_restart(self):
+        rc, row, t, _ = self.run_main(self.state(), METRICS(hi=2, cr=3), [self.AFTER] * 2)
+        self.assertEqual(rc, 1)
+        self.assertIn("RESTART", row)
+
+    def test_same_second_is_still_a_restart(self):
+        prev = {"proc_start": self.BEFORE}
+        self.assertTrue(P.restarted_since(prev, "2026-12-20T11:01:03Z pid 9374"))
+        self.assertTrue(P.restarted_since({"at": self.AT}, self.AT + " pid 1"))
+        self.assertFalse(P.restarted_since({"at": self.AT}, self.BEFORE))
+
+    def test_new_classic_after_restart_is_fail(self):
+        rc, row, _, _ = self.run_main(self.state(self.BEFORE), METRICS(hi=2, cr=3), [self.AFTER] * 2, extra=())
+        self.assertIn("FAIL", row)
+        self.assertIn("classic=3", row)
+        v, o = P.judge_tailnet(0, METRICS(hi=2, cr=1), prev=self.state()["tailnet"]["counters"], restarted=True)
+        self.assertEqual(v, P.FAIL)
+        self.assertIn("restarted", o)
+
+    def test_allow_does_not_turn_a_restart_into_pass(self):
+        al = ("vdhnblin01", datetime.date(2027, 1, 4))
+        v, _ = P.judge_tailnet(0, METRICS(hi=2, cr=3), al, datetime.date(2026, 12, 28),
+                               prev=self.state()["tailnet"]["counters"], restarted=True)
+        self.assertEqual(v, P.RESTART)
+
+    def test_unreadable_start_time_keeps_the_baseline(self):
+        for starts in ([None, None], [self.BEFORE, None], [self.BEFORE, self.AFTER]):
+            with self.subTest(starts=starts):
+                rc, row, t, _ = self.run_main(self.state(), METRICS(hi=2, cr=3), starts)
+                self.assertEqual(rc, 1)
+                self.assertIn("ERROR", row)
+                self.assertEqual(t, self.state()["tailnet"])
+
+    def test_first_run_through_main_is_never_pass(self):
+        no_counters = {"failing": {}, "tailnet": {"at": self.AT}}
+        for state in ({"failing": {}}, no_counters):
+            with self.subTest(state=state):
+                rc, row, t, _ = self.run_main(state, METRICS(hi=2), [self.BEFORE] * 2)
+                self.assertEqual(rc, 1)
+                self.assertIn("ERROR", row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_no_readable_start_or_at_counts_as_restart(self):
+        for marks in ({}, {"at": "onzin"}, {"at": ""}, {"at": 5, "proc_start": None}, {"proc_start": ""}):
+            with self.subTest(marks=marks):
+                state = self.state()
+                del state["tailnet"]["at"]
+                state["tailnet"].update(marks)
+                rc, row, t, _ = self.run_main(state, METRICS(hi=2, cr=3), [self.BEFORE] * 2)
+                self.assertEqual(rc, 1)
+                self.assertIn("RESTART", row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_live_baseline_of_22_12_judges_the_increase(self):
+        # ~/.local/state/pqc-probe/state.json as measured 2026-12-22: "at", no "proc_start"; run of Monday 28-12.
+        for metrics, rc_want, want in ((METRICS(hi=2, cr=3), 0, "hybrid=1 classic=0 (increase since the last run)"),
+                                       (METRICS(hi=1, cr=3), 1, "no handshake counted since the last run"),
+                                       (METRICS(hi=2, cr=4), 1, "classic: hybrid=1 classic=1 (increase")):
+            with self.subTest(want=want):
+                rc, row, t, _ = self.run_main(self.state(), metrics, [self.BEFORE] * 2, extra=())
+                self.assertEqual(rc, rc_want)
+                self.assertIn(want, row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_start_time_from_ps(self):
+        head = "    1     0 Sat Dec 19 09:00:00 2026     /sbin/launchd\n"
+        one = " 9373     1 Sun Dec 20 11:01:03 2026     /opt/homebrew/opt/tailscale/bin/tailscaled\n"
+        child = " 9400  9373 Wed Dec 23 10:00:00 2026     /opt/homebrew/opt/tailscale/bin/tailscaled\n"
+        other = "  555     1 Wed Dec 23 10:00:00 2026     /usr/local/bin/tailscaled\n"
+        for rc, text, want in ((0, head + one + child, self.BEFORE), (0, head, None), (0, head + one + other, None),
+                               (1, one, None), (0, " 9373 1 garbage /x/tailscaled\n", None)):
+            with self.subTest(text=text), patch.object(P, "checked_cmd", return_value=(rc, text)) as run:
+                self.assertEqual(P.tailscaled_start(), want)
+            self.assertIn("TZ=UTC", run.call_args.args[0])
+
+
+class Plist(unittest.TestCase):
+    """deploy-to-mini.sh copies this plist over the live one, so it must keep the tailnet check on (Argus M2)."""
+    def test_scheduled_run_checks_the_tailnet(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "com.sander.pka-pqc-probe.plist"), "rb") as f:
+            argv = shlex.split(plistlib.load(f)["ProgramArguments"][-1])
+        self.assertIn("--tailnet", argv)
+        self.assertIn("--tailnet-allow-classic", argv)
+        P.parse_allow_classic(argv[argv.index("--tailnet-allow-classic") + 1])
 
 
 class Verdicts(unittest.TestCase):

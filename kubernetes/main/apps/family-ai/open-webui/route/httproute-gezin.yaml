@@ -92,6 +92,37 @@ spec:
             group: gateway.envoyproxy.io
             kind: HTTPRouteFilter
             name: open-webui-agent-files-404
+    # tsk-2026-12-22-123: sign-out empties this browser's storage, so files Python saved there do not reach the next profile.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/auths/signout
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Clear-Site-Data
+                value: '"storage"'
+      backendRefs:
+        - name: open-webui
+          port: 8080
+    # Exact files only, never a folder: CSP drops the path after a redirect, and the gateway redirects "..%2f".
+    # An Open WebUI upgrade renames these files: rebuild the list and run the smoke test again.
+    # tsk-2026-12-22-123: Python in the chat runs in the browser, in this worker. Its CSP comes from this response: the
+    # code can load Pyodide from /pyodide/ and nothing else (no Open WebUI API, no house network, no internet).
+    - matches:
+        - path:
+            type: RegularExpression
+            value: "^/_app/immutable/workers/pyodide\\.worker-[^/]+\\.js$"
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Content-Security-Policy
+                value: "default-src 'none'; worker-src 'none'; script-src 'unsafe-eval' 'wasm-unsafe-eval' chat.bluejungle.net/_app/immutable/workers/chunks/9wXp6ZBx.js chat.bluejungle.net/_app/immutable/workers/chunks/9wXp6ZBx.js.map chat.bluejungle.net/pyodide/pyodide.asm.mjs chat.bluejungle.net/pyodide/pyodide.js chat.bluejungle.net/pyodide/pyodide.mjs; connect-src chat.bluejungle.net/pyodide/annotated_types-0.7.0-py3-none-any.whl chat.bluejungle.net/pyodide/anyio-4.13.0-py3-none-any.whl chat.bluejungle.net/pyodide/beautifulsoup4-4.14.3-py3-none-any.whl chat.bluejungle.net/pyodide/black-26.5.1-py3-none-any.whl chat.bluejungle.net/pyodide/certifi-2026.4.22-py3-none-any.whl chat.bluejungle.net/pyodide/charset_normalizer-3.4.7-py3-none-any.whl chat.bluejungle.net/pyodide/click-8.3.1-py3-none-any.whl chat.bluejungle.net/pyodide/contourpy-1.3.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/cycler-0.12.1-py3-none-any.whl chat.bluejungle.net/pyodide/distro-1.9.0-py3-none-any.whl chat.bluejungle.net/pyodide/et_xmlfile-2.0.0-py3-none-any.whl chat.bluejungle.net/pyodide/fonttools-4.62.1-py3-none-any.whl chat.bluejungle.net/pyodide/httpx-0.28.1-py3-none-any.whl chat.bluejungle.net/pyodide/idna-3.11-py3-none-any.whl chat.bluejungle.net/pyodide/jiter-0.13.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/joblib-1.5.3-py3-none-any.whl chat.bluejungle.net/pyodide/kiwisolver-1.5.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/matplotlib-3.10.8-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/micropip-0.11.1-py3-none-any.whl chat.bluejungle.net/pyodide/mpmath-1.4.1-py3-none-any.whl chat.bluejungle.net/pyodide/mypy_extensions-1.1.0-py3-none-any.whl chat.bluejungle.net/pyodide/numpy-2.4.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/openai-2.30.0-py3-none-any.whl chat.bluejungle.net/pyodide/openpyxl-3.1.5-py2.py3-none-any.whl chat.bluejungle.net/pyodide/packaging-26.1-py3-none-any.whl chat.bluejungle.net/pyodide/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/pathspec-1.1.1-py3-none-any.whl chat.bluejungle.net/pyodide/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/platformdirs-4.9.4-py3-none-any.whl chat.bluejungle.net/pyodide/pydantic-2.12.5-py3-none-any.whl chat.bluejungle.net/pyodide/pydantic_core-2.41.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/pyodide-lock.json chat.bluejungle.net/pyodide/pyodide.asm.mjs chat.bluejungle.net/pyodide/pyodide.asm.wasm chat.bluejungle.net/pyodide/pyodide.js chat.bluejungle.net/pyodide/pyodide.mjs chat.bluejungle.net/pyodide/pyparsing-3.3.2-py3-none-any.whl chat.bluejungle.net/pyodide/python_dateutil-2.9.0.post0-py2.py3-none-any.whl chat.bluejungle.net/pyodide/python_stdlib.zip chat.bluejungle.net/pyodide/pytokens-0.4.1-py3-none-any.whl chat.bluejungle.net/pyodide/pytz-2026.1.post1-py2.py3-none-any.whl chat.bluejungle.net/pyodide/regex-2026.3.32-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/requests-2.33.1-py3-none-any.whl chat.bluejungle.net/pyodide/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/seaborn-0.13.2-py3-none-any.whl chat.bluejungle.net/pyodide/six-1.17.0-py2.py3-none-any.whl chat.bluejungle.net/pyodide/sniffio-1.3.1-py3-none-any.whl chat.bluejungle.net/pyodide/soupsieve-2.8.3-py3-none-any.whl chat.bluejungle.net/pyodide/sympy-1.14.0-py3-none-any.whl chat.bluejungle.net/pyodide/threadpoolctl-3.6.0-py3-none-any.whl chat.bluejungle.net/pyodide/tiktoken-0.12.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl chat.bluejungle.net/pyodide/typing_extensions-4.15.0-py3-none-any.whl chat.bluejungle.net/pyodide/typing_inspection-0.4.2-py3-none-any.whl chat.bluejungle.net/pyodide/urllib3-2.6.3-py3-none-any.whl"
+      backendRefs:
+        - name: open-webui
+          port: 8080
     - matches:
         - path:
             type: PathPrefix

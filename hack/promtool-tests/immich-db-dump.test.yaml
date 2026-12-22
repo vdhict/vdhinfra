@@ -1,0 +1,56 @@
+---
+# promtool unit tests for PrometheusRule immich-db-dump (README-canary.md item 8). Not deployed.
+# Series step is 1m. Minute N = N*60 seconds.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # T1 healthy: the check ran at 100 s and succeeded at 130 s -> silent.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '100x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '130x60'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: ImmichDbDumpCheckFailed, exp_alerts: []}
+      - {eval_time: 30m, alertname: ImmichDbDumpCheckNotRunning, exp_alerts: []}
+
+  # T2 the check failed (scheduled at 7200 s, last success 100 s): pending at 5m, FIRING after for: 10m.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '7200x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '100x60'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ImmichDbDumpCheckFailed, exp_alerts: []}
+      - eval_time: 12m
+        alertname: ImmichDbDumpCheckFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure}
+
+  # T3 first run ever failed (a schedule, never a success): FIRES.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '100x60'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ImmichDbDumpCheckFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure}
+
+  # T4 last success is older than 36 h (129600 s): NotRunning fires at once; the other alert stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '0x2300'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="photos",cronjob="immich-db-dump-check"}'
+        values: '0x2300'
+    alert_rule_test:
+      - eval_time: 2200m
+        alertname: ImmichDbDumpCheckNotRunning
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure}

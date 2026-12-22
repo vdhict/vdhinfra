@@ -1,0 +1,32 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+# A failed run already raises KubeJobFailed. These catch the check that does not run or never gets through
+# (tsk-2026-11-20-933), like pp-advisory. component=cronjob-failure: pka-team route, silent at night (AGR-074).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: renovate-postmerge-check
+spec:
+  groups:
+    - name: renovate-postmerge-check
+      rules:
+        - alert: RenovatePostmergeStalled
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="renovate", cronjob="renovate-postmerge-check"} > 36 * 3600
+          for: 15m
+          labels: { severity: warning, team: pka, component: cronjob-failure }
+          annotations: { summary: "no successful Renovate post-merge check for 36 h" }
+        - alert: RenovatePostmergeNeverSucceeded
+          expr: (time() - kube_cronjob_created{namespace="renovate", cronjob="renovate-postmerge-check"} > 36 * 3600) unless on(namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="renovate", cronjob="renovate-postmerge-check"}
+          for: 15m
+          labels: { severity: warning, team: pka, component: cronjob-failure }
+          annotations: { summary: "the Renovate post-merge check has never succeeded since it was created" }
+        - alert: RenovatePostmergeMissing
+          expr: absent(kube_cronjob_created{namespace="renovate", cronjob="renovate-postmerge-check"})
+          for: 1h
+          labels: { severity: warning, team: pka, component: cronjob-failure }
+          annotations: { summary: "the Renovate post-merge check CronJob is missing from the cluster metrics" }
+        - alert: RenovatePostmergeSuspended
+          expr: kube_cronjob_spec_suspend{namespace="renovate", cronjob="renovate-postmerge-check"} == 1
+          for: 1h
+          labels: { severity: warning, team: pka, component: cronjob-failure }
+          annotations: { summary: "the Renovate post-merge check CronJob is suspended" }

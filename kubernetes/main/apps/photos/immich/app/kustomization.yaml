@@ -4,4 +4,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./pvc.yaml
+  - ./immich-admin.sops.yaml
   - ./helmrelease.yaml
+  - ./dump-check-cronjob.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: immich-db-dump-check-script
+    files:
+      - ./files/dump-check.sh
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

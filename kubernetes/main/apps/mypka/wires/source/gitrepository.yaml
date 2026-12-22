@@ -99,7 +99,11 @@ spec:
     # travel-vdh live (chg-2026-12-21-956, tsk-2026-10-07-005, Larry 2026-12-21): range dde28a2..b54f0e1 = WIRE_MODE shadow to live on
     # travel-vdh (writes its own state and run report, Graph GET only) and the alert.env field in its ExternalSecret; image digest unchanged.
     # Rollback: this block back to commit dde28a2, or set suspend true on CronJob travel-vdh.
-    commit: b54f0e1d365d770aae87b639421978a6e65b9a66
+    # image base5-d2dcc0e (chg-2026-12-21-960, tsk-2026-10-07-005, Heph 2026-12-22): range b54f0e1..d18d12e = image base3-8599ee7 ba72f9a4 to base5-d2dcc0e
+    # index d8bbc899 (amd64 0bcc1ba1) with the seven WIRE_IMAGE labels; nothing else under /deploy. base4 (32dfa39) was rolled back: its
+    # trip-autopilot zones step got no exchange. Canary job on base5: legs_taken 4, zones published 3, exit 0.
+    # Rollback: this block back to commit b54f0e1 (image base3-8599ee7 stays served).
+    commit: d18d12e52a0838c94aa2531c2f7c4d422dc27d50
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*

@@ -21,6 +21,22 @@ were read from the Dispatcharr v0.33.0 source, not guessed:
                  /api/epg/sources/   source_type "xmltv",
                    url <server>/xmltv.php?username=..&password=..
 
+  5. buffering   (tsk-2026-12-21-961) CoreSettings "proxy_settings" (a generous
+                 buffer for the TS proxy) and "stream_settings".default_stream_profile
+                 = the locked "Proxy" StreamProfile (the buffering proxy, not
+                 Redirect). Endpoints as read from v0.35.0 core/serializers.py
+                 (ProxySettingsSerializer bounds) and core/models.py.
+  6. viewer      user VIEWER_USERNAME (user_level 0) with custom property
+                 xc_password = VIEWER_PASSWORD: the Xtream login for TiViMate
+                 (apps/accounts/xc_auth.py compares that property).
+  7. groups      (tsk-2026-10-25-008) which live groups of the provider account
+                 are loaded: CHANNEL_GROUPS, one rule per line, "regex" or
+                 "start=regex" on the group name, first match wins; start is the
+                 first channel number (the order on the TV). ".*" = all.
+                 PATCH /api/m3u/accounts/{id}/group-settings/ (v0.35.0), then
+                 POST /api/m3u/refresh/{id}/: the refresh removes the streams of
+                 disabled groups and their auto-created channels.
+
 LOGGING RULE: only step names, HTTP status codes, counts and booleans. Never
 a URL, username, password, token or response body. Exceptions are reported
 by class name only (their messages can contain the URL).
@@ -39,6 +55,31 @@ BASE = os.environ.get("DISPATCHARR_URL", "http://dispatcharr.dispatcharr.svc.clu
 ACCESS_KEYS = ("UI", "STREAMS", "XC_API", "M3U_EPG")
 ACCOUNT_NAME = "provider"
 EPG_NAME = "provider"
+# Generous buffer for TiViMate behind Dispatcharr (bounds: ProxySettingsSerializer).
+# new_client_behind_seconds = "New Client Buffer": a client starts this far behind live.
+PROXY_WANTED = {
+    "new_client_behind_seconds": 20,
+    "init_min_buffer_seconds": 8,
+    "init_buffer_max_wait_seconds": 12,
+    "redis_chunk_ttl": 180,
+    "channel_shutdown_delay": 5,
+    "connection_timeout": 15,
+    "stream_startup_timeout": 15,
+    "max_retries": 5,
+    "stream_retry_timeout": 5,
+}
+PROXY_DEFAULTS = {
+    "buffering_timeout": 15, "buffering_speed": 1.0, "advanced_stream_analysis": True,
+    "redis_chunk_ttl": 60, "channel_shutdown_delay": 0, "channel_init_grace_period": 60,
+    "channel_client_wait_period": 5, "new_client_behind_seconds": 6,
+    "init_min_buffer_seconds": 2, "init_buffer_max_wait_seconds": 3, "stream_startup_timeout": 8,
+    "connection_timeout": 10, "validate_redirect_urls": True, "max_retries": 3, "stream_retry_timeout": 3,
+}
+STREAM_DEFAULTS = {
+    "default_user_agent": None, "default_stream_profile": None, "m3u_hash_key": "",
+    "default_output_format": "mpegts", "hdhr_output_profile_id": None,
+    "hdhr_output_format": "mpegts", "hdhr_tuner_count": 0,
+}
 
 
 class StepError(Exception):
@@ -220,7 +261,9 @@ def step_provider(token):
         "password": password,
         "max_streams": max_streams,
         "is_active": True,
-        "refresh_interval": 24,
+        # Hours between automatic list refreshes, 0 = off. A partial answer of
+        # the provider makes auto sync delete the other channels (seen 22-12).
+        "refresh_interval": int(os.environ.get("PROVIDER_REFRESH_HOURS", "").strip() or 24),
     }
     # password is returned to admins (M3UAccountSerializer.to_representation),
     # so the comparison sees a changed password too.
@@ -244,6 +287,161 @@ def step_provider(token):
     return True
 
 
+def setting_row(token, key):
+    status, data = api("GET", "/api/core/settings/", token=token)
+    rows = [r for r in as_list(data) if isinstance(r, dict) and r.get("key") == key]
+    if status != 200 or len(rows) > 1:
+        raise StepError(f"5.read-{key}")
+    return rows[0] if rows else None
+
+
+def put_setting(token, key, name, defaults, wanted, step):
+    """Merge `wanted` over the stored value (or the defaults when no row yet); read back."""
+    row = setting_row(token, key)
+    current = dict(row["value"]) if row and isinstance(row.get("value"), dict) else dict(defaults)
+    desired = dict(current)
+    desired.update(wanted)
+    if row and current == desired:
+        log(step, action="unchanged")
+    elif row:
+        status, _ = api("PATCH", f"/api/core/settings/{row['id']}/", {"value": desired}, token=token)
+        log(step, action="updated", status=status)
+        if status != 200:
+            raise StepError(step)
+    else:
+        status, _ = api("POST", "/api/core/settings/", {"key": key, "name": name, "value": desired}, token=token)
+        log(step, action="created", status=status)
+        if status not in (200, 201):
+            raise StepError(step)
+    row = setting_row(token, key)
+    value = row.get("value") if row and isinstance(row.get("value"), dict) else {}
+    ok = all(value.get(k) == v for k, v in wanted.items())
+    log(f"{step}-readback", ok=ok, keys=sum(1 for k, v in wanted.items() if value.get(k) == v))
+    if not ok:
+        raise StepError(f"{step}-readback")
+
+
+def step_buffering(token):
+    status, data = api("GET", "/api/core/streamprofiles/", token=token)
+    proxies = [p for p in as_list(data) if isinstance(p, dict) and p.get("name") == "Proxy" and p.get("locked")]
+    log("5.proxy-profile", status=status, count=len(proxies))
+    if status != 200 or len(proxies) != 1:
+        raise StepError("5.proxy-profile")
+    put_setting(token, "proxy_settings", "Proxy Settings", PROXY_DEFAULTS, PROXY_WANTED, "5.proxy-settings")
+    put_setting(token, "stream_settings", "Stream Settings", STREAM_DEFAULTS,
+                {"default_stream_profile": proxies[0]["id"]}, "5.default-profile")
+
+
+def step_viewer(token):
+    user = env("VIEWER_USERNAME")
+    password = env("VIEWER_PASSWORD")
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{1,150}", user) or not re.fullmatch(r"[A-Za-z0-9._@-]{16,128}", password):
+        raise StepError("6.viewer-format")
+    status, data = api("GET", "/api/accounts/users/", token=token)
+    rows = [r for r in as_list(data) if isinstance(r, dict) and r.get("username") == user]
+    log("6.viewer-existing", status=status, count=len(rows))
+    if status != 200 or len(rows) > 1:
+        raise StepError("6.viewer-read")
+    if not rows:
+        status, _ = api("POST", "/api/accounts/users/", {
+            "username": user, "password": password, "user_level": 0,
+            "custom_properties": {"xc_password": password}}, token=token)
+        log("6.viewer", action="created", status=status)
+        if status not in (200, 201):
+            raise StepError("6.viewer")
+    else:
+        props = dict(rows[0].get("custom_properties") or {})
+        if props.get("xc_password") == password and rows[0].get("user_level") == 0:
+            log("6.viewer", action="unchanged")
+        else:
+            props["xc_password"] = password
+            status, _ = api("PATCH", f"/api/accounts/users/{rows[0]['id']}/",
+                            {"user_level": 0, "custom_properties": props}, token=token)
+            log("6.viewer", action="updated", status=status)
+            if status != 200:
+                raise StepError("6.viewer")
+    status, data = api("GET", "/api/accounts/users/", token=token)
+    ok = any(isinstance(r, dict) and r.get("username") == user and (r.get("custom_properties") or {}).get("xc_password") == password
+             for r in as_list(data))
+    log("6.viewer-readback", status=status, ok=ok)
+    if not ok:
+        raise StepError("6.viewer-readback")
+
+
+def group_rules(spec):
+    rules = []
+    for line in (line.strip() for line in spec.splitlines()):
+        if not line:
+            continue
+        start, sep, pattern = line.partition("=")
+        number = int(start) if sep and start.isdigit() else None
+        rules.append((number, re.compile(pattern if number is not None else line)))
+    return rules
+
+
+def step_groups(token, spec):
+    """Enable exactly the groups matching pattern. Every other property of a relation is sent back unchanged:
+    the endpoint overwrites them all, and custom_properties holds the provider's category id (xc_id)."""
+    rules = group_rules(spec)
+    if not rules:
+        log("7.groups", skipped=True)
+        return
+    status, accounts = api("GET", "/api/m3u/accounts/", token=token)
+    ids = [a["id"] for a in as_list(accounts) if a.get("name") == ACCOUNT_NAME]
+    if status != 200 or len(ids) != 1:
+        raise StepError("7.groups-account")
+    status, account = api("GET", f"/api/m3u/accounts/{ids[0]}/", token=token)
+    status2, groups = api("GET", "/api/channels/groups/", token=token)
+    if status != 200 or status2 != 200:
+        raise StepError("7.groups-read")
+    names = {g["id"]: g["name"] for g in as_list(groups)}
+    relations = account.get("channel_groups") or []
+    keep = {}  # group id -> first channel number, or None
+    for r in relations:
+        name = names.get(r["channel_group"], "")
+        rule = next((rule for rule in rules if rule[1].search(name)), None)
+        if rule:
+            keep[r["channel_group"]] = rule[0]
+    if not keep:  # a typo must never empty the whole list
+        log("7.groups", matched=0, of=len(relations))
+        raise StepError("7.groups-nothing-matches")
+    changes = []
+    for r in relations:
+        on = r["channel_group"] in keep
+        start = keep.get(r["channel_group"])
+        if start is None:
+            start = r.get("auto_sync_channel_start")
+        if bool(r.get("enabled")) == on and (not on or (r.get("auto_channel_sync")
+                                                        and r.get("auto_sync_channel_start") == start)):
+            continue
+        changes.append({
+            "channel_group": r["channel_group"],
+            "enabled": on,
+            "auto_channel_sync": on,
+            "auto_sync_channel_start": start,
+            "auto_sync_channel_end": r.get("auto_sync_channel_end"),
+            "custom_properties": r.get("custom_properties") or {},
+        })
+    log("7.groups", relations=len(relations), wanted=len(keep), changes=len(changes))
+    if not changes:
+        return
+    status, _ = api("PATCH", f"/api/m3u/accounts/{ids[0]}/group-settings/",
+                    {"group_settings": changes}, token=token, timeout=180)
+    log("7.groups-set", status=status)
+    if status != 200:
+        raise StepError("7.groups-set")
+    # a restricted list must not grow by itself when the provider adds a group
+    status, _ = api("PATCH", f"/api/m3u/accounts/{ids[0]}/",
+                    {"auto_enable_new_groups_live": len(keep) == len(relations)}, token=token)
+    log("7.groups-new", status=status)
+    if status != 200:
+        raise StepError("7.groups-new")
+    status, _ = api("POST", f"/api/m3u/refresh/{ids[0]}/", {}, token=token)
+    log("7.groups-refresh", status=status)
+    if status not in (200, 202):
+        raise StepError("7.groups-refresh")
+
+
 def main():
     user = env("DISPATCHARR_ADMIN_USER")
     password = env("DISPATCHARR_ADMIN_PASS")
@@ -258,6 +456,10 @@ def main():
     token = step_login(user, password)
     step_network(token, cidrs)
     configured = step_provider(token)
+    step_buffering(token)
+    step_viewer(token)
+    if configured:
+        step_groups(token, os.environ.get("CHANNEL_GROUPS", "").strip())
     log("done", ok=True, provider_configured=configured)
 
 

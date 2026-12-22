@@ -65,14 +65,14 @@ class Fixture(unittest.TestCase):
                                "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", str(self.dir), *args],
                               check=True, capture_output=True, text=True).stdout.strip()
 
-    def commit(self, files, remove=()):
+    def commit(self, files, remove=(), message="change"):
         for name, text in files.items():
             (self.dir / name).parent.mkdir(parents=True, exist_ok=True)
             (self.dir / name).write_text(text)
         for name in remove:
             (self.dir / name).unlink()
         self.git("add", "-A")
-        self.git("commit", "-q", "-m", "change")
+        self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
     def touch(self, sha):
@@ -396,6 +396,78 @@ class WholeRepo(unittest.TestCase):
         graph = pmc.flux_graph(repo.tree("HEAD"))
         self.assertGreater(len(graph), 100)
         self.assertEqual([n for n, g in graph.items() if g["ours"] and not g["files"]], [])
+
+
+class CronJobOnly(unittest.TestCase):
+    CRON = {"metadata": {"name": "c", "namespace": "n"},
+            "spec": {"jobTemplate": {"spec": {"template": {"spec": {"containers": [{"image": "x:2"}]}}}}}}
+
+    @staticmethod
+    def job(image, result, at="2026-01-02T00:00:00Z", owner="c"):
+        return {"metadata": {"namespace": "n", "creationTimestamp": at,
+                             "ownerReferences": [{"kind": "CronJob", "name": owner}]},
+                "spec": {"template": {"spec": {"containers": [{"image": image}]}}},
+                "status": {"conditions": [{"type": result, "status": "True"}]}}
+
+    def state(self, *jobs):
+        return pmc.cronjob_state(self.CRON, list(jobs))[0]
+
+    def test_judged_on_the_newest_finished_job(self):
+        old = self.job("x:1", "Complete", "2026-01-01T00:00:00Z")
+        self.assertEqual(self.state(old, self.job("x:2", "Complete")), pmc.OK)
+        self.assertEqual(self.state(old, self.job("x:2", "Failed")), pmc.FAILED)
+
+    def test_new_version_not_run_yet(self):
+        self.assertEqual(self.state(self.job("x:1", "Complete")), pmc.SKIPPED)
+        self.assertEqual(self.state(self.job("x:1", "Failed")), pmc.UNKNOWN)
+
+    def test_nothing_to_read_is_not_measured(self):
+        self.assertEqual(self.state(), pmc.UNKNOWN)
+        self.assertEqual(self.state(self.job("x:2", "Complete", owner="other")), pmc.UNKNOWN)
+
+
+class ConfigMapFiles(Fixture):
+    def test_a_script_naming_the_flux_api_is_not_parsed_as_yaml(self):
+        head = self.commit({f"{APPS}/home/b/app/files/run.sh": "# kustomize.toolkit.fluxcd.io/v1\n  x: [\n"})
+        self.assertIn("b", pmc.flux_graph(pmc.Repo(str(self.dir)).tree(head)))
+
+
+class RenovateOnly(Fixture):
+    """The CronJob judges Renovate merges only; a team commit in the same window is left alone."""
+
+    def test_only_renovate_merges_are_in_scope(self):
+        renovate = self.commit({f"{APPS}/home/a/app/app.yaml": "version: 2\n"},
+                               message="chore(container): update image docker.io/x/y ( a to b ) (#1)")
+        head = self.commit({f"{APPS}/home/b/app/app.yaml": "version: 2\n"}, message="ops: team change")
+        _, names, gone, _, loose, need = pmc.scope(pmc.Repo(str(self.dir)), head, self.base, True)
+        self.assertEqual((names, gone, loose, need), ({"a"}, set(), [], renovate))
+
+    def test_no_renovate_merge_means_nothing_to_judge(self):
+        head = self.commit({f"{APPS}/home/b/app/app.yaml": "version: 2\n"}, message="ops: team change")
+        _, names, gone, _, _, need = pmc.scope(pmc.Repo(str(self.dir)), head, self.base, True)
+        self.assertEqual((names, gone, need), (set(), set(), self.base))
+
+
+class OwnNamespace(Fixture):
+    def test_a_kustomization_outside_flux_system_is_found(self):
+        head = self.commit({f"{APPS}/home/a/install.yaml": ks_yaml("a", f"{APPS}/home/a/app")
+                            .replace("namespace: flux-system", "namespace: tenant")})
+        graph = pmc.flux_graph(pmc.Repo(str(self.dir)).tree(head))
+        self.assertEqual((graph["a"]["namespace"], graph["b"]["namespace"]), ("tenant", "flux-system"))
+        live = {"kind": "Kustomization", "metadata": {"name": "a", "namespace": "tenant", "generation": 1},
+                "spec": {"suspend": True}}
+        states = pmc.evaluate([live], {"a"}, set(), graph, lambda _: True)
+        self.assertEqual(states["Kustomization/a"][0], pmc.SKIPPED)
+
+
+class InCluster(unittest.TestCase):
+    def test_kubectl_call_has_no_override_that_drops_the_in_cluster_config(self):
+        done = subprocess.CompletedProcess([], 0, stdout=b'{"items": []}')
+        with mock.patch.object(pmc.subprocess, "run", return_value=done) as run:
+            self.assertEqual(pmc.kube_items(), [])
+        cmd = run.call_args.args[0]
+        self.assertEqual([a for a in cmd if a.startswith(("--request-timeout", "--server", "--kubeconfig"))], [])
+        self.assertTrue(run.call_args.kwargs.get("timeout"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,62 @@
+# Lock endpoint of the slim Home Assistant (card tsk-2026-12-21-122). The rule is not deployed yet.
+rule_files:
+  - ha-altijd.rules.yaml
+evaluation_interval: 1m
+tests:
+  # healthy: some failed handshakes spread over hours, a fresh certificate
+  - interval: 1m
+    input_series:
+      - series: 'up{job="ha-altijd-cas"}'
+        values: '1x200'
+      - series: 'ha_altijd_cas_handshake_failures_total{reason="tls"}'
+        values: '0x60 1x60 2x80'
+      - series: 'ha_altijd_cas_credential_failures_total{reason="wrong"}'
+        values: '0x200'
+      - series: 'ha_altijd_cas_cert_reload_failures_total{reason="failed"}'
+        values: '0x200'
+      - series: 'ha_altijd_cas_cert_not_after_seconds'
+        values: '7776000x200'
+    alert_rule_test:
+      - {eval_time: 3h, alertname: HaAltijdCasDown, exp_alerts: []}
+      - {eval_time: 3h, alertname: HaAltijdCasFailedHandshakes, exp_alerts: []}
+      - {eval_time: 3h, alertname: HaAltijdCasRefusedCredentials, exp_alerts: []}
+      - {eval_time: 3h, alertname: HaAltijdCasCertificateNotRenewed, exp_alerts: []}
+  # broken: down, one failure of each kind per minute, 20 days left
+  - interval: 1m
+    input_series:
+      - series: 'up{job="ha-altijd-cas"}'
+        values: '0x200'
+      - series: 'ha_altijd_cas_handshake_failures_total{reason="tls"}'
+        values: '0+1x200'
+      - series: 'ha_altijd_cas_credential_failures_total{reason="wrong"}'
+        values: '0+1x200'
+      - series: 'ha_altijd_cas_cert_not_after_seconds'
+        values: '1728000x200'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: HaAltijdCasDown, exp_alerts: []}
+      - eval_time: 3h
+        alertname: HaAltijdCasDown
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd, job: ha-altijd-cas}}]
+      - eval_time: 3h
+        alertname: HaAltijdCasFailedHandshakes
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+      - eval_time: 3h
+        alertname: HaAltijdCasRefusedCredentials
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+      - eval_time: 3h
+        alertname: HaAltijdCasCertificateNotRenewed
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+  # gone altogether, and a renewal that keeps failing while the old certificate is still long valid
+  - interval: 1m
+    input_series:
+      - series: 'ha_altijd_cas_cert_reload_failures_total{reason="failed"}'
+        values: '0+2x200'
+      - series: 'ha_altijd_cas_cert_not_after_seconds'
+        values: '7776000x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: HaAltijdCasDown
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+      - eval_time: 3h
+        alertname: HaAltijdCasCertificateNotRenewed
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]

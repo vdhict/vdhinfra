@@ -212,7 +212,7 @@ spec:
           volumes:
             - name: ssh-key
               secret:
-                secretName: airmax-backup-secret
+                secretName: airmax-backup-ssh
                 defaultMode: 0400
             - name: scripts
               configMap:

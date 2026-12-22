@@ -1,0 +1,117 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app matter-server
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  maxHistory: 2
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    # matter.js Matter Server (successor of the archived python-matter-server, same websocket API). hostNetwork for
+    # Matter mDNS and IPv6; pinned to node03 so Thread devices are reached through the local wpan0.
+    controllers:
+      main:
+        type: statefulset
+        containers:
+          app:
+            image:
+              repository: ghcr.io/matter-js/matterjs-server
+              tag: 1.6.2@sha256:586a52ccca1f6818f852751c0df6668a5111fc25384bb24478a27b566b994dbb
+            args:
+              - --storage-path=/data
+              - --port=5580
+              - --listen-address=127.0.0.1
+              - --primary-interface=enp89s0
+              - --disable-dashboard
+            env:
+              TZ: Europe/Amsterdam
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - node
+                      - -e
+                      - require("net").connect(5580,"127.0.0.1").on("connect",()=>process.exit(0)).on("error",()=>process.exit(1))
+                  initialDelaySeconds: 30
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness: *probe
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 20m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+          proxy:
+            image:
+              repository: docker.io/library/haproxy
+              tag: 3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+            command: ["haproxy", "-db", "-f", "/etc/haproxy-proxy/haproxy.cfg"]
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 99
+              runAsGroup: 99
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+        pod:
+          nodeSelector:
+            kubernetes.io/hostname: vdhclu01node03
+        statefulset:
+          volumeClaimTemplates:
+            - name: data
+              accessMode: ReadWriteOnce
+              size: 1Gi
+              storageClass: rook-ceph-block
+              advancedMounts:
+                app:
+                  - path: /data
+    defaultPodOptions:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+    persistence:
+      proxy-config:
+        type: configMap
+        name: matter-server-proxy
+        advancedMounts:
+          main:
+            proxy:
+              - path: /etc/haproxy-proxy
+                readOnly: true

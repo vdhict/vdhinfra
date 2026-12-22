@@ -39,7 +39,7 @@ case "$IAM_SET" in
     WANT=('"accessKey":"family-ai-volsync","policyName":"family-ai-volsync-rw","userStatus":"enabled"') ;;
   # Per-app sets (inc-2026-09-20-002, docs/design/minio-per-app-users-20261216.md),
   # rendered by sets/gen.py. Order: volsync-canary -> volsync-apps -> backup-infra.
-  volsync-canary|volsync-apps|backup-infra)
+  volsync-canary|volsync-apps|volsync-thread|backup-infra)
     KDIR="$DIR/sets/$IAM_SET"; KFLAGS=(--load-restrictor LoadRestrictionsNone)
     WANT=()
     for _ak in $(yq '.spec.template.spec.initContainers[0].env[] | select(.name == "IDENTITIES") | .value' "$KDIR/job.yaml"); do
@@ -47,7 +47,7 @@ case "$IAM_SET" in
       WANT+=("\"accessKey\":\"$_a\",\"policyName\":\"$_pol\",\"userStatus\":\"enabled\"")
     done
     WAIT_STEPS=360 ;;   # 360 x 5s = the set Jobs' 1800s activeDeadline
-  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai|volsync-canary|volsync-apps|backup-infra)" >&2; exit 1 ;;
+  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai|volsync-canary|volsync-apps|volsync-thread|backup-infra)" >&2; exit 1 ;;
 esac
 JOB="minio-iam-$IAM_SET"
 
@@ -78,6 +78,7 @@ cleanup() {
   kubectl -n "$NS" delete pod -l "app.kubernetes.io/name=$JOB" --ignore-not-found --wait=true >/dev/null 2>&1 || true
   kubectl -n "$NS" delete configmap "$JOB-scripts" --ignore-not-found >/dev/null 2>&1 || true
   kubectl -n "$NS" delete externalsecret "$JOB" --ignore-not-found --wait=true >/dev/null 2>&1 || true
+  kubectl -n "$NS" delete secret "$JOB" --ignore-not-found >/dev/null 2>&1 || true
   # Owner GC removes the Secret; wait for it and SAY if it is still there.
   for _ in $(seq 1 30); do
     kubectl -n "$NS" get secret "$JOB" >/dev/null 2>&1 || { echo "cleanup: Job, ConfigMap, ExternalSecret and Secret gone"; return 0; }
@@ -93,8 +94,8 @@ case "$MODE" in
     kubectl -n "$NS" get secret minio-secret >/dev/null || die "storage/minio-secret missing"
     kubectl -n "$NS" delete pod minio-iam-check --ignore-not-found >/dev/null 2>&1
     kubectl -n "$NS" run minio-iam-check --restart=Never --quiet \
-      --image=quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422 \
-      --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"c","image":"quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422","command":["/bin/bash","-c","export MC_CONFIG_DIR=/tmp/mc HOME=/tmp; mc alias set r http://minio.storage.svc.cluster.local:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null && mc --json admin user list r; rc=$?; rm -rf /tmp/mc; exit $rc"],"env":[{"name":"MINIO_ROOT_USER","valueFrom":{"secretKeyRef":{"name":"minio-secret","key":"MINIO_ROOT_USER"}}},{"name":"MINIO_ROOT_PASSWORD","valueFrom":{"secretKeyRef":{"name":"minio-secret","key":"MINIO_ROOT_PASSWORD"}}}],"volumeMounts":[{"name":"t","mountPath":"/tmp"}],"securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}}}],"volumes":[{"name":"t","emptyDir":{"medium":"Memory","sizeLimit":"16Mi"}}]}}' >/dev/null
+      --image=docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080 \
+      --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"c","image":"docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080","command":["/bin/bash","-c","export MC_CONFIG_DIR=/tmp/mc HOME=/tmp; mc alias set r http://minio.storage.svc.cluster.local:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null && mc --json admin user list r; rc=$?; rm -rf /tmp/mc; exit $rc"],"env":[{"name":"MINIO_ROOT_USER","valueFrom":{"secretKeyRef":{"name":"minio-secret","key":"MINIO_ROOT_USER"}}},{"name":"MINIO_ROOT_PASSWORD","valueFrom":{"secretKeyRef":{"name":"minio-secret","key":"MINIO_ROOT_PASSWORD"}}}],"volumeMounts":[{"name":"t","mountPath":"/tmp"}],"securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}}}],"volumes":[{"name":"t","emptyDir":{"medium":"Memory","sizeLimit":"16Mi"}}]}}' >/dev/null
     kubectl -n "$NS" wait pod/minio-iam-check --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s >/dev/null || true
     out=$(kubectl -n "$NS" logs minio-iam-check 2>&1 || true)
     kubectl -n "$NS" delete pod minio-iam-check --ignore-not-found >/dev/null 2>&1
@@ -125,12 +126,22 @@ render | kubectl apply --dry-run=server -f -
 
 trap cleanup EXIT
 
+SRC="minio-iam-keys-$IAM_SET"   # SOPS-delivered Secret (keys-to-sops.sh), preferred over 1Password
+if kubectl -n "$NS" get secret "$SRC" >/dev/null 2>&1; then
+  echo "── keys from cluster Secret $SRC (SOPS), no 1Password ──"
+  # Copied inside the cluster: kubectl -> yq -> kubectl, values never reach the terminal.
+  kubectl -n "$NS" get secret "$SRC" -o yaml | yq '
+    .metadata = {"name": "'"$JOB"'", "namespace": "'"$NS"'", "labels": {"app.kubernetes.io/name": "'"$JOB"'"}} | del(.type)' \
+    | kubectl apply -f - >/dev/null
+  echo "Secret $JOB: $(kubectl -n "$NS" get secret "$JOB" -o json | yq '.data | length') keys"
+else
 echo "── ExternalSecret ──"
 render | yq 'select(.kind == "ExternalSecret")' | kubectl apply -f -
 if ! kubectl -n "$NS" wait "externalsecret/$JOB" --for=condition=Ready --timeout=120s; then
   echo "ExternalSecret NOT Ready. Status (no secret material):"
   kubectl -n "$NS" get externalsecret "$JOB" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
   die "1Password items missing or a field label is wrong - nothing was changed in MinIO"
+fi
 fi
 
 echo "── Job ($MODE) ──"

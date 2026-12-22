@@ -1,23 +1,28 @@
-# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). CHECK WRITTEN, GUARD NOT LIVE
+# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). CHECK ON, REVERT NOT BUILT
 
-Status 2026-12-21: **nothing guards a merge yet, so nothing automerges.** Since 2026-12-21 Renovate only opens PRs
-(last packageRule in `.renovaterc.json5`).
+Status 2026-12-22 (from the merge of this change): **the check reports, nothing reverts.** Renovate still only opens
+PRs (last packageRule in `.renovaterc.json5`).
 
 | Part | State |
 |---|---|
-| The check (requirements 1 and 2): which apps did a merge touch, are they Ready at that commit, workloads, home canary | Written, unit tested with a fake cluster. **Never run against the live cluster.** |
-| CronJob, read-only RBAC, network policy | Committed, not referenced by any kustomization and `suspend: true`: not in the cluster |
-| Start it after each Renovate merge | Not built |
-| Revert, re-check and alert (requirement 3) | Not built |
+| The check (requirements 1 and 2): which apps did a Renovate merge touch, are they Ready at that commit, workloads, home canary | On: CronJob `renovate/renovate-postmerge-check`, 02:00 and 05:00, Renovate merges of the last 30h |
+| Alert on a failed check | `KubeJobFailed` (warning, team card) |
+| Alert on no successful run for 36h, never one, missing or suspended | `prometheusrule.yaml` of the check |
+| Within 15 minutes of each merge (requirement 1) | Not built: it runs on a schedule, so a daytime merge waits until the night |
+| Revert, re-check and alert (requirement 3) | Will not be built (Argus, 2026-12-22): no write token in the cluster. A failure is reported and the day shift reverts |
 | VolSync snapshot before a minor bump of a stateful app (requirement 4) | Not built |
 | Change-log line per action (requirement 6) | Not built |
+
+Proof on 2026-12-22, outside production, in the CronJob image with a snapshot of the live cluster behind a fake
+`kubectl` and the live Prometheus and Loki queries (read only): merge `02184cb2` gave `ok`; the same snapshot with
+the courseware Deployment at 0 available gave `not_ok`; with its HelmRelease stalled `not_ok` within seconds.
 
 The team decision of 2026-12-11 (automerge patch, minor and digest for all apps) waits for all of these.
 
 ## Slice 1: the check
 
 `kubernetes/main/apps/renovate/postmerge-check/app/postmerge_check.py`, tests in
-`hack/ops/renovate/tests/test_postmerge_check.py` (run by hand, pr-checks does not run them yet).
+`hack/ops/renovate/tests/test_postmerge_check.py` (run by pr-checks).
 
 ```
 postmerge_check.py --sha <merge commit> --list     # offline: which Kustomizations does this merge touch
@@ -32,7 +37,7 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
   A new chart tag changes the OCIRepository and not the HelmRelease, so the chart digests are compared too.
 - **Stable:** everything has to stay good for 3 minutes, then the canary is asked: Home Assistant scrape up, Zigbee
   devices publishing, Flux source Ready.
-- **Not proven by it:** a CronJob or Job that has not run yet (an app with only CronJobs gives `not_measured`);
+- **Not proven by it:** a CronJob version that has not run yet (see below), and a one-off Job;
   operator-run databases beyond their Kustomization's own health checks; an app that is up but broken inside, because
   there is no HTTP probe per app yet. A suspended app is listed as skipped.
   Also not proven (Argus review, 2026-12-21):
@@ -45,19 +50,15 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
     permission is wider than the output.
 - **Range, not head:** a branch name (`--sha origin/deploy`) is never `ok` on its own: its newest commit can be a log
   commit that sits on top of an earlier Renovate merge. It needs `--since <last checked sha>` or `--since-hours H`, and
-  then the whole range is compared. The CronJob uses `--since-hours=30` (daily run, so overlapping windows and no
-  stored state; a merge may be checked twice, never missed). An explicit merge sha or `--pr` keeps the first-parent rule.
+  then the whole range is compared. The CronJob uses `--since-hours=30 --renovate-only` (overlapping windows, no
+  stored state). `--renovate-only` checks what each Renovate merge commit touched, recognised by its title
+  (`chore(container): ...` and the like); the team's other commits in the window are not judged. An explicit merge sha or `--pr` keeps the first-parent rule.
   Without a known start the verdict is `not_measured`.
 - **Settle** below 180 seconds is refused (`not_measured`): the two canary queries look back 3 minutes.
 
-Before the CronJob is switched on:
-
-1. Run the check by hand on a few past merges and compare with what is live. The label selectors of the two canary
-   queries and `lastAttemptedRevisionDigest` come from the repo and the Flux API, not from a live reading.
-2. Add the ServiceAccount to the Prometheus ingress list
-   (`kubernetes/main/apps/observability/kube-prometheus-stack/app/networkpolicy.yaml`).
-3. Prove in a pod that `/usr/bin/python3` in the cluster-health image has PyYAML.
-4. Add `./postmerge-check/install.yaml` to `kubernetes/main/apps/renovate/kustomization.yaml` and drop `suspend`.
+A CronJob-only app is judged on its newest finished Job. A version that has not run yet is listed as `skipped` when
+the previous run succeeded (a later failure raises `KubeJobFailed`), else `not_measured`. Images are compared, so a
+changed script or config with the same image counts as run.
 
 Release age: home-automation waits 2 days (AGR-126). Renovate can only enforce that where the registry gives a release
 date; ghcr.io gives none, so for images from there, Home Assistant included, the age is **not** enforced
@@ -74,6 +75,9 @@ misses:
 - an irreversible schema migration.
 
 ## Requirements (from Argus C4)
+
+History: the revert parts below (requirement 3 and its token, the revert bullet, the revert proof under Widening) are
+not built and will not be (Argus, 2026-12-22): a failed check is reported and the day shift reverts by hand.
 
 1. After every merge of a `renovate/` PR, check automatically within N minutes (N = 15).
 2. The check covers:

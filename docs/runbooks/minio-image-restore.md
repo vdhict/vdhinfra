@@ -6,8 +6,17 @@ Change: chg-2026-11-28-106 / wq-188. Written 2026-12-12 by k8s-engineer (Heph).
 
 MinIO (`storage/minio`) is the S3 backend for every VolSync repo, both CNPG archives and the off-site mirror. Upstream
 MinIO is archived, and its image can no longer be pulled anonymously from quay.io, docker.io or ghcr (all 401/403,
-rechecked 2026-12-12). The running image exists only in the containerd caches of the three workers. If kubelet image
+rechecked 2026-12-12). The running image exists only in the containerd caches of workers. If kubelet image
 GC evicts it everywhere, or the workers are rebuilt, MinIO cannot start, and with it every backup.
+
+Since 2026-12-21 the kubelet collects unused images above 50 percent of `/var`, down to 35 percent
+(tsk-2026-12-20-903; before that 85/80). The protection is DaemonSet `storage/minio-image-hold`
+(`minio/app/image-hold.yaml`): a sleeping container with the same image on every worker, so the image is in use
+and is never collected. It does not put the image on a worker that already lost it: the pod there stays in
+`ImagePullBackOff` until Spegel or a restore route delivers it.
+
+Measured 2026-12-22: node01 had lost the image; a test pod and `talosctl image pull` through Spegel both failed
+(mirror requests from node01 timed out, one to a peer address no Spegel pod had), while node02 and node03 held it.
 
 | item | value |
 |---|---|

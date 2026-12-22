@@ -59,6 +59,7 @@ class Workdir(unittest.TestCase):
 
     def setUp(self):
         self.t = Path(tempfile.mkdtemp(prefix="posture-dedup."))
+        self.addCleanup(shutil.rmtree, self.t)
         for d in ("ops/locks", "home", "nofilter", "hack/ops"):
             (self.t / d).mkdir(parents=True)
         shutil.copy(ROOT / "ops/ops", self.t / "ops/ops")
@@ -73,7 +74,6 @@ class Workdir(unittest.TestCase):
 
     def tearDown(self):
         self.envp.stop()
-        shutil.move(str(self.t), str(self.t) + ".done")   # no rm (AGR-121); temp dir under $TMPDIR
 
     def events(self):
         return [json.loads(l) for l in (self.t / "ops/incidents.jsonl").read_text().splitlines() if l.strip()]
@@ -125,9 +125,7 @@ class ContentBound(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="posture-c1."))
-
-    def tearDown(self):
-        shutil.move(str(self.root), str(self.root) + ".done")   # no rm (AGR-121)
+        self.addCleanup(shutil.rmtree, self.root)
 
     def fid(self, clone, **kw):
         f = scan.gitleaks_findings([leak(clone=str(clone), **kw)], clone)[0]

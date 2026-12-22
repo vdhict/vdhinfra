@@ -1,7 +1,7 @@
-# Runbook: swap MinIO 2024-09-09 for Silo 2026-12-16 on the same datadir
+# Runbook: MinIO 2024-09-09 to Silo 2026-12-16, with Silo on its own volume
 
-Card tsk-2026-12-20-121 (vault). Drafted 2026-12-21 by Heph. Status: plan, nothing executed. Production
-(`storage/minio`, NFS PV `minio-nfs`, `/volume1/minio`, uid 1032 gid 100) is not touched by this PR.
+Card tsk-2026-12-20-121 (vault). Status: plan; gate points 1, 2, 3, 6 and the data part of 8 proven; 4, 5, 7 and the operator part of 8 open. Nothing changed on production. The earlier in-place swap on the same
+datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the MinIO datadir in Silo.
 
 ## What the proofs showed (measured on throwaway data in `minio-canary`, CephFS)
 
@@ -10,70 +10,235 @@ Card tsk-2026-12-20-121 (vault). Drafted 2026-12-21 by Heph. Status: plan, nothi
 | objects plain and SSE-S3 (static KMS key env) | Silo reads old data, md5 equal, KMS key status ok, new SSE object ok |
 | restic (check --read-data, restore) | Silo reads old repo, sha256 equal, new backup and check ok |
 | barman-cloud (backup, WAL, restore, replay) | Silo restores a MinIO-written backup, 12000 rows md5 equal |
-| 60 GiB scale, SSE, many small objects, reverse read by old MinIO | not yet run: `minio-canary/fullscale/fullscale.yaml` (inert until wired in) |
-| uid 1032 on NFS | not tested: every proof ran on CephFS as uid 26 |
+| 60 GiB scale, then old MinIO reads the same datadir | 2026-12-22: Silo passes, old MinIO FAILS (`Unknown xl meta version 3`) |
+| uid 1032 on NFS | not tested: every proof ran on CephFS or emptyDir with another uid |
 
-## Does Silo write anything old MinIO cannot read? (research, upstream docs only, source not read)
+## What is proven and what is not
 
-Established from the Silo docs: same object layout, erasure format and `.minio.sys` layout, "no data copy or metadata
-rewrite" on a swap, `xl-single` accepted (our mode). But the docs also say: "subsequent writes can update persistent
-metadata in .minio.sys", an older binary is not promised to understand it, releases with persistent IAM revocations
-(2026-09-16, 2026-10-18, so inside our tag) "do not support rolling downgrades", and an image-only rollback to MinIO
-"is not safe". Silo clears the time-dependent `xlFlagUsesDataDir` bit and keeps a per-bucket usage cache since
-2026-12-16. Our 2024-09-09 MinIO is not a stated test baseline. Unknown: format.json and xl.meta versions Silo
-writes, config.json rewrite, healing tracker. Sources: https://github.com/pgsty/silo,
-https://silo.pigsty.io/compatibility/server/index.md, https://silo.pigsty.io/compatibility/migration/index.md.
+A sequential round trip passed on 2026-12-22 01:30 (emptyDir, about 1.2 GiB): copy to Silo, work on Silo, copy back with
+`--overwrite --remove`; old MinIO then holds the same objects, SSE-S3 kept, restic check and restore pass. It never ran a
+writer during a copy.
 
-**Conclusion: treat a plain image revert after Silo has run as unproven.** The proof that closes this is job
-`fullscale-back1` (old MinIO reads everything Silo wrote). The guaranteed way back is the pre-swap snapshot: it loses
-whatever was written after the swap, so the window is kept short (see Swap).
+The gate at the end of this file has eight points. Proven on 2026-12-22 (throwaway data in `minio-canary`, except point 6,
+which read production):
 
-## Before (all must be true)
+| point | proof | measured |
+|---|---|---|
+| 1 | Job `switch-driver-1` (`switch/`), SWITCH=PASS 20:43 | both Services moved to Silo and back by the pod label; 438 and 870 acknowledged writes, 0 lost |
+| 2 | the same Job, and `hack/minio-silo/mini-probe.py` on the Mini, MINI=PASS | while fenced 478 to 482 attempts per address in the cluster and 233 and 234 from the Mini, 0 acknowledged; long uploads cut; closed for 139 s and 145 s |
+| 3 | Job `return-path-1` (`return-path/`), RETURNPATH=PASS 20:40 | 509 and 493 writes acknowledged during the copies, 0 lost; restic check and restore on old MinIO pass; the content check finds a same-size overwrite |
+| 6 | Job `minio-versioning-check` on production, RESULT=OK 19:34 | 9 buckets, versioning and object lock off on all |
 
-1. `ceph status` HEALTH_OK, 3 OSDs up, no node upgrade running; `ceph df` raw used below 60 %.
-2. Full-scale proof run and PASS: wire `./fullscale/fullscale.yaml` into `minio-canary/kustomization.yaml` (own PR),
-   read `FULLSCALE-RESULT` lines of seed1, silo1, back1: content-mismatch=0, sse-flag-mismatch=0, missing-from-list=0,
-   `back-overall=PASS`. Then remove `./fullscale` from the kustomization again (Flux prunes the PVC; ~180 GiB raw freed).
-   If back1 FAILS, rollback is by snapshot only; decide then whether to go on.
-3. Uid test on NFS: a canary mounting a NEW Synology shared folder (not a subdirectory of `/volume1/minio`: MinIO
-   would see it as a bucket) with the same export options and uid 1032, MinIO then Silo, 1 GiB. Needs DSM (blocked: atlas-ops login).
-4. Snapshot: DSM manual snapshot of `minio` (blocked on PR 113 and the DSM login); the nightly one (04:55) is locked 7 days.
-   Record the snapshot name in the change line.
-5. Image: `docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e23...5022d8f` pullable from all workers (it is
-   a different registry from the old image, which exists only in node caches, see `minio-image-restore.md`). The canary
-   already pulled it on workers; confirm on each worker that is allowed to run MinIO.
-6. Keep a second copy of the KMS key env value in `minio-secret`, unchanged; it is not rotated in this swap.
-7. No backup running: VolSync schedules and CNPG archives quiet (`kubectl get replicationsource -A`, last sync times),
-   the 04:30 mirror finished. Do it between the mirror and 06:00. No sound or vibration between 23:00 and 07:00.
-8. Change line: `./ops/ops change new` (risk high, data path of every backup).
+The Jobs are out of the kustomization again (PR 369 and 379). To repeat one: add its `install.yaml` to
+`minio-canary/kustomization.yaml`, read the termination message, take the line out again.
 
-## Swap (one commit)
+Open, with the smallest honest proof for each:
 
-1. Take the snapshot (before 4). Note `mc admin info` and bucket object counts (`volsync`, `cnpg-backups`, all 8 buckets).
-2. One commit in `storage/minio/app/helmrelease.yaml`: image `repository: docker.io/pgsty/silo`, `tag: <tag@digest>`,
-   `args: ["silo", "server", "/data", "--console-address", ":9001"]`. Nothing else: same env, same PV, same uid, same
-   probes. Do not chown the data (Silo docs).
-3. One RWX NFS datadir must never be mounted by two servers: check that the HelmRelease strategy is `Recreate`; if not,
-   set it in the same commit.
+| point | proof | touches | needs |
+|---|---|---|---|
+| 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
+| 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
+| 7 | Job `mirror-alarm-1` (`mirror-alarm/`), see "Alarm on the standby copy" | `minio-canary`, one PodMonitor and rule, one route in Alertmanager | built, not run yet |
+| 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: a throwaway CNPG cluster and a VolSync ReplicationSource in `minio-canary` | `minio-canary` | operator part not built |
 
-## Check (read-back on the live system)
+Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
+the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
+the Silo volume, missing restic files from off-site, mirror resumed with 0 deletions. Step 2 is only the stopping of a
+process. Three controls must notice a fault: the deletions the mirror would do, the recovery that stops at the gap, the
+absent restic backup.
 
-- Pod Ready, logs without errors, `mc admin info`, `mc admin kms key status` ok.
-- Bucket and object counts equal to the numbers noted before.
-- A restic check on one small VolSync repo, `barman-cloud-backup-list` on `cnpg-backups`, a manual VolSync trigger and a
-  CNPG WAL switch: all succeed on Silo.
-- Metrics (`MINIO_PROMETHEUS_*` kept) and the Vector audit webhook (Loki `{job="minio-audit"}`) still receive data.
-- Watch the next nightly VolSync run and the 04:30 mirror before calling it done; keep the snapshot lock.
+Read the termination message of each step; the last one that ran starts with DRILL=PASS or DRILL=FAIL. Read it before
+minute 40: then the deadline deletes a hanging pod, result and all. A pod without a result is no PASS. DRILL=PASS proves
+the data part only; point 8 stays open until the operator part is proven as well.
 
-## Back (in order of preference)
+Not shown by the drill: step 1 and step 3; the CNPG operator and VolSync (archiving that fails and drains by itself, a
+`Backup` that succeeds, recovery into a new cluster under another `serverName`, VolSync carrying on); a write in flight
+when Silo fails (here it dies at rest); the move through the Service (the drill changes an address in a file, point 1
+covers the Service); Azure (a directory stands in for it); a lost or damaged Silo volume; the Flux steps; the size of
+production. It does not use all production images either: the CNPG image is that of `forge-pg` only (`postgres16` runs
+16.6-3, `immich-pg` a PostgreSQL 18 image), and the Azure mirror runs rclone 1.69.1 from another image.
 
-1. Quickly and nothing important written: revert the commit. This works only if old MinIO reads what Silo wrote
-   (proof: `fullscale-back1`). If MinIO refuses to start, go to 2 at once, no retry loop.
-2. Snapshot restore: scale MinIO to 0 via git, restore the DSM snapshot of `minio` to a new folder, point the PV at it
-   (never restore in place first), revert the image commit, start. Objects written after the snapshot are lost: that is
-   VolSync and CNPG data the next scheduled run writes again, and the 04:30 mirror is the second copy.
-3. Before the swap confirm one worker still has the old image (`talosctl image list`); otherwise `minio-image-restore.md` first.
+All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032, and small data. Not proven by any of
+the eight: export of bucket settings.
 
-## Not in this runbook
+## Hard stops (check first)
 
-G1 row a (SSE-S3 by default per bucket) comes after a stable week on Silo, as its own change.
+- A bucket has versioning enabled or suspended with history, object lock or retention (`mc version info`,
+  `mc retention info`): an object copy carries current versions only. Stop; this runbook does not cover it.
+- No NAS snapshot of the `minio` share, no DSM login, or no free space for a second share.
+- A CNPG volume without room to queue WAL for the whole window (`pg_wal` grows while archiving fails).
+
+## Writers
+
+| writer | endpoint | how it stops |
+|---|---|---|
+| VolSync/restic (19 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
+| CNPG `database/postgres16`, `devtools/forge-pg`, `photos/immich-pg` | `minio` | cannot be paused: archiving fails and queues locally |
+| `ha-twin/ha-twin-export` | `minio` | suspend, wait for active Job |
+| Mac Mini backup, rclone | `minio-lb` 172.16.2.245 | stop the job on the Mini; the fence closes the path |
+| `storage/minio-offsite-mirror` (reads, but `rclone sync` deletes in Azure) | `minio` | suspend BEFORE any transition, wait for active Job |
+
+Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNPG clusters).
+
+## Which pod the Services select (prepare once, days before)
+
+Today both Services select the MinIO pod by name: `minio` (chart: name, instance, component) and `minio-lb` (name
+`minio`). A Deployment selector is immutable and stays as it is. The Services move to one extra pod label,
+`storage.vdhict.nl/s3-front: "true"`, which may be added to and removed from a pod template. In this order:
+
+1. MinIO HelmRelease: `controllers.minio.pod.labels` gets the label. The pod restarts once (short S3 outage). Wait
+   for Ready and check the label.
+2. Next commit: `minio-lb` (`loadbalancer.yaml`) selects only the label; `minio` gets the same selector through a
+   HelmRelease `postRenderers` kustomize patch (replace `/spec/selector`). Names and addresses do not change. Check
+   both EndpointSlices show the MinIO pod.
+3. Same commit: the network policies that allow egress to `app.kubernetes.io/name: minio` select the label instead
+   (ha-twin reseed, export and seed-fetch, immich-pg, the volsync movers of family-ai, ntfy and vikunja; search again
+   on the day). Otherwise they block Silo.
+
+The Silo Deployment is named and labelled `silo`, never `app.kubernetes.io/name: minio`, so neither the old selector
+of `minio-lb` nor the MinIO Deployment can pick it up. Each server also gets its own migration Service selecting its
+name label (`minio-migrate`, `silo-migrate`).
+
+## Fence a server (used in both directions)
+
+Removing endpoints is not enough: open connections and accepted uploads keep running. So, in this order:
+
+1. Stop the writers above.
+2. One commit: the server's pod template loses `storage.vdhict.nl/s3-front`. No pod carries the label now, so both
+   Services are empty. A CiliumNetworkPolicy that is in place days before selects the server's pods WITHOUT the label and
+   allows port 9000 from the migration pod only (shape: `minio-canary/switch/app/fence.yaml`), so it closes the pod in
+   the same step.
+3. The pod is replaced (Recreate), which cuts open connections; an upload that was not acknowledged is retried.
+4. Prove it: a request to `minio.storage.svc` and to 172.16.2.245:9000 must fail, also from the Mini; the migration
+   Service answers. If either address still answers, stop.
+
+Opening a server is the reverse in a second commit: its pod template gets the label. Never both servers in one state:
+check that exactly one pod carries the label.
+
+## Cut over to Silo
+
+1. Prepare: new NAS shared folder (not inside `/volume1/minio`), own PV, Deployment and Services, same root
+   credentials and KMS key. Buckets with the same encryption, lifecycle and policies, `mc admin cluster iam
+   export` and `import`.
+2. Copy while production runs (`mc mirror --preserve --overwrite`), repeat until the delta is small. No `--remove`.
+3. Suspend the off-site mirror. Fence MinIO.
+4. Last `mc mirror --preserve --overwrite --remove`, after listing the keys that exist only on Silo (`mc diff`): there
+   should be only objects that were deleted on MinIO during the copy.
+5. Content check: SHA-256 of every object on both sides (`mc cat` piped to `sha256sum`), same key lists, encryption
+   flag present where it was. Counts and sizes are not enough: a missed same-size overwrite passes them. A read or
+   list error fails the check. Keys that differ are copied one by one (`mc cp`) and the whole check runs again: a mirror
+   pass can miss an object that was overwritten while it was being copied. Shape: `differ` in
+   `minio-canary/return-path/app/lib.sh`.
+6. Give the Silo pod template the `s3-front` label (MinIO stays without it), resume the writers, read back a restic check, a WAL archive and a new base
+   backup. Resume the off-site mirror last, after `rclone sync --dry-run` shows no unexpected deletions.
+7. Old MinIO: never gets the label back while Silo is in charge.
+
+## Standby copy in the first week (Silo to old MinIO, through its own Service)
+
+- WAL buckets (`cnpg-backups`, `forge-backups`, `immich-backups`): `mc mirror --watch --preserve --overwrite`, running
+  all the time, so the exposure is seconds (asynchronous, not zero).
+- Everything: one hourly `mc mirror --preserve --overwrite`, never two at once; record when the last clean pass ended.
+  That time, not "one hour", is the recovery point: a pass that runs while restic writes can end inconsistent.
+- No `--remove`: a fault or wrong delete on Silo must not reach the copy. Pruned restic packs and expired barman
+  backups stay behind; that costs space only. After a failover run `restic unlock` for stale locks.
+
+### Alarm on the standby copy (gate point 7)
+
+`marker.py` (`minio-canary/mirror-alarm/app/`) writes the time into every mirrored bucket on Silo each 15 seconds (object
+`mirror-marker`) and reads it back from old MinIO. Two alerts, tests in `hack/promtool-tests/silo-mirror.test.yaml`:
+
+| alert | fires when | what to do |
+|---|---|---|
+| `SiloMirrorLagging` (per bucket) | the newest marker on old MinIO is over 3 minutes old, for 2 minutes | delete the mirror pod: it copies what it missed. Not better in 5 minutes: check both servers |
+| `SiloMirrorUnmeasured` | the metric is gone for 5 minutes | check the exporter pod and the PodMonitor |
+
+It measures the copying, not the process: a mirror that hangs but lives is found too. It covers the watched WAL buckets
+only. The hourly full pass has no marker and needs its own alarm (time of the last clean pass); not built.
+
+Canary, Job `mirror-alarm-1`, about 42 minutes, by day only: be done, line out again, before 23:00, because the morning
+summary counts every warning that starts at night, also one that is routed to nobody. It kills and restarts one of two
+mirrors (alarm stays quiet), stalls it with SIGSTOP (alarm fires, clears after a restart), then hides the metric (second
+alert fires, clears). The other mirror is the control and must never alarm.
+
+Nobody is told: Alertmanager sends exactly these two alert names, from namespace `minio-canary` only, to receiver `null`.
+Check from git, with amtool of the live version: `amtool config routes test` on the `alertmanager.yaml` of
+`kube-prometheus-stack/app/alertmanager-secret.yaml` gives `null` for `minio-canary` and `cards` for the same alert from
+`storage`. The Flux Kustomization waits for `kube-prometheus-stack`, so the route is applied before the rule. A canary
+Job that fails does make a card (`KubeJobFailed`); that is meant.
+
+Reading it. Phase `stall` begins about 15 minutes after the start and lasts 9; the alarm should fire 6 to 7 minutes into
+it, so take the first snapshot 22 to 24 minutes after the start. The second can wait until the Job has ended: then the
+metric is gone for good.
+
+```bash
+G=~/pka-larry-session/bin/pka-gate-kube
+$G alerts > am-1.json      # SiloMirrorLagging active, 22 to 24 minutes after the start
+$G alerts > am-2.json      # SiloMirrorUnmeasured active, 5 minutes or more after the Job ended
+$G get pod -n minio-canary -o json > pod.json
+$G prom range 'ALERTS{namespace="minio-canary"}' --since 2h --step 30s > alerts.json
+$G prom range 'silo_mirror_marker_timestamp_seconds{namespace="minio-canary"}' --since 2h --step 30s > markers.json
+python3 hack/minio-silo/alarm-judge.py pod.json alerts.json markers.json am-1.json am-2.json
+```
+
+ALARM=PASS proves: on the live Prometheus the alarm is quiet for a healthy mirror and for a restart of about a minute,
+fires for a stall of one bucket and names that bucket, fires when the metric is gone, clears both times, and reached
+nobody; after a restart the mirror copied everything it had missed. MIRROR=PASS alone (the message of the Job) says
+nothing about the alarm.
+
+It does not prove: that a production alert reaches the team (that is the route to `cards`, shown by amtool only); the
+rule for namespace `storage` (a copy with another namespace, test it again); NFS, uid 1032 and production load, where a
+large base backup may delay the marker and the 3 minutes may prove too tight; a failing network between two pods (here
+everything is on 127.0.0.1); that a hanging mirror recovers by itself (it does not, someone deletes the pod).
+
+Way back: `git revert` of the merge commit. That removes the Job, exporter, rule and PodMonitor (Flux prune) and the
+`null` route. After a normal run take only `./mirror-alarm/install.yaml` out of `minio-canary/kustomization.yaml`, also on
+FAIL. The route may stay for a repeat; it matches nothing else. No production data or server is touched either way.
+
+## If Silo dies
+
+1. First: suspend the off-site mirror in git (`spec.suspend: true` in `minio-offsite-mirror/app/cronjob.yaml`), wait
+   until Flux applied it, and delete any running mirror Job. Otherwise `rclone sync` deletes in Azure exactly the
+   files that are missing locally.
+2. Stop the standby workers and wait until they are gone.
+3. Stop barman expiry: in one commit remove `spec.backup.retentionPolicy` from the CNPG clusters
+   `database/postgres16` (7d), `devtools/forge-pg` (120d) and `photos/immich-pg` (7d). Check each with
+   `kubectl get cluster -n <ns> <name> -o jsonpath='{.spec.backup.retentionPolicy}'` (empty). Put the values back only
+   after step 5 succeeded.
+4. Open old MinIO (label on its pod template).
+5. WAL written to Silo and not yet copied is missing. Point-in-time recovery cannot pass such a gap: take a new base
+   backup of every CNPG cluster at once.
+6. Keep the Silo volume. If its data is intact, start a fresh Silo on a copy and move the missing WAL across; that
+   closes the gap. Prove it with a restore from a base backup of before the gap, replayed to the end (not with
+   `barman-cloud-check-wal-archive`: that one tests that an archive is still empty).
+7. Resume the off-site mirror last, only after both: `rclone sync --dry-run` (same flags as the CronJob) shows no
+   deletion of anything still needed, and `restic check` passes on every repository in the `volsync` bucket. Files
+   that Azure has and MinIO lacks are copied back first (`rclone copy`).
+
+## Way back with a healthy Silo
+
+1. Suspend the off-site mirror, stop the standby workers and wait, fence Silo.
+2. NAS snapshot of both shares.
+3. List keys that exist only on old MinIO. Each must be explainable by a delete on Silo; anything else is a write that
+   went to the wrong side, copy it first.
+4. `mc mirror --preserve --overwrite --remove` Silo to MinIO, then the content check of cut over step 5.
+5. Give the MinIO pod template the `s3-front` label (Silo stays without it), resume writers, check, off-site mirror last. Keep the Silo volume a week.
+
+## Gate before a production switch (Argus, all eight proven; until then NO-GO)
+
+Verbatim (point 3 names a script that is now the Job `return-path-1`):
+
+1. omschakelen van beide Services op een canary;
+2. schrijven mislukt op beide adressen, ook vanaf de Mini en bij een lopende upload;
+3. huidige return-path-test.sh met een schrijver tijdens het kopiëren;
+4. uid 1032 op NFS;
+5. inhoudscontrole die een overschrijving van gelijke grootte vindt, met duur op volle omvang (68,8 GB, 32655 objecten);
+6. versioning en object lock op alle 9 buckets;
+7. mc mirror --watch na een herstart met alarm bij stilstand;
+8. oefening van "If Silo dies".
+
+## Before
+
+`ceph status` and DSM healthy, the uid 1032 proof on NFS done, image
+`docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f`
+pullable on the workers, old image on all workers (`minio-image-restore.md`), change line (risk high), no sound or
+vibration between 23:00 and 07:00.

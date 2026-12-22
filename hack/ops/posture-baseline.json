@@ -1,6 +1,6 @@
 {
  "about": "wq-341 known-finding baseline for the argus-posture-scan. A gitleaks finding whose finding_id (sha256('gitleaks|key|<rule>|<repo-relative file>|<line>|<span>')[:12]; span = sha256 of the flagged lines line..end_line, first 16 hex) is listed here opens no incident; it still appears in the scan record and the pod log. Only reviewed false positives / historic evidence; never a secret value. A moved line or changed content on the line gets a new id and opens an incident again (fail-safe). Other checks: ops/accepted_risks.yaml.",
- "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids); 2026-12-20 heph (chg-2026-12-20-058, tsk-2026-12-20-802): 4 entries, masked-line review, values not printed; 2026-12-21 argus (tsk-2026-12-21-106): 2 deploy-keys.json entries moved with their line, canary key added, masked-line review, values not printed",
+ "reviewed": "2026-12-16 k8s-engineer + Argus (masked-line review, values never printed; argus-review-22d071fd C1: content-bound ids); 2026-12-20 heph (chg-2026-12-20-058, tsk-2026-12-20-802): 4 entries, masked-line review, values not printed; 2026-12-21 argus (tsk-2026-12-21-106): 2 deploy-keys.json entries moved with their line, canary key added, masked-line review, values not printed; 2026-12-22 argus (tsk-2026-12-22-102): forge-identities.py PR_TOKEN token name added (line moved 135 to 144 by PR 291, same content, id and span re-derived), masked-line review, values not printed",
  "findings": [
   {
    "finding_id": "f603b320436d",
@@ -451,6 +451,16 @@
    "end_line": 19,
    "span": "723cf16dcae3b83a",
    "reason": "throwaway KMS key of the synthetic minio-canary namespace, protects no data; remove this entry with the canary"
+  },
+  {
+   "finding_id": "81f9995fb1d3",
+   "check": "gitleaks",
+   "rule": "generic-api-key",
+   "file": "hack/ops/forge-push/forge-identities.py",
+   "line": 144,
+   "end_line": 144,
+   "span": "d1afb0a666d7b912",
+   "reason": "name of the forge access token (pka-forge-pr, chg-2026-12-20-035), not its value; the value lives only in the mode-600 pr-token file (tsk-2026-12-22-102)"
   }
  ]
 }

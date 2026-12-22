@@ -24,9 +24,12 @@ def fetch(fat):
         users[int(i)] = n
     names = lambda raw: sorted(users.get(i, "uid%d" % i) for i in (json.loads(raw or "[]") or []))
     rules = []
+    # Force-push: Forgejo v15.0.9 refuses it on every branch under any protection rule (hook_pre_receive.go, measured 2026-12-22);
+    # there is no force-push column or whitelist. So the readback does not report a force-push right, it reports COVERAGE:
+    # which default branches sit under a rule (see coverage()).
     q = ("select r.owner_name||chr(47)||r.name, pb.branch_name, pb.can_push, pb.enable_whitelist, pb.whitelist_deploy_keys, "
          "pb.apply_to_admins, pb.enable_merge_whitelist, coalesce(pb.whitelist_user_i_ds,'[]'), coalesce(pb.whitelist_team_i_ds,'[]'), "
-         "coalesce(pb.merge_whitelist_user_i_ds,'[]') from protected_branch pb join repository r on r.id=pb.repo_id")
+         "coalesce(pb.merge_whitelist_user_i_ds,'[]')" + " from protected_branch pb join repository r on r.id=pb.repo_id")
     for row in fat.sql(_join(q)).splitlines():
         f = row.split(SEP)
         rules.append({"repo": f[0].lower(), "kind": "branch", "rule": f[1], "can_push": f[2], "whitelist": f[3],
@@ -38,6 +41,84 @@ def fetch(fat):
         f = row.split(SEP)
         rules.append({"repo": f[0].lower(), "kind": "tag", "rule": f[1], "push_users": names(f[2]), "push_teams": (json.loads(f[3]) or [])})
     return sorted(rules, key=lambda r: (r["repo"], r["kind"], r["rule"]))
+
+
+def _tokens(pat):
+    """Pattern tokens, gobwas/glob style with separator '/': ** any run, * run without '/', ? one char but '/'.
+    Character classes, braces and escapes are not translated: ValueError (reported as drift, never guessed)."""
+    out, i = [], 0
+    while i < len(pat):
+        if pat.startswith("**", i):
+            if not out or out[-1] != ("dstar",):
+                out.append(("dstar",))
+            i += 2
+        elif pat[i] == "*":
+            if not out or out[-1] not in (("star",), ("dstar",)):
+                out.append(("star",))
+            i += 1
+        elif pat[i] == "?":
+            out.append(("any1",)); i += 1
+        elif pat[i] in "[{\\":
+            raise ValueError("unsupported glob syntax %r" % pat[i])
+        else:
+            out.append(("lit", pat[i])); i += 1
+    return out
+
+
+def _match(tokens, text):
+    """Linear-time matcher: set of token positions, O(len(text) * len(tokens)), no backtracking."""
+    def close(states):
+        todo = list(states)
+        while todo:
+            t = todo.pop()
+            if t < len(tokens) and tokens[t][0] in ("star", "dstar") and t + 1 not in states:
+                states.add(t + 1); todo.append(t + 1)
+        return states
+    cur = close({0})
+    for ch in text:
+        nxt = set()
+        for t in cur:
+            if t >= len(tokens):
+                continue
+            k = tokens[t]
+            if k[0] == "lit" and k[1] == ch or k[0] == "any1" and ch != "/":
+                nxt.add(t + 1)
+            elif k[0] == "dstar" or k[0] == "star" and ch != "/":
+                nxt.add(t)
+        cur = close(nxt)
+        if not cur:
+            return False
+    return len(tokens) in cur
+
+
+def schema_force_columns(fat):
+    """Force-push-like columns on protected_branch. Forgejo v15.0.9 has none; any that appear mean the model changed: DRIFT."""
+    out = fat.sql("select column_name from information_schema.columns where table_schema=current_schema() and "
+                  "table_name=%s and column_name ilike %s order by 1" % (fat.lit("protected_branch"), fat.lit("%force%")))
+    return [c for c in out.splitlines() if c.strip()]
+
+
+def coverage(rules, repos):
+    """Sorted 'repo:branch' of default branches under no branch rule (force-push is refused on every protected branch), plus
+    'repo:rule (unsupported pattern)' for a rule whose glob cannot be translated: drift with a clear reason."""
+    pats, bad = {}, []
+    for r in rules:
+        if r["kind"] == "branch":
+            try:
+                pats.setdefault(r["repo"].lower(), []).append(_tokens(r["rule"]))
+            except ValueError:
+                bad.append("%s:%s (unsupported pattern)" % (r["repo"].lower(), r["rule"]))
+    gaps = ["%s:%s" % (repo.lower(), br) for repo, br in repos
+            if not any(_match(t, br) for t in pats.get(repo.lower(), []))]
+    return sorted(gaps + bad)
+
+
+def default_branches(fat):
+    out = []
+    for row in fat.sql("select owner_name||chr(47)||name||chr(124)||default_branch from repository where not is_empty").splitlines():
+        repo, br = row.split(SEP, 1)
+        out.append((repo, br))
+    return out
 
 
 def _join(q):
@@ -87,6 +168,14 @@ def main(argv):
         print("T1 UNREADABLE: %s" % type(e).__name__)
         return 2
     if a.write_baseline:
+        try:
+            cols = schema_force_columns(fat)
+        except Exception as e:  # noqa: BLE001
+            print("SCHEMA UNREADABLE: %s" % type(e).__name__)
+            return 2
+        if cols:
+            print("baseline NOT written: force-push columns on protected_branch (%s); teach the readback first" % ", ".join(cols))
+            return 1
         json.dump(live, open(a.baseline, "w"), indent=1, sort_keys=True)
         print("baseline written: %d rules" % len(live))
         return 0
@@ -96,6 +185,23 @@ def main(argv):
     for line in d:
         print("  " + line)
     rc = 1 if d else 0
+    try:
+        cols = schema_force_columns(fat)
+        if cols:
+            print("  SCHEMA force-push columns appeared on protected_branch: %s (readback must learn them)" % ", ".join(cols))
+            rc = 1
+    except Exception as e:  # noqa: BLE001
+        print("SCHEMA UNREADABLE: %s" % type(e).__name__)
+        rc = rc or 2
+    try:
+        gaps = coverage(live, default_branches(fat))
+        print("COVERAGE: force-push is refused on every protected branch (Forgejo 15.0.9); default branches under no rule: %d%s"
+              % (len(gaps), "" if not gaps else " -> " + ", ".join(gaps)))
+        if gaps:
+            rc = 1
+    except Exception as e:  # noqa: BLE001
+        print("COVERAGE UNREADABLE: %s" % type(e).__name__)
+        rc = rc or 2
     if not a.no_t3:
         try:
             start, n = t3_state(fat)

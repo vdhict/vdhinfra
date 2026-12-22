@@ -57,7 +57,7 @@ check "postgres16 ready instances" \
 
 log "=== VolSync apps ==="
 for spec in "${VOLSYNC_APPS[@]}"; do
-  IFS=: read -r ns app pvc <<< "$spec"
+  read -r ns _ pvc _ <<< "$spec"
   check "$ns/$pvc bound" \
     "kubectl -n '$ns' get pvc '$pvc' -o jsonpath='{.status.phase}'" \
     "Bound"

@@ -17,6 +17,8 @@
 # Topic `pka-team` (team channel of pka-alert; no phone subscribes, ever):
 #   pka-alert     read-write   (publish + --selftest/--pending poll; Mack 2026-10-14)
 #   alertmanager  write-only   (Mac host alerts, chg-2026-10-24-003, Larry 24-10)
+# Topic `team-test-d95c24b3` (team test, tsk-2026-12-21-913; no subscriber, ever):
+#   pka-alert     write-only
 # Nobody else, and no anonymous read or write.
 #
 # Deliberately OFF:
@@ -88,7 +90,8 @@ spec:
               NTFY_AUTH_DEFAULT_ACCESS: deny-all
               # gezin/gezin-test: gezinsdienst (family-ai) parent alerts; may carry
               # family context, so it never goes to ntfy.sh (Larry, F2 family-ai).
-              NTFY_AUTH_ACCESS: "alertmanager:alerts:wo,pka-alert:alerts:wo,owner-phone:alerts:ro,gezinsdienst:gezin:wo,gezinsdienst:gezin-test:wo,owner-phone:gezin:ro,owner-phone:gezin-test:ro,pka-alert:pka-team:rw,alertmanager:pka-team:wo"
+              # team-test-*: Team test topic for the dagploeg phone-channel check (tsk-2026-12-21-913); pka-alert write-only, no new secret.
+              NTFY_AUTH_ACCESS: "alertmanager:alerts:wo,pka-alert:alerts:wo,owner-phone:alerts:ro,gezinsdienst:gezin:wo,gezinsdienst:gezin-test:wo,owner-phone:gezin:ro,owner-phone:gezin-test:ro,pka-alert:pka-team:rw,alertmanager:pka-team:wo,pka-alert:team-test-d95c24b3:wo"
               NTFY_ENABLE_SIGNUP: "false"
               NTFY_ENABLE_LOGIN: "false"
               NTFY_ENABLE_RESERVATIONS: "false"

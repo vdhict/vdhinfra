@@ -36,7 +36,7 @@ if kubectl -n storage get secret minio-secret >/dev/null 2>&1; then
 {"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"dr-mc-check","namespace":"storage"},
  "spec":{"ttlSecondsAfterFinished":120,"backoffLimit":0,
   "template":{"spec":{"restartPolicy":"Never",
-   "containers":[{"name":"mc","image":"minio/mc:RELEASE.2024-09-09T07-53-10Z",
+   "containers":[{"name":"mc","image":"docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080",
      "command":["/bin/sh","-c","mc alias set local http://minio.storage.svc.cluster.local:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; echo BASE_BACKUPS:; mc ls local/cnpg-backups/postgres16/postgres16/base/ 2>/dev/null | tail -3; echo VOLSYNC_REPOS:; mc ls local/volsync/ 2>/dev/null"],
      "envFrom":[{"secretRef":{"name":"minio-secret"}}]}]}}}}
 JSON

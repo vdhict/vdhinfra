@@ -7,6 +7,12 @@
 - Measured: 2026-12-12 03:35 to 03:40 UTC from the Mini (kubectl, talosctl read-only, GitHub API, docs.siderolabs.com).
 - Author: Heph (k8s-engineer).
 
+## Revision 2026-12-22
+
+The owner agreed to earlier nights: F4-pre (Cilium 1.20) on 29-12 and F4a (Kubernetes 1.36.8) on 30-12-2026, 02:00 to 04:00. These replace
+14-01 and 19-01 below. Flux 2.9 supports Kubernetes 1.36 by its own release notes, so F5a and F6 no longer have to go first; F5a stays
+required before F4b. Run of show: `docs/runbooks/cilium-1.20-and-k8s-1.36-nights.md`.
+
 ## Revision 2026-12-14
 
 F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot encryption is missing (it can only be made on the owner's MacBook, earliest Thu 17-12 evening). Every step takes a snapshot, so the key gates all of track F. New dates below (agreed with Larry 070713); F3.3 (Talos 1.15.x) is new. If F2 or F3.0 goes red, F3.0 moves to after the holiday freeze. Dependencies unchanged: F3 before F4; Cilium 1.20 (F4-pre) before F4a; F5a before F4b.
@@ -26,11 +32,11 @@ F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot e
 | F3.2 night | Talos v1.14.8: node01, node03. **Done 21-12** | Mon 21-12 | high | `talosctl rollback` |
 | F3.3 day (new) | Talos to v1.15.x: node02 + 3 CP. Only if 1.15.x is released at least 14 days and the upgrade path 1.14.8 to 1.15 and the image factory schematic are confirmed (to be verified; Talos 1.14 loses community support when 1.15.0 ships, around 27-12) | Mon 11-01-2027 10:00-14:00 | high | `talosctl rollback` |
 | F3.3 night (new) | Talos v1.15.x: node01, node03 | Tue 12-01-2027 01:00-04:00 | high | `talosctl rollback` |
-| (pause) | no production steps 23-12 to 03-01 (holidays, family at home) | owner decision 12-12 | | |
+| (pause) | withdrawn by the owner on 22-12: no date stop (was: 23-12 to 03-01, decision 12-12) | | | |
 | F5a | Flux v2.9.6 to v2.10.2, flux-operator 0.62.1 to 0.64.1 (needs F1) | Wed 13-01-2027 14:00-15:00 | high | HelmRelease remediation + git revert |
 | F4-pre | Cilium 1.19.8 to 1.20.x (k8s 1.36 needs it, §2.3) | night Thu 14-01-2027 01:00-03:00 | high | HelmRelease remediation + git revert |
 | F4a | Kubernetes v1.35.12 to v1.36.8 | night Tue 19-01-2027 01:00-03:00 | high | halt automatically; etcd restore is manual (§6.4) |
-| F5b | app-template 3.7.3/4.6.2 to 5.x per app; `it-tools` done 2026-12-21, rest per [[app-template-3-to-5]] (`docs/runbooks/app-template-3-to-5.md`) | `it-tools` done; rest from 04-01-2027 (pause 23-12 to 03-01), day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
+| F5b | app-template 3.7.3/4.6.2 to 5.x per app; `it-tools` done 2026-12-21, rest per [[app-template-3-to-5]] (`docs/runbooks/app-template-3-to-5.md`) | `it-tools` done; rest from 04-01-2027 (planned date; no date stop since 22-12), day; home-automation apps 01:00-06:00 | medium | HelmRelease remediation + git revert per app |
 | F5c | weave-gitops to Flux Operator web UI | DONE 2026-12-21 (PR 170 UI behind Authelia, then weave-gitops removed), slot no longer needed | medium (new service) | git revert |
 | F4b | Kubernetes v1.36.8 to v1.37.x | first Wed night 01:00-03:00 after Cilium 1.21 GA + 7 days, target before 15-02-2027 | high | as F4a |
 
@@ -362,7 +368,7 @@ talosctl -n 172.16.2.84 upgrade-k8s --from 1.35.12 --to 1.36.8 [--manifests-no-p
   OCIRepository, then the shared OCIRepository goes 4.6.2 to 5.x. Per app the post-check is its own route returning
   200 (or pod Ready if it has no route). Apps that need the API (`automountServiceAccountToken`) get it set
   explicitly. Home-automation apps (home-assistant, zigbee2mqtt, mosquitto, zwave-js-ui, esphome, node-red) run in
-  01:00-06:00, one per night step; the rest by day, one namespace at a time. Start moved from 20-01-2027 to after the pause (04-01-2027 at the earliest); per-app recipe, kinds and checks: `docs/runbooks/app-template-3-to-5.md`.
+  01:00-06:00, one per night step; the rest by day, one namespace at a time. Start moved from 20-01-2027 to 04-01-2027 (the pause before that date was withdrawn on 22-12-2026); per-app recipe, kinds and checks: `docs/runbooks/app-template-3-to-5.md`.
 - **F5c**, weave-gitops (app v0.38.0) to the Flux Operator web UI. New exposed service: route on envoy-internal only,
   auth in front (Authelia), read-only RBAC. Argus reviews it once as a new service. Slot Thu 28-01-2027
   14:00-15:00, then weave-gitops is removed in the same change (HelmRelease removal; nothing is stored in it).

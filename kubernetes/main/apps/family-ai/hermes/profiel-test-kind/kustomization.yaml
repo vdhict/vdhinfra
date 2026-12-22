@@ -31,6 +31,9 @@
 #   --webzoek profiel-3 (check-bundle rc 0 on that output); gezin/lesstof f98d53e; rest as round 4.
 # tsk-2026-12-11-204 round 4 (family-ai-cluster 4363691, Codex GO): SOUL ab8d4b81 + cloud-SOUL pins (workspace_id EMPTY),
 #   plugins gezin/lesstof/family-cloud/webeerlijk from 4363691, webzoek=true, web block, NO web toolset. Rollback: git revert.
+# tsk-2026-12-22-914: ./bundle.sops.yaml is the full render of the source, no per-file patches: family-ai-cluster 2689ca4,
+#   bin/render-bundle --testprofielen --modus live --webzoek profiel-test --extern-plugins hack/family-ai/plugins, then
+#   hack/family-ai/build-bundle.sh test-kind <render>. gz sha 790f7453. Rollback: git revert -> 1c066146.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test-kind"
@@ -41,6 +44,7 @@ labels:
     includeTemplates: true
 components:
   - ../components/start-robust   # tsk-2026-12-20-993
+  - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
   - ./externalsecret.yaml
@@ -96,3 +100,16 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 2Gi
+  # tsk-2026-11-13-108 canary: Hermes v0.23.6 on this TEST profile only (family profiles stay on the base pin v0.22.5).
+  # Revert: git revert of the commit that adds this patch (and the bundle change).
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/initContainers/1/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b

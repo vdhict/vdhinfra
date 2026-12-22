@@ -1,0 +1,87 @@
+---
+# Made files retention (tsk-2026-12-22-147): Word and PDF files the download
+# buttons made are removed after 30 days, only when no conversation points to
+# them any more (Sander, 2026-11-28). Uploads are never selected.
+#
+# COUNTING ONLY: dry run, and the data volume is mounted read-only, so this
+# version cannot delete anything. Going live is a separate reviewed change:
+# readOnly: false on the data mount, BESTANDEN_DROOG "false" and
+# BESTANDEN_PROFIEL "test" (the script refuses a real run on anything else).
+#
+# Same keyless route as chat-retention.yaml: same image and digest, same PVC,
+# same node, no token, no network (network-policies/bestanden-opruimen.yaml).
+# The image digest MUST equal the app's (deployment.yaml).
+# Script source: family-ai-cluster service/bestanden_opruimen.py (tests there).
+# A failed run ends non-zero, so KubeJobFailed fires.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: open-webui-bestanden-opruimen
+spec:
+  suspend: false                  # dry run: counts only
+  schedule: "40 4 * * *"          # after chat retention (04:10) and VolSync (:20)
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900  # also ends a Job stuck Pending (app not running)
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: open-webui-bestanden-opruimen
+            app.kubernetes.io/part-of: family-ai
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+          # SAME NODE as the app: required for SQLite WAL across processes
+          # and for mounting the RWO volume while the app holds it.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: open-webui
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: retention
+              image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
+              workingDir: /app/backend
+              command: ["python", "/retention/bestanden-opruimen.py"]
+              env:
+                # the script dir is sys.path[0], see chat-retention.yaml
+                - {name: PYTHONPATH, value: /app/backend}
+                - {name: BESTANDEN_DAGEN, value: "30"}
+                - {name: BESTANDEN_DROOG, value: "true"}
+                - {name: BESTANDEN_PROFIEL, value: "alle"}   # "alle" is dry run only
+                - {name: DATA_DIR, value: /app/backend/data}
+                - {name: DATABASE_SQLITE_PRAGMA_BUSY_TIMEOUT, value: "30000"}
+                - {name: ENABLE_DB_MIGRATIONS, value: "false"}
+                - {name: OFFLINE_MODE, value: "true"}
+                - {name: HF_HUB_OFFLINE, value: "1"}
+                # fixed non-secret placeholder, as in chat-retention.yaml (Argus R1)
+                - {name: WEBUI_SECRET_KEY, value: retention-job-does-not-sign}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]      # uid 0 = owner of webui.db (and -wal/-shm)
+              resources:
+                requests: {cpu: 50m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              volumeMounts:
+                - {name: data, mountPath: /app/backend/data, readOnly: true}
+                - {name: retention, mountPath: /retention, readOnly: true}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: open-webui-data
+            - name: retention
+              configMap:
+                name: open-webui-bestanden-opruimen

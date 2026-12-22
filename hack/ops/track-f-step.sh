@@ -44,7 +44,7 @@ NIGHT_STATIC="vdhclu01node01 vdhclu01node03"           # plan §1.1; placement c
 HOME_PODS="home-assistant zigbee2mqtt mosquitto zwave-js-ui"
 HOME_RS="home-assistant zigbee2mqtt zwave-js-ui node-red esphome"   # VolSync sources, hourly schedule
 CEPH_OK_WARN="BLUESTORE_SLOW_OP_ALERT DB_DEVICE_STALLED_READ_ALERT"   # chronic, accepted
-FREEZE_FROM=20261223; FREEZE_TO=20270103                                # owner decision 12-12: holiday freeze
+FREEZE_FROM=""; FREEZE_TO=""   # date stop (YYYYMMDD, inclusive); both empty = no stop (owner withdrew the holiday stop 22-12-2026)
 
 # ---------- args ----------
 DRY=0; STEP=""; NODE=""; FROM=""; TO=""; LABEL=""; SWITCHOVER=0
@@ -256,10 +256,10 @@ slot_class() {  # day|night for this step
 check_window() {
   local cls h today why=""; cls="$(slot_class)"; h="$(local_hour)"; today="$(TZ=Europe/Amsterdam date +%Y%m%d)"
   # TRACKF_DAY_APPROVED="<who, when>": Sander approved this night-class step in daytime (AGR-082, user impact asked);
-  # it then runs under the day window (07:00-19:59). The freeze still applies.
+  # it then runs under the day window (07:00-19:59). A date stop (FREEZE_FROM/TO), when set, still applies.
   if [ "$cls" = night ] && [ -n "${TRACKF_DAY_APPROVED:-}" ]; then info "window: night class run by day, approved: $TRACKF_DAY_APPROVED"; cls=day; fi
   local ok=1
-  if [ "$today" -ge $FREEZE_FROM ] && [ "$today" -le $FREEZE_TO ]; then ok=0; why="holiday freeze $FREEZE_FROM-$FREEZE_TO"; fi
+  if [ -n "$FREEZE_FROM$FREEZE_TO" ] && [ "$today" -ge "${FREEZE_FROM:-0}" ] && [ "$today" -le "${FREEZE_TO:-99999999}" ]; then ok=0; why="date stop $FREEZE_FROM-$FREEZE_TO"; fi
   if [ $ok = 1 ] && [ "$cls" = night ] && { [ "$h" -lt 1 ] || [ "$h" -gt 4 ]; }; then ok=0; why="night step, start must be 01:00-04:59 (now $h h)"; fi
   if [ $ok = 1 ] && [ "$cls" = day ] && { [ "$h" -lt 7 ] || [ "$h" -gt 19 ]; }; then ok=0; why="day step, start must be 07:00-19:59 (now $h h)"; fi
   if [ $ok = 1 ]; then pass "window: class=$cls, local hour $h, no freeze"

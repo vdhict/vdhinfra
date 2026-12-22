@@ -59,13 +59,15 @@ Reads the local tailscaled counters with `tailscale debug metrics` and adds one 
 expect `hybrid`): the sum of `wireguard_handshake_hybrid_{initiator,responder}_completed` against the classic
 `wireguard_handshake_{initiator,responder}_completed`. Any classic handshake counted: `classic` (FAIL). Hybrid only: PASS.
 A stopped tailscaled, a missing counter, a missing binary or no handshake counted yet is `not measurable` (ERROR, a
-deviation), never a pass. The counters count since tailscaled started, so a classic count stays until a restart. The
-launchd job does not pass the flag yet.
+deviation), never a pass. The counters count since tailscaled started, so the verdict is on the increase since the previous run (baseline in the state file; a run without a new handshake is never a pass). The baseline holds the start time of tailscaled (`ps`). A changed start time, or a counter below its stored value, gives RESTART (a deviation; FAIL when classic handshakes outside the exception were counted), never PASS, and a new baseline. A baseline without a start time counts as restarted only when tailscaled started after that baseline was written; with neither a readable start time nor a readable `at` it counts as restarted. A first run (no usable baseline) is ERROR, never PASS. No readable start time is ERROR and keeps the old baseline. `--tailnet-allow-classic NAME@YYYY-MM-DD`
+tolerates classic handshakes (only while hybrid ones exist) for one named old client until that date; the counters are per
+daemon, so the exception cannot prove the classic ones are that client's, and the row says so. After the date it is FAIL
+again. Remove the option when the client is updated.
 
 ## Options
 
 `--endpoints FILE`, `--dry-run` (no card, no push, no state change; evidence only if `--evidence-dir` is given), `--force`,
-`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`, `--tailnet`.
+`--no-discovery`, `--card-url URL`, `--token-file FILE`, `--evidence-dir DIR`, `--state-file FILE`, `--no-push`, `--tailnet`, `--tailnet-allow-classic`.
 
 ## Run
 

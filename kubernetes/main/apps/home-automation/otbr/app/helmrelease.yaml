@@ -1,0 +1,120 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app otbr
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  maxHistory: 2
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    # OpenThread Border Router for the SkyConnect (OpenThread RCP, 460800 baud, hardware flow control).
+    # Needs net.ipv6.conf.all.forwarding=1 on node03 (Talos patch, separate change): without it a phone cannot
+    # reach Thread devices and commissioning fails.
+    controllers:
+      main:
+        type: statefulset
+        containers:
+          app:
+            image:
+              repository: docker.io/openthread/border-router
+              tag: sha-fc4be41@sha256:19f3dfb41160f932c9c29c5e1ebd7bd89691043263dd59e3f3ccf51caa9bf659
+            env:
+              TZ: Europe/Amsterdam
+              OT_RCP_DEVICE: spinel+hdlc+uart:///dev/ttyThread?uart-baudrate=460800&uart-flow-control
+              OT_INFRA_IF: enp89s0
+              OT_THREAD_IF: wpan0
+              OT_LOG_LEVEL: "4"
+              OT_REST_LISTEN_ADDR: 127.0.0.1
+              OT_REST_LISTEN_PORT: "8081"
+              OT_WEB_LISTEN_ADDR: 127.0.0.1
+              OT_WEB_LISTEN_PORT: "18080"
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["sh", "-c", "ot-ctl state | grep -qE '^(disabled|detached|child|router|leader)'"]
+                  initialDelaySeconds: 30
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness: *probe
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+                squat.ai/thread-radio: "1"
+                squat.ai/tun: "1"
+              limits:
+                memory: 256Mi
+                squat.ai/thread-radio: "1"
+                squat.ai/tun: "1"
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+                add: ["NET_ADMIN", "NET_RAW", "CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
+          proxy:
+            image:
+              repository: docker.io/library/haproxy
+              tag: 3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+            command: ["haproxy", "-db", "-f", "/etc/haproxy-proxy/haproxy.cfg"]
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 99
+              runAsGroup: 99
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+        pod:
+          nodeSelector:
+            kubernetes.io/hostname: vdhclu01node03
+        statefulset:
+          volumeClaimTemplates:
+            - name: data
+              accessMode: ReadWriteOnce
+              size: 1Gi
+              storageClass: rook-ceph-block
+              advancedMounts:
+                app:
+                  - path: /data
+    defaultPodOptions:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+    persistence:
+      proxy-config:
+        type: configMap
+        name: otbr-proxy
+        advancedMounts:
+          main:
+            proxy:
+              - path: /etc/haproxy-proxy
+                readOnly: true

@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
-# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home]
+# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]
 #                                                 preflight + baseline only, no writes (no chg id)
-#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]
+#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]
 #         Options may come in any order; only --go takes a value (the chg id).
+#           --ota-mode url     (default) the device fetches the pinned file itself: POST /api2 action=8&fwUrl=...
+#           --ota-mode upload  (2026-12-22) this script uploads the pinned file it already downloaded and
+#                              hash-checked: multipart POST /esp32update, one file field "update", exactly as the
+#                              SLZB-OS v3.2.8 web UI form Settings > OTA > Core OTA Update (#esp32otaForm in the
+#                              device's own /js/functions.js). The SHA-256 and size are checked once more right
+#                              before the upload; a dry run never uploads. Same baseline, canary, no-progress stop
+#                              and rollback (the rollback uploads the pinned v3.2.8 file). Why: two URL OTAs
+#                              (chg-2026-12-18, chg-2026-12-22-017) never started a download on v3.2.8.
 #           --phase update   (default) the OS update, flow below
 #           --phase restart  a separate first phase (chg-2026-12-21-920 follow-up): restart the SLZB itself
 #                            (ESP reboot, GET /api2?action=4&cmd=3 as pysmlight reboot(); NOT the Zigbee restart
 #                            button), confirm it really rebooted (uptime reset), Z2M rollout restart, 30 min
-#                            canary. No OTA. Run it as its own change, then the update phase as another.
+#                            canary (45 min). No OTA. Run it as its own change, then the update phase as another.
 #           --window day   (default) start 09:00-16:00 local; REQUIRES --confirm-owner-home AND the owner's
 #                          HA person entity = home (entity id from a private local file, never in
 #                          this repo), because a rollback without hands on the SLZB is not certain
 #           --window night start 01:00-05:00 local (only once a hands-free rollback is proven)
 # Flow (--go): window + owner check -> preflight (versions, radio auto-update off, firmware files pinned by
-#   SHA-256 + size, probe) -> baseline (device lines + reporting devices, 30 min)
+#   SHA-256 + size, probe) -> baseline (device lines + reporting devices, 45 min; devices HA already shows unavailable are left out and logged)
 #   -> copy Z2M coordinator backup to the private backup dir -> VolSync zigbee2mqtt manual sync
 #   -> watchdog runbook.z2m_watchdog = alleen-melden (old value restored by the EXIT trap)
 #   -> SLZB-OS OTA: POST /api2, form body action=8&fwUrl=... (as pysmlight web.py fw_update, ESP mode;
@@ -27,7 +35,7 @@
 #      really started (reboot seen by uptime, version already new, 2 unreachable reads, or an OTA/download line
 #      in the new device log) must show up, else stop exit 4: Z2M NOT restarted, no reflash, no rollback.
 #   -> wait espRev == v3.4.7 -> check radio fw unchanged
-#   -> Z2M rollout restart -> 30 min canary
+#   -> Z2M rollout restart -> 45 min canary, per device: names of silent base devices in the log
 #   -> GREEN: validated | measured RED: rollback (only if the device really runs v3.4.7) + Z2M restart
 #   -> canary UNREADABLE (Loki/SLZB unreachable): stop, state unknown, NO downgrade (hands-on with the owner).
 # Logging: one opslog line per step (actor ha-engineer). No ntfy, no HA notification: no sound.
@@ -47,16 +55,21 @@ OS_OLD="v3.2.8";  URL_OLD="https://updates.smlight.tech/firmware/slzb06x/core/sl
 SHA_NEW="7c36239a2ee86cd4855262eebbefef1efa4f1fbfd47ce7cd30dea54da96b55e6"; SIZE_NEW=2860752
 SHA_OLD="2d884f900650e681cab8b3a6fb898496741fd5a78d24fc9a1f65db1fce41a214"; SIZE_OLD=2654592
 ZB_FW="20260311"                                  # radio firmware must NOT change in this change
+export LC_ALL=C                                   # comm and sort need one collation; without a UTF-8 locale the base was unreadable (2026-12-22)
 NS=home-automation; DEPLOY=zigbee2mqtt
 PRIV="${HOME}/backups/vdhinfra-private-20261206/ops/evidence/wq-422"
 OPSLOG="${HOME}/Code/homelab-migration/vdhinfra-opslog/hack/ops/opslog.sh"
 LOKI_PORT=13122
-CANARY_MIN=30                                     # canary and baseline window (Atlas 2026-12-15)
+CANARY_MIN=${CANARY_MIN:-45}                      # canary and baseline window: 45 min since 2026-12-22, battery devices report sparsely (Argus, chg-2026-12-22-015 RED was a 30 min artefact)
+HA_CLI=${HA_CLI:-${HOME}/Code/homelab-migration/ha-cli.sh}
+PROBE_WAIT_S=${PROBE_WAIT_S:-60}                  # canary: wait after the get requests for the answers
+LOCK_FILE=${LOCK_FILE:-$(cd "$(dirname "${OPSLOG}")/../.." 2>/dev/null && pwd)/ops/locks/ha.integ.zigbee2mqtt}   # slot, same repo as the ops log
 MIN_BASE_LINES=200                                # 30 min norm is ~550; below = radio already silent
-MIN_BASE_DEV=5                                    # 30 min norm is ~11 reporting devices
+MIN_BASE_DEV=5                                    # norm is ~12 reporting devices (of 25, 3 offline) per 30 to 45 min
 DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
 STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
-PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""; PHASE=update
+PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""; PHASE=update; OTA_MODE=url; FWDIR=""
+UPLOAD_TIMEOUT_S=${UPLOAD_TIMEOUT_S:-300}         # upload route: the whole multipart POST
 LOGPID=""
 # Timing knobs (seconds / counts): tests shrink them, a real run keeps the defaults.
 LOG_POLL_S=${LOG_POLL_S:-5}                       # SLZB log copy interval during the OTA
@@ -77,7 +90,7 @@ stop() { local rc="$1"; shift; log "RED: $*"; exit "$rc"; }   # stop <exit code>
 EXIT_OTA_REFUSED=3                                # SLZB did not accept the OTA command: nothing changed
 EXIT_NO_DOWNLOAD=4                                # SLZB said ok but showed no sign of a download: Z2M untouched
 EXIT_RESTART_FAILED=5                             # restart phase: SLZB did not (visibly) reboot
-USAGE="usage: $0 --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] | --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]"
+USAGE="usage: $0 --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload] | --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]"
 isnum() { [[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 int() { printf '%s' "${1%%.*}"; }
 ops() {  # ops <event> <json>
@@ -147,7 +160,7 @@ download_started() {
     up=$(slzb_uptime_min)
     if isnum "$up" && isnum "$pre_up" && [ "$up" -lt "$pre_up" ]; then DL_SIGNAL="uptime reset ($pre_up -> $up min)"; return 0; fi
     if [ -n "${SLZB_LOG_FILE:-}" ] && tail -n +"$((from + 1))" "$SLZB_LOG_FILE" 2>/dev/null \
-         | grep -v 'SocketServer |' | grep -Eiq "$OTA_LOG_RE"; then DL_SIGNAL="OTA line in the device log"; return 0; fi
+         | grep -v 'SocketServer |' | grep -v '\[CORE OTA\] starting' | grep -Eiq "$OTA_LOG_RE"; then DL_SIGNAL="OTA line in the device log"; return 0; fi
   done
   DL_SIGNAL=""; return 1
 }
@@ -165,6 +178,47 @@ lq() { curl -s -m30 -G "localhost:${LOKI_PORT}/loki/api/v1/query" --data-urlenco
          | jq -r 'if .status == "success" then (.data.result[0].value[1] // "0") else empty end' 2>/dev/null; }
 dev_lines() { lq "sum(count_over_time(${STREAM} ${DEV_FILTER} [${1}m]))"; }
 dev_count() { lq "count(sum by (t) (count_over_time(${STREAM} ${DEV_FILTER} | regexp \`topic .zigbee2mqtt/(?P<t>0x[0-9a-f]+)\` [${1}m])))"; }
+# dev_list <min>: the topic ids (0x...) that published in the window, sorted, one per line, preceded by the line
+# "@ok". Prints NOTHING when Loki is unreachable or errors (unreadable, never "no devices").
+dev_list() {
+  curl -s -m30 -G "localhost:${LOKI_PORT}/loki/api/v1/query" \
+    --data-urlencode "query=sum by (t) (count_over_time(${STREAM} ${DEV_FILTER} | regexp \`topic .zigbee2mqtt/(?P<t>0x[0-9a-f]+)\` [${1}m]))" 2>/dev/null \
+    | jq -r 'if .status == "success" then "@ok", ((.data.result // [])[] | .metric.t) else empty end' 2>/dev/null | sort -u
+}
+# ha_scan: Z2M devices that HA shows as completely unavailable (every state entity of the device unavailable/unknown;
+# config entities select/number/button/update/text are ignored, they say nothing about liveness).
+# Sets HA_UNAVAIL (ids, one per line) and HA_NAMES ("id name" lines, for the log). Returns 1 if HA is unreadable;
+# the caller then continues without exclusion (a silent device is not in the Loki set anyway) and says so.
+ha_scan() {
+  local out; HA_UNAVAIL=""; HA_NAMES=""
+  out=$("$HA_CLI" states '\.0x[0-9a-f]{16}_' 2>/dev/null) || return 1
+  [ -n "$out" ] || return 1
+  HA_NAMES=$(printf '%s\n' "$out" | awk '{ if (match($0, /0x[0-9a-f]{16}/)) { id=substr($0, RSTART, RLENGTH); if (!(id in nm) && match($0, /\([^)]*\)/)) { n=substr($0, RSTART+1, RLENGTH-2); sub(/ (Batterij|Spanning|Contact|Temperatuur|Vochtigheid|Bodemvochtigheid)$/, "", n); nm[id]=n } } } END { for (i in nm) print i, nm[i] }' | sort)
+  HA_UNAVAIL=$(printf '%s\n' "$out" | awk '$1 !~ /^(select|number|button|update|text)\./ { if (match($0, /0x[0-9a-f]{16}/)) { id=substr($0, RSTART, RLENGTH); st=$2; if (st == "=") st=$3; seen[id]=1; if (st != "unavailable" && st != "unknown") up[id]=1 } } END { for (i in seen) if (!(i in up)) print i }' | sort)
+}
+dev_name() { local n; n=$(printf '%s\n' "${HA_NAMES:-}" | awk -v i="$1" '$1 == i { $1=""; sub(/^ /, ""); print; exit }'); printf '%s%s' "$1" "${n:+ ($n)}"; }
+names_of() { local i out=""; for i in $1; do out="${out}${out:+, }$(dev_name "$i")"; done; printf '%s' "${out:-none}"; }
+# allowed_missing <base>: how many base devices may stay silent in the canary window and still be GREEN.
+# At least 1; one in six for bigger sets (battery devices report on their own schedule; 12 -> 2).
+allowed_missing() { local m=$(( $(int "$1") / 6 )); [ "$m" -ge 1 ] || m=1; echo "$m"; }
+# baseline_set: B_RAW (Loki ids) -> BASE_SET (without devices HA already shows unavailable) + EXCL (the ones removed),
+# B_DEV = size of BASE_SET. Unreadable Loki leaves B_DEV empty.
+baseline_set() {
+  BASE_SET=""; EXCL=""; B_DEV=""
+  [ "$(printf '%s\n' "$B_RAW" | head -1)" = "@ok" ] || return 1
+  local ids; ids=$(printf '%s\n' "$B_RAW" | sed 1d | sed '/^$/d')
+  EXCL=$(comm -12 <(printf '%s\n' "$ids") <(printf '%s\n' "${HA_UNAVAIL:-}" | sed '/^$/d'))
+  BASE_SET=$(comm -23 <(printf '%s\n' "$ids") <(printf '%s\n' "${HA_UNAVAIL:-}" | sed '/^$/d') | sed '/^$/d')
+  B_DEV=$(printf '%s' "$BASE_SET" | grep -c . || true)
+}
+# canary_set: C_RAW (Loki ids) -> C_DEV = base devices that reported, MISSING = those that did not.
+canary_set() {
+  C_DEV=""; MISSING=""
+  [ "$(printf '%s\n' "$C_RAW" | head -1)" = "@ok" ] || return 1
+  local ids; ids=$(printf '%s\n' "$C_RAW" | sed 1d | sed '/^$/d')
+  MISSING=$(comm -23 <(printf '%s\n' "$BASE_SET") <(printf '%s\n' "$ids") | sed '/^$/d')
+  C_DEV=$(( B_DEV - $(printf '%s' "$MISSING" | grep -c . || true) ))
+}
 invalid()   { lq "sum(count_over_time(${STREAM} |= \`INVALID_PARAM\` [${1}m]))"; }
 
 fw_check() {  # fw_check <url> <sha256> <size> <dir>: download, compare size + SHA-256
@@ -184,15 +238,43 @@ baseline_ok() {   # C2: both values readable, numeric and above the floor
 # canary_verdict: GREEN | RED | UNREADABLE from C_LINES C_DEV C_INV C_ZB vs B_LINES B_DEV (C3)
 canary_verdict() {
   if ! isnum "$C_LINES" || ! isnum "$C_DEV" || ! isnum "$C_INV" || [ -z "${C_ZB:-}" ]; then echo UNREADABLE; return; fi
-  if [ "$(int "$C_LINES")" -ge $(( $(int "$B_LINES") * 8 / 10 )) ] && [ "$(int "$C_DEV")" -ge $(( $(int "$B_DEV") - 1 )) ] \
+  if [ "$(int "$C_LINES")" -ge $(( $(int "$B_LINES") * 8 / 10 )) ] && [ "$(int "$C_DEV")" -ge $(( $(int "$B_DEV") - $(allowed_missing "$B_DEV") )) ] \
      && [ "$(int "$C_INV")" = 0 ] && [ "$C_ZB" = "$ZB_FW" ]; then echo GREEN; else echo RED; fi
 }
-canary() {  # lines >= 80% of baseline, devices >= baseline - 1, no INVALID_PARAM, radio fw unchanged
+# lock_ok <chg-id>: the slot ops/locks/ha.integ.zigbee2mqtt exists and names this change (reason=<chg>, whole word).
+lock_ok() { grep -Eq "reason=$1([^0-9]|$)" "$LOCK_FILE" 2>/dev/null; }
+# z2m_get <0x id>: ask one device for its state the way Z2M offers it: publish zigbee2mqtt/<id>/get {"state":""}
+# from inside the Z2M pod (its own broker credentials, never printed). A failure is not fatal: the device then
+# simply stays silent and counts as missing. Only ever called at the end of the canary window.
+z2m_get() {
+  [[ "$1" =~ ^0x[0-9a-f]{16}$ ]] || { log "z2m_get: refused id"; return 1; }
+  kubectl -n $NS exec deploy/$DEPLOY -c app -- node -e '
+    const m=require("mqtt"),fs=require("fs"),e=process.env;
+    let s=e.ZIGBEE2MQTT_CONFIG_MQTT_SERVER; if(!s){const t=fs.readFileSync("/config/configuration.yaml","utf8").match(/^\s*server:\s*(\S+)/m); s=t&&t[1].replace(/[\x27"]/g,"");}
+    const c=m.connect(s,{username:e.ZIGBEE2MQTT_CONFIG_MQTT_USER,password:e.ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD});
+    c.on("connect",()=>c.publish("zigbee2mqtt/"+process.argv[1]+"/get",JSON.stringify({state:""}),()=>c.end()));
+    c.on("error",()=>process.exit(1)); setTimeout(()=>process.exit(1),15000)' "$1" >/dev/null 2>&1 || log "z2m_get: publish for $1 failed (device counts as silent)"
+  return 0
+}
+# probe_silent: mains devices (plugs, lamps) publish only when asked. Ask every base device not yet heard, wait,
+# list again; the answers count. A dead device does not answer and stays in MISSING.
+probe_silent() {
+  local id n=0
+  for id in $MISSING; do z2m_get "$id" && n=$((n + 1)); done
+  log "canary: asked $n silent base devices for their state, waiting ${PROBE_WAIT_S}s"
+  sleep "$PROBE_WAIT_S"
+  loki_up || log "Loki port-forward not ready after the state requests"
+  C_RAW=$(dev_list $((CANARY_MIN + PROBE_WAIT_S / 60 + 1))); canary_set
+}
+canary() {  # lines >= 80% of baseline, base devices reporting >= base - allowed_missing, no INVALID_PARAM, radio fw unchanged
   sleep $((CANARY_MIN * 60))
   loki_up || log "Loki port-forward not ready before the canary queries"
-  C_LINES=$(dev_lines $CANARY_MIN); C_DEV=$(dev_count $CANARY_MIN); C_INV=$(invalid $CANARY_MIN)
+  C_LINES=$(dev_lines $CANARY_MIN); C_RAW=$(dev_list $CANARY_MIN); canary_set
+  if [ -n "$MISSING" ]; then log "canary: heard on their own ${C_DEV:-?}/${B_DEV:-?}; silent: $(names_of "$MISSING")"; probe_silent; fi
+  C_INV=$(invalid $CANARY_MIN)
   C_ZB=$(slzb_param zbRev)
   log "canary: lines=${C_LINES:-?} (base $B_LINES) devices=${C_DEV:-?} (base $B_DEV) invalid=${C_INV:-?} radio=${C_ZB:-?}"
+  log "canary base devices that reported: ${C_DEV:-?}/${B_DEV:-?} (allowed missing $(allowed_missing "${B_DEV:-0}")); silent: $(names_of "$MISSING")"
   VERDICT=$(canary_verdict)
 }
 
@@ -208,13 +290,42 @@ ota_post() {
   log "OTA reply: HTTP ${OTA_CODE:-none} body: '${body}'"
   [ "$OTA_CODE" = 200 ]
 }
+# ota_upload <file> <sha256> <size>: the upload route, as the web UI form #esp32otaForm: multipart/form-data,
+# one file field "update", POST /esp32update. The pinned SHA-256 and size are checked HERE, right before the
+# curl (the file may not have changed since the preflight check). Only in --go mode; a dry run or a missing mode
+# never uploads. Returns 3 (EXIT_OTA_REFUSED, nothing sent) on any check failure, 0 only on HTTP 200.
+ota_upload() {
+  local f="$1" sha="$2" size="$3" sz sh out body
+  [ "$MODE" = "--go" ] || { log "upload NOT executed: mode is '${MODE:-none}', only --go uploads"; OTA_CODE=""; return $EXIT_OTA_REFUSED; }
+  [ -f "$f" ] || { log "upload file missing: $f"; OTA_CODE=""; return $EXIT_OTA_REFUSED; }
+  sz=$(wc -c < "$f" | tr -d ' '); sh=$(shasum -a 256 "$f" | cut -d' ' -f1)
+  if [ "$sz" != "$size" ] || [ "$sh" != "$sha" ]; then
+    log "upload file $(basename "$f") does not match the pin right before the upload: size $sz (want $size) sha256 $sh (want $sha): NOT uploaded"
+    OTA_CODE=""; return $EXIT_OTA_REFUSED
+  fi
+  log "upload: $(basename "$f") $sz bytes, SHA-256 ${sh:0:8} matches the pin, POST /esp32update"
+  out=$(curl -s -m"$UPLOAD_TIMEOUT_S" -X POST -F "update=@${f};type=application/octet-stream" -w '\n%{http_code}' "$SLZB/esp32update" 2>/dev/null)
+  OTA_CODE="${out##*$'\n'}"; body="${out%$'\n'*}"; [ "$body" = "$out" ] && body=""
+  body=$(printf '%s' "$body" | tr '\r\n\t' '   ' | LC_ALL=C tr -cd '[:print:]' | cut -c1-200)
+  log "OTA upload reply: HTTP ${OTA_CODE:-none} body: '${body}'"
+  [ "$OTA_CODE" = 200 ]
+}
+# ota_send <url>: the OTA command by the chosen route. Upload mode maps the pinned url to the pinned file in FWDIR.
+ota_send() {
+  if [ "$OTA_MODE" != upload ]; then ota_post "$1"; return; fi
+  case "$1" in
+    "$URL_NEW") ota_upload "$FWDIR/$(basename "$URL_NEW")" "$SHA_NEW" "$SIZE_NEW" ;;
+    "$URL_OLD") ota_upload "$FWDIR/$(basename "$URL_OLD")" "$SHA_OLD" "$SIZE_OLD" ;;
+    *) log "upload route: no pinned file for $1"; OTA_CODE=""; return $EXIT_OTA_REFUSED ;;
+  esac
+}
 flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused,
            # 4 accepted but no sign of a download within DL_START_S (only when CHECK_DL=1, the update step)
   log "OTA -> $2"
   local pre_up from; pre_up=$(slzb_uptime_min)
   [ -n "${SLZB_LOG_FILE:-}" ] && slzb_log_snap >/dev/null   # bring the capture level, then fix the start point
   from=$( [ -n "${SLZB_LOG_FILE:-}" ] && wc -l < "$SLZB_LOG_FILE" 2>/dev/null | tr -d ' ' ); from=${from:-0}
-  ota_post "$1" || return $EXIT_OTA_REFUSED
+  ota_send "$1" || return $EXIT_OTA_REFUSED
   if [ "${CHECK_DL:-0}" = 1 ]; then
     if download_started "$pre_up" "$from"; then log "download started: $DL_SIGNAL"
     else log "no sign of a download within ${DL_START_S}s after the POST"; return $EXIT_NO_DOWNLOAD; fi
@@ -328,7 +439,7 @@ restart_step() {
 }
 # parse_args "$@": sets MODE CHG WINDOW OWNER_HOME; prints usage and returns 2 on any error.
 parse_args() {
-  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0; PHASE=update
+  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0; PHASE=update; OTA_MODE=url
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) [ -z "$MODE" ] || { echo "$USAGE"; return 2; }; MODE=--dry-run; shift ;;
@@ -338,6 +449,9 @@ parse_args() {
                  shift 2 ;;
       --phase)   [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
                  case "$2" in update|restart) PHASE="$2" ;; *) echo "--phase must be update or restart"; echo "$USAGE"; return 2 ;; esac
+                 shift 2 ;;
+      --ota-mode) [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
+                 case "$2" in url|upload) OTA_MODE="$2" ;; *) echo "--ota-mode must be url or upload"; echo "$USAGE"; return 2 ;; esac
                  shift 2 ;;
       --confirm-owner-home) OWNER_HOME=1; shift ;;
       *) echo "unknown option $1"; echo "$USAGE"; return 2 ;;
@@ -394,6 +508,10 @@ log "owner at home per HA: $OWNER_AT_HOME"
 if [ "$MODE" = "--go" ] && [ "$WINDOW" = day ] && [ "$OWNER_STATE" != home ]; then
   die "owner not home per HA: stop, fallback moment per the chg record"
 fi
+if [ "$MODE" = "--go" ]; then
+  lock_ok "$CHG" || die "slot ops/locks/ha.integ.zigbee2mqtt is not held by $CHG (missing or another change): take the slot first, do not run two changes at once"
+  log "slot ha.integ.zigbee2mqtt held by $CHG"
+fi
 ESP=$(slzb_param espRev); ZB=$(slzb_param zbRev)
 log "preflight: SLZB-OS=$ESP radio=$ZB"
 [ "$ESP" = "$OS_OLD" ] || die "SLZB-OS is '$ESP', expected $OS_OLD"
@@ -406,7 +524,7 @@ ZB_AUTO=$(curl -s -m10 -o /dev/null -D - "$SLZB/api2?action=0&page=7" | tr -d '\
 log "radio auto-update enabled: ${ZB_AUTO:-unreadable}"
 [ "$ZB_AUTO" = "false" ] || die "SLZB 'Zigbee automatic update' is '${ZB_AUTO:-unreadable}', must be false (switch it off in the UI first)"
 # C1: both firmware files downloaded and compared against the pinned size + SHA-256, BEFORE any backup or write.
-log "phase: $PHASE; SLZB uptime $(slzb_uptime_min) min"
+log "phase: $PHASE; ota mode: $OTA_MODE$( [ "$OTA_MODE" = upload ] && [ "$MODE" = --dry-run ] && echo " (dry run: nothing is uploaded)" ); SLZB uptime $(slzb_uptime_min) min"
 if [ "$PHASE" = update ]; then
   FWDIR=$(mktemp -d "${TMPDIR:-/tmp}/wq422-fw.XXXXXX")
   fw_check "$URL_NEW" "$SHA_NEW" "$SIZE_NEW" "$FWDIR" || die "firmware $OS_NEW does not match the pinned hash/size"
@@ -416,7 +534,11 @@ fi
 PROBE=$(kubectl get --raw "/api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/query?query=min_over_time(probe_success%7Btarget_friendly%3D%22slzb-06%22%7D%5B15m%5D)" 2>/dev/null \
         | jq -r '.data.result[0].value[1] // "?"')
 [ "$PROBE" = "1" ] || die "blackbox probe slzb-06 not green for 15 min ($PROBE)"
-B_LINES=$(dev_lines $CANARY_MIN); B_DEV=$(dev_count $CANARY_MIN)
+ha_scan || log "HA unavailable list unreadable: baseline taken without exclusion"
+B_LINES=$(dev_lines $CANARY_MIN); B_RAW=$(dev_list $CANARY_MIN); baseline_set
+log "baseline excluded (already unavailable in HA before the start, not counted): $(names_of "$EXCL")"
+log "HA unavailable before the start, all: $(names_of "$HA_UNAVAIL")"
+log "baseline set (${B_DEV:-?}): $(names_of "$BASE_SET")"
 log "baseline: device lines ${CANARY_MIN}m=${B_LINES:-unreadable}, reporting devices ${CANARY_MIN}m=${B_DEV:-unreadable}"
 baseline_ok || die "baseline not usable: radio silent or Loki unreadable; fix first, do not update"
 if [ "$MODE" = "--dry-run" ]; then log "RESULT dry-run GREEN (no writes)"; exit 0; fi
@@ -482,7 +604,7 @@ if [ "$PHASE" = restart ]; then
 fi
 
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
-ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
+ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"mode\":\"$OTA_MODE\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
 update_step
 case "$(radio_after_flash)" in
   SAME)    ;;

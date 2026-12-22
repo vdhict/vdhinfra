@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: minio-canary
+resources:
+  - ./servers.yaml
+  - ./services.yaml
+  - ./fence.yaml
+  - ./egress.yaml
+  - ./rbac.yaml
+  - ./jobs.yaml
+configMapGenerator:
+  - name: switch-scripts
+    files: [./s3lib.py, ./writer.py, ./driver.py]
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

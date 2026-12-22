@@ -1,0 +1,50 @@
+---
+# promtool unit tests for PrometheusRule renovate-postmerge-check (tsk-2026-11-20-933). Run: hack/ci/promtool-tests.sh .
+rule_files:
+  - rules.yaml
+evaluation_interval: 5m
+
+tests:
+  # one success at the start, none since: silent after 35 hours, firing after 37
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="renovate",cronjob="renovate-postmerge-check"}'
+        values: '0x480'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="renovate",cronjob="renovate-postmerge-check"}'
+        values: '0x480'
+      - series: 'kube_cronjob_spec_suspend{namespace="renovate",cronjob="renovate-postmerge-check"}'
+        values: '0x480'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: RenovatePostmergeStalled
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: RenovatePostmergeStalled
+        exp_alerts: [{exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: renovate, cronjob: renovate-postmerge-check}}]
+      - eval_time: 37h
+        alertname: RenovatePostmergeNeverSucceeded
+        exp_alerts: []
+  # never a success
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="renovate",cronjob="renovate-postmerge-check"}'
+        values: '0x480'
+      - series: 'kube_cronjob_spec_suspend{namespace="renovate",cronjob="renovate-postmerge-check"}'
+        values: '1x480'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: RenovatePostmergeNeverSucceeded
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: RenovatePostmergeNeverSucceeded
+        exp_alerts: [{exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: renovate, cronjob: renovate-postmerge-check}}]
+      - eval_time: 2h
+        alertname: RenovatePostmergeSuspended
+        exp_alerts: [{exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: renovate, cronjob: renovate-postmerge-check}}]
+  # CronJob gone
+  - interval: 5m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovatePostmergeMissing
+        exp_alerts: [{exp_labels: {severity: warning, team: pka, component: cronjob-failure, namespace: renovate, cronjob: renovate-postmerge-check}}]

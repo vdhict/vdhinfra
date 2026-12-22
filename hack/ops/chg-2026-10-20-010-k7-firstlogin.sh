@@ -30,7 +30,7 @@ PY
 REAL=$(/usr/bin/python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["naam"].lower())' "$FAI/content/profiles/profiel-2/profile.json")
 { echo "$CHG K7 synthetic first login $TS (k8s-engineer; uitgevoerd onder programmagoedkeuring family-ai; AGR-109: tests are the gate)"
   echo "lldap admin credential: one-off for this run (F29), env only; OWUI admin: in-pod create_token 20 min, never printed"
-  LLDAP_URL="http://127.0.0.1:$P1" LLDAP_LDAP="127.0.0.1:$P2" LLDAP_BASE_DN="$(kubectl -n security get deploy lldap -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="LLDAP_LDAP_BASE_DN")].value}')" \
+  LLDAP_URL="http://127.0.0.1:$P1" LLDAP_LDAP="127.0.0.1:$P2" LLDAP_BASE_DN="$(kubectl -n security get deploy lldap-web -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="LLDAP_LDAP_BASE_DN")].value}')" \
   LLDAP_ADMIN="$(kubectl -n security get secret lldap-secret -o jsonpath='{.data.LLDAP_USER_DN}' | base64 -d)" \
   LLDAP_ADMIN_PASS="$(kubectl -n security get secret lldap-secret -o jsonpath='{.data.LLDAP_LDAP_USER_PASS}' | base64 -d)" \
   OWUI_ADMIN_KEY="${T#C010TOKEN }" CHAT=https://chat.bluejungle.net AUTH=https://auth.bluejungle.net K7_REAL_USER="$REAL" \

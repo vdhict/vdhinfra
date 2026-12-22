@@ -45,7 +45,7 @@ spec:
             sizeLimit: 16Mi
       initContainers:
         - name: iam-apply
-          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
           command: ["/bin/bash", "/iam/iam-apply.sh", "apply"]
           env:
             - {name: HOME, value: /tmp}
@@ -96,7 +96,7 @@ spec:
 
       containers:
         - name: verify-family-ai-volsync
-          image: quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
           command: ["/bin/bash", "/iam/iam-verify.sh"]
           # own bucket first, then every bucket it must NOT reach - incl. the
           # Azure-mirrored `volsync` and both forge buckets.

@@ -6,7 +6,7 @@ CiliumNetworkPolicies in step with it. Deny beats allow in Cilium, so these clos
 Flux-managed *-cloud allow CNPs say, and Flux never prunes or re-opens them (they are not in its inventory).
 
   OFFGATE (family-cloud-offgate): present while cloud-off.json exists or cannot be read (fail closed). Selects the
-           cloud profiles only (hermes-profiel-2/3), NOT the probe, so the 07:05 probe can still clear a monthly trip
+           cloud profiles only (hermes-profiel-1/2/3), NOT the probe, so the 07:05 probe can still clear a monthly trip
            (Argus Q4). Removed automatically once the off file is gone. => egress to the cloud is open only while on.
   LOCK     (family-cloud-lock): LATCHED. Selects the cloud profiles AND the probe. Created on any of
            T1 a transition line {"to":"call_while_off"} newer than the last reopen (keyed on lines, D-I1);
@@ -47,8 +47,8 @@ if MODE == 'drill':
 else:
     STATE_DIR = Path(os.environ.get('LEDGER_DIR', '/cloud-spend'))
     OFFGATE, LOCK, STATE_CM = 'family-cloud-offgate', 'family-cloud-lock', 'family-cloud-lock-state'
-    OFFGATE_SEL = ['hermes-profiel-2', 'hermes-profiel-3']
-    LOCK_SEL = ['hermes-profiel-2', 'hermes-profiel-3', 'family-cloud-probe']
+    OFFGATE_SEL = ['hermes-profiel-1', 'hermes-profiel-2', 'hermes-profiel-3']
+    LOCK_SEL = ['hermes-profiel-1', 'hermes-profiel-2', 'hermes-profiel-3', 'family-cloud-probe']
     PROBE_LABEL = 'family-cloud-probe'
 PROBE_MAX_COST_USD = 0.0001          # = family-cloud PROBE_MAX_COST_USD at b7b3a96
 MAX_PROBES_PER_DAY = int(os.environ.get('MAX_PROBES_PER_DAY', '2'))

@@ -59,8 +59,8 @@ spec:
           - "mass.${SECRET_DOMAIN}"
         rules:
           - backendRefs:
-              - name: music-assistant
-                port: 8095
+              - name: music-assistant-pqc-proxy
+                port: 8080
 
     persistence:
       media:

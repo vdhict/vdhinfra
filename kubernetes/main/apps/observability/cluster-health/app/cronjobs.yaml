@@ -686,6 +686,18 @@ spec:
                   value: "3302753"
                 - name: GITHUB_APP_INSTALLATION_ID
                   value: "122063656"
+                - name: CF_TUNNEL_READ_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: cloudflare-tunnel-read
+                      key: CF_TUNNEL_READ_TOKEN
+                      optional: true
+                - name: CF_TUNNEL_ACCOUNT_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: cloudflare-tunnel-read
+                      key: CF_TUNNEL_ACCOUNT_ID
+                      optional: true
               envFrom:
                 - secretRef:
                     name: cluster-health-secret

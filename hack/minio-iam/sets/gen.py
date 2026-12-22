@@ -17,7 +17,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent  # hack/minio-iam
 
-MC = "quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422"
+MC = "docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080"
 # CNPG operand image of postgres16 (digest of the running pod, 2026-12-16):
 # its barman-cloud binaries are the ones that must work with the scoped key.
 CNPG_PG = "ghcr.io/cloudnative-pg/postgresql:16.6-3@sha256:4c63c316568d673545818b606175b34c763508098112665318de6f4bc4794dfc"
@@ -29,6 +29,8 @@ VOLSYNC_APPS = [
     "home-assistant", "mealie", "node-red", "zigbee2mqtt", "zwave-js-ui",
     "plex", "radarr", "dispatcharr", "jellyfin", "ntfy", "vikunja",
 ]
+# Thread and Matter (tsk-2026-12-02-126): own apps from the start, set volsync-thread.
+THREAD_APPS = ["otbr", "matter-server"]
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
 
@@ -47,7 +49,7 @@ def prefix_rw(bucket, prefix):
         "Statement": [
             {"Effect": "Allow", "Action": ["s3:GetBucketLocation"],
              "Resource": [f"arn:aws:s3:::{bucket}"]},
-            {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+            {"Effect": "Allow", "Action": ["s3:ListBucket"],  # no ListBucketMultipartUploads: MinIO rejects the s3:prefix condition on it
              "Resource": [f"arn:aws:s3:::{bucket}"],
              "Condition": {"StringLike": {"s3:prefix": [f"{prefix}/*"]}}},  # "esphome/*", never the bare name: no prefix bleed into e.g. "esphome-x/"
             {"Effect": "Allow",
@@ -90,7 +92,7 @@ def buckets_ro(buckets):
 # own target, foreign targets for the AccessDenied proof.
 def identities():
     out = []
-    for app in VOLSYNC_APPS:
+    for app in VOLSYNC_APPS + THREAD_APPS:
         others = [a for a in VOLSYNC_APPS if a != app]
         out.append(dict(
             ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
@@ -118,6 +120,7 @@ def identities():
 SETS = {
     "volsync-canary": ["volsync-esphome"],
     "volsync-apps": [f"volsync-{a}" for a in VOLSYNC_APPS[1:]],
+    "volsync-thread": [f"volsync-{a}" for a in THREAD_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
 }
 

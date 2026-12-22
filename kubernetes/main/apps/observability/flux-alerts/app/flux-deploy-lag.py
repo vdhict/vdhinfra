@@ -62,14 +62,28 @@ def watched_changed(diff):
     return [new for old, new in pairs if is_watched(new) or is_watched(old)]
 
 
-def oldest_date(patch):
-    """compare .patch (bytes), oldest commit first -> its date as ISO UTC. None when GitHub gives no patch: with more
-    than about 250 commits in between it answers with an HTML page (measured 2026-12-21)."""
-    m = re.search(rb"^Date: (.+)$", patch, re.M) if patch.startswith(b"From ") else None
+def _mail_date(mail):
+    m = re.search(rb"^Date: (.+)$", mail, re.M)
     if not m:
         return None
     return email.utils.parsedate_to_datetime(m.group(1).decode().strip()).astimezone(dt.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
+
+
+def oldest_date(patch):
+    """compare .patch (bytes), oldest commit first -> date as ISO UTC of the oldest commit that touches a watched path
+    (tsk-2026-12-21-901: a clock that started at a drain-spool commit under ops/ made a young kubernetes/ change look
+    167 minutes old and failed the job of 2026-12-22 07:50). When no commit in the bytes read touches a watched path
+    (patch cut off), the oldest commit overall, the strict choice. None when GitHub gives no patch: with more than
+    about 250 commits in between it answers with an HTML page (measured 2026-12-21)."""
+    if not patch.startswith(b"From "):
+        return None
+    mails = re.split(rb"(?m)^(?=From \S+ Mon Sep 17 00:00:00 2001$)", patch)
+    mails = [m for m in mails if m.startswith(b"From ")]
+    for mail in mails:
+        if watched_changed(b"\n".join(re.findall(rb"(?m)^diff --git .*$", mail))):
+            return _mail_date(mail)
+    return _mail_date(mails[0]) if mails else None
 
 
 def judge(status, changed, oldest_iso, last_run_conclusion, now, minutes=30.0):
@@ -131,7 +145,7 @@ def compare(applied, repo):
         return "diverged", [], None  # the applied revision holds changes that main does not
     span = "%s/compare/%s...%s" % (web, applied, main)
     changed = watched_changed(fetch(span + ".diff"))
-    return "ahead", changed, oldest_date(fetch(span + ".patch", limit=4096)) if changed else None
+    return "ahead", changed, oldest_date(fetch(span + ".patch", limit=2 * 1024 * 1024)) if changed else None
 
 
 def promote_conclusion(repo):

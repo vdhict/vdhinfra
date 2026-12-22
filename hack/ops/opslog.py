@@ -408,6 +408,7 @@ def push(run, committed):
 #   deduped. Its lines get the same checks as any other (chg on main, actor, term fence, gitleaks). A spool or
 #   pending file that is a symlink or not owned by this user stops the drain (exit 6) with the spool kept.
 #   An empty spool still pushes log commits that wait in the checkout (made offline); without those: no network.
+#   OPSLOG_NOPUSH=1: commit only, pending files stay, nothing is pushed (not the queue either); exit 0.
 #   drain-spool [--dry-run]     exit 0 drained/nothing to do, 4 queued/refused, 2 setup, 5 scan, 6 bad line, 7 actor.
 SPOOL = os.environ.get("OPSLOG_SPOOL") or os.path.expanduser("~/.local/state/opslog-spool")
 _CHG = re.compile(r"chg-\d{4}-\d{2}-\d{2}-\d{3}\Z", re.ASCII)
@@ -482,7 +483,10 @@ def flush():
 
 
 def _push_queue():
-    """Empty spool: push log commits made offline. Without any, stay silent and off the network."""
+    """Empty spool: push log commits made offline. Without any, or with OPSLOG_NOPUSH, stay silent and off the
+    network."""
+    if os.environ.get("OPSLOG_NOPUSH") == "1":
+        return 0
     if not os.path.exists(os.path.join(WT, ".git")) and not os.path.exists(os.path.join(DATA, ".git")):
         return 0                                   # no checkout at all: nothing can be queued
     check_setup()
@@ -567,6 +571,9 @@ def drain_spool(args):
         RUN_MSG[0] = (f"ops(log): drain-spool {len(new)} line(s) {' '.join(sorted(ids(run[LOGS[0]])))} "
                       f"actor={','.join(sorted(actors))}")
         git("commit", "-q", "-m", RUN_MSG[0], "--", LOGS[0], bot=True)
+    if os.environ.get("OPSLOG_NOPUSH") == "1":     # commit only; the next drain dedupes against the commit
+        print(f"opslog: drain-spool QUEUED, not pushed (OPSLOG_NOPUSH); {len(pending)} line(s) kept in the spool")
+        return 0
     if git("rev-parse", "HEAD").stdout.strip() != git("rev-parse", "refs/remotes/origin/main").stdout.strip():
         if not push(run if new else None, committed=bool(new)):
             print(f"opslog: drain-spool queued; {len(pending)} line(s) kept in the spool")
