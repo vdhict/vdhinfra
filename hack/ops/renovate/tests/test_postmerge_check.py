@@ -398,6 +398,12 @@ class WholeRepo(unittest.TestCase):
         self.assertEqual([n for n, g in graph.items() if g["ours"] and not g["files"]], [])
 
 
+class ConfigMapFiles(Fixture):
+    def test_a_script_naming_the_flux_api_is_not_parsed_as_yaml(self):
+        head = self.commit({f"{APPS}/home/b/app/files/run.sh": "# kustomize.toolkit.fluxcd.io/v1\n  x: [\n"})
+        self.assertIn("b", pmc.flux_graph(pmc.Repo(str(self.dir)).tree(head)))
+
+
 class RenovateOnly(Fixture):
     """The CronJob judges Renovate merges only; a team commit in the same window is left alone."""
 

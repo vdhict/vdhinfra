@@ -192,7 +192,8 @@ def flux_graph(tree):
     todo = [ROOT[0]]
     while todo:
         for f in sorted(graph[todo.pop()]["files"]):
-            if b"kustomize.toolkit.fluxcd.io/" not in tree[f]:
+            # configMap files are rendered too and may name the API (this script does): only YAML holds manifests
+            if not f.endswith((".yaml", ".yml")) or b"kustomize.toolkit.fluxcd.io/" not in tree[f]:
                 continue
             for doc in yaml.load_all(tree[f], Loader=Loader):
                 if not isinstance(doc, dict) or doc.get("kind") != "Kustomization" or \
