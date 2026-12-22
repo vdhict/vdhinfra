@@ -9586,3 +9586,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-031","event":"executed","payload":{},"ts":"2026-12-22T16:35:05Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-031","event":"validated","payload":{},"ts":"2026-12-22T16:35:11Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-031","event":"closed","payload":{},"ts":"2026-12-22T16:35:16Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 8% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 8% free"},"ts":"2026-12-22T16:27:41Z"}
