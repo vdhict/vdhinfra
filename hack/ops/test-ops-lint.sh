@@ -7,7 +7,7 @@ FILTER_DIR="$HOME/Code/pka-wires/chase/bin"
 FAMILY_REAL="$HOME/.config/family-ai-eval/prompt-termen.txt"
 [ -f "$FAMILY_REAL" ] && [ -f "$FILTER_DIR/client_filter.py" ] || { echo "STOP: real lists or client_filter missing"; exit 1; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/ops-lint-test.XXXXXX")
-trap 'mv "$T" "$T.done" 2>/dev/null' EXIT
+trap 'rm -rf "${T:?}"' EXIT
 pass=0; fail=0
 mkdir -p "$T/terms" "$T/ops" "$T/hack/git-hooks"
 python3 -I - "$FILTER_DIR" "$T/terms" <<'PY' || { echo "STOP: cannot build synthetic term list"; exit 1; }

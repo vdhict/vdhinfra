@@ -52,6 +52,7 @@ def line(i, ev="requested", **kw):
 class Base(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp(prefix="opslog-test."))
+        self.addCleanup(shutil.rmtree, self.t)          # also after a red test or a failed setUp
         self.origin = self.t / "origin.git"
         sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin))
         seed = self.t / "seed"
@@ -74,9 +75,6 @@ class Base(unittest.TestCase):
         sh("git", "config", "user.email", "atlas@vdhmini01.vdh.lan", cwd=self.C)
         sh("git", "config", "user.name", "Owner Name", cwd=self.C)
         self.hooks(self.C, None)
-
-    def tearDown(self):
-        os.replace(self.t, str(self.t) + ".done")
 
     def clone(self, name, detach=False):
         d = self.t / name
@@ -542,6 +540,57 @@ class TestDrainSpool(Base):
         sh("git", "remote", "set-url", "origin", nowhere, cwd=self.C)          # no queue: any fetch would show
         p = self.drain()
         self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+
+    def nopush(self):
+        return self.opslog("drain-spool", env={"OPSLOG_SPOOL": str(self.spool), "OPSLOG_NOPUSH": "1"})
+
+    def test_nopush_commits_only_and_keeps_the_spool(self):
+        a = line("chg-2026-12-01-001", "executed", step="waker")
+        self.sf.write_text(a)
+        before = self.main_log()
+        p = self.nopush()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("OPSLOG_NOPUSH", p.stdout)
+        self.assertEqual(self.main_log(), before)
+        self.assertIn(a, (self.C / "ops/changes.jsonl").read_text())
+        self.assertEqual(len(self.files("pending-")), 1)
+        self.assertEqual(self.files("drained-"), [])
+        log = (self.C / "ops/changes.jsonl").read_text()
+        self.assertEqual(self.nopush().returncode, 0)                          # again: nothing added
+        self.assertEqual((self.C / "ops/changes.jsonl").read_text(), log)
+        ahead = sh("git", "rev-list", "--count", "origin/main..HEAD", cwd=self.C).stdout.strip()
+        self.assertEqual(ahead, "1")                                           # still the one local commit
+        self.assertEqual((self.C / "ops/changes.jsonl").read_text().count(a), 1)
+
+    def test_nopush_then_drain_writes_each_line_once(self):
+        a = line("chg-2026-12-01-001", "executed", step="waker")
+        b = line("chg-2026-12-01-002", "validated", step="team-trash")
+        self.sf.write_text(a)
+        self.assertEqual(self.nopush().returncode, 0)
+        self.a_push(new=True)                                                  # main moves in between
+        with open(self.sf, "a") as fh:
+            fh.write(a + b)                                                    # a re-sent, b new
+        self.assertEqual(self.nopush().returncode, 0)
+        self.assertNotIn(a, self.main_log())
+        p = self.drain()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.main_log().count(a), self.main_log().count(b)), (1, 1))
+        self.assertEqual(self.files("pending-"), [])
+        self.assertEqual(self.head(self.C), self.head(self.C, "origin/main"))
+        self.assertEqual(self.drain().returncode, 0)
+        self.assertEqual((self.main_log().count(a), self.main_log().count(b)), (1, 1))
+
+    def test_nopush_empty_spool_leaves_the_queue(self):
+        p = self.opslog("change", "event", "chg-2026-12-01-001", "executed", "--actor", "infra-ops",
+                        env={"OPSLOG_NOPUSH": "1"})
+        self.assertIn("QUEUED", p.stdout)
+        before, head = self.main_log(), self.head(self.C)
+        p = self.nopush()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.main_log(), self.head(self.C)), (before, head))
+        self.assertEqual(self.drain().returncode, 0)                           # without the flag it goes out
+        self.assertEqual(self.main_log().count('"executed"'), 1)
 
 
 class TestOffline(Base):
