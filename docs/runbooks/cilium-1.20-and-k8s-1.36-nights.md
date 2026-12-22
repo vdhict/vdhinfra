@@ -14,8 +14,8 @@
 |---|---|---|---|
 | B1 | L2 lease alerts accept the old and the new lease name (§3, C1). Built separately, branch `heph/135-l2-lease-names`; the PR is the source for the form | Promtool tests green for old, new and **both at once**; merged; live on 1.19 without a false alert | Heph |
 | B2 | Read-only verdict script for the Cilium night: `hack/ops/cilium-night-verdict.py`. It measures and says GO, STOP or TERUG (go back); it changes nothing. The writes below are typed by the session | `vooraf --proef` and `terug --proef` green on today's cluster, with the version of the script that is used in the night. What it covers and what stays hand work: §4.3.1 | Heph |
-| B3 | Pod sweep that fails on 0 pairs (same branch as B1), and the `pqc-probe` DaemonSet back in `pqc-test` | `pqc-cilium-check.sh sweep` says `pairs=30 ok=30` | Heph |
-| B4 | `track-f-step.sh --dry-run F4 --from v1.35.12 --to v1.36.8` on the Mini | Exit 0; one WARN on talenv is expected | Heph |
+| B3 | Pod sweep that fails on 0 pairs (same branch as B1), and the `pqc-probe` DaemonSet back in `pqc-test`: `kubectl apply -f hack/ops/pqc-cilium-probe.yaml`, by day | `pqc-cilium-check.sh sweep` says `pairs=30 ok=30` | Heph |
+| B4 | `track-f-step.sh --dry-run F4 --from v1.35.12 --to v1.36.8` on the Mini, in the attended session (it calls `talosctl`; the unattended run may not) | Exit 0; one WARN on talenv is expected | Heph |
 | B5 | Cilium pre-flight, "Required" in the upgrade guide [S1]: §4.0 | `All CCNPs and CNPs valid!` from the 1.20.6 validator, image on six nodes, pre-flight removed | Heph, daytime |
 | B6 | Rehearsal of §4.3 item 8 and §5.4 on today's cluster | Every refusal and every allowed case as written there. These commands are written from the manifests, not yet run | Heph |
 | B7 | The session can do its own steps: its permission check allows every write named below, tried where a harmless form exists (`--dry-run=server`) | Written on the card. A denial is solved before the night, never around it in the night | Heph, Larry |
@@ -121,6 +121,9 @@ before the night, else the night moves.
 - **P2**: tag `1.20.6`, nothing else. P1 and P2 change the same line and the gate squashes, so **P2 cannot be merged as prepared**. After P1 it is
   rebased, which gives a new head, new CI and a new Argus verdict. That time is in the timeline.
 - P1 is not done on an earlier day: the owner's yes covers these two nights only.
+- Prepared 22-12. P1: PR 407 (`heph/135-p1-cilium-1.19.12`). P2: branch `heph/135-p2-cilium-1.20.6` (no PR; rebuilt as below). Way back:
+  `heph/135-revert-p1` and `heph/135-revert-p2`. Night 2: PR 408 (`heph/135-k8s-1.36.8`), way back `heph/135-revert-k8s`.
+  A branch that is older than main gets its one commit put on current main first (`git cherry-pick`), never a force push.
 
 Rebase of P2, in its own worktree, after P1 is on main (the conflict is that one line; the result must be a one-line diff):
 
