@@ -225,7 +225,7 @@ def run():
     failed = failed_archives()
     add(4001, 5000)
     outage = switch_wal()
-    wait("control: archiving fails", lambda: failed_archives() > failed and queued() > 0, 300)
+    wait("control: archiving fails", lambda: failed_archives() > failed and queued() > 0, 600)
     note(f"control wal fails queued={queued()}")
     write_files("during", 4)
     api("PATCH", f"{VOLSYNC}/replicationsources/drill-files", {"spec": {"trigger": {"manual": "r2"}}})
