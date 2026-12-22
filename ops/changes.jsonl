@@ -9425,3 +9425,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-002","event":"requested","payload":{"reason":"node01 lost the unpullable image; GC 50/35","requested_by":"user","summary":"DaemonSet keeps the MinIO image on the workers, PR 282 (tsk-2026-12-19-132)"},"resource":"minio-image-hold","risk":"low","ts":"2026-12-21T23:56:17Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 7% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 7% free"},"ts":"2026-12-21T23:54:50Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-002","event":"validated","payload":{"result":"DaemonSet 2/3 (node02, node03 Running, image held); node01 ImagePullBackOff; MinIO pod unchanged"},"ts":"2026-12-22T00:01:42Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-002","event":"closed","payload":{},"ts":"2026-12-22T00:01:46Z"}
