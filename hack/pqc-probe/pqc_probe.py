@@ -525,7 +525,7 @@ STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def tailscaled_start():
-    """Start time (UTC, STAMP) of the one running tailscaled, or None when that cannot be established. Its own
+    """"<start time, UTC, STAMP> pid <n>" of the one running tailscaled (ps has whole seconds only), or None when that cannot be established. Its own
     tailscaled children (same name) are not counted; two independent daemons are ambiguous."""
     rc, out = checked_cmd(["/usr/bin/env", "LC_ALL=C", "TZ=UTC", "/bin/ps", "-axo", "pid=,ppid=,lstart=,comm="], 15,
                           merge_stderr=False)
@@ -535,22 +535,23 @@ def tailscaled_start():
     for line in out.splitlines():
         parts = line.split(None, 7)
         if len(parts) == 8 and os.path.basename(parts[7].strip()) == "tailscaled":
-            procs[parts[0]] = (parts[1], " ".join(parts[2:7]))
-    roots = [started for ppid, started in procs.values() if ppid not in procs]
+            procs[parts[0]] = (parts[1], " ".join(parts[2:7]), parts[0])
+    roots = [(started, pid) for ppid, started, pid in procs.values() if ppid not in procs]
     if len(roots) != 1:
         return None
     try:
-        return datetime.datetime.strptime(roots[0], "%a %b %d %H:%M:%S %Y").strftime(STAMP)
+        started, pid = roots[0]
+        return "%s pid %s" % (datetime.datetime.strptime(started, "%a %b %d %H:%M:%S %Y").strftime(STAMP), pid)
     except ValueError:
         return None
 
 
 def restarted_since(prev, start):
     """True when the process that wrote the baseline is not the one running now. A baseline from before the start
-    time was stored has only its own timestamp: a process started after it is a restart."""
+    time was stored has only its own timestamp: a process started in that second or later is a restart."""
     if prev.get("proc_start"):
         return start != prev["proc_start"]
-    return bool(prev.get("at")) and start > prev["at"]
+    return bool(prev.get("at")) and start.split()[0] >= prev["at"]
 
 
 def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=False):

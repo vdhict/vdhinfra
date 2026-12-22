@@ -176,7 +176,7 @@ class TailnetDelta(unittest.TestCase):
             for m in runs:
                 with patch.object(P, "tcp_open", return_value=True), patch.object(P, "check_tooling", return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
                         patch.object(P, "tailscale_bin", return_value="/x/tailscale"), patch.object(P, "checked_cmd", return_value=(0, m)), \
-                        patch.object(P, "tailscaled_start", return_value="2026-12-20T11:01:03Z"), \
+                        patch.object(P, "tailscaled_start", return_value="2026-12-20T11:01:03Z pid 9373"), \
                         patch.object(P, "post_card", return_value=(True, "ok")), patch.object(P, "load_endpoints", return_value=[]), \
                         contextlib.redirect_stdout(io.StringIO()) as out:
                     P.main(args)
@@ -190,7 +190,7 @@ class TailnetDelta(unittest.TestCase):
 
 class TailnetRestart(unittest.TestCase):
     """Argus M1 on PR 342: a restart that catches up with the stored counters within one interval must not pass."""
-    BEFORE, AFTER = "2026-12-20T11:01:03Z", "2026-12-23T03:00:00Z"
+    BEFORE, AFTER = "2026-12-20T11:01:03Z pid 9373", "2026-12-23T03:00:00Z pid 9999"
     AT = "2026-12-22T14:27:46Z"
     HI, CR = "wireguard_handshake_hybrid_initiator_completed", "wireguard_handshake_responder_completed"
 
@@ -244,6 +244,12 @@ class TailnetRestart(unittest.TestCase):
         rc, row, t, _ = self.run_main(self.state(), METRICS(hi=2, cr=3), [self.AFTER] * 2)
         self.assertEqual(rc, 1)
         self.assertIn("RESTART", row)
+
+    def test_same_second_is_still_a_restart(self):
+        prev = {"proc_start": self.BEFORE}
+        self.assertTrue(P.restarted_since(prev, "2026-12-20T11:01:03Z pid 9374"))
+        self.assertTrue(P.restarted_since({"at": self.AT}, self.AT + " pid 1"))
+        self.assertFalse(P.restarted_since({"at": self.AT}, self.BEFORE))
 
     def test_new_classic_after_restart_is_fail(self):
         rc, row, _, _ = self.run_main(self.state(self.BEFORE), METRICS(hi=2, cr=3), [self.AFTER] * 2, extra=())
