@@ -22,9 +22,11 @@ spec:
         AWS_SECRET_ACCESS_KEY: "{{ .SECRET_KEY }}"
   data:
     - secretKey: ACCESS_KEY
-      remoteRef: {key: minio-family-ai-volsync, property: ACCESS_KEY}
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys}}
+      remoteRef: {key: minio-iam-keys-volsync-rest, property: FA_HERMES_PROFIEL_4_ACCESS_KEY}
     - secretKey: SECRET_KEY
-      remoteRef: {key: minio-family-ai-volsync, property: SECRET_KEY}
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys}}
+      remoteRef: {key: minio-iam-keys-volsync-rest, property: FA_HERMES_PROFIEL_4_SECRET_KEY}
     - secretKey: RESTIC_PASSWORD
       remoteRef: {key: minio-family-ai-volsync, property: RESTIC_PASSWORD}
 ---
