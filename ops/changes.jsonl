@@ -9591,3 +9591,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-032","event":"requested","payload":{"reason":"","requested_by":"k8s-engineer","summary":"tsk-2026-12-02-126: OTBR, Matter server, device plugin (PR 350, 353, 354) and HA integrations otbr, thread, matter; Thread channel 20. Rollback: revert the PRs, delete the three integrations."},"resource":"k8s.node.vdhclu01node03","risk":"medium","ts":"2026-12-22T17:27:30Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-032","event":"executed","payload":{},"ts":"2026-12-22T17:27:35Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-032","event":"validated","payload":{},"ts":"2026-12-22T17:27:44Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-032","event":"closed","payload":{},"ts":"2026-12-22T17:27:48Z"}
