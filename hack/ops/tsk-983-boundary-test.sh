@@ -29,14 +29,26 @@ kind: CiliumNetworkPolicy
 metadata: {name: tenant-allows-all, namespace: mypka}
 spec:
   endpointSelector: {}
+  ingress:
+    - fromEndpoints: [{}]
   egress:
+    - toEndpoints: [{}]
     - toCIDR: [$STUDIO/32, $PRINTER/32, $OTHER/32]
 Y
-for n in print3d other; do kubectl -n mypka run "p-$n" --image=$BB --labels="app.kubernetes.io/name=$n" --restart=Never -- sleep 3600 >/dev/null; done
-kubectl -n mypka wait pod --all --for=condition=Ready --timeout=180s >/dev/null; sleep 10
+# A "shut" result only counts for a pod that runs and can reach something. Positive control: a server pod in mypka.
+die() { echo "FAIL setup: $*"; echo "RESULT FAIL"; docker rm -f t983-studio t983-printer t983-other >/dev/null; rm -rf "$W"; exit 1; }
+kubectl -n mypka run p-srv --image=$BB --restart=Never -- sh -c 'httpd -f -p 80 -h /tmp' >/dev/null || die "p-srv not created"
+for n in print3d other; do kubectl -n mypka run "p-$n" --image=$BB --labels="app.kubernetes.io/name=$n" --restart=Never -- sleep 3600 >/dev/null || die "p-$n not created"; done
+for p in p-srv p-print3d p-other; do
+  kubectl -n mypka wait "pod/$p" --for=condition=Ready --timeout=180s >/dev/null || die "$p not Ready"
+done
+sleep 10
+SRV=$(kubectl -n mypka get pod p-srv -o jsonpath='{.status.podIP}'); [ -n "$SRV" ] || die "p-srv has no IP"
 fail=0
+probe() { kubectl -n mypka exec "p-$1" -- sh -c "nc -z -w 3 $2 $3 >/dev/null 2>&1; echo rc=\$?" 2>/dev/null; } # rc=N proves the exec ran
+for n in print3d other; do [ "$(probe $n "$SRV" 80)" = rc=0 ] || die "p-$n cannot reach the control server, its shut results would be empty"; echo "ok   control $n -> p-srv:80 open"; done
 t() { # pod ip port expected(open|shut)
-  if kubectl -n mypka exec "p-$1" -- nc -z -w 3 "$2" "$3" >/dev/null 2>&1; then got=open; else got=shut; fi
+  case "$(probe "$1" "$2" "$3")" in rc=0) got=open ;; rc=*) got=shut ;; *) got=exec-failed ;; esac
   if [ $got = "$4" ]; then echo "ok   $1 -> $5:$3 $got"; else echo "FAIL $1 -> $5:$3 $got, want $4"; fail=1; fi; }
 t print3d "$STUDIO" 443 open studio
 for p in 22 8765 11434 11435; do t print3d "$STUDIO" $p shut studio; done

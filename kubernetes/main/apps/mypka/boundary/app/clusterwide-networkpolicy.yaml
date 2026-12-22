@@ -205,6 +205,8 @@ spec:
 ---
 # The Studio 172.16.2.200 is carved out of mypka-tenant-egress-boundary for one consumer: the camera "plate empty"
 # check of print3d (local vision model, images never leave the house, AGR-073). This policy takes back everything else.
+# The tenant CNP that later opens this from print3d may only allow TCP 443 to 172.16.2.200/32, nothing else (no
+# other port, protocol or ICMP rule): the port denies below do not take back ICMP.
 # Residual (L4 only): caddy on :443 also serves other host names; api.* needs an API key. Port ranges follow the
 # PORT-RANGE INVARIANT above: only one range ends at 65535, the shared atom 10444-65535.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
