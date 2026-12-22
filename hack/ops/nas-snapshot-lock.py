@@ -39,7 +39,7 @@ LOCK_DAYS = 7
 WINDOW_H = 24
 SHARES = ["DATA", "VDHICT", "homes", "photo", "minio", "applications", "BACKUP", "NetBackup", "docker",
           "MULTIMEDIA", "cluster", "AITeam", "RESOURCES", "web", "web_packages", "FTP", "music", "video",
-          "clusterbackup"]
+          "clusterbackup", "family-photos"]
 NAME_RE = re.compile(r"^GMT([+-])(\d{2})(?::?(\d{2}))?-(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2})$")
 
 
