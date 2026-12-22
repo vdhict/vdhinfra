@@ -4,7 +4,10 @@
     python3 -I hack/ops/test_posture_cloudflare_tunnels.py [-v]
 """
 import datetime as dt
+import http.client
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -37,7 +40,7 @@ class Api:
         self.status = {}
         self.zones = []
 
-    def __call__(self, path, token):
+    def __call__(self, path, token, **kw):
         assert token == TOKEN
         p = path.split("?")[0]
         for suffix, st in self.status.items():
@@ -58,12 +61,13 @@ class Api:
 
 
 class Tunnels(unittest.TestCase):
-    def go(self, api, pods=2, egress=HOME_IP, token=TOKEN):
+    def go(self, api, pods=2, egress=HOME_IP, token=TOKEN, workdir=None):
         with mock.patch.dict(os.environ, {"CF_TUNNEL_READ_TOKEN": token}), \
              mock.patch.object(scan, "_cf_get", side_effect=api), \
              mock.patch.object(scan, "_cf_egress_ip", return_value=egress), \
              mock.patch.object(scan, "_cf_pod_count", return_value=pods):
-            out = scan.check_cloudflare_tunnels()
+            out = scan.check_cloudflare_tunnels(*([workdir] if workdir else []))
+        self.last = out
         text = repr(out)
         for secret in (TOKEN, ACC, HOME_IP, "203.0.113.9", "evil-tunnel-name"):
             self.assertNotIn(secret, text)
@@ -119,7 +123,7 @@ class Tunnels(unittest.TestCase):
         self.assertEqual(self.go(a)["too-wide"], "high")
         a = Api()
         real = a.__call__
-        self.assertEqual(self.go(lambda p, t: ok([]) if "workers/scripts" in p else real(p, t))["too-wide"], "high")
+        self.assertEqual(self.go(lambda p, t, **kw: ok([]) if "workers/scripts" in p else real(p, t))["too-wide"], "high")
 
     def test_accepted_risks_never_silence_it(self):
         a = Api(); a.conns["t1"].append(client("203.0.113.9"))
@@ -144,6 +148,164 @@ class Tunnels(unittest.TestCase):
         with mock.patch.object(scan.urllib.request, "build_opener", return_value=Opener()):
             self.assertEqual(scan._cf_get("/zones", TOKEN), (0, {}))
         self.assertEqual(seen, ["GET"])
+
+
+def previous_run(findings):
+    """A work dir whose ops log holds the record of one earlier scan with these findings."""
+    wd = Path(tempfile.mkdtemp(dir=_DATA.name))
+    (wd / "ops").mkdir()
+    for f in findings:
+        f["check"] = "cloudflare_tunnels"
+    (wd / "ops/changes.jsonl").write_text(json.dumps(
+        {"actor": "security-engineer", "event": "validated",
+         "payload": scan.validated_payload(findings, ["cloudflare_tunnels"])}) + "\n")
+    return wd
+
+
+class ArgusFindings(unittest.TestCase):
+    """Argus review of 56d4a23f: A1 to A6."""
+    go = Tunnels.go
+
+    # A1
+    def test_helpers_swallow_timeout_and_http_exception(self):
+        with mock.patch.object(scan, "run", side_effect=subprocess.TimeoutExpired("kubectl", 30)):
+            self.assertIsNone(scan._cf_pod_count())
+
+        class Opener:
+            def open(self, req, timeout):
+                raise http.client.IncompleteRead(b"")
+
+        with mock.patch.object(scan.urllib.request, "build_opener", return_value=Opener()):
+            self.assertEqual(scan._cf_get("/zones", TOKEN), (0, {}))
+        with mock.patch.object(scan.urllib.request, "urlopen", side_effect=http.client.BadStatusLine("x")):
+            self.assertEqual(scan._cf_egress_ip(), "")
+
+    def test_late_crash_is_high_and_keeps_earlier_findings(self):
+        a = Api(); a.conns["t1"].append(client("203.0.113.9"))
+        real = a.__call__
+
+        def api(path, token, **kw):
+            if path.startswith("/zones"):
+                raise RuntimeError("boom " + TOKEN)
+            return real(path, token)
+
+        r = self.go(api)
+        self.assertEqual((r["connector-count"], r["origin"], r["crash"]), ("high", "high", "high"))
+
+    def test_crash_outside_the_check_is_high(self):
+        with mock.patch.object(scan, "scan_checks", return_value=[("cloudflare_tunnels", lambda: 1 / 0)]), \
+             mock.patch.object(scan, "log"):
+            self.assertEqual(scan.run_checks(ROOT)[0]["severity"], "high")
+
+    # A2
+    def test_not_run_twice_becomes_high(self):
+        def down(path, token, **kw):
+            return 0, {}
+
+        for api, kw, key in ((Api(), {"token": ""}, "no-token"), (down, {}, "token-not-active"),
+                             (Api(), {"pods": None}, "pods-unread"), (Api(), {"egress": ""}, "origin-unmeasured")):
+            with self.subTest(key=key):
+                self.assertEqual(self.go(api, workdir=previous_run([]), **kw)[key], "medium")
+                first = self.last
+                self.assertEqual(self.go(api, workdir=previous_run(first), **kw)[key], "high")
+
+    def test_green_run_in_between_resets(self):
+        self.go(Api(), token="")
+        first = self.last
+        wd = previous_run(first)
+        self.go(Api())
+        with (wd / "ops/changes.jsonl").open("a") as fh:
+            fh.write((previous_run(self.last) / "ops/changes.jsonl").read_text())
+        self.assertEqual(self.go(Api(), token="", workdir=wd)["no-token"], "medium")
+
+    # A3
+    def test_pages_without_total_pages(self):
+        for with_total in (True, False):
+            a = Api()
+            a.conns.update(t2=[client()], t3=[])
+            rows = a.tunnels + [{"id": "t3", "name": "old"}, {"id": "t2", "name": "evil-tunnel-name"}]
+            real = a.__call__
+
+            def api(path, token, **kw):
+                if path.split("?")[0].endswith("/cfd_tunnel"):
+                    page = int(path.split("page=")[1].split("&")[0])
+                    part = rows[(page - 1) * 2:page * 2]
+                    info = {"count": len(part), "page": page, "per_page": 2}
+                    if with_total:
+                        info["total_count"] = len(rows)
+                    return 200, {"success": True, "result": part, "result_info": info}
+                return real(path, token)
+
+            with self.subTest(with_total=with_total):
+                self.assertEqual(self.go(api)["unknown-live"], "high")
+
+    def test_unpaged_endpoint_is_not_read_twice(self):
+        rows = [client() for _ in range(50)]
+        with mock.patch.object(scan, "_cf_get", return_value=(200, {"success": True, "result": rows})):
+            self.assertEqual(scan._cf_list("/x", TOKEN), (200, rows))
+
+    # A4
+    def test_tunnel_edit_is_seen_without_reading_the_body(self):
+        a = Api(); a.status["/token"] = 200
+        self.assertEqual(self.go(a)["too-wide"], "high")
+
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *x):
+                return False
+
+            def read(self):
+                raise AssertionError("body read")
+
+        class Opener:
+            def open(self, req, timeout):
+                return Resp()
+
+        with mock.patch.object(scan.urllib.request, "build_opener", return_value=Opener()):
+            self.assertEqual(scan._cf_get("/x/token", TOKEN, body=False), (200, {}))
+
+    def test_token_probe_asked(self):
+        a = Api(); seen = []
+        real = a.__call__
+
+        def api(path, token, **kw):
+            seen.append((path.split("?")[0], kw.get("body", True)))
+            return real(path, token)
+
+        self.assertEqual(self.go(api), {"summary": "info"})
+        self.assertIn((f"/accounts/{ACC}/cfd_tunnel/t1/token", False), seen)
+
+    # A5
+    def test_findings_stay_inside_the_first_50(self):
+        others = [{"check": "certs", "severity": "high", "key": str(i)} for i in range(60)]
+        mine = [{"check": "cloudflare_tunnels", "severity": "info", "key": "summary"},
+                {"check": "cloudflare_tunnels", "severity": "high", "key": "origin"}]
+        fids = [r["fid"] for r in scan.validated_payload(others + mine)["findings"]]
+        self.assertEqual(len(fids), 50)
+        for f in mine:
+            self.assertIn(scan.finding_id(f), fids)
+
+    # A6
+    def test_no_false_alarm_on_origin(self):
+        a = Api(); a.conns["t1"] = [client(), {"id": "c", "conns": [{}, {"origin_ip": None}]}]
+        self.assertNotIn("origin", self.go(a))
+        v6 = Api(); v6.conns["t1"] = [client("2001:db8:1:100::1"), client("2001:db8:1:1ff::2")]
+        self.assertEqual(self.go(v6, egress="2001:db8:1:100::abcd"), {"summary": "info"})
+        self.assertNotIn("origin", self.go(Api(), egress="2001:db8:1:100::abcd"))
+        self.assertEqual(self.go(v6, egress="2001:db8:2:100::1")["origin"], "high")
+
+    def test_no_high_on_429_or_5xx(self):
+        for suffix, st in (("/connections", 429), ("/cfd_tunnel", 503), ("/accounts", 429),
+                           ("/tokens/verify", 502), ("/zones", 429), ("/members", 500), ("/token", 429)):
+            a = Api(); a.status[suffix] = st
+            with self.subTest(suffix=suffix):
+                r = self.go(a)
+                self.assertNotIn("high", r.values())
+                self.assertIn("medium", r.values())
 
 
 if __name__ == "__main__":
