@@ -13,7 +13,7 @@
 | # | What | Done when | Who |
 |---|---|---|---|
 | B1 | L2 lease alerts accept the old and the new lease name (§3, C1). Built separately, branch `heph/135-l2-lease-names`; the PR is the source for the form | Promtool tests green for old, new and **both at once**; merged; live on 1.19 without a false alert | Heph |
-| B2 | Read-only verdict script for the Cilium night (`hack/ops/cilium-night-verdict.py`), built separately, branch `heph/135-cilium-night-verdict`. It measures and says GO or STOP; it changes nothing. The writes below are typed by the session | Run once on today's cluster; the PR names the script and which checks of §4.3 it covers. What it does not cover is done by hand | Heph |
+| B2 | Read-only verdict script for the Cilium night (`hack/ops/cilium-night-verdict.py`), built separately, branch `heph/135-cilium-night-verdict`. It measures and says GO, STOP or TERUG (go back); it changes nothing. The writes below are typed by the session | Run once on today's cluster; the PR names the script and which checks of §4.3 it covers. What it does not cover is done by hand | Heph |
 | B3 | Pod sweep that fails on 0 pairs (same branch as B1), and the `pqc-probe` DaemonSet back in `pqc-test` | `pqc-cilium-check.sh sweep` says `pairs=30 ok=30` | Heph |
 | B4 | `track-f-step.sh --dry-run F4 --from v1.35.12 --to v1.36.8` on the Mini | Exit 0; one WARN on talenv is expected | Heph |
 | B5 | Cilium pre-flight, "Required" in the upgrade guide [S1]: §4.0 | `All CCNPs and CNPs valid!` from the 1.20.6 validator, image on six nodes, pre-flight removed | Heph, daytime |
@@ -132,7 +132,9 @@ A merge is not yet a roll: `flux-deploy-promote` first moves the `deploy` branch
 
 ### 4.2 Timeline
 
-Every step: Heph in the attended session, unless named. "Verdict" = the script of B2 plus what it does not cover of §4.3.
+Every step: Heph in the attended session, unless named. "Verdict" = the script of B2 (`vooraf` before a merge, `na` after it) plus what it does
+not cover of §4.3. TERUG means §4.4, not "merge the revert PR and wait". Where the script allows a later time than this table, this table wins:
+no P2 after 02:40, and at 03:05 the session decides, also when `na` is still running.
 
 | Time | Step | Measure | Stop when |
 |---|---|---|---|
@@ -142,7 +144,7 @@ Every step: Heph in the attended session, unless named. "Verdict" = the script o
 | 02:15 | Merge P1 (1.19.12) | HelmRelease `UpgradeSucceeded`; 6 of 6 agents updated and Ready on 1.19.12 | An agent in CrashLoop, two agents not Ready at once, or Helm red: §4.4 row 2 |
 | about 02:20 | Verdict; at the same time P2 rebased, CI, Argus | GO; P2 green with a GO on its new head | Red: §4.4 row 3, end of the night |
 | **02:40 at the latest** | Merge P2 (1.20.6) | As for P1, on 1.20.6 | **P2 not ready by 02:40: stay on 1.19.12.** That is a good end state; night 2 then moves |
-| about 02:50 | Verdict, then 5 minutes quiet, then item 1 to 5 again | GO | Red: §4.4 row 3 |
+| about 02:45 | Verdict, with 10 minutes quiet | GO | Red: §4.4 row 3 |
 | about 03:00 | Restart one agent: `kubectl -n kube-system delete pod -l k8s-app=cilium --field-selector spec.nodeName=vdhclu01node02` | New pod Ready within 3 minutes; loopback rule still there | Red: §4.4 row 3 |
 | **03:05** | **Last moment to choose the way back.** Later: only when something at home is really down | | |
 | about 03:10 | Verdict once more; night lock off; "done" on the card | GO | |
