@@ -1,0 +1,14 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The one script, shared by the canary (apps/minio-canary/versioning) and the production Job (../app).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: minio-versioning-check-script
+    files:
+      - ./versioning-check.sh
+    options:
+      disableNameSuffixHash: true
+      # bash ${...} must survive Flux envsubst
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

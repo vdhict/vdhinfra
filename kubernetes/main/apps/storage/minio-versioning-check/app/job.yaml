@@ -1,0 +1,55 @@
+---
+# One-shot, read-only. Root comes key by key from minio-secret (never envFrom); no new secret or identity.
+# No ttlSecondsAfterFinished: Flux would recreate the Job and run root again. Read the result with
+# `get pod -n storage -l app.kubernetes.io/name=minio-versioning-check -o json` (termination message),
+# then remove the install.yaml line from apps/storage/kustomization.yaml (that is also the rollback).
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/batch/job_v1.json
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-versioning-check
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio-versioning-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: scripts
+          configMap: {name: minio-versioning-check-script, defaultMode: 0555}
+        - name: mc
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      containers:
+        - name: check
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/scripts/versioning-check.sh"]
+          env:
+            - {name: HOME, value: /mc}
+            - {name: TMPDIR, value: /mc}
+            - {name: MC_CONFIG_DIR, value: /mc/config}
+            - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: mc, mountPath: /mc}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
