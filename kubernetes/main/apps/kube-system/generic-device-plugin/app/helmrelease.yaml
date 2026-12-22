@@ -1,0 +1,72 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app generic-device-plugin
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  maxHistory: 2
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    # Hands single device nodes to a pod without making that pod privileged (the device cgroup blocks a plain hostPath
+    # char device). node03 only; no Kubernetes API access.
+    controllers:
+      main:
+        type: daemonset
+        containers:
+          app:
+            image:
+              repository: ghcr.io/squat/generic-device-plugin
+              tag: 0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
+            args:
+              - --listen=127.0.0.1:8099
+              - --device
+              - '{"name":"thread-radio","groups":[{"paths":[{"path":"/dev/serial/by-id/usb-Nabu_Casa_SkyConnect_v1.0_*","mountPath":"/dev/ttyThread"}]}]}'
+              - --device
+              - '{"name":"tun","groups":[{"count":1,"paths":[{"path":"/dev/net/tun"}]}]}'
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 32Mi
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+        pod:
+          automountServiceAccountToken: false
+          priorityClassName: system-node-critical
+          securityContext:
+            seccompProfile: { type: RuntimeDefault }
+          nodeSelector:
+            kubernetes.io/hostname: vdhclu01node03
+    persistence:
+      device-plugins:
+        type: hostPath
+        hostPath: /var/lib/kubelet/device-plugins
+        globalMounts:
+          - path: /var/lib/kubelet/device-plugins
+      dev:
+        type: hostPath
+        hostPath: /dev
+        globalMounts:
+          - path: /dev
+            readOnly: true

@@ -1,0 +1,25 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otbr-proxy
+data:
+  # The server itself listens on loopback only. This is the single way in: worker node addresses (Home Assistant
+  # runs hostNetwork on one of them), everything else on the LAN is refused.
+  haproxy.cfg: |
+    global
+      log stderr format raw local0 notice
+      # without this haproxy sizes itself on the node's fd limit and is OOM-killed
+      maxconn 256
+    defaults
+      mode tcp
+      timeout connect 5s
+      timeout client 1h
+      timeout server 1h
+    frontend in
+      bind 172.16.2.83:8081
+      acl workers src 172.16.2.81 172.16.2.82 172.16.2.83
+      tcp-request connection reject unless workers
+      default_backend local
+    backend local
+      server local 127.0.0.1:8081

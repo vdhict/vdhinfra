@@ -87,6 +87,8 @@ require_cluster() {
 # namespace source claim kustomization path install workload size owner kind replicas
 VOLSYNC_APPS=(
   "home-automation zwave-js-ui config-zwave-js-ui-0 zwave-js-ui home-automation/zwave-js-ui/app home-automation/zwave-js-ui/install.yaml zwave-js-ui 1Gi helm statefulset 1"
+  "home-automation otbr data-otbr-0 otbr home-automation/otbr/app home-automation/otbr/install.yaml otbr 1Gi helm statefulset 1"
+  "home-automation matter-server data-matter-server-0 matter-server home-automation/matter-server/app home-automation/matter-server/install.yaml matter-server 1Gi helm statefulset 1"
   "home-automation zigbee2mqtt zigbee2mqtt-config zigbee2mqtt home-automation/zigbee2mqtt/app home-automation/zigbee2mqtt/install.yaml zigbee2mqtt 2Gi helm deployment 1"
   "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm deployment 1"
   "home-automation node-red node-red-config node-red home-automation/node-red/app home-automation/node-red/install.yaml node-red 5Gi helm deployment 1"
