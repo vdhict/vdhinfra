@@ -41,7 +41,18 @@ spec:
             # Live groups to load (step 7, tsk-2026-10-25-008): "regex" or "start=regex" per line, ".*" = all.
             # No "$" in it: Flux post-build substitution reads this file.
             - name: CHANNEL_GROUPS
-              value: ".*"
+              value: |
+                1=^NL \| HD NEDERLAND
+                300=^NL \|
+                2500=^(SU|ABC) ?\|
+                3000=^BE \|
+                4000=^DE \|
+                6500=^(CH|AU) \|
+                7000=^(UK|IE)\b
+                9000=^(USA|US|AUS|NZ|FJ|CAR) \|
+                9000=^CA \|(?!.*FRENCH)
+                9000=^ASIA \| ENGLISH
+                25000=(?i)sport|\bspor\b|dazn|racing|cricket|ligue1|serie a|al kass|fef tv|lequipe
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: DISPATCHARR_URL
