@@ -19,11 +19,10 @@ spec:
       APP: otbr
       # StatefulSet PVC has the -0 ordinal suffix
       VOLSYNC_CLAIM: data-otbr-0
-      # Own scoped MinIO user, to be provisioned before merge (docs/design/minio-per-app-users-20261216.md).
-      VOLSYNC_S3_STORE: minio-keys
-      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
-      VOLSYNC_S3_AK_FIELD: VS_OTBR_ACCESS_KEY
-      VOLSYNC_S3_SK_FIELD: VS_OTBR_SECRET_KEY
+      # Own scoped MinIO user (set volsync-thread), key from 1Password item minio-volsync-otbr.
+      VOLSYNC_S3_ITEM: minio-volsync-otbr
+      VOLSYNC_S3_AK_FIELD: ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: SECRET_KEY
   sourceRef:
     kind: GitRepository
     name: flux-system

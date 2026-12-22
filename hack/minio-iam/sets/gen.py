@@ -29,6 +29,8 @@ VOLSYNC_APPS = [
     "home-assistant", "mealie", "node-red", "zigbee2mqtt", "zwave-js-ui",
     "plex", "radarr", "dispatcharr", "jellyfin", "ntfy", "vikunja",
 ]
+# Thread and Matter (tsk-2026-12-02-126): own apps from the start, set volsync-thread.
+THREAD_APPS = ["otbr", "matter-server"]
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
 
@@ -90,7 +92,7 @@ def buckets_ro(buckets):
 # own target, foreign targets for the AccessDenied proof.
 def identities():
     out = []
-    for app in VOLSYNC_APPS:
+    for app in VOLSYNC_APPS + THREAD_APPS:
         others = [a for a in VOLSYNC_APPS if a != app]
         out.append(dict(
             ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
@@ -118,6 +120,7 @@ def identities():
 SETS = {
     "volsync-canary": ["volsync-esphome"],
     "volsync-apps": [f"volsync-{a}" for a in VOLSYNC_APPS[1:]],
+    "volsync-thread": [f"volsync-{a}" for a in THREAD_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
 }
 

@@ -72,9 +72,9 @@ spec:
               capabilities: { drop: ["ALL"] }
           proxy:
             image:
-              repository: docker.io/nginxinc/nginx-unprivileged
-              tag: 1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
-            command: ["nginx", "-c", "/etc/nginx-proxy/nginx.conf", "-g", "daemon off;"]
+              repository: docker.io/library/haproxy
+              tag: 3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+            command: ["haproxy", "-db", "-f", "/etc/haproxy-proxy/haproxy.cfg"]
             resources:
               requests:
                 cpu: 5m
@@ -83,8 +83,8 @@ spec:
                 memory: 64Mi
             securityContext:
               runAsNonRoot: true
-              runAsUser: 101
-              runAsGroup: 101
+              runAsUser: 99
+              runAsGroup: 99
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
@@ -113,11 +113,5 @@ spec:
         advancedMounts:
           main:
             proxy:
-              - path: /etc/nginx-proxy
+              - path: /etc/haproxy-proxy
                 readOnly: true
-      proxy-tmp:
-        type: emptyDir
-        advancedMounts:
-          main:
-            proxy:
-              - path: /tmp
