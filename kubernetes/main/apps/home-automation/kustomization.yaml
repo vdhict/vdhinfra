@@ -10,7 +10,6 @@ resources:
   - ./zigbee2mqtt/install.yaml
   - ./zwave-js-ui/install.yaml
   - ./otbr/install.yaml
-  - ./matter-server/install.yaml
   - ./node-red/install.yaml
   - ./esphome/install.yaml
   - ./esphome-pqc-proxy/install.yaml
