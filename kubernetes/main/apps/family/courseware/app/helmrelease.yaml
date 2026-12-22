@@ -131,7 +131,7 @@ spec:
             dependsOn: [git-fetch]
             image:
               repository: docker.io/library/node
-              tag: 26.12.1-alpine3.24@sha256:9bd229b644e391df00fb989efa732335aefc6170a05d8c163c5c8ca9870da401
+              tag: 26.12.1-alpine3.24@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797
             command: ["/bin/sh", "-ec"]
             args:
               - |
