@@ -175,7 +175,8 @@ class PassKeyPointPaths(unittest.TestCase):
     """chg-2026-12-15-015: third-party images under the Passkey Point paths never automerge."""
 
     GLOBS = ('"kubernetes/main/apps/lab-passkey*/**"', '"kubernetes/main/apps/devtenant/**"',
-             '"kubernetes/main/apps/pp-ci/**"')
+             '"kubernetes/main/apps/pp-ci/**"',
+             '"kubernetes/main/apps/pp-advisory/**"')
 
     def test_pp_rule_after_every_automerge_rule_without_and_narrowing(self):
         r = rules(code(RC.read_text()))
@@ -190,10 +191,10 @@ class PassKeyPointPaths(unittest.TestCase):
 
     def test_globs_cover_every_pp_directory(self):
         apps = REPO_ROOT / "kubernetes/main/apps"
-        pp = [d.name for d in apps.iterdir() if d.is_dir() and re.match(r"^(lab-passkey.*|devtenant|pp-ci)$", d.name)]
-        self.assertTrue({"lab-passkey", "lab-passkey-dotnet", "devtenant", "pp-ci"} <= set(pp), pp)
+        pp = [d.name for d in apps.iterdir() if d.is_dir() and re.match(r"^(lab-passkey.*|devtenant|pp-ci|pp-advisory)$", d.name)]
+        self.assertTrue({"lab-passkey", "lab-passkey-dotnet", "devtenant", "pp-ci", "pp-advisory"} <= set(pp), pp)
         for name in pp:
-            self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci"), name)
+            self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci", "pp-advisory"), name)
 
 
 class FamilyAiTestGate(unittest.TestCase):
