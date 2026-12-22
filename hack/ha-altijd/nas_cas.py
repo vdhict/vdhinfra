@@ -111,11 +111,11 @@ class CasCore:
     def _read_mark(self) -> int:
         try:
             with open(os.path.join(self.mark_dir, "mark")) as f:
-                return _int(int(f.read().strip() or 0))
+                return _int(int(f.read().strip()))   # an empty mark is damaged, not 0
         except FileNotFoundError:
             return 0
-        except ValueError:
-            return -1   # unreadable mark: never equal to a seq, so the server refuses (503)
+        except (ValueError, OSError):   # damaged, empty or unreadable (permissions, a directory, I/O)
+            return -1   # never equal to a seq, so the server refuses (503)
 
     def _load(self):
         try:
@@ -191,9 +191,10 @@ class CasCore:
         if old is None:
             ok = new.beat == 0 and new.prev == "" and (new.fence == 1 if new.owner != FREE else True)
         elif new.owner == FREE:   # release: by the holder, same fence, beat + 1, prev names the holder
-            ok = (old.owner != FREE and new.fence == old.fence and new.beat == old.beat + 1 and new.prev == old.owner)
+            ok = (old.owner != FREE and new.fence == old.fence and new.beat == old.beat + 1 and new.prev == old.owner
+                  and new.ttl_s == old.ttl_s)
         elif new.owner == old.owner and new.fence == old.fence:   # renew
-            ok = old.owner != FREE and new.beat == old.beat + 1 and new.prev == ""
+            ok = old.owner != FREE and new.beat == old.beat + 1 and new.prev == "" and new.ttl_s == old.ttl_s
         else:   # take, from a free, an expired or an own earlier record
             ok = new.fence == old.fence + 1 and new.beat == 0 and new.prev == ""
         if not ok:

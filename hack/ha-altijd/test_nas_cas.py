@@ -378,6 +378,55 @@ class Steps(Base):
             f.write("1")
         self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 200)
 
+    def test_empty_mark_is_503_not_zero(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+        mark = os.path.join(self.dir, "data", "mark")
+        for content in ("", "  \n"):
+            with open(mark, "w") as f:
+                f.write(content)   # running server: an empty mark is not 0
+            self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 503, repr(content))
+        self.stop()
+        with open(mark, "w") as f:
+            f.write("")   # at start: it must not allow initialisation either
+        os.unlink(os.path.join(self.dir, "data", "lock.json"))
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 503)
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, {"owner": SLIM, "fence": 1, "beat": 0, "ttl_s": 90}, TOK[SLIM])[0], 503)
+
+    def test_mark_read_error_is_503(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+        mark = os.path.join(self.dir, "data", "mark")
+        os.chmod(mark, 0)
+        try:
+            if os.access(mark, os.R_OK):
+                self.skipTest("running as a user that ignores file modes")
+            self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 503)
+        finally:
+            os.chmod(mark, 0o600)
+        self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 200)
+        os.unlink(mark)
+        os.mkdir(mark)   # a directory where the mark should be: IsADirectoryError
+        try:
+            self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 503)
+        finally:
+            os.rmdir(mark)
+
+    def test_ttl_is_fixed_within_a_fence(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+        with self.assertRaises(StoreError):
+            s.swap(s.read(), Record(SLIM, 1, 1, 9999))   # renew with another ttl
+        with self.assertRaises(StoreError):
+            s.swap(s.read(), Record(FREE, 1, 1, 5, SLIM))   # release with another ttl
+        self.assertTrue(s.swap(s.read(), Record(SLIM, 1, 1, 90)))
+        self.assertTrue(s.swap(s.read(), Record(FREE, 1, 2, 90, SLIM)))
+        self.assertTrue(s.swap(s.read(), Record(SLIM, 2, 0, 30)))   # a take may bring a new ttl
+
     def test_h3_exact_shapes_only(self):
         s = self.store(SLIM)
         s.read()
