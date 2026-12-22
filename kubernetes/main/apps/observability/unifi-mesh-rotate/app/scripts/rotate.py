@@ -4,8 +4,8 @@
 Never prints a secret: counts, HTTP codes and a redacted error body. The old key stays in memory and is put back
 when not every device returns. If the pod dies between the PUT and that check, the old key is gone: git revert only
 removes the job. The key serves wireless AP uplinks only and the preflight refuses unless every AP is wired. --dry does GETs only.
-Exit 0: rotated, or refused by the controller with nothing changed (see the RESULT line). Exit 1: devices not all up
-or rollback needed. Exit 2/3: date/window or preflight refused, nothing written.
+Exit 0: not the allowed date (nothing done), rotated, or refused by the controller with nothing changed (see the RESULT line). Exit 1: devices not all up
+or rollback needed. Exit 2/3: window or preflight refused, nothing written.
 """
 import datetime
 import json
@@ -158,8 +158,11 @@ def run(api, dry, settle=60):
 def main():
     dry = '--dry' in sys.argv[1:]
     now = datetime.datetime.now()
-    if not dry and (now.strftime('%F') != os.environ.get('ALLOWED_DATE') or not 3 <= now.hour < 5):
-        log('ABORT: outside the allowed night, 03:00-05:00')
+    if not dry and now.strftime('%F') != os.environ.get('ALLOWED_DATE'):
+        log('RESULT=SKIPPED not the allowed date, nothing done')
+        return 0
+    if not dry and not 3 <= now.hour < 5:
+        log('ABORT: outside 03:00-05:00')
         return 2
     key = os.environ.get('UNIFI_API_KEY', '').strip()
     if not key:

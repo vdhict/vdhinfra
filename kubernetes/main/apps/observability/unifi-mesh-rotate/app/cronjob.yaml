@@ -1,6 +1,6 @@
 ---
-# One-time rotation of the UniFi mesh key, night of 4 January 2027 (first night after the production stop).
-# The script refuses any other date or an hour outside 03:00-05:00. Remove this app once it has run.
+# One-time rotation of the UniFi mesh key, night of 23 December 2026.
+# One time only: on any other date (year included) the script does nothing; outside 03:00-05:00 it refuses. Remove this app once it has run.
 # Result: the pod's termination message (kubectl get pod -o json), sanitised.
 apiVersion: batch/v1
 kind: CronJob
@@ -8,7 +8,7 @@ metadata:
   name: unifi-mesh-rotate
   namespace: observability
 spec:
-  schedule: "10 3 4 1 *"
+  schedule: "10 3 23 12 *"
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
@@ -42,7 +42,7 @@ spec:
                 - name: UNIFI_BASE_URL
                   value: https://172.16.2.1/proxy/network
                 - name: ALLOWED_DATE
-                  value: "2027-01-04"
+                  value: "2026-12-23"
                 - name: UNIFI_API_KEY
                   valueFrom:
                     secretKeyRef:
