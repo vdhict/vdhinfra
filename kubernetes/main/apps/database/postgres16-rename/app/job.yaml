@@ -1,10 +1,10 @@
 ---
-# tsk-2026-12-20-508: MODE=rename (see files/rename.sh). backoffLimit 0: never retried. Account: the CNPG superuser
+# tsk-2026-12-20-508: MODE=revert (see files/rename.sh). backoffLimit 0: never retried. Account: the CNPG superuser
 # secret of postgres16 (ALTER ROLE ... RENAME needs it). No role name and no password of Home Assistant in this Job.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: postgres16-rename-rename
+  name: postgres16-rename-revert
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
 spec:
@@ -28,7 +28,7 @@ spec:
           image: ghcr.io/cloudnative-pg/postgresql:16.6-3
           command: ["/bin/bash", "/code/rename.sh"]
           env:
-            - {name: MODE, value: rename}
+            - {name: MODE, value: revert}
             - name: PGUSER
               valueFrom: {secretKeyRef: {name: cloudnative-pg-secret, key: username}}
             - name: PGPASSWORD
