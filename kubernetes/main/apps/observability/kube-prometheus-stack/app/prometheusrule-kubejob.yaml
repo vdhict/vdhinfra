@@ -24,10 +24,26 @@ spec:
       rules:
         - alert: KubeJobFailed
           expr: |
+            label_replace(
+              (
+                max by (namespace, owner_name) (kube_job_status_start_time{job="kube-state-metrics"} * on (namespace, job_name) group_left (owner_name) kube_job_owner{job="kube-state-metrics", owner_kind="CronJob"} and on (namespace, job_name) (kube_job_failed{job="kube-state-metrics", condition="true"} > 0))
+                > on (namespace, owner_name)
+                max by (namespace, owner_name) (kube_job_status_start_time{job="kube-state-metrics"} * on (namespace, job_name) group_left (owner_name) kube_job_owner{job="kube-state-metrics", owner_kind="CronJob"} and on (namespace, job_name) (kube_job_complete{job="kube-state-metrics", condition="true"} > 0))
+              )
+              or
+              (
+                max by (namespace, owner_name) (kube_job_status_start_time{job="kube-state-metrics"} * on (namespace, job_name) group_left (owner_name) kube_job_owner{job="kube-state-metrics", owner_kind="CronJob"} and on (namespace, job_name) (kube_job_failed{job="kube-state-metrics", condition="true"} > 0))
+                unless on (namespace, owner_name)
+                max by (namespace, owner_name) (kube_job_status_start_time{job="kube-state-metrics"} * on (namespace, job_name) group_left (owner_name) kube_job_owner{job="kube-state-metrics", owner_kind="CronJob"} and on (namespace, job_name) (kube_job_complete{job="kube-state-metrics", condition="true"} > 0))
+              ),
+              "cronjob", "$1", "owner_name", "(.*)"
+            )
+            or
             max by (namespace, cronjob) (
               label_replace(
-                kube_job_failed{job="kube-state-metrics", condition="true"} > 0,
-                "cronjob", "$1", "job_name", "(.+?)(?:-[0-9]{8,})?"
+                kube_job_failed{job="kube-state-metrics", condition="true"} > 0
+                unless on (namespace, job_name) kube_job_owner{job="kube-state-metrics", owner_kind="CronJob"},
+                "cronjob", "$1", "job_name", "(.+)"
               )
             )
           for: 15m
