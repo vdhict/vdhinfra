@@ -1,0 +1,64 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Stage 1: secret, network policy, empty target PVC and a ReplicationDestination that restores the
+# latest restic snapshot of ntfy into that PVC. The stage is healthy only when the mover has finished
+# THIS trigger (custom health check on the ReplicationDestination).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: restore-proef-stage
+  namespace: flux-system
+spec:
+  targetNamespace: restore-proef
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: restore-proef
+  dependsOn:
+    - name: rook-ceph-cluster
+    - name: volsync
+    - name: external-secrets-stores
+  path: ./kubernetes/main/apps/restore-proef/stage
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 2m
+  timeout: 15m
+  healthCheckExprs:
+    - apiVersion: volsync.backube/v1alpha1
+      kind: ReplicationDestination
+      current: >-
+        has(data.status) && has(data.status.lastManualSync) &&
+        data.status.lastManualSync == data.spec.trigger.manual
+      failed: >-
+        has(data.status) && has(data.status.latestMoverStatus) &&
+        data.status.latestMoverStatus.result == 'Failed'
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Stage 2: the check Job on the restored volume. Result = Job restore-proef-1: exit 0 (Complete) or
+# exit 1 (Failed); log lines start with RESTORE-PROOF. Read with pka-gate-kube get job -n restore-proef -o json.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: restore-proef-check
+  namespace: flux-system
+spec:
+  targetNamespace: restore-proef
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: restore-proef
+  dependsOn:
+    - name: restore-proef-stage
+  path: ./kubernetes/main/apps/restore-proef/check
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  retryInterval: 2m
+  timeout: 5m
