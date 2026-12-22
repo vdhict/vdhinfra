@@ -42,7 +42,7 @@ for spec in "${VOLSYNC_APPS[@]}"; do
   if [[ ${DR_UNPAUSE_ALL:-0} != 1 ]]; then
     restored=$(kubectl -n "$ns" get pvc "$pvc" --ignore-not-found -o jsonpath='{.metadata.annotations.dr\.vdhinfra/restored}')
     if [[ -z $restored ]]; then
-      warn "Leaving $ns/$app paused. After verification run DR_UNPAUSE_ALL=1 $0 to resume all."
+      warn "Not touching $ns/$app: no restored marker (immich-db is always restored by hand through CNPG). After verification run DR_UNPAUSE_ALL=1 $0 to resume all."
       printf 'kubectl' >&2
       printf ' %q' "${patch[@]}" >&2
       printf '\n' >&2
