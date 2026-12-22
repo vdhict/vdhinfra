@@ -288,6 +288,53 @@ check "R accepted but uptime never resets -> 5"                      '[ "$(rs no
 check "R uptime < 15 min but not lower than before -> 5 (no proof of reboot)" '[ "$(rs higher)" = 5 ]'
 check "R never answers again -> 1 (state unknown)"                   '[ "$(rs gone)" = 1 ]'
 
+# ---------------------------------------------------------------- C5 per-device baseline and canary (chg-2026-12-22-015 RED)
+( PASS=0; FAIL=0; load
+  D="0x0000000000000001 0x0000000000000002 0x0000000000000003 0x0000000000000004 0x0000000000000005 0x0000000000000006 0x0000000000000007 0x0000000000000008 0x0000000000000009 0x000000000000000a 0x000000000000000b 0x000000000000000c"
+  OFF1=0x54ef441000d52d4b; OFF2=0xa4c13874a5e6db97
+  raw() { printf '@ok\n'; printf '%s\n' "$@" | sort; }
+  CANARY_MIN=45
+  check "C5 window is 45 min"                           '[ "$CANARY_MIN" = 45 ]'
+  # fake ha-cli: three devices fully unavailable, one of the working ones has one unavailable entity only
+  fake="$WORK/ha-cli.sh"
+  cat > "$fake" <<'EOS'
+#!/usr/bin/env bash
+echo "binary_sensor.0x54ef441000d52d4b_contact  unavailable  (Deursensor)"
+echo "sensor.0x54ef441000d52d4b_battery  unavailable  (Deursensor Batterij)"
+echo "sensor.0xa4c13874a5e6db97_soil  unavailable  (Boddemsensor boom)"
+echo "sensor.0x0000000000000001_battery = 87  (Woonkamer Batterij)"
+echo "sensor.0x0000000000000001_voltage  unavailable  (Woonkamer Spanning)"
+echo "select.0xa4c138312930cf77_power_on_behavior  unavailable  (Stekker Power-on behavior)"
+EOS
+  chmod +x "$fake"; HA_CLI="$fake"
+  check "C5 ha_scan reads"                              'ha_scan'
+  check "C5 two fully unavailable devices found"        '[ "$(printf "%s\n" "$HA_UNAVAIL" | grep -c .)" = 2 ]'
+  check "C5 partly unavailable device is not excluded"  '! printf "%s\n" "$HA_UNAVAIL" | grep -q 0000000000000001'
+  check "C5 config-only entity does not mark a device unavailable" '! printf "%s\n" "$HA_UNAVAIL" | grep -q cf77'
+  check "C5 name logged with the id"                    '[ "$(dev_name $OFF1)" = "$OFF1 (Deursensor)" ]'
+  HA_CLI=/nonexistent; check "C5 ha_scan unreadable returns 1" '! ha_scan'
+  HA_UNAVAIL="$OFF1
+$OFF2"; HA_NAMES=""
+  B_RAW=$(raw $D $OFF1); baseline_set
+  check "C5 unavailable device left out of the base"    '[ "$B_DEV" = 12 ] && [ "$EXCL" = "$OFF1" ]'
+  B_RAW=$(raw $D); baseline_set
+  check "C5 base of 12 talkers"                         '[ "$B_DEV" = 12 ] && [ -z "$EXCL" ]'
+  B_RAW=""; baseline_set; check "C5 unreadable Loki leaves B_DEV empty" '[ -z "$B_DEV" ]'
+  B_RAW=$(raw $D); baseline_set
+  cs() { C_RAW=$(raw "$@"); canary_set; }
+  set -- $D; cs "$@"
+  check "C5 all base devices back: none missing"        '[ "$C_DEV" = 12 ] && [ -z "$MISSING" ]'
+  cs $(printf '%s ' $D | cut -d" " -f3-)
+  check "C5 two silent devices are named"               '[ "$C_DEV" = 10 ] && [ "$(printf "%s\n" "$MISSING" | grep -c .)" = 2 ]'
+  check "C5 allowed missing: 12 -> 2, 7 -> 1, 3 -> 1"   '[ "$(allowed_missing 12)" = 2 ] && [ "$(allowed_missing 7)" = 1 ] && [ "$(allowed_missing 3)" = 1 ]'
+  B_LINES=558; C_LINES=540; C_INV=0; C_ZB=20260311
+  check "C5 the 22-12 case (10 of 12) is GREEN"         '[ "$(canary_verdict)" = GREEN ]'
+  cs $(printf '%s ' $D | cut -d" " -f4-)
+  check "C5 three silent of 12 is RED"                  '[ "$(canary_verdict)" = RED ]'
+  C_RAW=""; canary_set; check "C5 unreadable canary list is UNREADABLE" '[ "$(canary_verdict)" = UNREADABLE ]'
+  echo "$PASS $FAIL" > "$WORK/c5" )
+read -r p f < "$WORK/c5"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
 # ---------------------------------------------------------------- argument parsing (wq-423)
 pa() {  # pa <args...>: prints "<rc> <MODE> <CHG> <WINDOW> <OWNER_HOME>"
   ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc ${MODE:--} ${CHG:--} $WINDOW $OWNER_HOME" )
