@@ -36,6 +36,7 @@ spec:
               tag: 0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
             args:
               - --listen=127.0.0.1:8099
+              - --domain=squat.ai
               - --device
               - '{"name":"thread-radio","groups":[{"paths":[{"path":"/dev/serial/by-id/usb-Nabu_Casa_SkyConnect_v1.0_*","mountPath":"/dev/ttyThread"}]}]}'
               - --device
