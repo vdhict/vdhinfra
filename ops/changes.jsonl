@@ -9481,3 +9481,5 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-21-010","event":"executed","payload":{"deploy_key_id":141,"fingerprint":"SHA256:bJqGnEWKMUohIpsJWBPiuPDumuDxqhxnAr3Aqn9tn6Y","key_file":"~/.ssh/forge-mailcontrole-push","mode":"write","public_key_id":149,"repo":"VDHICT/mailcontrole"},"ts":"2026-12-22T08:01:38Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-21-010","event":"executed","payload":{"main_lock":"FAILED","repo":"VDHICT/mailcontrole"},"ts":"2026-12-22T08:01:45Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-22-015","event":"executed","payload":{"restore_to":"aan","runbook.z2m_watchdog":"alleen-melden","step":"watchdog"},"ts":"2026-12-22T08:01:51Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-21-010","event":"executed","payload":{"main_lock":"FAILED","repo":"VDHICT/mail-afspraken"},"ts":"2026-12-22T08:01:55Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-22-015","event":"executed","payload":{"os":"v3.2.8","step":"slzb_restart"},"ts":"2026-12-22T08:01:55Z"}
