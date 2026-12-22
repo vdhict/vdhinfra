@@ -7,6 +7,12 @@
 - Measured: 2026-12-12 03:35 to 03:40 UTC from the Mini (kubectl, talosctl read-only, GitHub API, docs.siderolabs.com).
 - Author: Heph (k8s-engineer).
 
+## Revision 2026-12-22
+
+The owner agreed to earlier nights: F4-pre (Cilium 1.20) on 29-12 and F4a (Kubernetes 1.36.8) on 30-12-2026, 02:00 to 04:00. These replace
+14-01 and 19-01 below. Flux 2.9 supports Kubernetes 1.36 by its own release notes, so F5a and F6 no longer have to go first; F5a stays
+required before F4b. Run of show: `docs/runbooks/cilium-1.20-and-k8s-1.36-nights.md`.
+
 ## Revision 2026-12-14
 
 F2 stopped on 14-12 at the pre-check: the age public key for the etcd snapshot encryption is missing (it can only be made on the owner's MacBook, earliest Thu 17-12 evening). Every step takes a snapshot, so the key gates all of track F. New dates below (agreed with Larry 070713); F3.3 (Talos 1.15.x) is new. If F2 or F3.0 goes red, F3.0 moves to after the holiday freeze. Dependencies unchanged: F3 before F4; Cilium 1.20 (F4-pre) before F4a; F5a before F4b.
