@@ -22,4 +22,38 @@ run split-leader 1 "leader" "$a" "$b" "$(row 86 id86 id86 5000 25 5000)"
 run foreign-leader 1 "leader" "$(row 84 id84 idX 5000 25 5000)" "$(row 85 id85 idX 5000 25 5000)" "$(row 86 id86 idX 5000 25 5000)"
 run terms 1 "terms-differ" "$a" "$b" "$(row 86 id86 id84 5000 26 5000)"
 run error 1 "bad-line" "$a" "$(row 85 id85 id84 5000 25 5000 broken)" "$c"
+
+# The snapshot block of the runbook leaves no readable copy when it is interrupted (zsh needs the signal trap).
+python3 -I - "$(dirname "$C")/../../docs/runbooks/etcd-defrag.md" <<'PY' || fail=1
+import os, shutil, signal, subprocess, sys, tempfile, textwrap, time
+doc = open(sys.argv[1]).read()
+part = doc[doc.index("Snapshot from a follower"):]
+block = textwrap.dedent(part[part.index("```bash\n") + 8:part.index("\n   ```\n")]).replace("<follower>", "10.0.0.1")
+assert "trap 'exit 130' INT TERM HUP" in block, "signal trap missing in the runbook"
+bad = 0
+with tempfile.TemporaryDirectory() as t:
+    stub = os.path.join(t, "talosctl")
+    open(stub, "w").write('#!/bin/sh\nfor a; do f=$a; done\necho fake > "$f"\necho "$f" > "$MARK"\nexec sleep 20\n')
+    os.chmod(stub, 0o755)
+    for sh in ("bash", "zsh"):
+        if not shutil.which(sh):
+            print("skip", sh, "(not installed)")
+            continue
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            mark = os.path.join(t, sh + sig.name)
+            p = subprocess.Popen([sh, "-c", block], start_new_session=True,
+                                 env=dict(os.environ, PATH=t + os.pathsep + os.environ["PATH"], MARK=mark))
+            for _ in range(100):
+                if os.path.exists(mark) and os.path.getsize(mark):
+                    break
+                time.sleep(0.1)
+            fake = open(mark).read().strip()
+            os.killpg(p.pid, sig)
+            p.wait(timeout=30)
+            time.sleep(0.5)
+            gone = not os.path.exists(fake)
+            print("ok  " if gone else "FAIL", "no plaintext after", sig.name, "in", sh)
+            bad |= not gone
+sys.exit(bad)
+PY
 exit $fail

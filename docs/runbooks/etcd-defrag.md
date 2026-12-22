@@ -1,7 +1,8 @@
 # Runbook: etcd defragmentation (by hand)
 
 Card tsk-2026-12-20-967 (vault). Alert: `etcdDatabaseHighFragmentationRatio` (in use below 50 percent of the file and
-more than 100 MiB in use); it becomes a task card.
+more than 100 MiB in use). It fires in short episodes (16 in the 14 days to 2026-12-22); those need no action. Defrag
+when the alert is still active after a day.
 
 ## Why by hand
 
@@ -9,7 +10,7 @@ Measured 2026-12-22 (Prometheus, 14 days of history): quota 2147 MB, database 14
 (13 percent of quota), in use about 100 MB, highest 212 MB. Fragmentation costs no availability at these sizes, and the
 rules `etcdDatabaseQuotaLowSpace` and `etcdExcessiveDatabaseGrowth` warn long before space matters. A scheduled job
 would need a Talos role in the cluster that can also reboot and shut down nodes; that is not worth it. Reconsider when
-the file passes 500 MB or the alert returns more than once a week.
+the alert is back within a week after a defrag.
 
 ## Procedure
 
@@ -25,7 +26,7 @@ may wait for the next day.
 2. Snapshot from a follower; only the encrypted file stays:
 
    ```bash
-   ( set -e; umask 077; D=$(mktemp -d); trap 'rm -rf "${D:?}"' EXIT
+   ( set -e; umask 077; D=$(mktemp -d); trap 'rm -rf "${D:?}"' EXIT; trap 'exit 130' INT TERM HUP
      talosctl -n <follower> etcd snapshot "$D/etcd.db"
      etcdutl snapshot status "$D/etcd.db" -w table
      age -r "$(grep -m1 '^age1' ../config/talos-backups/RECIPIENT.age-pub)" \
