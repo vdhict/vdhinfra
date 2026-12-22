@@ -9581,3 +9581,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"requested","payload":{"reason":"","requested_by":"k8s-engineer","summary":"tsk-2026-12-02-126: MinIO users volsync-otbr and volsync-matter-server (set volsync-thread, keys from 1Password). Rollback: run the set job in remove mode."},"resource":"k8s.storage.minio","risk":"high","ts":"2026-12-22T16:24:07Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"executed","payload":{},"ts":"2026-12-22T16:25:06Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"validated","payload":{},"ts":"2026-12-22T16:25:11Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"closed","payload":{},"ts":"2026-12-22T16:25:15Z"}
