@@ -20,6 +20,13 @@ want() { # want <n> <expected> <actual>
   echo "probe: assertion $1 ok"
 }
 
+# Wait for pgtest (the Job starts together with the Cluster): up to about 240 s.
+i=0
+until su -c "SELECT 1" >/dev/null; do
+  i=$((i+1)); [ "$i" -ge 48 ] && die 0
+  sleep 5
+done
+
 # Setup (superuser): two dirty roles, scram and md5; the scram role owns a table in its own database.
 su -c "SET password_encryption='scram-sha-256'; SELECT format('CREATE ROLE %I LOGIN PASSWORD %L;', E'$DIRTY', '$PW1')" -o /tmp/s1.sql >/dev/null || die 1
 su -f /tmp/s1.sql >/dev/null || die 1
