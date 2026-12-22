@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./cronjob.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: unifi-mesh-rotate-scripts
+    namespace: observability
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+    files:
+      - scripts/rotate.py
+generatorOptions:
+  disableNameSuffixHash: true
