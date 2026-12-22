@@ -34,7 +34,7 @@ versioned buckets, bucket settings export, the content check job (not written ye
 
 | writer | endpoint | how it stops |
 |---|---|---|
-| VolSync/restic (18 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
+| VolSync/restic (19 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
 | CNPG `database/postgres16`, `devtools/forge-pg`, `photos/immich-pg` | `minio` | cannot be paused: archiving fails and queues locally |
 | `ha-twin/ha-twin-export` | `minio` | suspend, wait for active Job |
 | Mac Mini backup, rclone | `minio-lb` 172.16.2.245 | stop the job on the Mini; the fence closes the path |
