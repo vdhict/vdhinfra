@@ -64,7 +64,7 @@ class GlobTests(unittest.TestCase):
 
     def test_unsupported_syntax_is_reported(self):
         for rule in ("rel[12]", "{main,dev}", "a\\*"):
-            self.assertEqual(self.cov(rule, "main"), ["a/b:main", "a/b:%s (unsupported pattern)" % rule])
+            self.assertEqual(self.cov(rule, "main"), sorted(["a/b:main", "a/b:%s (unsupported pattern)" % rule]))
 
     def test_many_wildcards_linear(self):
         import time
@@ -74,6 +74,9 @@ class GlobTests(unittest.TestCase):
 
 
 class SchemaGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.real = m.schema_force_columns
+        spec.loader.exec_module(m)  # fresh functions: RcTests monkeypatches the module
     def test_force_columns_found(self):
         class F:
             def lit(self, v): return "'%s'" % v
@@ -96,7 +99,7 @@ class RcTests(unittest.TestCase):
             def fetch(_):
                 if unreadable: raise RuntimeError("down")
                 return live
-            m.fetch = fetch; m.default_branches = lambda _f: [("vdhict/x", "main")]; m.schema_force_columns = lambda _f: self.cols; m.t3_state = lambda _f: ("2026-12-20T00:00:00Z", t3[1])
+            m.fetch = fetch; m.default_branches = lambda _f: [("vdhict/x", "main")]; m.schema_force_columns = lambda _f, c=self.cols: c; m.t3_state = lambda _f: ("2026-12-20T00:00:00Z", t3[1])
             sys.modules["forge_admin_token"] = type(sys)("forge_admin_token")
             rc = m.main(["--baseline", b, "--heartbeat", hb])
             return rc, os.path.exists(hb)
