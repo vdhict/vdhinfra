@@ -9447,3 +9447,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 8% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 8% free"},"ts":"2026-12-22T01:55:24Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-008","event":"requested","payload":{"reason":"Argus GO; scripts and docs only, nothing runs in the cluster; rollback = git revert","requested_by":"larry","summary":"DR VolSync restore scripts and runbook, PR 273 (tsk-2026-12-16-104)"},"resource":"docs.disaster-recovery","risk":"low","ts":"2026-12-22T02:02:52Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-008","event":"validated","payload":{"check":"on main, 10 checks green","commit":"3e9512ff"},"ts":"2026-12-22T02:03:03Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-008","event":"closed","payload":{},"ts":"2026-12-22T02:03:08Z"}
