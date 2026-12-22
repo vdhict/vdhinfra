@@ -45,16 +45,8 @@ fi
 # Resolve the latest base backup ID if not specified
 if [ -z "$BACKUP_ID" ]; then
   log "querying MinIO for the latest base backup..."
-  BACKUP_ID=$(kubectl -n storage create job dr-list-bk-$RANDOM \
-    --image=docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080 -- \
-    /bin/sh -c "mc alias set local http://minio.storage.svc.cluster.local:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1; mc ls local/cnpg-backups/postgres16/postgres16/base/ | while read -r l; do echo \"\${l##* }\"; done | tr -d / | sort | tail -1" \
-    --dry-run=client -o yaml 2>/dev/null \
-    | kubectl apply -f - 2>/dev/null && sleep 5 && \
-    kubectl -n storage logs -l job-name=dr-list-bk-* --tail=1 2>/dev/null | tail -1)
-  # Cleaner approach: just inspect via the cnpg cli
-  if [ -z "$BACKUP_ID" ]; then
-    fatal "could not auto-discover latest backup ID. Pass --pitr-backup-id <id>. List with: mc ls local/cnpg-backups/postgres16/postgres16/base/"
-  fi
+  BACKUP_ID=$("$(dirname "$0")/latest-postgres-backup.sh") \
+    || fatal "could not auto-discover latest backup ID. Pass --pitr-backup-id <id>. List with: mc ls local/cnpg-backups/postgres16/postgres16/base/"
 fi
 log "using base backup ID: $BACKUP_ID"
 
