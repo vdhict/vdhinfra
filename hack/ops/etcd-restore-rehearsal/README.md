@@ -27,3 +27,10 @@ section 6.1 and a Cilium or Kubernetes minor before production. Card tsk-2026-12
 ```
 
 Versions come from the environment: `TALOS`, `K8S` (defaults in `lab.sh`).
+
+## Cilium 1.20.6 trial
+
+`./cilium-trial.sh` does it in one run: 1.19.8, 1.19.12, 1.20.6, agent restart, back to 1.19.12, with a probe, a new
+workload, IPsec error counters and an L2 LoadBalancer address after every step. It works in `LAB=/data/cilium-trial`;
+`/data` on vdhwslin01 belongs to root, so make that directory for the lab user once
+(`sudo install -d -o agent -g agent /data/cilium-trial`). Start it only when nobody else uses the pc.
