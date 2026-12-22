@@ -1,0 +1,28 @@
+---
+# Only this Job pod: egress to kube-dns and to port 9000 of the MinIO pod, nothing else.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: minio-iam-rest
+  namespace: storage
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-volsync-photos, minio-iam-volsync-family]}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            k8s:app.kubernetes.io/name: minio
+      toPorts:
+        - ports:
+            - {port: "9000", protocol: TCP}

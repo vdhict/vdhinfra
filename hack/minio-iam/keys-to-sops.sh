@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the scoped MinIO keys of one set WITHOUT 1Password (tsk-2026-12-16-104).
-#   hack/minio-iam/keys-to-sops.sh volsync-canary|volsync-apps|backup-infra
+#   hack/minio-iam/keys-to-sops.sh volsync-canary|volsync-apps|volsync-photos|volsync-family|backup-infra
 # Per identity of sets/<set>/externalsecret.yaml: <PFX>_ACCESS_KEY (the user name) and
 # <PFX>_SECRET_KEY (40 random [A-Za-z0-9], python secrets). They are encrypted with the
 # age recipients of .sops.yaml (public keys only, no private key needed) into
@@ -11,7 +11,8 @@
 set -euo pipefail
 SET="${1:?usage: $0 volsync-canary|volsync-apps|backup-infra}"
 DIR="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$DIR/../.." && pwd)"
-ES="$DIR/sets/$SET/externalsecret.yaml"; [ -r "$ES" ] || { echo "no such set: $SET" >&2; exit 1; }
+ES="$DIR/sets/$SET/externalsecret.yaml"; [ -r "$ES" ] || ES="$DIR/sets/$SET/job.yaml"  # GitOps sets: names from the Job
+[ -r "$ES" ] || { echo "no such set: $SET" >&2; exit 1; }
 OUT="kubernetes/main/apps/storage/minio/app/minio-iam-keys-$SET.sops.yaml"
 [ ! -e "$REPO/$OUT" ] || { echo "$OUT exists; not overwritten" >&2; exit 3; }
 TMP="$(mktemp "$REPO/.keys-$SET.XXXXXX")"; chmod 600 "$TMP"; trap "rm -f \"$TMP\"" EXIT
@@ -21,6 +22,9 @@ alpha = string.ascii_letters + string.digits
 name, es, out = sys.argv[1:4]
 txt = open(es).read()
 pairs = re.findall(r"- secretKey: (\S+)\s+remoteRef: \{key: (\S+), property: (\S+)\}", txt)
+if not pairs:  # job.yaml: IDENTITIES is "policy:bucket:PREFIX:user ..."
+    ids = re.search(r"name: IDENTITIES, value: \"([^\"]+)\"", txt).group(1).split()
+    pairs = [(f"{p}_{f}", f"minio-{u}", f) for _, _, p, u in (i.split(":") for i in ids) for f in ("ACCESS_KEY", "SECRET_KEY")]
 lines = ["apiVersion: v1", "kind: Secret", "metadata:", f"  name: minio-iam-keys-{name}", "  namespace: storage", "stringData:"]
 n = 0
 for sk, key, prop in pairs:
