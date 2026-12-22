@@ -244,6 +244,8 @@ jobs:
         run: python3 hack/ci/test_gitleaks_judged_check.py
       - name: Posture scan dedup and baseline file stay valid (every baseline span still matches its file)
         run: python3 hack/ops/test_posture_dedup.py
+      - name: Posture scan reads Cloudflare tunnels and connectors (ar-018 C1)
+        run: python3 -I hack/ops/test_posture_cloudflare_tunnels.py
       - name: The ops tests pass in a copy of the repo without the live log, CMDB and evidence
         run: python3 -I hack/ops/test_no_live_ops_data.py
       - name: Every hit of the nightly scan's working-tree mode is judged (rule, file, line only, never a value)

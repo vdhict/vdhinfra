@@ -1327,6 +1327,195 @@ def post_summary_to_ha(chg: str, findings_by_sev: dict, repo_url_base: str) -> N
         log(f"argus: HA notify failed: {e}")
 
 
+# ── Cloudflare tunnels and connectors (ar-018 C1, tsk-2026-12-18-106) ──────
+# Which tunnels and connectors exist on the Cloudflare account, read with a
+# token that only has Account > Cloudflare Tunnel > Read. GET only. Evidence
+# holds counts, status codes and a date: never the token, an account id, a
+# tunnel id or name, a domain or an IP address. Targets deliberately do not
+# match ar-018, so an accepted risk can never silence a rogue connector.
+CF_API = "https://api.cloudflare.com/client/v4"
+CF_TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
+CF_EXPECTED_TUNNEL = "cursus-gast"
+CF_POD_SELECTOR = "app.kubernetes.io/name=cloudflared"
+CF_EXPIRY_HIGH_DAYS, CF_EXPIRY_MEDIUM_DAYS = 30, 60
+# Account reads the token must NOT have (each must answer 401/403).
+CF_DENIED_PROBES = ("access/apps", "workers/scripts", "members")
+
+
+def _cf_get(path: str, token: str) -> tuple[int, dict]:
+    """GET only. (status, body); status 0 = no answer. Never raises, never logs the request."""
+    req = urllib.request.Request(CF_API + path, method="GET",
+                                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=20) as r:
+            status, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read()
+    except (OSError, ValueError):
+        return 0, {}
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = {}
+    return status, body if isinstance(body, dict) else {}
+
+
+def _cf_list(path: str, token: str) -> tuple[int, list]:
+    """All pages of a list endpoint. Status of the first page that is not a success, else 200."""
+    items: list = []
+    sep = "&" if "?" in path else "?"
+    for page in range(1, 21):
+        status, body = _cf_get(f"{path}{sep}page={page}&per_page=50", token)
+        if status != 200 or body.get("success") is not True or not isinstance(body.get("result") or [], list):
+            return (status if status != 200 else -1), items
+        items.extend(body.get("result") or [])
+        if page >= ((body.get("result_info") or {}).get("total_pages") or 1):
+            return 200, items
+    return -1, items
+
+
+def _cf_egress_ip() -> str:
+    try:
+        with urllib.request.urlopen(CF_TRACE, timeout=20) as r:
+            for line in r.read().decode("ascii", "replace").splitlines():
+                if line.startswith("ip="):
+                    return line[3:].strip()
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def _cf_pod_count() -> int | None:
+    res = run(["kubectl", "get", "pods", "-n", "cursus-gast", "-l", CF_POD_SELECTOR, "-o", "json"], timeout=30)
+    if res.returncode != 0:
+        return None
+    try:
+        return sum(1 for p in json.loads(res.stdout)["items"]
+                   if p.get("status", {}).get("phase") == "Running" and not p["metadata"].get("deletionTimestamp"))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _cf_finding(key: str, severity: str, title: str, evidence: str, remediation: str) -> dict:
+    f = _sev_finding(title, severity, "cloudflare/tunnel-connectors", evidence, remediation)
+    f["key"] = key   # stable: day counts and counts must not make a new incident every run
+    return f
+
+
+def check_cloudflare_tunnels() -> list[dict]:
+    token = os.environ.get("CF_TUNNEL_READ_TOKEN", "").strip()
+    if not token:
+        return [_cf_finding("no-token", "medium", "Cloudflare tunnel check did not run: no read token",
+                            "CF_TUNNEL_READ_TOKEN empty",
+                            "check ExternalSecret observability/cloudflare-tunnel-read")]
+    out: list[dict] = []
+    s_acc, accounts = _cf_list("/accounts", token)
+    ids = [a["id"] for a in accounts if isinstance(a, dict) and re.fullmatch(r"[0-9a-f]{32}", str(a.get("id", "")))]
+    # A user token verifies on /user, an account-owned token on its account.
+    s_ver, body = _cf_get("/user/tokens/verify", token)
+    if (s_ver != 200 or body.get("success") is not True) and ids:
+        s_ver, body = _cf_get(f"/accounts/{ids[0]}/tokens/verify", token)
+    res = body.get("result") if isinstance(body.get("result"), dict) else {}
+    state = res.get("status") if res.get("status") in ("active", "disabled", "expired") else "unknown"
+    expires, days = "none", None
+    try:
+        end = dt.datetime.fromisoformat(str(res["expires_on"]).replace("Z", "+00:00"))
+        days, expires = (end - dt.datetime.now(dt.timezone.utc)).days, end.date().isoformat()
+    except (KeyError, ValueError, TypeError):
+        pass
+    if s_ver != 200 or state != "active":
+        sev = "medium" if s_ver == 0 else "high"
+        return [_cf_finding("token-not-active", sev, "Cloudflare tunnel check did not run: token not active",
+                            f"verify status={s_ver} state={state}", "new token in 1Password, force-sync")]
+    if days is None or days < CF_EXPIRY_MEDIUM_DAYS:
+        sev = "high" if days is not None and days < CF_EXPIRY_HIGH_DAYS else "medium"
+        out.append(_cf_finding("expiry", sev, "Cloudflare tunnel-read token nears its expiry date or has none",
+                               f"expires={expires} days={days}",
+                               "new token in 1Password before it expires, then update the token register"))
+    if s_acc != 200 or not ids:
+        return out + [_cf_finding("no-account", "medium" if s_acc == 0 else "high",
+                                  "Cloudflare tunnel check did not run: accounts not readable",
+                                  f"accounts status={s_acc} count={len(ids)}", "check the token's account scope")]
+
+    pods, egress = _cf_pod_count(), _cf_egress_ip()
+    tunnels = connectors = expected = other_live = other_idle = 0
+    read_failed: list[int] = []
+    for acc in ids:
+        status, items = _cf_list(f"/accounts/{acc}/cfd_tunnel?is_deleted=false", token)
+        if status != 200:
+            read_failed.append(status)
+            continue
+        for t in items:
+            tunnels += 1
+            s_con, clients = _cf_list(f"/accounts/{acc}/cfd_tunnel/{urllib.parse.quote(str(t.get('id')), safe='')}"
+                                      "/connections", token)
+            if s_con != 200:
+                read_failed.append(s_con)
+                continue
+            connectors += len(clients)
+            if t.get("name") != CF_EXPECTED_TUNNEL:
+                other_live += bool(clients)
+                other_idle += not clients
+                continue
+            expected += 1
+            if t.get("remote_config") or t.get("config_src") == "cloudflare":
+                out.append(_cf_finding("remote-config", "high", "Cloudflare guest tunnel is remotely managed",
+                                       "remote config would replace the Access check per rule",
+                                       "set the tunnel back to config_src=local (configmap comment)"))
+            if pods is None:
+                out.append(_cf_finding("pods-unread", "medium", "Cloudflare connector count not compared",
+                                       "pod list failed", "check cluster-health RBAC"))
+            elif len(clients) != pods:
+                out.append(_cf_finding(
+                    "connector-count", "high" if len(clients) > pods else "medium",
+                    "Cloudflare connector count differs from the pod count",
+                    f"connectors={len(clients)} pods={pods}",
+                    "unknown connector: rotate the tunnel token; fewer: check the pods"))
+            origins = [c.get("origin_ip") for cl in clients for c in (cl.get("conns") or [])]
+            if not egress:
+                out.append(_cf_finding("egress-unread", "medium", "Cloudflare connector origin not compared",
+                                       "own egress address unknown", "check egress to www.cloudflare.com"))
+            else:
+                foreign = sum(1 for o in origins if o != egress)
+                if foreign:
+                    out.append(_cf_finding(
+                        "origin", "high", "Cloudflare connector from another network than the cluster",
+                        f"connections={len(origins)} foreign={foreign}",
+                        "rotate the tunnel token; check for a second WAN address first"))
+    if read_failed:
+        out.append(_cf_finding("read-failed", "medium" if set(read_failed) == {0} else "high",
+                               "Cloudflare tunnel check incomplete: tunnel read failed",
+                               f"failed={len(read_failed)} status={sorted(set(read_failed))}",
+                               "check the token permission Cloudflare Tunnel Read"))
+    elif not expected:
+        out.append(_cf_finding("expected-missing", "medium", "Cloudflare guest tunnel not found on the account",
+                               f"tunnels={tunnels}", "tunnel removed on purpose: retire ar-018 and this check"))
+    if other_live:
+        out.append(_cf_finding("unknown-live", "high", "Cloudflare account has an unknown tunnel with connectors",
+                               f"tunnels={other_live}", "find the owner; delete the tunnel or add it here"))
+    if other_idle:
+        out.append(_cf_finding("unknown-idle", "low", "Cloudflare account has an unused extra tunnel",
+                               f"tunnels={other_idle}", "delete it with a setup token when no longer wanted"))
+
+    # What else can the token read? GET only. Zones answer 200 with an empty list without a zone permission.
+    s_zone, zones = _cf_list("/zones", token)
+    probes = {p: _cf_get(f"/accounts/{ids[0]}/{p}", token)[0] for p in CF_DENIED_PROBES}
+    wide = sorted(p for p, s in probes.items() if s == 200)
+    unknown = sorted(p for p, s in probes.items() if s not in (200, 401, 403))
+    codes = f"zones status={s_zone} count={len(zones)} " + " ".join(f"{p}={s}" for p, s in probes.items())
+    if zones or wide:
+        out.append(_cf_finding("too-wide", "high", "Cloudflare tunnel-read token can read more than tunnels", codes,
+                               "replace it with a token that has only Account Cloudflare Tunnel Read"))
+    elif unknown or s_zone not in (200, 401, 403):
+        out.append(_cf_finding("scope-unmeasured", "medium", "Cloudflare token scope not fully measured", codes,
+                               "rerun; check the Cloudflare API"))
+    out.append(_cf_finding(
+        "summary", "info", "Cloudflare tunnels and connectors read",
+        f"token={state} expires={expires} accounts={len(ids)} tunnels={tunnels} connectors={connectors} "
+        f"pods={pods} {codes}", "none"))
+    return out
+
+
 def scan_checks(workdir: Path) -> list:
     """(name, fn) of every posture check, in run order."""
     return [
@@ -1344,6 +1533,7 @@ def scan_checks(workdir: Path) -> list:
         ("pin_guard_ci", check_pin_guard_ci),
         ("forge_push_audit", lambda: check_forge_push_audit(workdir)),
         ("forge_inventory", lambda: check_forge_inventory(workdir)),
+        ("cloudflare_tunnels", check_cloudflare_tunnels),
     ]
 
 
