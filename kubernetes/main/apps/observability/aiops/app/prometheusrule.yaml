@@ -112,7 +112,7 @@ spec:
           # RenovateNoRun48h stayed green through the 2026-10 stall: the bot
           # kept touching issues/PRs while nothing landed. This asks the
           # outcome question instead: did a renovate[bot] "(container)"
-          # commit reach main in the last 14 days? 0 = none in the last 100.
+          # commit reach main in the last 14 days? 0 = none in the last 30 days.
           expr: time() - renovate_last_main_container_commit_timestamp_seconds > 14 * 86400
           for: 1h
           labels:
