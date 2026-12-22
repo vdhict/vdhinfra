@@ -184,6 +184,12 @@ spec:
             # tsk-2026-12-22-123: true makes every Python run use the Web Worker (which has the CSP from the route). false runs it
             # in a srcdoc iframe that no header can bind: it reaches the house network. Never set false while code running is on.
             - {name: ENABLE_PYODIDE_FILE_PERSISTENCE, value: "true"}
+            # tsk-2026-12-22-524: HTML previews of answers (srcdoc iframe) get no network except the listed public library CDNs
+            # (so examples with a chart or font library keep working). Meta tag, so it cannot stop the frame
+            # navigating itself away; the frame-src in the page header below does that (srcdoc frames inherit it).
+            - name: IFRAME_CSP
+              value: "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://code.jquery.com https://d3js.org https://cdn.plot.ly https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://code.jquery.com https://d3js.org https://cdn.plot.ly https://cdn.tailwindcss.com https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://code.jquery.com https://d3js.org https://cdn.plot.ly https://cdn.tailwindcss.com; img-src data: blob:; media-src data: blob:; form-action 'none'; base-uri 'none'"
+            - {name: CONTENT_SECURITY_POLICY, value: "frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com"}
             # Argus R2: the 30-day retention job deletes chats, not uploaded
             # files; with uploads off nothing outlives the retention window.
             - {name: USER_PERMISSIONS_CHAT_FILE_UPLOAD, value: "false"}
