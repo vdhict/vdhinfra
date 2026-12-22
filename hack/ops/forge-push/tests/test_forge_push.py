@@ -380,7 +380,9 @@ class PushTests(PushBase):
         sh(*G, "add", "blob.bin", cwd=self.work)
         sh(*G, "commit", "-q", "-m", "add blob", cwd=self.work)
         sha = sh("git", "rev-parse", "HEAD", cwd=self.work)
-        self.assertEqual(self.push("main=" + sha), 0, self.out)
+        # the real gitleaks reads such content in test_ordinary_binary_and_text_about_pdf_still_push
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + sha), 0, self.out)
 
     # tsk-2026-12-22-142 M1: content the scans cannot read as it stands, alone in a commit and beside a text file
     def commit_bytes(self, files, beside=False):
