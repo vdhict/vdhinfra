@@ -9,6 +9,8 @@
 # DaemonSet on the six Talos nodes. Unfiltered, they matched the Macs
 # (job="mac-node") and paged the Mini's disk as a "Ceph" error. Mac disk space
 # is alerted honestly by MacDiskSpaceLow in observability/aiops.
+# Second deliberate change: CephNodeDiskspaceWarning aggregates away the pod
+# labels (tsk-2026-12-20-903).
 # On a chart bump: re-diff against the new chart's prometheus/localrules.yaml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -538,7 +540,15 @@ spec:
           annotations:
             description: "Mountpoint {{ $labels.mountpoint }} on {{ $labels.nodename }} will be full in less than 5 days based on the 48 hour trailing fill rate."
             summary: "Host filesystem free space is getting low"
-          expr: "predict_linear(node_filesystem_free_bytes{job=\"node-exporter\",device=~\"/.*\"}[2d], 3600 * 24 * 5) *on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"} < 0"
+          # Aggregate per node filesystem BEFORE predict_linear: every new
+          # node-exporter pod starts new series (label pod), and the old ones
+          # stay in the 2d window (tsk-2026-12-20-903).
+          expr: |
+            predict_linear(
+              max by (instance, device, mountpoint) (node_filesystem_free_bytes{job="node-exporter",device=~"/.*"})[2d:5m],
+              3600 * 24 * 5
+            ) * on(instance) group_left(nodename)
+              max by (instance, nodename) (node_uname_info{job="node-exporter"}) < 0
           labels:
             oid: "1.3.6.1.4.1.50495.1.2.1.8.4"
             severity: "warning"
