@@ -35,6 +35,7 @@ import json
 import os
 import socketserver
 import re
+import socket
 import ssl
 import sys
 import threading
@@ -327,7 +328,7 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 128   # the stock 5 resets connections when guards and the watcher arrive together
 
     def handle_error(self, request, client_address):   # a failed handshake or a dropped client: no traceback spam
-        if not isinstance(sys.exc_info()[1], (OSError, ssl.SSLError)):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, socket.timeout, ssl.SSLError, EOFError)):
             super().handle_error(request, client_address)   # a real bug stays visible
 
     def server_bind(self):   # the stock one does a reverse DNS lookup that can take 30 s on a NAS
