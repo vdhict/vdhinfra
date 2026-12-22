@@ -11,3 +11,5 @@ resources:
   - ./versioning
   # Proof point 7: runs once after merge, out again after reading (docs/runbooks/minio-to-silo-swap.md).
   - ./mirror-alarm/install.yaml
+  # Proof point 8, operator part: runs once after merge, out again after reading (same runbook).
+  - ./operators/install.yaml

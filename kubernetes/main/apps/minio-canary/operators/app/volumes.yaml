@@ -1,0 +1,24 @@
+---
+# drill-files: the data VolSync backs up (the driver writes it). drill-restore: where VolSync puts it back. RWX, so the
+# driver and the mover pods can mount them at the same time.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: drill-files
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: drill-restore
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,0 +1,37 @@
+---
+# A throwaway CNPG cluster, archiving to drill-front the way the production clusters archive to the Service `minio`
+# (in-tree barmanObjectStore). enablePodMonitor false ON PURPOSE: without it Prometheus has no cnpg_* series of this
+# cluster, so no CNPG alert rule can fire while archiving fails here.
+# ssa IfNotPresent: the driver removes retentionPolicy (step 3 of "If Silo dies"; in production: git).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/postgresql.cnpg.io/cluster_v1.json
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: drill-pg
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  instances: 1
+  enablePDB: false
+  # Image of devtools/forge-pg.
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+  enableSuperuserAccess: true
+  superuserSecret: {name: drill-pg-super}
+  storage:
+    size: 2Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  monitoring:
+    enablePodMonitor: false
+  backup:
+    retentionPolicy: 7d
+    barmanObjectStore:
+      destinationPath: s3://cnpg/drill
+      endpointURL: http://drill-front:9000
+      s3Credentials:
+        accessKeyId: {name: drill-s3, key: AWS_ACCESS_KEY_ID}
+        secretAccessKey: {name: drill-s3, key: AWS_SECRET_ACCESS_KEY}
+      wal: {compression: gzip}
+      data: {compression: gzip, immediateCheckpoint: true}
