@@ -452,5 +452,86 @@ check "A --phase bogus -> 2"                                   '[ "$(pa --dry-ru
 check "A --phase without a value -> 2"                         '[ "$(pa --dry-run --phase | cut -d" " -f1)" = 2 ]'
 check "A script exits 2 on bad args before any work"           '"$HERE/wq-422-slzb-os-update.sh" --go >/dev/null 2>&1; [ $? = 2 ]'
 
+# ---------------------------------------------------------------- canary active probe, lock, locale, OTA log (2026-12-22)
+# The 22-12 RED: 13 of 19 base devices heard passively, 5 mains devices only publish when asked. The canary asks the
+# silent ones (z2m_get, stubbed here: the real one publishes <id>/get through the Z2M pod) and counts the answers.
+( PASS=0; FAIL=0; load; sleep() { :; }
+  B_LINES=900; B_DEV=19; C_INV=0
+  ALL=""; for i in $(seq 1 19); do ALL="$ALL$(printf '0x%016x' "$i")"$'\n'; done
+  BASE_SET=$(printf '%s' "$ALL" | sed '/^$/d')
+  PASSIVE=$(printf '%s' "$ALL" | head -13)                       # heard on their own
+  SILENT5=$(printf '%s' "$ALL" | sed -n 14,18p)                  # mains devices, answer a get
+  DEAD1=$(printf '%s' "$ALL" | sed -n 19p)                       # really dead: never answers
+  CANARY_MIN=0; PROBE_WAIT_S=0; GOT=""; ASKED=""
+  cs() { C_RAW=$(printf '@ok\n%s\n%s\n' "$PASSIVE" "$GOT" | sed '/^$/d'); canary_set; }
+  dev_list() { printf '@ok\n%s\n%s\n' "$PASSIVE" "$GOT" | sed '/^$/d'; }
+  dev_lines() { echo 885; }; invalid() { echo 0; }; slzb_param() { echo 20260311; }; loki_up() { return 0; }
+  z2m_get() { ASKED="$ASKED $1"; case " $(echo $SILENT5) " in *" $1 "*) GOT="$GOT$1"$'\n' ;; esac; return 0; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P 13 of 19 passive, 5 silent answer a get, 1 dead -> 18/19 GREEN"  '[ "$VERDICT" = GREEN ] && [ "$C_DEV" = 18 ]'
+  check "P only the silent base devices were asked (6, not the 13 heard)"    '[ "$(echo $ASKED | wc -w | tr -d " ")" = 6 ]'
+  # a real dead device must stay RED: 3 dead (more than allowed missing 3 -> need 4 dead)
+  GOT=""; z2m_get() { ASKED="$ASKED $1"; return 0; }                           # nobody answers
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P nobody answers the get (6 silent, 3 allowed) -> RED"             '[ "$VERDICT" = RED ] && [ "$C_DEV" = 13 ]'
+  GOT=""; z2m_get() { case " $(echo $SILENT5 | cut -d" " -f1-2) " in *" $1 "*) GOT="$GOT$1"$'\n' ;; esac; return 0; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P 2 of 6 silent answer, 4 stay dead -> RED"                         '[ "$VERDICT" = RED ] && [ "$C_DEV" = 15 ]'
+  echo "$PASS $FAIL" > "$WORK/p1" )
+read -r p f < "$WORK/p1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+( PASS=0; FAIL=0; load; sleep() { :; }
+  B_LINES=900; B_DEV=19; BASE_SET=$(printf '0x%016x\n' $(seq 1 19))
+  CANARY_MIN=0; PROBE_WAIT_S=0; ASKED=0
+  dev_list() { printf '@ok\n%s\n' "$BASE_SET"; }; dev_lines() { echo 900; }; invalid() { echo 0; }
+  slzb_param() { echo 20260311; }; loki_up() { return 0; }; z2m_get() { ASKED=1; }
+  VERDICT=""; canary >/dev/null 2>&1
+  check "P all heard passively -> GREEN and no get is sent"                  '[ "$VERDICT" = GREEN ] && [ "$ASKED" = 0 ]'
+  dev_list() { :; }; VERDICT=""; canary >/dev/null 2>&1
+  check "P Loki unreadable -> UNREADABLE, still no get"                      '[ "$VERDICT" = UNREADABLE ] && [ "$ASKED" = 0 ]'
+  echo "$PASS $FAIL" > "$WORK/p2" )
+read -r p f < "$WORK/p2"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# z2m_get: one kubectl exec into the Z2M pod, topic <id>/get with the state payload; failure is not fatal
+( PASS=0; FAIL=0; load; KL="$WORK/kubectl.args"; : > "$KL"
+  kubectl() { printf '%s\n' "$*" >> "$KL"; return 0; }
+  z2m_get 0x00000000000000aa
+  check "G z2m_get goes through kubectl exec in home-automation"             'grep -q "exec" "$KL" && grep -q "home-automation" "$KL"'
+  check "G z2m_get names the device topic and its get"                       'grep -q "0x00000000000000aa" "$KL"'
+  check "G z2m_get rejects a non 0x id (no injection)"                       '! z2m_get "0x1; rm -rf /" ; [ "$(grep -c "^-n home-automation exec" "$KL")" = 1 ]'
+  kubectl() { return 1; }
+  check "G a failed publish is not fatal"                                    'z2m_get 0x00000000000000bb'
+  echo "$PASS $FAIL" > "$WORK/g1" )
+read -r p f < "$WORK/g1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# lock gate: the slot ops/locks/ha.integ.zigbee2mqtt must name this change
+( PASS=0; FAIL=0; load; L="$WORK/lock.x"
+  LOCK_FILE="$L"
+  check "L no lock file -> refused"                                          '! lock_ok chg-2026-12-22-021'
+  echo "ha-engineer ts=2026-12-22T10:35:58Z reason=chg-2026-12-22-020" > "$L"
+  check "L lock held by another change -> refused"                           '! lock_ok chg-2026-12-22-021'
+  check "L lock held by this change -> ok"                                   'lock_ok chg-2026-12-22-020'
+  check "L chg id is matched whole, not as prefix"                           '! lock_ok chg-2026-12-22-02'
+  echo "$PASS $FAIL" > "$WORK/l1" )
+read -r p f < "$WORK/l1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# locale: the base must be readable without a UTF-8 locale (comm and sort need one collation)
+( PASS=0; FAIL=0
+  check "X script sets LC_ALL=C itself (comm and sort stay consistent)"      '[ "$(env -u LC_ALL -u LANG LANG=C bash -c "WQ422_LIB=1; source $HERE/wq-422-slzb-os-update.sh; echo \$LC_ALL")" = C ]'
+  echo "$PASS $FAIL" > "$WORK/x1" )
+read -r p f < "$WORK/x1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
+# "[CORE OTA] starting" is the device announcing the OTA task, not a download: no "download started"
+( PASS=0; FAIL=0; load; DL_START_S=10; DL_POLL_S=5; sleep() { :; }
+  slzb_param() { printf 'v3.2.8'; }; slzb_uptime_min() { echo 5000; }
+  SLZB_LOG_FILE="$WORK/core.log"; printf '12:00:00 [CORE OTA] starting core OTA\n12:00:01 no event clients!\n' > "$SLZB_LOG_FILE"
+  download_started 5000 0; rc=$?
+  check "O '[CORE OTA] starting' alone is not a download sign"              '[ "$rc" = 1 ]'
+  printf '12:00:05 [CORE OTA] downloading 1024 bytes\n' >> "$SLZB_LOG_FILE"
+  download_started 5000 0; rc=$?
+  check "O a real downloading line still counts"                            '[ "$rc" = 0 ]'
+  echo "$PASS $FAIL" > "$WORK/o1" )
+read -r p f < "$WORK/o1"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
