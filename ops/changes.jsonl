@@ -9612,3 +9612,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-22-036","event":"executed","payload":{},"ts":"2026-12-22T20:30:55Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 6% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 6% free"},"ts":"2026-12-22T20:59:25Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 6% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 6% free"},"ts":"2026-12-22T21:29:32Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 6% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 6% free"},"ts":"2026-12-22T21:59:36Z"}
