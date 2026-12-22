@@ -9538,3 +9538,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-023","event":"executed","payload":{"commits":"3599159c e221b3e4","rollback":"git revert 3599159c / e221b3e4 on vdhinfra main, push","step":"profiel-2 and profiel-3"},"ts":"2026-12-22T12:05:56Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-023","event":"validated","payload":{"summary":"tsk-2026-12-21-134: pods 1/1, 0 restarts, health 200, pod files equal to delivery, old refusal lines 0"},"ts":"2026-12-22T12:06:06Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-023","event":"closed","payload":{"summary":"tsk-2026-12-21-134: pods 1/1, 0 restarts, health 200, pod files equal to delivery, old refusal lines 0"},"ts":"2026-12-22T12:06:11Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2026-12-22T11:56:47Z"}
