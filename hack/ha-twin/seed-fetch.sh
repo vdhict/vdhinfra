@@ -8,7 +8,7 @@ set -euo pipefail
 OUT=${1:-$HOME/ha-twin-seed/fetched-$(date -u +%Y%m%dT%H%M%SZ).tar}
 OBJ=${2:-latest.tar}
 NS=ha-twin; POD=ha-twin-seed-fetch
-IMG='quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422'
+IMG='docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080'
 umask 077; mkdir -p "$(dirname "$OUT")"
 trap 'kubectl -n "$NS" delete pod "$POD" --ignore-not-found >/dev/null 2>&1 || true' EXIT
 kubectl -n "$NS" delete pod "$POD" --ignore-not-found >/dev/null
