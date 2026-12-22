@@ -5,6 +5,8 @@ import datetime
 import io
 import json
 import os
+import plistlib
+import shlex
 import sys
 import tempfile
 import unittest
@@ -138,7 +140,9 @@ class TailnetDelta(unittest.TestCase):
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=self.C(hi=1, ci=3))[0], P.ERROR)
 
     def test_first_run(self):
-        self.assertEqual(P.judge_tailnet(0, METRICS(hi=2), prev=None)[0], P.PASS)
+        v, o = P.judge_tailnet(0, METRICS(hi=2), prev=None)  # L1: nothing to compare with, so never a pass
+        self.assertEqual(v, P.ERROR)
+        self.assertIn("first run", o)
         v, o = P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=None)
         self.assertEqual(v, P.ERROR)
         self.assertIn("baseline", o)
@@ -273,6 +277,37 @@ class TailnetRestart(unittest.TestCase):
                 self.assertIn("ERROR", row)
                 self.assertEqual(t, self.state()["tailnet"])
 
+    def test_first_run_through_main_is_never_pass(self):
+        no_counters = {"failing": {}, "tailnet": {"at": self.AT}}
+        for state in ({"failing": {}}, no_counters):
+            with self.subTest(state=state):
+                rc, row, t, _ = self.run_main(state, METRICS(hi=2), [self.BEFORE] * 2)
+                self.assertEqual(rc, 1)
+                self.assertIn("ERROR", row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_no_readable_start_or_at_counts_as_restart(self):
+        for marks in ({}, {"at": "onzin"}, {"at": ""}, {"at": 5, "proc_start": None}, {"proc_start": ""}):
+            with self.subTest(marks=marks):
+                state = self.state()
+                del state["tailnet"]["at"]
+                state["tailnet"].update(marks)
+                rc, row, t, _ = self.run_main(state, METRICS(hi=2, cr=3), [self.BEFORE] * 2)
+                self.assertEqual(rc, 1)
+                self.assertIn("RESTART", row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
+    def test_live_baseline_of_22_12_judges_the_increase(self):
+        # ~/.local/state/pqc-probe/state.json as measured 2026-12-22: "at", no "proc_start"; run of Monday 28-12.
+        for metrics, rc_want, want in ((METRICS(hi=2, cr=3), 0, "hybrid=1 classic=0 (increase since the last run)"),
+                                       (METRICS(hi=1, cr=3), 1, "no handshake counted since the last run"),
+                                       (METRICS(hi=2, cr=4), 1, "classic: hybrid=1 classic=1 (increase")):
+            with self.subTest(want=want):
+                rc, row, t, _ = self.run_main(self.state(), metrics, [self.BEFORE] * 2, extra=())
+                self.assertEqual(rc, rc_want)
+                self.assertIn(want, row)
+                self.assertEqual(t["proc_start"], self.BEFORE)
+
     def test_start_time_from_ps(self):
         head = "    1     0 Sat Dec 19 09:00:00 2026     /sbin/launchd\n"
         one = " 9373     1 Sun Dec 20 11:01:03 2026     /opt/homebrew/opt/tailscale/bin/tailscaled\n"
@@ -283,6 +318,16 @@ class TailnetRestart(unittest.TestCase):
             with self.subTest(text=text), patch.object(P, "checked_cmd", return_value=(rc, text)) as run:
                 self.assertEqual(P.tailscaled_start(), want)
             self.assertIn("TZ=UTC", run.call_args.args[0])
+
+
+class Plist(unittest.TestCase):
+    """deploy-to-mini.sh copies this plist over the live one, so it must keep the tailnet check on (Argus M2)."""
+    def test_scheduled_run_checks_the_tailnet(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "com.sander.pka-pqc-probe.plist"), "rb") as f:
+            argv = shlex.split(plistlib.load(f)["ProgramArguments"][-1])
+        self.assertIn("--tailnet", argv)
+        self.assertIn("--tailnet-allow-classic", argv)
+        P.parse_allow_classic(argv[argv.index("--tailnet-allow-classic") + 1])
 
 
 class Verdicts(unittest.TestCase):
