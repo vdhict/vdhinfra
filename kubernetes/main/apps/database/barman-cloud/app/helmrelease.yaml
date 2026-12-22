@@ -1,0 +1,45 @@
+---
+# CNPG-I plugin that replaces the in-tree barmanObjectStore (removed in CNPG 1.32.0). tsk-2026-12-21-960,
+# runbook docs/runbooks/cnpg-barman-plugin.md follows with the first database. Chart 0.9.0 = plugin v0.16.0, needs CNPG >= 1.30 (we run 1.30.2).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: plugin-barman-cloud
+  namespace: database # must be the CNPG operator namespace
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: plugin-barman-cloud
+      version: 0.9.0
+      sourceRef:
+        kind: HelmRepository
+        name: cloudnative-pg
+        namespace: flux-system
+  maxHistory: 2
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    image:
+      tag: v0.16.0@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
+    sidecarImage:
+      tag: v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+    # The chart would bind secrets get/list/watch/create/delete cluster-wide. app/rbac.yaml grants the same rules only
+    # in the namespaces that hold an ObjectStore. A new one needs a RoleBinding there AND an entry in WATCH_NAMESPACE.
+    rbac:
+      create: false
+    additionalEnv:
+      - name: WATCH_NAMESPACE
+        value: database,devtools,photos
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 256Mi}
