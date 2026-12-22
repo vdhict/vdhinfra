@@ -10,6 +10,7 @@ resources:
   - ./service.yaml
   - ./volsync.yaml
   - ./chat-retention.yaml
+  - ./bestanden-opruimen.yaml   # suspended dry run (tsk-2026-12-22-147)
   - ./oidc-proxy.yaml
   - ./bijlagen/externalsecret.yaml   # land 3 worker token (chg-2026-10-20-010)
 configMapGenerator:
@@ -48,6 +49,9 @@ configMapGenerator:
   - name: open-webui-chat-retention
     files:
       - ./chat-retention.py
+  - name: open-webui-bestanden-opruimen
+    files:
+      - ./bestanden-opruimen.py
   - name: open-webui-oidc-proxy
     files:
       - nginx.conf=./oidc-proxy-nginx.conf

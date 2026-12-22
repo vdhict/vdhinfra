@@ -1,0 +1,196 @@
+"""Retention for the files the download buttons made, without any key (tsk-2026-12-22-147).
+
+The agreement (Sander, 28 Nov 2026, vault family-ai-hermes, section Bestanden): a MADE Word or PDF file goes after 30 days, and
+only when no conversation points to it any more. Uploads are not in it, so this script never selects one.
+
+Route: the same as chat-retention.py in vdhinfra. The job runs next to Open WebUI on the same volume and reads webui.db
+itself; no admin key, no token, no network. bin/owui-document-opruimen is the older route over the API and needs a key.
+
+A file is a candidate only when ALL of these hold:
+  1. meta.data.bron is "maak_document" (a client can set this tag on an upload, so it proves nothing alone);
+  2. no hash and no data: the action stores neither, the upload route of 0.11.4 always stores a hash;
+  3. .docx or .pdf with the matching content type, and an integer size in meta;
+  4. the owner is in one of the profile groups in GROEPEN;
+  5. created more than BESTANDEN_DAGEN days ago;
+  6. stored as <uploads>/<id>_<name>, a plain file whose size is the recorded size (or already gone from disk);
+  7. its id occurs NOWHERE else in the database: every column of every table except `file` is searched, so chats, messages,
+     shared copies, knowledge, notes and folders all count, also in tables a later Open WebUI adds.
+Made Excel and PowerPoint files, and made files of anyone outside GROEPEN, are only counted (buiten_afspraak_*): the
+agreement does not name them.
+
+Output: one JSON line with COUNTS. Never an id, file name, user or path; an error prints its class only.
+Env: BESTANDEN_DAGEN (default 30; a real run refuses less), BESTANDEN_DROOG (dry run unless exactly "false"),
+     BESTANDEN_MAX (default 200; a real run with more candidates refuses), DATA_DIR.
+Exit: 0 ok, 1 a file could not be removed, 2 refused, 3 unexpected error. The dry run opens the database read-only.
+Deletion is logical for the row (SQLite free pages) and VolSync keeps snapshots about a week, as for the chats.
+"""
+import json
+import logging
+import os
+import re
+import sqlite3
+import stat
+import sys
+import time
+from pathlib import Path
+
+GROEPEN = ("owui-profiel-1", "owui-profiel-2", "owui-profiel-3", "owui-profiel-test", "owui-profiel-test-kind")
+VERPLICHT = {"owui-profiel-1", "owui-profiel-2", "owui-profiel-3"}
+OOXML = "application/vnd.openxmlformats-officedocument."
+AFGESPROKEN = {".docx": OOXML + "wordprocessingml.document", ".pdf": "application/pdf"}
+NIET_AFGESPROKEN = {".xlsx": OOXML + "spreadsheetml.sheet", ".pptx": OOXML + "presentationml.presentation"}
+TERMIJN = 30
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+class Geweigerd(Exception):
+    """The reason is a fixed text of this file, never data."""
+
+
+def _json(tekst):
+    try:
+        return json.loads(tekst) if tekst else {}
+    except ValueError:
+        return None
+
+
+def soort(rij):
+    """'afgesproken', 'anders' (made, but Excel or PowerPoint) or None (not provably made by the action)."""
+    meta = _json(rij["meta"])
+    if not isinstance(meta, dict) or not isinstance(meta.get("data"), dict) or meta["data"].get("bron") != "maak_document":
+        return None
+    if rij["hash"] or _json(rij["data"]) not in ({}, []) or type(meta.get("size")) is not int:
+        return None
+    ext = os.path.splitext(rij["filename"] or "")[1]
+    for naam, typen in (("afgesproken", AFGESPROKEN), ("anders", NIET_AFGESPROKEN)):
+        if ext in typen and meta.get("content_type") == typen[ext]:
+            return naam
+    return None
+
+
+def op_schijf(rij, uploads):
+    """'ok', 'weg' (no file on disk) or 'afwijkend' (never touched)."""
+    pad = Path(rij["path"] or "")
+    if pad.name != f"{rij['id']}_{rij['filename']}" or pad.parent != uploads:
+        return "afwijkend"
+    try:
+        st = os.lstat(pad)
+    except FileNotFoundError:
+        return "weg"
+    return "ok" if stat.S_ISREG(st.st_mode) and st.st_size == _json(rij["meta"])["size"] else "afwijkend"
+
+
+def verwezen(con, ids):
+    """The ids that occur in any column of any table other than `file`."""
+    gevonden = set()
+    if not ids:
+        return gevonden
+    q = lambda naam: '"' + naam.replace('"', '""') + '"'  # noqa: E731
+    tabellen = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'") if r[0] != "file"]
+    if not {"chat", "chat_message", "chat_file"} <= set(tabellen):
+        raise Geweigerd("de gesprekstabellen ontbreken")
+    for tabel in tabellen:
+        for rij in con.execute(f"SELECT * FROM {q(tabel)}"):
+            for waarde in rij:
+                if isinstance(waarde, bytes):
+                    waarde = waarde.decode("latin-1")
+                if isinstance(waarde, str) and len(waarde) >= 36:
+                    gevonden.update(ids.intersection(UUID.findall(waarde.lower())))
+    return gevonden
+
+
+def kies(con, uploads, dagen, nu):
+    """(candidate rows, counts). Reads only."""
+    con.row_factory = sqlite3.Row
+    groepen = {r["id"]: r["name"] for r in con.execute('SELECT id, name FROM "group"') if r["name"] in GROEPEN}
+    if not VERPLICHT <= set(groepen.values()):
+        raise Geweigerd("een profielgroep ontbreekt")
+    eigenaren = {r["user_id"] for r in con.execute("SELECT group_id, user_id FROM group_member") if r["group_id"] in groepen}
+    if not eigenaren:
+        raise Geweigerd("de profielgroepen hebben geen leden")
+    t = dict.fromkeys(("bestanden", "gemaakt", "te_jong", "buiten_afspraak_soort", "buiten_afspraak_eigenaar",
+                       "afwijkend_op_schijf", "nog_verwezen", "kandidaten"), 0)
+    over = []
+    for rij in con.execute("SELECT id, user_id, hash, filename, path, data, meta, created_at FROM file"):
+        t["bestanden"] += 1
+        s = soort(rij)
+        if s is None:
+            continue
+        t["gemaakt"] += 1
+        if not rij["created_at"] or rij["created_at"] >= nu - dagen * 86400:
+            t["te_jong"] += 1
+        elif s == "anders":
+            t["buiten_afspraak_soort"] += 1
+        elif rij["user_id"] not in eigenaren:
+            t["buiten_afspraak_eigenaar"] += 1
+        elif not UUID.fullmatch(rij["id"]) or op_schijf(rij, uploads) == "afwijkend":
+            t["afwijkend_op_schijf"] += 1
+        else:
+            over.append(rij)
+    vast = verwezen(con, {r["id"] for r in over})
+    t["nog_verwezen"] = len(vast)
+    over = [r for r in over if r["id"] not in vast]
+    t["kandidaten"] = len(over)
+    return over, t
+
+
+def wis_rijen(ids):
+    """Remove rows through Open WebUI's own model layer, as chat-retention.py does. Returns the ids that are really gone."""
+    import asyncio
+    os.environ["ENABLE_DB_MIGRATIONS"] = "false"   # never migrate from a side job
+    from open_webui.models.files import Files
+
+    async def alles():
+        weg = set()
+        for i in ids:
+            if await Files.delete_file_by_id(i) and await Files.get_file_by_id(i) is None:
+                weg.add(i)
+        return weg
+    return asyncio.run(alles())
+
+
+def draai(env, nu=None, wis=wis_rijen):
+    dagen, hoogstens = int(env.get("BESTANDEN_DAGEN", str(TERMIJN))), int(env.get("BESTANDEN_MAX", "200"))
+    droog = env.get("BESTANDEN_DROOG", "true") != "false"
+    if dagen < 1 or (dagen < TERMIJN and not droog):
+        raise Geweigerd("een echte run met minder dan 30 dagen mag niet")
+    data = Path(env["DATA_DIR"])
+    db, uploads = data / "webui.db", data / "uploads"
+    if not db.is_file() or not uploads.is_dir():
+        raise Geweigerd("de database of de map met bestanden ontbreekt")
+    con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=30)
+    try:
+        con.execute("BEGIN")   # one snapshot: owners, files and references belong together
+        over, t = kies(con, uploads, dagen, nu if nu is not None else time.time())
+    finally:
+        con.close()
+    if not droog and len(over) > hoogstens:
+        raise Geweigerd("meer kandidaten dan BESTANDEN_MAX")
+    mislukt = verwijderd = 0
+    if not droog and over:
+        klaar = []
+        for rij in over:   # disk first: if that fails the row stays and the next run tries again, so nothing is orphaned
+            try:
+                Path(rij["path"]).unlink(missing_ok=True)
+                klaar.append(rij["id"])
+            except OSError:
+                pass
+        verwijderd = len(wis(klaar))
+        mislukt = len(over) - verwijderd
+    return (1 if mislukt else 0), {"dagen": dagen, "droog": droog, **t, "verwijderd": verwijderd, "mislukt": mislukt}
+
+
+def main(env=os.environ, nu=None, wis=wis_rijen):
+    logging.disable(logging.CRITICAL)   # library log lines can carry a path, and with it a file name
+    try:
+        rc, uit = draai(env, nu, wis)
+    except Geweigerd as e:
+        rc, uit = 2, {"geweigerd": str(e)}
+    except Exception as e:   # the class only: a message can hold ids or names
+        rc, uit = 3, {"fout": type(e).__name__}
+    print(json.dumps({"job": "bestanden-opruimen", **uit}), flush=True)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
