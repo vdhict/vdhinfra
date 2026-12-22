@@ -187,7 +187,7 @@ class CasCore:
         old = self._rec
         # only the exact shapes lease.py writes (acquire, renew, release), and the operator's free first record
         if old is None:
-            ok = new.fence >= 1 and new.beat == 0 and new.prev == ""
+            ok = new.beat == 0 and new.prev == "" and (new.fence == 1 if new.owner != FREE else new.fence >= 1)
         elif new.owner == FREE:   # release: by the holder, same fence, beat + 1, prev names the holder
             ok = (old.owner != FREE and new.fence == old.fence and new.beat == old.beat + 1 and new.prev == old.owner)
         elif new.owner == old.owner and new.fence == old.fence:   # renew
@@ -255,6 +255,8 @@ def make_handler(core: CasCore, tokens: Dict[str, str]):
                 if not 0 < n <= MAX_BODY:
                     raise ValueError
                 new = _record_from(json.loads(self.rfile.read(n)))
+                if new is None:
+                    raise ValueError("a write needs a record")
                 seq = core.put(role, self.headers.get("If-Match"), self.headers.get("If-None-Match"), new)
             except Refused as e:
                 return self._send(e.status, {"error": e.why})

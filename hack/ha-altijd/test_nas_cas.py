@@ -63,22 +63,22 @@ class Cas(Base):
         n = 24
         first = self.store()
         self.assertIsNone(first.read())
-        self.assertTrue(first.swap(None, Record(MAIN + "/x", 8, 0, 90)))
+        self.assertTrue(first.swap(None, Record(MAIN + "/x", 1, 0, 90)))
         stores = [self.store() for _ in range(n)]
         for s in stores:
-            self.assertEqual(s.read().fence, 8)
+            self.assertEqual(s.read().fence, 1)
         gate, out = threading.Barrier(n), []
 
         def go(i, s):
             gate.wait()
-            out.append(s.swap(s._last[0], Record(MAIN + "/p%d" % i, 9, 0, 90)))
+            out.append(s.swap(s._last[0], Record(MAIN + "/p%d" % i, 2, 0, 90)))
 
         ts = [threading.Thread(target=go, args=(i, s)) for i, s in enumerate(stores)]
         [t.start() for t in ts]
         [t.join() for t in ts]
         self.assertEqual(out.count(True), 1, out)
         self.assertEqual(out.count(False), n - 1)
-        self.assertEqual(self.store().read().fence, 9)
+        self.assertEqual(self.store().read().fence, 2)
 
     def test_concurrent_first_write_exactly_one(self):
         n, gate, out = 16, threading.Barrier(16), []
@@ -261,25 +261,25 @@ class Steps(Base):
     def test_only_lease_steps(self):
         s = self.store(SLIM)
         s.read()
-        self.assertTrue(s.swap(None, Record(SLIM, 5, 0, 90)))
-        for new in (Record(SLIM, 5, 0, 90),            # no step
-                    Record(SLIM, 5, 7, 90),            # beat jumps
-                    Record(SLIM, 4, 1, 90),            # fence down
-                    Record(SLIM, 9, 0, 90),            # fence jumps
-                    Record(SLIM, 6, 1, 90)):           # take with a beat
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+        for new in (Record(SLIM, 1, 0, 90),            # no step
+                    Record(SLIM, 1, 7, 90),            # beat jumps
+                    Record(SLIM, 0, 1, 90),            # fence down
+                    Record(SLIM, 5, 0, 90),            # fence jumps
+                    Record(SLIM, 2, 1, 90)):           # take with a beat
             s.read()
             with self.assertRaises(StoreError, msg=str(new)):
                 s.swap(s._last[0], new)
-        for new in (Record(SLIM, 5, 1, 90), Record(FREE, 5, 2, 90, SLIM), Record(SLIM, 6, 0, 90)):
+        for new in (Record(SLIM, 1, 1, 90), Record(FREE, 1, 2, 90, SLIM), Record(SLIM, 2, 0, 90)):
             self.assertTrue(s.swap(s.read(), new), new)
 
     def test_main_cannot_renew_a_slim_record_as_main(self):
         s, m = self.store(SLIM), self.store(MAIN)
         s.read()
-        self.assertTrue(s.swap(None, Record(SLIM, 5, 0, 90)))
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
         m.read()
         with self.assertRaises(StoreError):
-            m.swap(m._last[0], Record(MAIN + "/a", 5, 1, 90))   # same fence: not a take
+            m.swap(m._last[0], Record(MAIN + "/a", 1, 1, 90))   # same fence: not a take
 
     def test_mark_lost_with_the_record_present_refuses(self):
         s = self.store()
@@ -353,6 +353,18 @@ class Steps(Base):
         with self.assertRaises(StoreError):   # the client refuses the same answer
             c.read()
 
+    def test_first_write_of_an_owner_is_fence_1_and_null_body_is_400(self):
+        s = self.store(SLIM)
+        s.read()
+        with self.assertRaises(StoreError):
+            s.swap(None, Record(SLIM, 8, 0, 90))   # lease.py gives fence 1 on an empty store
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("PUT", "/lock", body=b"null", headers={"If-None-Match": "*", "Authorization": "Bearer " + TOK[SLIM]})
+        self.assertEqual(c.getresponse().status, 400)   # a JSON null body: it used to end in an uncaught error
+        c.close()
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+
     def test_h3_exact_shapes_only(self):
         s = self.store(SLIM)
         s.read()
@@ -383,7 +395,8 @@ class Steps(Base):
             f.write('{"seq": 1.9, "record": {"owner": "slim", "fence": 7, "beat": 0, "ttl_s": 90}}')
         self.start()
         self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)   # seq 1.9 was cut to 1 and passed
-        c = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"1"'}, {"seq": 1.9, "record": None}))
+        rec = {"owner": SLIM, "fence": 7, "beat": 0, "ttl_s": 90}
+        c = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"1"'}, {"seq": 1.9, "record": rec}))
         with self.assertRaises(StoreError):
             c.read()
 
