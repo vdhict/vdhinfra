@@ -4,7 +4,9 @@
 # MODE: ENFORCE. validationActions is [Deny] and failurePolicy Fail: a violation is refused by the API server, and an
 # expression that cannot be evaluated refuses the request too. Running pods are not touched; admission only sees
 # changes. Back to audit: revert this commit (the policy objects are not matched by the policy itself, so the
-# revert is always accepted). A new NFS use must be added to the allow list below in the same change that adds it.
+# revert is always accepted). If Flux itself is stuck (this corrects the command in the PR text: the
+# Kustomization is in flux-system): flux suspend ks nfs-admission -n flux-system, then kubectl delete
+# validatingadmissionpolicybinding nfs-guard-workloads nfs-guard-storage. A new NFS use must be added to the allow list below in the same change that adds it.
 # Proof: hack/ops/nfs-guard-proof.sh deny. Count before enforcing: hack/ops/nfs-guard-count.py.
 #
 # Allow list, matched on namespace + server + path (never on namespace alone). Source: every NFS use in git
