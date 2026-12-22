@@ -9,9 +9,8 @@ Tests: `tests/mock_cf.py` fakes the Cloudflare API (`CF_API=http://127.0.0.1:POR
 Lessons of 2026-12-20 (tsk-2026-12-20-113), built into the scripts:
 - Every push goes through hack/ops/gh-app-push.sh (short-lived App token; the wrapper exits 0 and ends with
   "git exit N", pqclib.gh_push reads that line). There is no gh-app-refresh any more. Test: tests/test_ghpush.py.
-- ntfy-rotate.py topics-swap: rank 9 was a dead key (the cluster sends nothing to ntfy.sh since 2026-10-13 and the
-  Secret alertmanager-ntfy is mounted in no pod). The swap now finds the pods by label (live names are
-  alertmanager-kube-prometheus-stack-N), and when none mounts the secret it warns and returns at once.
+- ntfy-rotate.py: the topics subcommands (rank 9) are removed; the cluster sends nothing to ntfy.sh since 2026-10-13
+  and the Secret alertmanager-ntfy is gone (PR 321). Only `phone` (rank 8) is left.
 - connect-swap.py: an ExternalSecret with refreshInterval 0 ignores a force-sync annotation. The script gives those
   1m for the run and restores the value; a baseline-not-Ready ExternalSecret never counts, a new one only when it is
   still not Ready after 3 minutes.

@@ -19,7 +19,7 @@ export HELM_CACHE_HOME=$LAB/helm/cache HELM_CONFIG_HOME=$LAB/helm/config HELM_DA
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 fetch() {
-  mkdir -p "$LAB"/{bin,boot,disk,log,cfg}
+  mkdir -p "$LAB"/{bin,boot,disk,log,cfg,helm}
   local rel=https://github.com/siderolabs/talos/releases/download/$TALOS f
   if [ ! -x "$LAB/bin/talosctl" ]; then
     for f in talosctl-linux-amd64 vmlinuz-amd64 initramfs-amd64.xz sha256sum.txt; do

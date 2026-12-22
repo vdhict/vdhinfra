@@ -70,11 +70,25 @@ chk_b1 hermes-profiel-test /opt/data/SOUL.md "${SOUL_TEST:-missing}"
 chk_b1 hermes-profiel-test-kind /opt/data/SOUL.md "${SOUL_TEST_KIND:-missing}"
 chk_b1 hermes-profiel-test-kind /opt/data/plugins/model-providers/family-cloud/cloud-SOUL.md "${CLOUD_SOUL_TEST_KIND:-missing}"
 # SKILL.md outside plugins/ = the image's built-in skill library (58 on v0.22.5). Mack's specialists are inside SOUL.md.
+# v0.23.6 ships one extra built-in skill (skills/productivity/microsoft-office, 59 against 58; tsk-2026-11-13-108). It is left
+# out of the set on both sides and asserted DISABLED in each test pod's config.yaml below, so it is never offered to a profile.
 # Assert the test pod's set is byte-identical to the family profiel-1 set (image content, not profile content).
-skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+skset() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -path ./skills/productivity/microsoft-office -prune -o -name SKILL.md -print | sort | xargs sha256sum | sha256sum | cut -c1-12' 2>/dev/null; }
+# Names only (no content): while profiel-1 still runs v0.22.5 the skill TEXTS differ from the v0.23.6 test pods (image upgrade),
+# so the content is compared test against test-kind (same image) and the names against profiel-1. Back to a full content
+# comparison with profiel-1 once profiel-1 runs the same image (tsk-2026-11-13-108).
+skpaths() { kubectl -n $NS exec "deploy/$1" -c app -- sh -c 'cd /opt/data && find . -path ./plugins -prune -o -path ./cache/uv -prune -o -path ./skills/productivity/microsoft-office -prune -o -name SKILL.md -print | sort | sha256sum | cut -c1-12' 2>/dev/null; }
+b="$(skset hermes-profiel-1)"; bp="$(skpaths hermes-profiel-1)"; t1="$(skset hermes-profiel-test)"
 for p in test test-kind; do
-  a="$(skset hermes-profiel-$p)"; b="$(skset hermes-profiel-1)"
-  [ -n "$a" ] && [ "$a" = "$b" ] && ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)" || bad "B1 hermes-profiel-$p SKILL.md set $a != profiel-1 $b"
+  a="$(skset hermes-profiel-$p)"; ap="$(skpaths hermes-profiel-$p)"
+  if [ -n "$a" ] && [ "$a" = "$b" ]; then ok "B1 hermes-profiel-$p SKILL.md set == image built-ins (== profiel-1 set $a)"
+  elif [ -n "$ap" ] && [ "$ap" = "$bp" ] && [ "$a" = "$t1" ]; then ok "B1 hermes-profiel-$p SKILL.md names == profiel-1 names ($ap), texts == profiel-test ($a; profiel-1 still on another image)"
+  else bad "B1 hermes-profiel-$p SKILL.md set $a (names $ap) != profiel-1 $b (names $bp) / profiel-test $t1"; fi
+done
+for p in test test-kind; do
+  n="$(kubectl -n $NS exec "deploy/hermes-profiel-$p" -c app -- sh -c 'grep -c "^    - \"microsoft-office\"" /opt/data/config.yaml' 2>/dev/null)"
+  d="$(kubectl -n $NS exec "deploy/hermes-profiel-$p" -c app -- sh -c 'test -d /opt/data/skills/productivity/microsoft-office && echo present || echo absent' 2>/dev/null)"
+  { [ "$d" = absent ] || [ "$n" = 1 ]; } && ok "B1 hermes-profiel-$p microsoft-office skill ($d) is absent or disabled in config.yaml" || bad "B1 hermes-profiel-$p microsoft-office skill present ($d) and not disabled (count=$n)"
 done
 # The skill set above skips ./cache/uv, so its origin is asserted here (tsk-2026-12-21-962): a test pod has no uv package
 # that profiel-1 does not have. Seen once: a root kubectl exec running a Hermes web tool seeded 159 packages

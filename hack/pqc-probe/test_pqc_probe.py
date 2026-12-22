@@ -117,6 +117,76 @@ class Tailnet(unittest.TestCase):
             self.assertEqual(P.run_probe([], discovery=False)["results"], [])
 
 
+class TailnetDelta(unittest.TestCase):
+    """Verdict on the increase since the previous run (counters are cumulative since tailscaled started)."""
+    def C(self, hi=0, hr=0, ci=0, cr=0):
+        return {"wireguard_handshake_hybrid_initiator_completed": hi, "wireguard_handshake_hybrid_responder_completed": hr,
+                "wireguard_handshake_initiator_completed": ci, "wireguard_handshake_responder_completed": cr}
+
+    def test_old_classic_does_not_stay_red(self):
+        prev = self.C(hi=1, ci=3)
+        v, o = P.judge_tailnet(0, METRICS(hi=4, ci=3), prev=prev)
+        self.assertEqual(v, P.PASS)
+        self.assertIn("hybrid=3 classic=0", o)
+
+    def test_new_classic_is_fail(self):
+        v, o = P.judge_tailnet(0, METRICS(hi=4, ci=4), prev=self.C(hi=1, ci=3))
+        self.assertEqual(v, P.FAIL)
+        self.assertIn("classic=1", o)
+
+    def test_no_new_handshake_is_not_a_pass(self):
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=self.C(hi=1, ci=3))[0], P.ERROR)
+
+    def test_first_run(self):
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=2), prev=None)[0], P.PASS)
+        v, o = P.judge_tailnet(0, METRICS(hi=1, ci=3), prev=None)
+        self.assertEqual(v, P.ERROR)
+        self.assertIn("baseline", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(), prev=None)[0], P.ERROR)
+
+    def test_counter_reset_after_restart(self):
+        prev = self.C(hi=10, ci=3)
+        v, o = P.judge_tailnet(0, METRICS(hi=1), prev=prev)
+        self.assertEqual(v, P.PASS)
+        self.assertIn("restarted", o)
+        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1, hi=1), prev=prev)[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(), prev=prev)[0], P.ERROR)
+
+    def test_allow_applies_to_the_increase(self):
+        al = ("vdhnblin01", datetime.date(2027, 1, 4))
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=4), al, datetime.date(2026, 12, 23), prev=self.C(hi=1, ci=3))
+        self.assertEqual(v, P.PASS)
+        self.assertIn("tolerated", o)
+
+    def test_baseline_parse(self):
+        self.assertIsNone(P.tailnet_baseline({}))
+        self.assertIsNone(P.tailnet_baseline({"tailnet": {"counters": {"x": 1}}}))
+        c = self.C(hi=1)
+        c["wireguard_handshake_initiator_completed"] = True
+        self.assertIsNone(P.tailnet_baseline({"tailnet": {"counters": c}}))
+        self.assertEqual(P.tailnet_baseline({"tailnet": {"counters": self.C(hi=2)}}), self.C(hi=2))
+
+    def test_state_roundtrip_through_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = os.path.join(d, "s.json")
+            args = ["--force", "--no-push", "--no-discovery", "--tailnet", "--state-file", st,
+                    "--evidence-dir", os.path.join(d, "ev"), "--card-url", "http://127.0.0.1:9/x", "--token-file", os.path.join(d, "t")]
+            runs = [METRICS(hi=1, ci=3), METRICS(hi=3, ci=3), METRICS(hi=3, ci=3), METRICS(hi=1, ci=3)]
+            outs = []
+            for m in runs:
+                with patch.object(P, "tcp_open", return_value=True), patch.object(P, "check_tooling", return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
+                        patch.object(P, "tailscale_bin", return_value="/x/tailscale"), patch.object(P, "checked_cmd", return_value=(0, m)), \
+                        patch.object(P, "post_card", return_value=(True, "ok")), patch.object(P, "load_endpoints", return_value=[]), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    P.main(args)
+                outs.append(out.getvalue())
+            self.assertIn("baseline", outs[0])
+            self.assertIn("hybrid: hybrid=2 classic=0", outs[1])
+            self.assertIn("no handshake counted since the last run", outs[2])
+            self.assertIn("restarted", outs[3])
+            self.assertEqual(json.load(open(st))["tailnet"]["counters"]["wireguard_handshake_hybrid_initiator_completed"], 1)
+
+
 class Verdicts(unittest.TestCase):
     def test_pq(self):
         self.assertEqual(P.judge_tls("pq", True, T("X25519MLKEM768"), T("X25519MLKEM768"))[0], P.PASS)

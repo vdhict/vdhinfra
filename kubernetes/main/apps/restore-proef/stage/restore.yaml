@@ -1,0 +1,43 @@
+---
+# Empty target volume, same size and class as the source (ntfy, 1Gi, rook-ceph-block). The production
+# PVC ntfy/ntfy is never referenced. copyMethod Direct writes the restic restore straight into this PVC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: restore-proef-ntfy
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: rook-ceph-block
+  resources:
+    requests:
+      storage: 1Gi
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/volsync.backube/replicationdestination_v1alpha1.json
+# To run the proof again: bump trigger.manual here and the Job name in ../check/job.yaml together.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: restore-proef-ntfy
+spec:
+  trigger:
+    manual: restore-proef-1
+  restic:
+    repository: restore-proef-ntfy-secret
+    copyMethod: Direct
+    destinationPVC: restore-proef-ntfy
+    capacity: 1Gi
+    accessModes: [ReadWriteOnce]
+    storageClassName: rook-ceph-block
+    cacheCapacity: 1Gi
+    cacheAccessModes: [ReadWriteOnce]
+    cacheStorageClassName: openebs-hostpath
+    cleanupCachePVC: true
+    enableFileDeletion: true
+    moverSecurityContext:
+      runAsUser: 2000
+      runAsGroup: 2000
+      fsGroup: 2000
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}
+    moverPodLabels:
+      restore-proef/role: volsync-mover

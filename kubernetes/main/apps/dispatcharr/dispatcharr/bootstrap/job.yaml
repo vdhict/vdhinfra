@@ -37,7 +37,22 @@ spec:
           command: ["python3", "-I", "-B", "/scripts/bootstrap.py"]
           env:
             - name: RUN_GENERATION
-              value: "3"
+              value: "5"
+            # Live groups to load (step 7, tsk-2026-10-25-008): "regex" or "start=regex" per line, ".*" = all.
+            # No "$" in it: Flux post-build substitution reads this file.
+            - name: CHANNEL_GROUPS
+              value: |
+                1=^NL \| HD NEDERLAND
+                300=^NL \|
+                2500=^(SU|ABC) ?\|
+                3000=^BE \|
+                4000=^DE \|
+                6500=^(CH|AU) \|
+                7000=^(UK|IE)\b
+                9000=^(USA|US|AUS|NZ|FJ|CAR) \|
+                9000=^CA \|(?!.*FRENCH)
+                9000=^ASIA \| ENGLISH
+                25000=(?i)sport|\bspor\b|dazn|racing|cricket|ligue1|serie a|al kass|fef tv|lequipe
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: DISPATCHARR_URL
@@ -50,6 +65,11 @@ spec:
             #   CLUSTER_CIDR    Jellyfin, this Job (cluster-settings)
             - name: NETWORK_CIDRS
               value: "172.16.2.0/23,192.168.4.0/24,${CLUSTER_CIDR}"
+            # Automatic refresh of the channel list is off (tsk-2026-10-25-008): a half answer of the
+            # provider deletes channels and Dispatcharr 0.35.0 has no guard. The guide keeps refreshing.
+            # Review from 2027-01-04; way back: revert, or set "24".
+            - name: PROVIDER_REFRESH_HOURS
+              value: "0"
             - name: PROVIDER_MAX_STREAMS
               value: "1"
             - name: DISPATCHARR_ADMIN_USER

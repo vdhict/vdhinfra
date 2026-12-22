@@ -111,7 +111,8 @@ version 3.6.0, mode 600.
 after the readback (`etcdutl snapshot status` runs on the plaintext) the wrapper writes
 `etcd-track-f-<tag>-<UTC>.db.age` with `age -r <recipient>`. The recipient is the one public key in
 `config/talos-backups/RECIPIENT.age-pub`; the private key lives only in 1Password (item `talos-backup-age-key`,
-vault `Private` of Sander, not `home-infra`: the agent service account can read all of `home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
+vault `Employee` of the owner's VDH account (not `Private`), not `home-infra`: the agent service account can read all of
+`home-infra`), never on the Mini. Check: age header `age-encryption.org/v1` and size >= plaintext.
 - Recipient file missing or invalid: **F2 runs with a WARN** (plaintext only); **F3 and F4 refuse** at
   pre-check (exit 3, before lock, snapshot or change).
 - The wrapper never deletes. The plaintext `.db` stays until `hack/ops/track-f-backup-retention.sh --apply`
@@ -209,33 +210,38 @@ Steps marked (not rehearsed) come from the review of 2026-12-21; the test cluste
     §5.2 lines on the old version, then run `track-f-step.sh --dry-run` for the step to get a full gate read.
 11. `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>`: it holds plaintext cluster secrets. The retention script deletes it.
 
-**Open before F4:** one real decryption with the owner's key (§6.2). Until then nobody has proved that the `.age` files open.
+**Proven before F4 (2026-12-22):** a real `.age` snapshot opens with the owner's key (§6.2).
 
 ### 6.2 Decrypting a snapshot (the private key never touches the Mini's disk)
 
-The age identity is fetched on the MacBook (vdhmbp01, 1Password with Touch ID) and streamed over ssh into
-`age -d -i -` on the Mini. It only exists in a pipe; there is no key file to move aside afterwards. The
-decrypted snapshot goes to a fresh `mktemp -d` under the Mini's `$TMPDIR` (the secret-guard hook allows
-decryption only there or in a session scratchpad; over ssh `$TMPDIR` can be unset, so the block uses `getconf DARWIN_USER_TEMP_DIR`) and is moved to `~/.local/state/track-f/aside/` when done.
+The owner fetches the age identity with the 1Password CLI (app unlocked) on vdhnblin01 or the MacBook (vdhmbp01) and
+pipes it over ssh into `age -d -i -` on the Mini. 1Password sends the item as JSON; `grep` passes only the key line on to
+`age`. The key exists only in the pipe: never write it to a file. The decrypted snapshot goes to a fresh `mktemp -d`
+under the Mini's `$TMPDIR` (the secret-guard hook allows decryption only there or in a session scratchpad; over ssh
+`$TMPDIR` can be unset, so the block uses `getconf DARWIN_USER_TEMP_DIR`) and is moved to `~/.local/state/track-f/aside/`
+when done.
 
 ```bash
-# on the MacBook (vdhmbp01); field name to confirm once Larry's team has created the item
-SNAP=/Users/sheijden/Code/homelab-migration/config/talos-backups/etcd-track-f-<tag>-<UTC>.db.age
-op read "op://Private/talos-backup-age-key/<private-key-field>" | ssh vdhmini01 "
-  eval \"\$(cd ~/Code/homelab-migration/vdhinfra && mise env -s bash)\"
+# on vdhnblin01 or the MacBook; <vdh-account> as shown by `op account list`; on vdhnblin01 the ssh alias is mini-host
+SNAP=etcd-track-f-<tag>-<UTC>.db.age
+env -u OP_SERVICE_ACCOUNT_TOKEN op item get talos-backup-age-key --account <vdh-account> --vault Employee \
+  --format json --reveal | ssh vdhmini01 "
+  export PATH=/opt/homebrew/bin:\$HOME/.local/share/mise/shims:\$PATH
+  cd ~/Code/homelab-migration/vdhinfra && eval \"\$(mise env -s zsh)\"
   D=\$(mktemp -d \"\$(getconf DARWIN_USER_TEMP_DIR)track-f-restore.XXXXXX\"); chmod 700 \"\$D\"
-  age -d -i - -o \"\$D/etcd.db\" '$SNAP' && etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
+  grep -oE 'AGE-SECRET-KEY-[A-Z0-9-]+' | head -1 |
+    age -d -i - -o \"\$D/etcd.db\" \"\$HOME/Code/homelab-migration/config/talos-backups/$SNAP\" &&
+    etcdutl snapshot status \"\$D/etcd.db\" -w table && echo \"decrypted: \$D/etcd.db\""
 ```
 
 Then, on the Mini, optionally prove the file restores as etcd data (`etcdutl snapshot restore "$D/etcd.db"
 --data-dir "$D/restore-check"`; on Talos the real restore is `talosctl bootstrap --recover-from`, §6.1 step 5).
 Afterwards: `mv "$D" ~/.local/state/track-f/aside/restore-<UTC>` and the retention script deletes it (class E).
 
-The ssh/1Password leg has not run yet (no real key exists); the age and etcdutl steps were tested 2026-12-12 with a throwaway keypair made in a session scratchpad (not the real key): wrapper `snapshot
-agetest` encrypted it, `age -d -i -` (identity on stdin) decrypted it, and `etcdutl snapshot status` gave the same
-hash, revision and key count as the plaintext; sha256 equal; `etcdutl snapshot restore` rc 0. Evidence:
-`~/backups/vdhinfra-private-20261206/ops/evidence/tsk-2026-12-06-301/track-f-snapshot-agetest-20261212T054119Z.txt`, `track-f-C4v2-age-roundtrip-20261212T054147Z.txt`,
-`track-f-C4v2-etcdutl-restore-check-20261212T054256Z.txt`.
+Proven on 2026-12-22 from vdhnblin01 with the real key: a `.db.age` snapshot opened, 9423 keys, revision 367024135,
+equal to the plaintext copy, which was then deleted. From the MacBook the same command applies; it was not run there.
+The age and etcdutl steps alone were also tested on 2026-12-12 with a throwaway keypair (sha256 equal,
+`etcdutl snapshot restore` rc 0).
 
 ## 7. Night and day, node order (F3)
 

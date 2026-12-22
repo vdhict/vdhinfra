@@ -59,7 +59,7 @@ Reads the local tailscaled counters with `tailscale debug metrics` and adds one 
 expect `hybrid`): the sum of `wireguard_handshake_hybrid_{initiator,responder}_completed` against the classic
 `wireguard_handshake_{initiator,responder}_completed`. Any classic handshake counted: `classic` (FAIL). Hybrid only: PASS.
 A stopped tailscaled, a missing counter, a missing binary or no handshake counted yet is `not measurable` (ERROR, a
-deviation), never a pass. The counters count since tailscaled started, so a classic count stays until a restart. `--tailnet-allow-classic NAME@YYYY-MM-DD`
+deviation), never a pass. The counters count since tailscaled started, so the verdict is on the increase since the previous run (baseline in the state file; a first run and a tailscaled restart are handled, and a run without a new handshake is never a pass). `--tailnet-allow-classic NAME@YYYY-MM-DD`
 tolerates classic handshakes (only while hybrid ones exist) for one named old client until that date; the counters are per
 daemon, so the exception cannot prove the classic ones are that client's, and the row says so. After the date it is FAIL
 again. Remove the option when the client is updated.

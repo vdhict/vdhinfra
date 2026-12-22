@@ -20,14 +20,13 @@ test *args:
     export TALOSCONFIG="{{ justfile_dir() }}/kubernetes/test/talosconfig"; \
     just -f kubernetes/test/.justfile {{ args }}
 
-[doc('Lint all YAML files')]
+[doc('Lint all YAML files (repo .yamllint.yaml, as CI; SOPS-encrypted files skipped, their ciphertext lines are long by design)')]
 lint:
-    yamllint -d "{extends: default, rules: {line-length: {max: 300}, truthy: {check-keys: false}, comments-indentation: disable, document-start: disable, braces: {max-spaces-inside: 1}}}" kubernetes/
+    git ls-files -z 'kubernetes/*.yaml' 'kubernetes/*.yml' | grep -zvE '\.sops\.ya?ml$' | xargs -0 yamllint -c .yamllint.yaml
 
-[doc('Validate Kubernetes manifests')]
+[doc('Validate Kubernetes manifests (hack/ci/kubeconform.sh, as CI: CRD catalog, Flux placeholders, non-manifests skipped)')]
 validate:
-    find kubernetes/main -name "*.yaml" -not -name "*.sops.yaml" -not -path "*/config/*" -not -path "*/patches/*" | \
-      xargs kubeconform -strict -ignore-missing-schemas -summary
+    hack/ci/kubeconform.sh .
 
 [doc('Infrastructure operations CLI (changes, incidents, locks, CMDB)')]
 ops *args:

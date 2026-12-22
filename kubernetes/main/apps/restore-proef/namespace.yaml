@@ -1,0 +1,12 @@
+---
+# Throwaway namespace for the restore proof. Holds a restored COPY of the ntfy volume and nothing else.
+# No production PVC, no app, no route. Pod Security restricted is enforced.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: restore-proef
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
