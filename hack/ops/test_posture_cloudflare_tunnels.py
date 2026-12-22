@@ -132,7 +132,7 @@ class Tunnels(unittest.TestCase):
         self.assertEqual(self.go(a)["too-wide"], "high")
         a = Api()
         real = a.__call__
-        self.assertEqual(self.go(lambda p, t, **kw: ok([]) if "workers/scripts" in p else real(p, t))["too-wide"], "high")
+        self.assertEqual(self.go(lambda p, t, **kw: ok([{"id": "w"}]) if "workers/scripts" in p else real(p, t))["too-wide"], "high")
 
     def test_accepted_risks_never_silence_it(self):
         a = Api(); a.conns["t1"].append(client("203.0.113.9"))
@@ -350,6 +350,50 @@ class ArgusFindings(unittest.TestCase):
                 r = self.go(a)
                 self.assertNotIn("high", r.values())
                 self.assertIn("medium", r.values())
+
+
+class ProbeCounts(unittest.TestCase):
+    """tsk-2026-12-22-526: a 200 with nothing in it read nothing; the summary shows counts, never names."""
+    go = Tunnels.go
+
+    def run_probe(self, answers):
+        a = Api()
+        real = a.__call__
+
+        def api(path, token, **kw):
+            for probe, answer in answers.items():
+                if path.split("?")[0].endswith("/" + probe):
+                    return answer
+            return real(path, token)
+
+        return self.go(api)
+
+    def evidence(self):
+        return " ".join(f["evidence"] for f in self.last)
+
+    def test_empty_200_is_not_access(self):
+        r = self.run_probe({"access/apps": ok([]), "workers/scripts": (200, {"success": True, "result": None})})
+        self.assertEqual(r, {"summary": "info"})
+        self.assertIn("access/apps=200 count=0 workers/scripts=200 count=0 members=403", self.evidence())
+
+    def test_any_result_is_too_wide_and_only_counted(self):
+        for probe in ("access/apps", "workers/scripts", "members"):
+            with self.subTest(probe=probe):
+                r = self.run_probe({probe: ok([{"name": "private-app-name"}, {"name": "other"}])})
+                self.assertEqual(r["too-wide"], "high")
+                self.assertIn(f"{probe}=200 count=2", self.evidence())
+                self.assertNotIn("private-app-name", repr(self.last))
+
+    def test_empty_page_with_a_total_is_too_wide(self):
+        answer = (200, {"success": True, "result": [], "result_info": {"total_count": 3}})
+        self.assertEqual(self.run_probe({"access/apps": answer})["too-wide"], "high")
+        self.assertIn("access/apps=200 count=3", self.evidence())
+
+    def test_200_that_cannot_be_counted_stays_too_wide(self):
+        for body in ({}, {"success": False, "result": []}, {"success": True, "result": {"name": "x"}}):
+            with self.subTest(body=body):
+                self.assertEqual(self.run_probe({"workers/scripts": (200, body)})["too-wide"], "high")
+                self.assertIn("workers/scripts=200 count=unknown", self.evidence())
 
 
 if __name__ == "__main__":
