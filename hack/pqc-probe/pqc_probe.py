@@ -516,38 +516,80 @@ def parse_allow_classic(spec):
     return name, datetime.date.fromisoformat(d)
 
 
-def judge_tailnet(rc, text, allow=None, today=None):
+CUMULATIVE = object()  # judge_tailnet(prev=CUMULATIVE): judge the counters since tailscaled started (no baseline kept)
+WG_ALL = WG_HYBRID + WG_CLASSIC
+
+
+def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE):
     """(verdict, observed). Hybrid only when every counter is present, no classic handshake was counted and at least
-    one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass."""
+    one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass.
+
+    prev is the counter dict stored by the previous run, or None on the first run (no baseline). The counters count
+    since tailscaled started, so an old classic handshake would stay forever: with a baseline the verdict is on the
+    increase since then. A counter below its stored value means tailscaled restarted: the new counters are then the
+    increase since that restart. The first run has no baseline and judges what it can: classic seen with no
+    baseline is ERROR (cannot be dated), never a pass."""
     if rc != 0:
         return ERROR, "not measurable: tailscale debug metrics failed (rc=%s)" % rc
     c = parse_wg_counters(text)
-    missing = [n for n in WG_HYBRID + WG_CLASSIC if n not in c]
+    missing = [n for n in WG_ALL if n not in c]
     if missing:
         return ERROR, "not measurable: %d of 4 handshake counters missing or unreadable" % len(missing)
-    hyb = sum(c[n] for n in WG_HYBRID)
-    cla = sum(c[n] for n in WG_CLASSIC)
+    note = ""
+    if prev is CUMULATIVE:
+        d = dict(c)
+    elif prev is None:
+        d = dict(c)
+        if sum(c[n] for n in WG_CLASSIC) > 0:
+            return ERROR, ("not measurable: first run, no baseline; classic handshakes already counted (hybrid=%d "
+                           "classic=%d), baseline stored, next run judges the increase" % (
+                               sum(c[n] for n in WG_HYBRID), sum(c[n] for n in WG_CLASSIC)))
+        note = " (first run, since tailscaled start)"
+    elif any(c[n] < prev.get(n, 0) for n in WG_ALL):
+        d = dict(c)
+        note = " (tailscaled restarted since the last run, counted since the restart)"
+    else:
+        d = {n: c[n] - prev.get(n, 0) for n in WG_ALL}
+        note = " (increase since the last run)"
+    hyb = sum(d[n] for n in WG_HYBRID)
+    cla = sum(d[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)
     if cla > 0:
         # Named, time-boxed exception for one known-old client. The counters are per daemon, not per peer, so the
         # exception cannot prove the classic handshakes are that peer's: it is stated in the observed text.
         if allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]:
-            return PASS, "hybrid: %s (classic tolerated for %s until %s, counters cannot name the peer)" % (
-                counts, allow[0], allow[1].isoformat())
-        return FAIL, "classic: %s" % counts
+            return PASS, "hybrid: %s%s (classic tolerated for %s until %s, counters cannot name the peer)" % (
+                counts, note, allow[0], allow[1].isoformat())
+        return FAIL, "classic: %s%s" % (counts, note)
     if hyb > 0:
-        return PASS, "hybrid: %s" % counts
-    return ERROR, "not measurable: no handshake counted yet (%s)" % counts
+        return PASS, "hybrid: %s%s" % (counts, note)
+    return ERROR, "not measurable: no handshake counted %s (%s)" % (
+        "yet" if prev is CUMULATIVE or prev is None else "since the last run", counts)
 
 
-def probe_tailnet(allow=None):
+def probe_tailnet(allow=None, prev=CUMULATIVE):
     base = {"name": "tailnet-wireguard", "hostport": "tailscaled", "kind": "tailnet", "expect": "hybrid"}
     exe = tailscale_bin()
     if exe is None:
         return dict(base, observed="not measurable: tailscale binary not found", verdict=ERROR)
     rc, out = checked_cmd([exe, "debug", "metrics"], 15)
-    v, o = judge_tailnet(rc, out, allow)
-    return dict(base, observed=o, verdict=v)
+    v, o = judge_tailnet(rc, out, allow, prev=prev)
+    r = dict(base, observed=o, verdict=v)
+    if rc == 0:
+        c = parse_wg_counters(out)
+        if all(n in c for n in WG_ALL):
+            r["counters"] = {n: c[n] for n in WG_ALL}
+    return r
+
+
+def tailnet_baseline(state):
+    """Stored counters from a loaded state dict, or None when absent or malformed (then: first run)."""
+    t = (state or {}).get("tailnet")
+    c = t.get("counters") if isinstance(t, dict) else None
+    if (isinstance(c, dict) and all(isinstance(c.get(n), int) and not isinstance(c.get(n), bool) and c[n] >= 0
+                                    for n in WG_ALL)):
+        return {n: c[n] for n in WG_ALL}
+    return None
 
 
 # ---------------------------------------------------------------- output
@@ -595,7 +637,7 @@ def quiet_hours(now_local):
 
 # ---------------------------------------------------------------- main flow
 
-def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None):
+def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None, tailnet_prev=CUMULATIVE):
     """Returns dict: verdict (PASS/DEVIATION/BLIND), results, deviations [(scope, text, cardable)], notes."""
     passed = set()
     out = {"passed": passed, "results": [], "deviations": [], "notes": [], "blind": False}
@@ -630,7 +672,7 @@ def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None):
         out["results"] = [f.result() for f in futs]
         out["results"] += [f.result() for f in unclassified]
     if tailnet:
-        out["results"].append(probe_tailnet(tailnet_allow))
+        out["results"].append(probe_tailnet(tailnet_allow, tailnet_prev))
     for r in out["results"]:
         if r["verdict"] == PASS:
             passed.add(r["name"])
@@ -697,7 +739,23 @@ def execute(a, now_utc):
     def log(s):
         print("pqc-probe: " + s)
 
-    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow)
+    def with_tailnet(st):
+        # Keep the baseline moving only with a fully measured counter set; otherwise keep the old one.
+        if counters:
+            st["tailnet"] = {"counters": counters, "at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        elif tailnet_old:
+            st["tailnet"] = tailnet_old
+        return st
+
+    prev, tailnet_old = CUMULATIVE, None
+    if a.tailnet:
+        try:
+            st0 = load_state(a.state_file)
+            prev, tailnet_old = tailnet_baseline(st0), st0.get("tailnet")
+        except (OSError, ValueError):
+            prev = None
+    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow, tailnet_prev=prev)
+    counters = next((r.get("counters") for r in res["results"] if r.get("kind") == "tailnet"), None)
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     devs = res["deviations"]
@@ -727,7 +785,7 @@ def execute(a, now_utc):
         recovered = sorted((prev & res["passed"]) - set(cardable))
         if recovered and firing:
             # Keep newly fired scopes if quiet hours interrupt resolution.
-            save_state(a.state_file, {"failing": new_state, "updated": now_iso})
+            save_state(a.state_file, with_tailnet({"failing": new_state, "updated": now_iso}))
         if recovered:
             ok, why = post_card(build_payload([resolved_alert(s, now_iso) for s in recovered], "resolved"),
                                 a.card_url, a.token_file)
@@ -737,7 +795,7 @@ def execute(a, now_utc):
             else:
                 for s in recovered:
                     del new_state[s]
-        save_state(a.state_file, {"failing": new_state, "updated": now_iso})
+        save_state(a.state_file, with_tailnet({"failing": new_state, "updated": now_iso}))
     if extra:
         devs = devs + [("card", e, False) for e in extra]
     overall = BLIND if res["blind"] else ("DEVIATION" if devs else PASS)
