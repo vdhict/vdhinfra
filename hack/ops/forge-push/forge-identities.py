@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Forge identities for the Mini (chg-2026-12-20-035, Heph, Argus look). Nothing secret is printed.
 
-Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | enable-pulls | rollback-<name>
+Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identity | escrow-api-token | enable-pulls | pr-identity-sync [--chg=<id>] | rollback-<name>
   escrow-read  restricted user pka-escrow-read: team escrow-read (read, code unit only, includes ALL repos) in
                VDHICT and mypka, plus read collaborator on VDHICT/passkey-point-dotnet; its own ed25519 key in
                ~/.ssh/forge-escrow-read (0600). Sees every repo, can write none.
@@ -15,6 +15,12 @@ Usage: forge-identities.py <step> [--execute]     steps: escrow-read | pr-identi
   enable-pulls  turn the pull-request unit on for the registry repos that have it off (the forge-pr flow needs it;
                6 of 9 had it off, 2026-12-20, tsk-2026-09-15-012). Evidence: the before state per repo.
                Rollback: PATCH has_pull_requests=false on the repos listed in the evidence file.
+  pr-identity-sync  idempotent follow-up of pr-identity for registry repos added later (tsk-2026-12-22-102: forge-ci
+               gave 404 on passkey-point-dotnet, docx-render, local-bench). Per registry repo except control_repo:
+               add to team vdhict/pr-write if missing; add pka-forge-pr to the `**` rule push whitelist where missing
+               (the `main` rule is never touched); add the repo restriction to the EXISTING token forge-pr-chg-2026-12-20-035
+               (no new token). Dry run prints the diff. --execute writes evidence before/after under
+               ops/evidence/<chg> and rollback-pr-identity-sync.sh there (removes exactly what was added).
 Dry run (no --execute) only reads. Needs the forge-pg and forgejo pod via kubectl (hack/ops/lib/forge_admin_token).
 """
 import json, os, pathlib, subprocess, sys
@@ -122,6 +128,95 @@ def pr(execute):
     tokv = None
     print("token stored (mode 600), restricted to %d repos" % len(repos))
 
+PR_TOKEN = "forge-pr-chg-2026-12-20-035"
+PR_USER = "pka-forge-pr"
+
+
+def plan_sync(repos, team_repos, rules, uid, tok_repos):
+    """Pure diff. repos: registry repos (any case). team_repos / tok_repos: sets of lowercase owner/repo.
+    rules: {lowercase owner/repo: (rule_id, whitelist_json_string)} for the `**` rule. Returns the missing sets."""
+    want = [r.lower() for r in repos]
+    add_team = [r for r in want if r not in team_repos]
+    add_tok = [r for r in want if r not in tok_repos]
+    add_rule, no_rule = [], []
+    for r in want:
+        if r not in rules:
+            no_rule.append(r)
+            continue
+        rid, wl = rules[r]
+        try:
+            ids = json.loads(wl) if wl and wl.strip() else []
+        except ValueError:
+            no_rule.append(r)
+            continue
+        if int(uid) not in ids:
+            add_rule.append((r, rid))
+    return {"team": add_team, "rule": add_rule, "token": add_tok, "no_rule": no_rule}
+
+
+def read_sync_state(repos):
+    uid = fat.sql("select id from \"user\" where lower_name=%s" % fat.lit(PR_USER))
+    tid = fat.sql("select t.id from team t join \"user\" o on o.id=t.org_id where t.lower_name=$$pr-write$$ and o.lower_name=$$vdhict$$")
+    if not uid or not tid:
+        sys.exit("pr-identity has not run: no user or no team pr-write")
+    rows = lambda q: {x for x in fat.sql(q).split("\n") if x}
+    team_repos = rows("select lower(r.owner_name)||chr(47)||r.lower_name from team_repo tr join repository r on r.id=tr.repo_id where tr.team_id=%s" % tid)
+    tok_repos = rows("select lower(r.owner_name)||chr(47)||r.lower_name from access_token_resource_repo a join access_token t on t.id=a.token_id "
+                     "join repository r on r.id=a.repo_id where t.name=%s and t.uid=%s" % (fat.lit(PR_TOKEN), uid))
+    rules = {}
+    for line in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.id, pb.whitelist_user_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$**$$").split("\n"):
+        parts = line.split("|")
+        if len(parts) == 3:
+            rules[parts[0]] = (parts[1], parts[2])
+    if not fat.token_id(PR_TOKEN, PR_USER):
+        sys.exit("token %s not found: not minting a new one" % PR_TOKEN)
+    return uid, tid, team_repos, tok_repos, rules
+
+
+def fmt_plan(plan):
+    return ("team pr-write +%d %s; `**` whitelist +%d %s; token restriction +%d %s; no `**` rule (skipped) %s"
+            % (len(plan["team"]), plan["team"], len(plan["rule"]), [r for r, _ in plan["rule"]], len(plan["token"]),
+               plan["token"], plan["no_rule"]))
+
+
+def pr_sync(ex, chg="tsk-2026-12-22-102"):
+    repos = [k["repo"] for k in REG["keys"] if k["repo"] != REG["control_repo"] and k.get("status") == "active"]
+    uid, tid, team_repos, tok_repos, rules = read_sync_state(repos)
+    plan = plan_sync(repos, team_repos, rules, uid, tok_repos)
+    print("registry repos (active, not control):", len(repos))
+    print("diff:", fmt_plan(plan))
+    if not ex:
+        print("dry run: nothing changed")
+        return plan
+    ev = HERE.parents[2] / "ops" / "evidence" / chg
+    ev.mkdir(parents=True, exist_ok=True)
+    (ev / "pr-identity-sync-before.txt").write_text(fmt_plan(plan) + "\n")
+    undo = ["#!/bin/sh", "# rollback pr-identity-sync %s: removes exactly what that run added (run on the Mini, kubectl to forge-pg)" % chg,
+            "# needs hack/ops/lib/forge_admin_token for the team API call; token rows are removed by SQL below"]
+    if plan["team"]:
+        with fat.temp_token(chg + "-sync", "write:admin,write:organization,write:repository", log=print) as tok:
+            for r in plan["team"]:
+                code, _ = api(tok, "PUT", "/teams/%s/repos/%s" % (tid, r))
+                need(code, (204,), "team repo %s" % r)
+        undo.append("# team: DELETE /teams/%s/repos/<owner>/<repo> for: %s" % (tid, " ".join(plan["team"])))
+    for r, rid in plan["rule"]:
+        n = fat.sql("update protected_branch set whitelist_user_i_ds=replace(whitelist_user_i_ds, $$]$$, $$,%s]$$) where id=%s and branch_name=$$**$$ and whitelist_user_i_ds like $$[%%$$ returning id" % (uid, int(rid)), write=True)
+        print("whitelist updated on rule", n)
+        undo.append("# rule %s (%s): remove ,%s from whitelist_user_i_ds (update protected_branch ... replace(.., ',%s]', ']') where id=%s)" % (rid, r, uid, uid, rid))
+    for r in plan["token"]:
+        o, rp = r.split("/", 1)
+        fat.restrict_to_repo(PR_TOKEN, PR_USER, o, rp)
+        undo.append("# token: delete from access_token_resource_repo where token_id=(token %s) and repo_id=(%s)" % (PR_TOKEN, r))
+    (ev / "rollback-pr-identity-sync.sh").write_text("\n".join(undo) + "\n")
+    uid, tid, team_repos, tok_repos, rules = read_sync_state(repos)
+    after = plan_sync(repos, team_repos, rules, uid, tok_repos)
+    (ev / "pr-identity-sync-after.txt").write_text("remaining diff: " + fmt_plan(after) + "\n")
+    print("after:", fmt_plan(after))
+    if after["team"] or after["rule"] or after["token"]:
+        sys.exit("READBACK: diff not empty after execute")
+    return plan
+
+
 def escrow_api_token(ex):
     """Mint the read-only listing token for pka-escrow-read. The value goes only into the mode-600 file."""
     name = "forge-escrow-" + "chg-2026-12-20-036"
@@ -168,4 +263,8 @@ def enable_pulls(ex):
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
     ex = "--execute" in sys.argv
+    if step == "pr-identity-sync":
+        c = [a[6:] for a in sys.argv if a.startswith("--chg=")]
+        pr_sync(ex, c[0] if c else "tsk-2026-12-22-102")
+        sys.exit(0)
     {"escrow-read": escrow, "pr-identity": pr, "escrow-api-token": escrow_api_token, "enable-pulls": enable_pulls}.get(step, lambda e: sys.exit(__doc__))(ex)
