@@ -21,6 +21,7 @@ stays design step 3/4 and needs the credential decision (C1).
 | `v7-test.sh` | V7: reintroduce the nested-condition defect on the twin only (`v7/buggy.yaml`), prove T4b and T6 fail and the live gate stays CLOSED, prove the fixed form (`v7/fixed.yaml`) passes, restore the twin (`twin-cleanup.py` removes the registry leftover). Refuses 01:00-08:00 |
 | `promote.sh` | step 7: twin to live. Gates: twin pin newer, twin RUNS it, soak (default 24h), twin-check PASS; then prints the `.storage` version differences and rewrites the ONE live image pin in git (`--commit` on a non-main branch). Never applies, pushes or writes to a cluster |
 | reseed CronJob | `kubernetes/main/apps/ha-twin/reseed`: nightly 10:15, after the 09:30 export: fetch, scale down, load, scale up, record the seed age in ConfigMap `ha-twin-seed-state` (read by `gate-lib.sh` seed_fresh). The baseline is retaken on the clean twin by `twin-apply.sh` (`twin-check.sh --baseline-only`) |
+| `pqc-hop-check.sh` | twin behind the post-quantum hop (`ha-twin-pqc-proxy`): same page, websocket 101, X-Forwarded-For accepted, no refusal in the log, with a direct control; `test_pqc_hop_manifests.py` guards the policy |
 | `iso.py` | V1 isolation probe, run inside the pod; everything but the twin broker must be blocked |
 
 Twin admin credentials: `~/.ha-twin/admin.env` on the Mini (mode 600), twin only. Reseed keeps the twin-owned

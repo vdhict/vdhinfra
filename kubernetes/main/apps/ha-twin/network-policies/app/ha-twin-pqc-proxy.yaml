@@ -1,0 +1,35 @@
+---
+# Twin PQC hop (rehearsal, tsk-2026-12-20-111). The twin's own policy already admits ha-twin pods on 8123, so it is
+# not changed. In: the host identity only (kubelet probes; port-forward), TCP 8080. Out: DNS for ha-twin Services and
+# the twin HA on 8123, nothing else.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ha-twin-pqc-proxy
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-twin-pqc-proxy
+  ingress:
+    - fromEntities:
+        - host
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "*.ha-twin.svc.cluster.local"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: ha-twin
+      toPorts:
+        - ports: [{port: "8123", protocol: TCP}]

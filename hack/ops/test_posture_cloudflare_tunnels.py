@@ -352,6 +352,31 @@ class ArgusFindings(unittest.TestCase):
                 self.assertIn("medium", r.values())
 
 
+class MissingResult(unittest.TestCase):
+    """success true without a result field is an unreadable answer, never an empty list."""
+    BARE = (200, {"success": True})
+
+    def go(self, *suffixes):
+        api = Api()
+        fake = lambda p, t, **kw: self.BARE if p.split("?")[0].endswith(suffixes) else api(p, t)
+        return Tunnels.go(self, fake)
+
+    def test_list_without_result_is_incomplete(self):
+        for suffix in ("/cfd_tunnel", "/connections"):
+            with self.subTest(suffix=suffix):
+                r = self.go(suffix)
+                self.assertIn("read-failed", r)
+                self.assertNotIn("expected-missing", r)
+
+    def test_zones_without_result_is_not_measured(self):
+        self.assertIn("scope-unmeasured", self.go("/zones"))
+
+    def test_probe_without_result_is_too_wide(self):
+        for probe in scan.CF_DENIED_PROBES:
+            with self.subTest(probe=probe):
+                self.assertEqual(self.go("/" + probe)["too-wide"], "high")
+
+
 class ProbeCounts(unittest.TestCase):
     """tsk-2026-12-22-526: a 200 with nothing in it read nothing; the summary shows counts, never names."""
     go = Tunnels.go
