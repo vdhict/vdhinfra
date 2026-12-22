@@ -18,8 +18,7 @@ spec:
   upgrade:
     cleanupOnFail: true
     remediation:
-      retries: 0
-      remediateLastFailure: true
+      retries: 3
   values:
     autoDirectNodeRoutes: true
     # Inactive while encryption.type is ipsec: Cilium 1.19 switches the bandwidth manager (and BBR) off itself when
