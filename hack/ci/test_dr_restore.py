@@ -141,7 +141,13 @@ class Restore(unittest.TestCase):
                 listed.append(name)
                 continue
             obj = json.loads(row)
-            if obj["metadata"]["name"] != name:
+            object_name = obj["metadata"]["name"]
+            if obj["kind"] == "HelmRelease":
+                # app-template names the workload <release>-<suffix> when a controller has a suffix
+                controllers = obj["spec"].get("values", {}).get("controllers", {})
+                if len(controllers) == 1 and "suffix" in next(iter(controllers.values())):
+                    object_name += "-" + next(iter(controllers.values()))["suffix"]
+            if object_name != name:
                 continue
             checked.append(name)
             spec = obj["spec"]
