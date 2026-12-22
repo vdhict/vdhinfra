@@ -67,6 +67,11 @@ if bad:
 sys.exit(1 if bad else 0)
 GUARDPY
 fi
+# tsk-2026-12-22-127: a pin that does not fit its text silently sends every turn to the local model. PIN_ONGELDIG_OK=1
+# builds such a bundle on purpose (a profile whose cloud route is deliberately not on yet).
+if [ "${PIN_ONGELDIG_OK:-0}" != 1 ]; then
+  python3 -I "$(cd "$(dirname "$0")" && pwd)/check_pins.py" "$P" || die "family-cloud pin does not fit the text in profiel-$N"
+fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # chg-2026-11-13-004 (Argus C1) + chg-2026-10-20-010 (Argus N3): a live profile's bundle never changes silently.
 # Compared with the LIVE bundle (decrypted from Git), every file that is new, removed or different - config.yaml,
