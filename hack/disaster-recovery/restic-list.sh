@@ -10,7 +10,7 @@ manifest=$(NS="$ns" yq -P '
      "securityContext":({"seccompProfile":{"type":"RuntimeDefault"},
         "runAsNonRoot":(.moverSecurityContext.runAsUser != 0)} * .moverSecurityContext),
      "containers":[{"name":"restic","image":"restic/restic:0.18.0",
-       "command":["restic","snapshots","latest"],
+       "command":["restic","snapshots"],
        "envFrom":[{"secretRef":{"name":.repository}}],
        "env":[{"name":"RESTIC_CACHE_DIR","value":"/tmp/cache"}],
        "securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,

@@ -2,6 +2,7 @@
 # Re-enable scheduled backups after a successful recovery.
 # Run this AFTER 90-verify.sh passes cleanly.
 source "$(dirname "$0")/lib.sh"
+[[ ${DR_DRY_RUN:-0} != 1 ]] || exit 0
 require_cluster
 
 log "=== resuming postgres16 ScheduledBackup ==="
@@ -27,14 +28,25 @@ ok "  triggered backup postgres16-post-recovery-$TS"
 log "=== triggering immediate VolSync sync for existing sources ==="
 NOW=$(date -u +%Y-%m-%dT%H-%M-%SZ)
 for spec in "${VOLSYNC_APPS[@]}"; do
-  read -r ns app _ <<< "$spec"
+  read -r ns app pvc _ <<< "$spec"
   rs=$(kubectl -n "$ns" get replicationsource "$app" --ignore-not-found -o name)
   if [[ -z $rs ]]; then
     warn "Missing ReplicationSource $ns/$app"
     continue
   fi
-  kubectl -n "$ns" patch replicationsource "$app" --type merge \
-    -p "{\"spec\":{\"trigger\":{\"manual\":\"post-recovery-$NOW\"}}}" >/dev/null
+  patch=(-n "$ns" patch replicationsource "$app" --field-manager=dr-restore --type merge
+    -p "{\"spec\":{\"paused\":false,\"trigger\":{\"manual\":\"post-recovery-$NOW\"}}}")
+  if [[ ${DR_UNPAUSE_ALL:-0} != 1 ]]; then
+    restored=$(kubectl -n "$ns" get pvc "$pvc" --ignore-not-found -o jsonpath='{.metadata.annotations.dr\.vdhinfra/restored}')
+    if [[ -z $restored ]]; then
+      warn "Leaving $ns/$app paused. After verification run DR_UNPAUSE_ALL=1 $0 to resume all."
+      printf 'kubectl' >&2
+      printf ' %q' "${patch[@]}" >&2
+      printf '\n' >&2
+      continue
+    fi
+  fi
+  kubectl "${patch[@]}" >/dev/null
   echo "  triggered $ns/$app"
 done
 

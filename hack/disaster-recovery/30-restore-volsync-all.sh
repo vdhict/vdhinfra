@@ -7,7 +7,7 @@ fi
 blocked=" "
 failed=()
 for row in "${VOLSYNC_APPS[@]}"; do
-  read -r _ app _ ks _ _ _ _ owner <<< "$row"
+  read -r _ app _ ks _ _ _ _ owner _ <<< "$row"
   if [[ $owner == cnpg ]]; then
     warn "Skipping $app, manual CNPG recovery required"
     blocked="$blocked$ks "
@@ -18,7 +18,15 @@ for row in "${VOLSYNC_APPS[@]}"; do
 done
 for ks in $(volsync_ks); do
   if [[ $blocked != *" $ks "* && ${DR_DRY_RUN:-0} != 1 ]]; then
-    flux resume ks "$ks" || failed+=("$ks resume")
+    if ! flux resume ks "$ks"; then
+      failed+=("$ks resume")
+      continue
+    fi
+    for row in "${VOLSYNC_APPS[@]}"; do
+      read -r _ app _ group _ <<< "$row"
+      [[ $group == "$ks" ]] || continue
+      DR_NO_RESUME=0 DR_BATCH_FINISH=1 "$(dirname "$0")/30-restore-volsync-app.sh" "$app" || failed+=("$app finish")
+    done
   fi
 done
 if (( ${#failed[@]} )); then

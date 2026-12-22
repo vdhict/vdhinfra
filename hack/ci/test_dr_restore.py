@@ -21,13 +21,14 @@ if [[ $0 == */flux ]]; then
   exit 0
 fi
 case "$*" in
+  *"get pvc "*"annotations"*) if [[ -f $LOG.$5 ]]; then yq '.metadata.annotations."dr.vdhinfra/restored" // ""' "$LOG.$5"; fi ;;
   *"get pvc "*"phase"*) echo Bound ;;
-  *"get pvc "*) if [[ -z ${ABSENT:-} ]]; then echo '{"spec":{"resources":{"requests":{"storage":"75Gi"}}}}'; elif [[ $* != *--ignore-not-found* ]]; then exit 1; fi ;;
+  *"get pvc "*) if [[ -f $LOG.$5 && -z ${LOST:-} ]]; then cat "$LOG.$5"; elif [[ -z ${ABSENT:-} ]]; then echo '{"spec":{"resources":{"requests":{"storage":"75Gi"}}}}'; elif [[ $* != *--ignore-not-found* ]]; then exit 1; fi ;;
   *"get secret "*) if [[ -z ${MISSING:-} ]]; then echo secret/exists; fi ;;
   *"wait --for=create"*) if [[ -n ${TIMEOUT:-} && $* == *"$TIMEOUT"* ]]; then exit 1; fi ;;
-  *"get replicationsource plex "*) ;;
-  *"get replicationsource "*) echo present ;;
-  *"get deployment "*) echo 3 ;;
+  *"get replicationsource "*) if [[ -n ${NOCRD:-} ]]; then exit 1; elif [[ $* != *" plex "* ]]; then echo present; fi ;;
+  *"get deployment "*|*"get statefulset "*) echo "${COUNT-3}" ;;
+  *"rollout status "*) exit "${ROLLOUT:-0}" ;;
   *"get pods "*) echo '{"items":[]}' ;;
   *"get replicationdestination "*"lastManualSync"*) yq '.spec.trigger.manual' "$LOG.ReplicationDestination" ;;
   *"get replicationdestination "*"latestMoverStatus"*) echo "${MOVER:-Selected restic snapshot with id: abc}" ;;
@@ -37,6 +38,7 @@ case "$*" in
     kind=$(yq '.kind' <<< "$data")
     echo "$kind" >> "$LOG"
     echo "$data" > "$LOG.$kind"
+    if [[ $kind == PersistentVolumeClaim ]]; then echo "$data" > "$LOG.$(yq '.metadata.name' <<< "$data")"; fi
     if [[ $kind == Pod ]]; then echo pod/restic-list-test; fi ;;
 esac
 '''
@@ -58,6 +60,8 @@ class Restore(unittest.TestCase):
             path.chmod(0o755)
         self.env = dict(os.environ, PATH=tmp.name + ":" + os.environ["PATH"],
                         LOG=str(self.log), REAL_FLUX=FLUX, FORCE="1", DR_DRY_RUN="0",
+                        DR_STATE_DIR=tmp.name + "/state", DR_RESTORE_AS_OF="2025-01-02T03:04:05Z",
+                        DR_USE_TABLE_SIZE="0", DR_REPLACE_RESTORED="0", DR_UNPAUSE_ALL="0",
                         DR_NO_RESUME="0", KUBECONFIG="/dev/null")
 
     def script(self, *args, fail=False, **env):
@@ -65,6 +69,7 @@ class Restore(unittest.TestCase):
         result = subprocess.run(args, cwd=ROOT, env=self.env | env, text=True,
                                 capture_output=True, timeout=50)
         self.assertEqual(result.returncode == 0, not fail, result.stderr)
+        self.messages = result.stderr
         self.calls = self.log.read_text()
         return result.stdout
 
@@ -114,7 +119,109 @@ class Restore(unittest.TestCase):
                 sources.extend(tuple(line.split()) for line in found.splitlines() if line.strip())
         self.assertCountEqual(inventory, sources)
 
+    def test_workloads(self):
+        rows = self.script("bash", "-c", """
+          source hack/disaster-recovery/lib.sh
+          for row in "${VOLSYNC_APPS[@]}"; do
+            read -r _ name _ <<< "$row"
+            lookup_app "$name"
+            [[ $owner != cnpg ]] || continue
+            render_app
+            echo "$workload $kind $replicas"
+            yq -N -o=json -I=0 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "HelmRelease")' <<< "$rendered"
+          done
+        """).splitlines()
+        listed, checked = [], []
+        for row in rows:
+            if not row.startswith("{"):
+                name, kind, replicas = row.split()
+                listed.append(name)
+                continue
+            obj = json.loads(row)
+            if obj["metadata"]["name"] != name:
+                continue
+            checked.append(name)
+            spec = obj["spec"]
+            if obj["kind"] == "HelmRelease":
+                values = spec["values"]
+                if name == "forgejo":
+                    controller = {"replicas": values["replicaCount"]}
+                else:
+                    controller, = values["controllers"].values()
+                expected = controller.get("type", "deployment"), controller.get("replicas", 1)
+            else:
+                expected = obj["kind"].lower(), spec.get("replicas", 1)
+            self.assertEqual((kind, int(replicas)), expected, name)
+        self.assertCountEqual(checked, listed)
+
+    def test_a_replicas(self):
+        self.script(DR / "15-pause-stateful.sh")
+        self.script(DR / "15-pause-stateful.sh", COUNT="0")
+        self.restore("esphome", COUNT="0")
+        self.assertIn("--replicas=3", self.calls)
+        self.assertIn("rollout status deployment/esphome --timeout=600s", self.calls)
+        self.restore("zwave-js-ui", COUNT="", TIMEOUT="statefulset/zwave-js-ui", fail=True)
+        self.assertIn("wait --for=create statefulset/zwave-js-ui --timeout=600s", self.calls)
+        self.assertNotIn("Restored", self.messages)
+
+    def test_b_snapshot(self):
+        for stamp in ("", "2025-01-02T03:04:05", "2099-01-02T03:04:05Z", "2025-02-30T00:00:00Z"):
+            self.restore("esphome", DR_RESTORE_AS_OF=stamp, fail=True)
+            self.assertIn("restic-list.sh esphome", self.messages)
+            self.assertNotRegex(self.calls, r"\b(apply|create|delete|patch|scale|suspend|resume)\b")
+        self.script(DR / "15-pause-stateful.sh")
+        self.assertIn("patch replicationsource immich-db", self.calls)
+        stamp = "2025-01-02T03:04:05+02:00"
+        self.restore("esphome", DR_RESTORE_AS_OF=stamp)
+        self.assertEqual(self.manifest("ReplicationDestination")["spec"]["restic"]["restoreAsOf"], stamp)
+        self.assertLess(self.calls.index('"paused":true'), self.calls.index("flux suspend"))
+        self.assertLess(self.calls.index("rollout status"), self.calls.index('"paused":false'))
+
+    def test_c_size(self):
+        self.restore("esphome", ABSENT="1", fail=True)
+        self.assertNotRegex(self.calls, r"\b(apply|create|delete|patch|scale|suspend|resume)\b")
+        self.restore("esphome")
+        self.restore("esphome", ABSENT="1", LOST="1")
+        self.assertEqual(self.manifest("ReplicationDestination")["spec"]["restic"]["capacity"], "75Gi")
+
+    def test_d_retry(self):
+        self.restore("esphome", DR_NO_RESUME="1")
+        self.assertNotIn("Restored", self.messages)
+        self.assertNotIn("--replicas=3", self.calls)
+        self.assertEqual(self.manifest("PersistentVolumeClaim")["metadata"]["annotations"]["dr.vdhinfra/restored"],
+                         self.env["DR_RESTORE_AS_OF"])
+        self.restore("esphome", DR_NO_RESUME="1", DR_RESTORE_AS_OF="")
+        self.assertNotRegex(self.calls, r"\b(apply|create|delete|patch|scale|suspend|resume|wait)\b")
+        self.restore("esphome", DR_RESTORE_AS_OF="", COUNT="0", ROLLOUT="1", fail=True)
+        self.assertNotIn('"paused":false', self.calls)
+        self.restore("esphome", DR_RESTORE_AS_OF="", COUNT="0")
+        self.assertNotIn("delete pvc", self.calls)
+        self.assertNotIn("ReplicationDestination", self.calls)
+        self.assertIn("delete replicationdestination esphome-dst --ignore-not-found", self.calls)
+        self.assertIn("--replicas=3", self.calls)
+        self.assertIn("Restored", self.messages)
+        self.restore("esphome", DR_REPLACE_RESTORED="1")
+        self.assertIn("delete pvc", self.calls)
+
+    def test_flux_keeps_marker_and_pause(self):
+        # Flux takes over (and drops) fields whose manager name starts with "kubectl".
+        self.restore("esphome", DR_NO_RESUME="1")
+        for call in [c for c in self.calls.splitlines() if " create -f -" in c or "patch replicationsource" in c]:
+            self.assertIn("--field-manager=dr-restore", call)
+        self.assertIn("kubectl create --field-manager=dr-restore", self.calls)
+
+    def test_pause_without_volsync_crd(self):
+        self.script(DR / "15-pause-stateful.sh", NOCRD="1")
+        self.assertIn("flux suspend ks esphome", self.calls)
+        self.assertIn("rerun", self.messages)
+        self.script(DR / "15-pause-stateful.sh")
+        self.assertLess(self.calls.index("flux suspend"), self.calls.index("patch replicationsource"))
+
     def test_preview(self):
+        self.restore("esphome", DR_DRY_RUN="1", DR_RESTORE_AS_OF="", ABSENT="1")
+        self.assertIn("restic-list.sh esphome", self.messages)
+        self.assertIn("1Gi", self.messages)
+        self.assertFalse(Path(self.env["DR_STATE_DIR"]).exists())
         for app, uid in (("plex", 1000), ("jellyfin", 1000), ("hermes-profiel-4", 10000),
                          ("open-webui", 0), ("ntfy", 2000)):
             rd = yaml(self.restore(app, DR_DRY_RUN="1", ABSENT="1", MISSING="1"))
@@ -133,7 +240,7 @@ class Restore(unittest.TestCase):
         self.restore("esphome", MISSING="1")
         steps = ["get pvc", "ExternalSecret", "wait --for=create", "ReplicationDestination",
                  "readyToUse", "--replicas=0", "get pods", "delete pvc", "PersistentVolumeClaim",
-                 "--replicas=3", "flux resume"]
+                 "flux resume", "--replicas=3", "rollout status"]
         indices = [self.calls.index(step) for step in steps]
         self.assertEqual(indices, sorted(indices))
         self.assertEqual(self.manifest("ReplicationDestination")["spec"]["restic"]["capacity"], "75Gi")
@@ -156,25 +263,31 @@ class Restore(unittest.TestCase):
             self.assertNotRegex(script.read_text(), r"(?m)^\s*(declare|local) -A", script.name)
 
     def test_shared(self):
-        self.restore("hermes-profiel-1", ABSENT="1")
+        self.restore("hermes-profiel-1", ABSENT="1", DR_USE_TABLE_SIZE="1", COUNT="")
+        self.assertNotIn("Restored", self.messages)
         self.assertNotIn("flux resume", self.calls)
-        self.assertNotIn("annotations", self.manifest("PersistentVolumeClaim")["metadata"])
+        self.assertNotIn("meta.helm.sh/release-name", self.manifest("PersistentVolumeClaim")["metadata"]["annotations"])
         self.script(DR / "30-restore-volsync-all.sh", MISSING="1", TIMEOUT="hermes-profiel-2", fail=True)
         self.assertNotIn("flux resume ks family-ai-hermes", self.calls)
         self.assertNotIn("flux resume ks immich-db", self.calls)
-        self.assertGreater(self.calls.index("flux resume"), self.calls.rindex("delete replicationdestination"))
+        self.assertGreater(self.calls.index("flux resume"), self.calls.rindex("PersistentVolumeClaim"))
 
     def test_batch(self):
         self.script(DR / "15-pause-stateful.sh")
         self.assertEqual(self.calls.count("flux suspend ks family-ai-hermes"), 1)
         self.assertIn("flux suspend ks immich-db", self.calls)
-        self.script(DR / "30-restore-volsync-all.sh", ABSENT="1", MISSING="1")
+        self.script(DR / "30-restore-volsync-all.sh", ABSENT="1", MISSING="1", DR_USE_TABLE_SIZE="1")
         self.assertEqual(self.calls.count("flux resume ks family-ai-hermes"), 1)
         self.assertEqual(self.calls.count("flux resume ks "), 15)
         self.assertEqual(self.calls.count("ExternalSecret"), 18)
+        self.assertEqual(self.calls.count("rollout status"), 18)
+        self.assertEqual(self.calls.count("PersistentVolumeClaim"), 18)
         self.script(DR / "95-resume-backups.sh")
         self.assertNotIn("patch replicationsource plex", self.calls)
-        self.assertIn("patch replicationsource immich-db", self.calls)
+        self.assertNotIn("patch replicationsource immich-db", self.calls)
+        self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
+        self.assertEqual(self.calls.count("patch replicationsource "), 17)
+        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1")
         self.assertEqual(self.calls.count("patch replicationsource "), 18)
 
     def test_list(self):
@@ -182,6 +295,7 @@ class Restore(unittest.TestCase):
         pod = self.manifest("Pod")
         self.assertEqual(pod["metadata"]["namespace"], "ntfy")
         container = pod["spec"]["containers"][0]
+        self.assertEqual(container["command"], ["restic", "snapshots"])
         self.assertEqual(container["envFrom"][0]["secretRef"]["name"], "ntfy-volsync-secret")
         self.assertIn("delete pod/restic-list-test", self.calls)
 

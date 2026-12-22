@@ -84,34 +84,34 @@ require_cluster() {
 
 # In restore order. Paths relative to kubernetes/main/apps.
 # Plex is a hand-applied existing claim. Handle it like a plain PVC.
-# namespace source claim kustomization path install workload size owner
+# namespace source claim kustomization path install workload size owner kind replicas
 VOLSYNC_APPS=(
-  "home-automation zwave-js-ui config-zwave-js-ui-0 zwave-js-ui home-automation/zwave-js-ui/app home-automation/zwave-js-ui/install.yaml zwave-js-ui 1Gi helm"
-  "home-automation zigbee2mqtt zigbee2mqtt-config zigbee2mqtt home-automation/zigbee2mqtt/app home-automation/zigbee2mqtt/install.yaml zigbee2mqtt 2Gi helm"
-  "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm"
-  "home-automation node-red node-red-config node-red home-automation/node-red/app home-automation/node-red/install.yaml node-red 5Gi helm"
-  "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome 1Gi helm"
-  "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm"
-  "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm"
-  "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr 10Gi git"
-  "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git"
-  "family-ai hermes-profiel-2 hermes-profiel-data-2 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-2 5Gi git"
-  "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git"
-  "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git"
-  "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git"
-  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git"
-  "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git"
-  "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr 2Gi helm"
-  "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git"
-  "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg"
-  "vikunja vikunja vikunja-files vikunja vikunja/vikunja/app vikunja/vikunja/install.yaml vikunja 1Gi git"
+  "home-automation zwave-js-ui config-zwave-js-ui-0 zwave-js-ui home-automation/zwave-js-ui/app home-automation/zwave-js-ui/install.yaml zwave-js-ui 1Gi helm statefulset 1"
+  "home-automation zigbee2mqtt zigbee2mqtt-config zigbee2mqtt home-automation/zigbee2mqtt/app home-automation/zigbee2mqtt/install.yaml zigbee2mqtt 2Gi helm deployment 1"
+  "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm deployment 1"
+  "home-automation node-red node-red-config node-red home-automation/node-red/app home-automation/node-red/install.yaml node-red 5Gi helm deployment 1"
+  "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome 1Gi helm deployment 1"
+  "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm deployment 1"
+  "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm deployment 1"
+  "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr 10Gi git deployment 1"
+  "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git deployment 1"
+  "family-ai hermes-profiel-2 hermes-profiel-data-2 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-2 5Gi git deployment 1"
+  "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git deployment 1"
+  "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git deployment 1"
+  "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git deployment 1"
+  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git deployment 1"
+  "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git deployment 1"
+  "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr 2Gi helm deployment 1"
+  "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git deployment 1"
+  "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg deployment 1"
+  "vikunja vikunja vikunja-files vikunja vikunja/vikunja/app vikunja/vikunja/install.yaml vikunja 1Gi git deployment 1"
 )
 
 lookup_app() {
   local row
   for row in "${VOLSYNC_APPS[@]}"; do
     # shellcheck disable=SC2034 # Fields used by callers
-    read -r ns app pvc ks dir install workload size owner <<< "$row"
+    read -r ns app pvc ks dir install workload size owner kind replicas <<< "$row"
     if [[ $app == "$1" ]]; then
       secret="$app-volsync-secret"
       return
@@ -138,4 +138,34 @@ render_app() {
 
 volsync_ks() {
   printf '%s\n' "${VOLSYNC_APPS[@]}" | awk '!seen[$4]++ {print $4}'
+}
+
+# Flux drops fields whose manager name starts with "kubectl". Anything that must
+# survive a resume (pause, restored marker) is written under our own manager.
+state_dir=${DR_STATE_DIR:-$HOME/.local/state/vdhinfra-dr}
+
+save_state() {
+  mkdir -p "$state_dir"
+  printf '%s\n' "$2" > "$state_dir/$app.$1"
+}
+
+set_paused() {
+  local source
+  source=$(kubectl -n "$ns" get replicationsource "$app" --ignore-not-found -o name) || return 1
+  if [[ -n $source ]]; then
+    kubectl -n "$ns" patch replicationsource "$app" --field-manager=dr-restore --type merge -p "{\"spec\":{\"paused\":$1}}"
+  fi
+}
+
+live_count() {
+  kubectl -n "$ns" get "$kind" "$workload" --ignore-not-found -o jsonpath='{.spec.replicas}'
+}
+
+stop_workload() {
+  local count
+  count=$(live_count)
+  if [[ ${count:-0} -gt 0 ]]; then
+    save_state replicas "$count"
+    kubectl -n "$ns" scale "$kind" "$workload" --replicas=0
+  fi
 }

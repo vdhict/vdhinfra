@@ -142,9 +142,10 @@ Run **immediately** after step A.3 (literally seconds matter — stateful apps m
 hack/disaster-recovery/15-pause-stateful.sh
 ```
 
-This suspends postgres16 and the distinct Flux Kustomizations for all 19
+This suspends postgres16 and the distinct Flux Kustomizations, then pauses existing ReplicationSources, for all 19
 VolSync sources, including immich-db. Check warnings for missing Kustomizations
-and rerun after they appear. Existing application workloads are scaled to zero.
+and rerun after they appear. The script saves positive replica counts before scaling to zero.
+Keep `DR_STATE_DIR` (default `$HOME/.local/state/vdhinfra-dr`) across retries.
 
 ### A.4b. Re-create MinIO IAM (forge identities)
 
@@ -208,14 +209,24 @@ Recovery time: **~5–10 minutes** for current ~300 MiB of data. WAL replay adds
 
 ### A.6. Recover VolSync PVCs
 
+Inspect all snapshots per app. Choose a common cutoff before data loss and
+any empty rebuild backups. Use a past RFC3339 timestamp
+with Z or a numeric offset such as +02:00. Replace the example below.
+On a fresh cluster without saved sizes, check the sizes in `lib.sh` before
+opting in with `DR_USE_TABLE_SIZE=1`.
+
 ```bash
-hack/disaster-recovery/30-restore-volsync-all.sh
+hack/disaster-recovery/restic-list.sh zwave-js-ui
+export DR_RESTORE_AS_OF='2025-01-02T03:04:05Z'
+DR_USE_TABLE_SIZE=1 hack/disaster-recovery/30-restore-volsync-all.sh
 ```
 
 Restore-all handles 18 claims, starting with home automation. It skips
 `photos/immich-db`. Recover that database manually through CNPG and resume
 its Kustomization separately. Each other Kustomization resumes once at the
-end if all its claims succeeded. Check restored data as described in §B.1a.
+end if all its claims succeeded. The first pass uses `DR_NO_RESUME=1` for
+volumes only. The second finishes each workload and unpauses its source
+after rollout. Check restored data as described in §B.1a.
 
 ### A.7. Verify everything
 
@@ -228,7 +239,9 @@ Check cluster health and PVC binding. Verify file contents separately.
 ### A.8. Trigger backups
 
 Check backup schedules separately. This script triggers a postgres16 backup
-and existing ReplicationSources, and reports missing sources.
+and unpauses and triggers sources with marked claims. For other sources
+it prints a command to run after verification. Use `DR_UNPAUSE_ALL=1`
+only after verifying all claims, including manual recoveries.
 
 ```bash
 hack/disaster-recovery/95-resume-backups.sh
@@ -244,19 +257,22 @@ After this, the next scheduled CNPG ScheduledBackup + VolSync hourly sync will c
 
 Scenario: just one PVC is corrupted (e.g. zwave store got nuked by a bad upgrade).
 
+Pause the affected source and choose a cutoff as in A.6. For example, replace
+the timestamp below with the verified cutoff.
+
 ```bash
-hack/disaster-recovery/30-restore-volsync-app.sh zwave-js-ui
+kubectl -n home-automation patch replicationsource zwave-js-ui --type merge -p '{"spec":{"paused":true}}'
+hack/disaster-recovery/restic-list.sh zwave-js-ui
+DR_RESTORE_AS_OF='2025-01-02T03:04:05Z' hack/disaster-recovery/30-restore-volsync-app.sh zwave-js-ui
 ```
 
-Use the ReplicationSource name. Prefix the command with `DR_DRY_RUN=1` to
-preview the plan and destination. The script checks the namespace, reads the
-live request (or the inventory size for an absent claim), and applies the
-rendered ExternalSecret if the repository Secret is missing. It waits for the
-Secret before suspending Flux and staging the restore snapshot.
-
-After snapshot readiness it scales down, waits for pods to release the claim,
-replaces it, waits for binding and restores the previous replica count.
-A single Hermes restore leaves Flux suspended if a sibling claim is missing.
+`DR_DRY_RUN=1` previews without writes. The script pauses the source and
+saves the live PVC request before replacement. An absent claim needs a
+saved size or explicit table opt-in. The new claim carries
+`dr.vdhinfra/restored` with the cutoff. Rerun without a cutoff to finish
+binding, cleanup, Flux resume, scaling and rollout. Even `FORCE=1` preserves
+marked claims. Only `DR_REPLACE_RESTORED=1` allows another replacement.
+A missing Hermes sibling leaves Flux suspended. Verify data before step 95.
 
 ### §B.1a. Tested restic restore procedure (drill 2026-12-16, chg-2026-12-16-017)
 
@@ -415,7 +431,7 @@ cluster DR path is still unverified by drill. Recommended cadence:
 # Find the most recent postgres barman base backup ID
 mc ls local/cnpg-backups/postgres16/postgres16/base/ | sort | tail -5
 
-# Find the latest restic snapshot for a VolSync app
+# List all restic snapshots for a VolSync app
 hack/disaster-recovery/restic-list.sh zwave-js-ui
 
 # Force a fresh manual sync trigger on a ReplicationSource

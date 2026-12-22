@@ -3,35 +3,119 @@ source "$(dirname "$0")/lib.sh"
 lookup_app "${1:-}"
 [[ $owner != cnpg ]] || fatal "$app is CNPG owned. Use the manual CNPG recovery procedure."
 require_tools flux yq kubectl
-render_app
 kubectl get namespace "$ns" >/dev/null
 live=$(kubectl -n "$ns" get pvc "$pvc" --ignore-not-found -o json)
+wait_bound() {
+  wait_for "$ns/$pvc phase" "kubectl -n '$ns' get pvc '$pvc' -o jsonpath='{.status.phase}'" Bound
+}
+
+finish() {
+  local row sibling_ns sibling sibling_ks count resume=1
+  wait_bound
+  kubectl -n "$ns" delete replicationdestination "$app-dst" --ignore-not-found --wait=true
+  if [[ ${DR_BATCH_FINISH:-0} != 1 ]]; then
+    for row in "${VOLSYNC_APPS[@]}"; do
+      read -r sibling_ns _ sibling sibling_ks _ <<< "$row"
+      if [[ $sibling_ks == "$ks" && $sibling != "$pvc" ]] &&
+         ! kubectl -n "$sibling_ns" get pvc "$sibling" >/dev/null; then
+        warn "Missing sibling PVC $sibling. Leaving $ks suspended."
+        resume=0
+        count=$(live_count)
+        [[ -n $count ]] || { warn "$workload is not running yet"; return 0; }
+        break
+      fi
+    done
+    if [[ $resume == 1 ]]; then
+      flux resume ks "$ks"
+    fi
+  fi
+  kubectl -n "$ns" wait --for=create "$kind/$workload" --timeout=600s
+  count=$(live_count)
+  if [[ ${count:-0} -gt 0 ]]; then
+    replicas=$count
+    save_state replicas "$count"
+  elif [[ -s $state_dir/$app.replicas ]]; then
+    replicas=$(cat "$state_dir/$app.replicas")
+  fi
+  kubectl -n "$ns" scale "$kind" "$workload" --replicas="$replicas"
+  kubectl -n "$ns" rollout status "$kind/$workload" --timeout=600s
+  set_paused false
+  ok "Restored $ns/$pvc"
+}
+
+dry=${DR_DRY_RUN:-0}
+marked=false
+if [[ -n $live ]]; then
+  marked=$(yq '.metadata.annotations | has("dr.vdhinfra/restored")' <<< "$live")
+fi
+if [[ $marked == true && ( ${DR_REPLACE_RESTORED:-0} != 1 || ${DR_BATCH_FINISH:-0} == 1 ) ]]; then
+  log "$ns/$pvc already has a restored volume"
+  if [[ $dry != 1 && ${DR_NO_RESUME:-0} != 1 ]]; then
+    finish
+  fi
+  exit 0
+fi
+[[ ${DR_BATCH_FINISH:-0} != 1 ]] || fatal "Missing restored claim $ns/$pvc"
+
+as_of=${DR_RESTORE_AS_OF:-}
+require_tools python3
+if ! python3 - "$as_of" <<'PYTIME'
+import datetime as dt
+import re
+import sys
+
+stamp = sys.argv[1]
+if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", stamp):
+    sys.exit(1)
+try:
+    moment = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+except ValueError:
+    sys.exit(1)
+sys.exit(moment > dt.datetime.now(dt.timezone.utc))
+PYTIME
+then
+  msg="Set DR_RESTORE_AS_OF to a past RFC3339 timestamp with timezone. See restic-list.sh $app"
+  [[ $dry == 1 ]] || fatal "$msg"
+  warn "$msg"
+  as_of=""
+fi
+
 if [[ -n $live ]]; then
   size=$(yq -e '.spec.resources.requests.storage' <<< "$live")
+elif [[ -s $state_dir/$app.size ]]; then
+  size=$(cat "$state_dir/$app.size")
+elif [[ $dry == 1 || ${DR_USE_TABLE_SIZE:-0} == 1 ]]; then
+  warn "WARNING: using lib.sh table size $size for $ns/$pvc. Verify before restoring."
+else
+  fatal "No saved size for $ns/$pvc. Verify $size in lib.sh before setting DR_USE_TABLE_SIZE=1."
 fi
 [[ -n $size ]] || fatal "Unknown size for $ns/$pvc"
 
+render_app
 trigger="restore-$(date +%s)"
-rd=$(APP="$app" NS="$ns" SIZE="$size" TRIGGER="$trigger" yq -P '
+rd=$(AS_OF="$as_of" APP="$app" NS="$ns" SIZE="$size" TRIGGER="$trigger" yq -P '
   {"apiVersion":"volsync.backube/v1alpha1","kind":"ReplicationDestination",
    "metadata":{"name": (strenv(APP) + "-dst"), "namespace":strenv(NS)},
    "spec":{"trigger":{"manual":strenv(TRIGGER)}, "restic":(. * {
      "capacity":strenv(SIZE),"copyMethod":"Snapshot","cleanupCachePVC":true,
-     "cleanupTempPVC":true,"enableFileDeletion":true})}}' <<< "$restic")
+     "cleanupTempPVC":true,"enableFileDeletion":true})}}
+  | (select(strenv(AS_OF) != "") | .spec.restic.restoreAsOf) = strenv(AS_OF)' <<< "$restic")
 existing=$(kubectl -n "$ns" get secret "$secret" --ignore-not-found -o name)
 if [[ -z $existing ]]; then
   external=$(SECRET="$secret" yq -e -N '
     select(.kind == "ExternalSecret" and .spec.target.name == strenv(SECRET))' <<< "$rendered")
   log "Apply ExternalSecret and wait for $ns/$secret"
 fi
-log "Suspend $ks, restore snapshot, stop $workload, replace $ns/$pvc ($size, $owner), restore replicas"
-if [[ ${DR_DRY_RUN:-0} == 1 ]]; then
+log "Suspend $ks, restore snapshot, stop $workload, replace $ns/$pvc ($size, $owner)"
+if [[ $dry == 1 ]]; then
   echo "$rd"
   exit 0
 fi
 if [[ -n $live ]]; then
-  confirm "Delete $ns/$pvc after restoring the latest snapshot?"
+  confirm "Delete $ns/$pvc after restoring as of $as_of?"
+  save_state size "$size"
 fi
+set_paused true
 if [[ -z $existing ]]; then
   kubectl -n "$ns" apply -f - <<< "$external"
   kubectl -n "$ns" wait --for=create "secret/$secret" --timeout=120s
@@ -45,12 +129,12 @@ wait_for "$app-dst lastManualSync" \
 # The mover initialises a missing repository and then reports success on nothing.
 mover=$(kubectl -n "$ns" get replicationdestination "$app-dst" -o jsonpath='{.status.latestMoverStatus.logs}')
 [[ -z $mover ]] || log "$mover"
-[[ $mover != *"No eligible snapshots"* ]] || fatal "No snapshot in the repository of $app. $ns/$pvc is untouched."
+[[ $mover != *"No eligible snapshots"* ]] || fatal "No snapshot in the repository of $app. $ns/$pvc is untouched; its source stays paused and $ks suspended."
 snap=$(kubectl -n "$ns" get replicationdestination "$app-dst" -o jsonpath='{.status.latestImage.name}')
 [[ -n $snap ]] || fatal "Missing restored snapshot"
 kubectl -n "$ns" wait "volumesnapshot/$snap" --for=jsonpath='{.status.readyToUse}'=true --timeout=300s
 
-claim=$(PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$owner" APP="$app" yq -P '
+claim=$(AS_OF="$as_of" PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$owner" APP="$app" yq -P '
   {"apiVersion":"v1","kind":"PersistentVolumeClaim",
    "metadata":{"name":strenv(PVC),"namespace":strenv(NS)},
    "spec":{"accessModes":.accessModes,"storageClassName":.storageClassName,
@@ -58,17 +142,10 @@ claim=$(PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$owner" APP="$app" 
      "dataSource":{"apiGroup":"snapshot.storage.k8s.io","kind":"VolumeSnapshot","name":strenv(SNAP)}}}
   | (select(strenv(OWNER) == "helm") | .metadata) *= {
     "labels":{"app.kubernetes.io/managed-by":"Helm"},
-    "annotations":{"meta.helm.sh/release-name":strenv(APP),"meta.helm.sh/release-namespace":strenv(NS)}}' <<< "$restic")
+    "annotations":{"meta.helm.sh/release-name":strenv(APP),"meta.helm.sh/release-namespace":strenv(NS)}}
+  | .metadata.annotations."dr.vdhinfra/restored" = strenv(AS_OF)' <<< "$restic")
 
-# No associative arrays: macOS ships bash 3.2.
-replicas=()
-for kind in deployment statefulset; do
-  count=$(kubectl -n "$ns" get "$kind" "$workload" --ignore-not-found -o jsonpath='{.spec.replicas}')
-  if [[ -n $count ]]; then
-    replicas+=("$kind $count")
-    kubectl -n "$ns" scale "$kind" "$workload" --replicas=0
-  fi
-done
+stop_workload
 if [[ -n $live ]]; then
   deadline=$((SECONDS + 300))
   while true; do
@@ -80,21 +157,10 @@ if [[ -n $live ]]; then
   done
   kubectl -n "$ns" delete pvc "$pvc" --wait=true
 fi
-kubectl create -f - <<< "$claim"
-wait_for "$ns/$pvc phase" "kubectl -n '$ns' get pvc '$pvc' -o jsonpath='{.status.phase}'" Bound
-kubectl -n "$ns" delete replicationdestination "$app-dst" --wait=true
-for entry in ${replicas[@]+"${replicas[@]}"}; do
-  kubectl -n "$ns" scale "${entry% *}" "$workload" --replicas="${entry#* }"
-done
-if [[ ${DR_NO_RESUME:-0} != 1 ]]; then
-  for row in "${VOLSYNC_APPS[@]}"; do
-    read -r sibling_ns _ sibling sibling_ks _ <<< "$row"
-    if [[ $sibling_ks == "$ks" && $sibling != "$pvc" ]] &&
-       ! kubectl -n "$sibling_ns" get pvc "$sibling" >/dev/null; then
-      warn "Cannot find sibling PVC $sibling. Leaving $ks suspended."
-      exit 0
-    fi
-  done
-  flux resume ks "$ks"
+kubectl create --field-manager=dr-restore -f - <<< "$claim"
+if [[ ${DR_NO_RESUME:-0} == 1 ]]; then
+  wait_bound
+  ok "Replaced volume $ns/$pvc only. Workload recovery pending."
+  exit 0
 fi
-ok "Restored $ns/$pvc"
+finish
