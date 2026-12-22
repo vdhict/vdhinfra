@@ -1376,7 +1376,8 @@ def _cf_list(path: str, token: str) -> tuple[int, list]:
     sep = "&" if "?" in path else "?"
     for page in range(1, 21):
         status, body = _cf_get(f"{path}{sep}page={page}&per_page=50", token)
-        if status != 200 or body.get("success") is not True or not isinstance(body.get("result") or [], list):
+        if status != 200 or body.get("success") is not True or "result" not in body \
+                or not isinstance(body["result"] or [], list):
             return (status if status != 200 else -1), items
         rows = body.get("result") or []
         info = body.get("result_info") or {}
@@ -1440,7 +1441,8 @@ def _cf_readable(path: str, token: str) -> tuple[int, int | None]:
     """(status, NUMBER of results) of one account read, never a name or content. None = not countable."""
     status, body = _cf_get(path, token)
     result = body.get("result")
-    if status != 200 or body.get("success") is not True or not (result is None or isinstance(result, list)):
+    if status != 200 or body.get("success") is not True or "result" not in body \
+            or not (result is None or isinstance(result, list)):
         return status, None
     info = body.get("result_info")
     total = info.get("total_count") if isinstance(info, dict) else None
