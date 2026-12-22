@@ -335,6 +335,101 @@ $OFF2"; HA_NAMES=""
   echo "$PASS $FAIL" > "$WORK/c5" )
 read -r p f < "$WORK/c5"; PASS=$((PASS + p)); FAIL=$((FAIL + f))
 
+# ---------------------------------------------------------------- upload route (2026-12-22): local .bin to POST /esp32update
+# The SLZB-OS v3.2.8 web UI (Settings, OTA, "Core OTA Update") submits #esp32otaForm: multipart/form-data, one file
+# field named "update", POST /esp32update (read from the device's own /js/functions.js, 2026-12-22).
+rm -f "$WORK/fake-port"; : > "$WORK/fake-req"; echo 200 > "$WORK/fake-code"; printf 'ok' > "$WORK/fake-reply"
+install -d "$WORK/fw"
+printf 'firmware-bytes-new' > "$WORK/fw/slzb-os-v3.4.7-ota.bin"; printf 'firmware-bytes-old' > "$WORK/fw/slzb-os-v3.2.8-ota.bin"
+UP_SHA=$(shasum -a 256 "$WORK/fw/slzb-os-v3.4.7-ota.bin" | cut -d' ' -f1); UP_SZ=$(wc -c < "$WORK/fw/slzb-os-v3.4.7-ota.bin" | tr -d ' ')
+OLD_SHA=$(shasum -a 256 "$WORK/fw/slzb-os-v3.2.8-ota.bin" | cut -d' ' -f1); OLD_SZ=$(wc -c < "$WORK/fw/slzb-os-v3.2.8-ota.bin" | tr -d ' ')
+if fake_slzb; then
+  FAKE="http://127.0.0.1:$(cat "$WORK/fake-port")"
+  req() { jq -r "$1" < "$WORK/fake-req" | tail -1; }
+  reqall() { jq -r "$1" < "$WORK/fake-req"; }
+  nreq() { wc -l < "$WORK/fake-req" | tr -d ' '; }
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U 200 reply -> ota_upload returns 0"                     '[ "$RC" = 0 ]'
+  check "U one request sent"                                       '[ "$(nreq)" = 1 ]'
+  check "U method is POST"                                         '[ "$(req .method)" = POST ]'
+  check "U path is /esp32update without a query string"            '[ "$(req .path)" = /esp32update ]'
+  check "U content type is multipart/form-data"                    '[[ "$(req .ctype)" == multipart/form-data\;* ]]'
+  check "U form field is named update, file name kept"             'reqall .body | grep -q "name=\"update\"; filename=\"slzb-os-v3.4.7-ota.bin\""'
+  check "U body carries the file bytes"                            'reqall .body | grep -q "firmware-bytes-new"'
+  check "U body has no action=8 / fwUrl (that is the URL route)"   '! reqall .body | grep -Eq "action=8|fwUrl"'
+  # hash check right before the upload: a wrong hash or size stops with exit 3 and sends NOTHING
+  : > "$WORK/fake-req"
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "0000$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U wrong sha256 -> exit 3, nothing sent"                   '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$((UP_SZ + 1))" ); RC=$?
+  check "U wrong size -> exit 3, nothing sent"                     '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/missing.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U missing file -> exit 3, nothing sent"                   '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=--dry-run; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U dry-run never uploads (exit 3, nothing sent)"           '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  ( load; SLZB="$FAKE"; MODE=; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U no mode never uploads"                                  '[ "$RC" = 3 ] && [ "$(nreq)" = 0 ]'
+  echo 500 > "$WORK/fake-code"
+  ( load; SLZB="$FAKE"; MODE=--go; ota_upload "$WORK/fw/slzb-os-v3.4.7-ota.bin" "$UP_SHA" "$UP_SZ" ); RC=$?
+  check "U HTTP 500 -> ota_upload returns non-zero"                '[ "$RC" != 0 ]'
+  # update_step in upload mode: the pinned new file goes to /esp32update, 500 -> exit 3 like the URL route
+  uu() {  # uu <http code>: prints "<exit> <requests> <path> <z2m restarts> <watchdog restores>"
+    echo "$1" > "$WORK/fake-code"; : > "$WORK/fake-req"; : > "$WORK/esp"; : > "$WORK/z2m"; : > "$WORK/kc"
+    install -d "$WORK/fw"; printf 'firmware-bytes-new' > "$WORK/fw/slzb-os-v3.4.7-ota.bin"   # cleanup (EXIT trap) deletes FWDIR, as in a real run
+    ( load; SLZB="$FAKE"; MODE=--go; OTA_MODE=upload; FWDIR="$WORK/fw"; SHA_NEW="$UP_SHA"; SIZE_NEW="$UP_SZ"; sleep() { :; }
+      slzb_param() { echo x >> "$WORK/esp"; printf 'v3.4.7'; }
+      slzb_uptime_min() { :; }
+      z2m_restart() { echo x >> "$WORK/z2m"; return 0; }
+      kubectl() { echo "$*" >> "$WORK/kc"; }
+      OLD_WD=aan; WD_SET=1; trap cleanup EXIT
+      update_step ) >/dev/null 2>&1
+    echo "$? $(nreq) $(req .path) $(wc -l < "$WORK/z2m" | tr -d ' ') $(grep -c 'runbook.z2m_watchdog\":\"aan' "$WORK/kc")"
+  }
+  check "U update_step upload 500 -> exit 3, 1 POST to /esp32update, no Z2M restart, watchdog restored" '[ "$(uu 500)" = "3 1 /esp32update 0 1" ]'
+  check "U update_step upload 200 -> continues (exit 0), 1 POST to /esp32update" '[ "$(uu 200)" = "0 1 /esp32update 0 1" ]'
+  # URL route stays as it was: no /esp32update, a POST /api2
+  : > "$WORK/fake-req"; echo 200 > "$WORK/fake-code"
+  ( load; SLZB="$FAKE"; MODE=--go; OTA_MODE=url; sleep() { :; }; slzb_param() { printf 'v3.4.7'; }; slzb_uptime_min() { :; }; update_step ) >/dev/null 2>&1
+  check "U URL route unchanged: POST /api2"                        '[ "$(req .path)" = /api2 ] && [ "$(req .method)" = POST ]'
+  kill "$FAKE_PID" 2>/dev/null; wait "$FAKE_PID" 2>/dev/null
+else
+  bad "U fake SLZB did not start"
+fi
+# rollback in upload mode flashes the pinned OLD file by upload, in url mode by URL
+rbm() {  # rbm <mode>: prints what flash() received
+  ( load; OTA_MODE="$1"; FWDIR="$WORK/fw"; slzb_param() { printf 'v3.4.7'; }; z2m_restart() { return 0; }
+    flash() { echo "$1" > "$WORK/flash-arg"; return 0; }; rollback t >/dev/null 2>&1 )
+  cat "$WORK/flash-arg"
+}
+check "U rollback url mode -> flash(URL_OLD)"                      '[ "$(rbm url)" = "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.2.8-ota.bin" ]'
+# flash() picks the route: upload mode never calls ota_post
+fr() {  # fr <mode>: prints "<ota_post calls> <ota_upload calls> <upload file basename>"
+  : > "$WORK/fr"
+  ( load; OTA_MODE="$1"; FWDIR="$WORK/fw"; sleep() { :; }; slzb_uptime_min() { :; }; slzb_param() { printf 'v3.4.7'; }
+    ota_post() { echo post >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    ota_upload() { echo "up $(basename "$1")" >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    flash "https://updates.smlight.tech/firmware/slzb06x/core/slzb-os-v3.4.7-ota.bin" v3.4.7 ) >/dev/null 2>&1
+  echo "$(grep -c '^post' "$WORK/fr") $(grep -c '^up' "$WORK/fr") $(grep '^up' "$WORK/fr" | cut -d' ' -f2)"
+}
+check "U flash url mode -> ota_post only"                          '[ "$(fr url)" = "1 0 " ]'
+check "U flash upload mode -> ota_upload of the NEW file only"     '[ "$(fr upload)" = "0 1 slzb-os-v3.4.7-ota.bin" ]'
+frb() {  # flash of the OLD url in upload mode picks the OLD file
+  : > "$WORK/fr"
+  ( load; OTA_MODE=upload; FWDIR="$WORK/fw"; sleep() { :; }; slzb_uptime_min() { :; }; slzb_param() { printf 'v3.2.8'; }
+    ota_upload() { echo "up $(basename "$1")" >> "$WORK/fr"; OTA_CODE=200; return 0; }
+    flash "$URL_OLD" v3.2.8 ) >/dev/null 2>&1
+  cat "$WORK/fr"
+}
+check "U flash upload mode with the OLD url -> old file"           '[ "$(frb)" = "up slzb-os-v3.2.8-ota.bin" ]'
+# argument parsing
+pm() { ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc $OTA_MODE" ); }
+check "U --ota-mode default is url"                                '[ "$(pm --dry-run)" = "0 url" ]'
+check "U --ota-mode upload"                                        '[ "$(pm --dry-run --ota-mode upload)" = "0 upload" ]'
+check "U --ota-mode url"                                           '[ "$(pm --dry-run --ota-mode url)" = "0 url" ]'
+check "U --ota-mode bogus -> 2"                                    '[ "$(pm --dry-run --ota-mode ftp | cut -d" " -f1)" = 2 ]'
+check "U --ota-mode without a value -> 2"                          '[ "$(pm --dry-run --ota-mode | cut -d" " -f1)" = 2 ]'
+check "U --ota-mode upload with --go and --phase restart parses"   '[ "$(pm --go chg-2026-12-22-020 --phase restart --ota-mode upload | cut -d" " -f1)" = 0 ]'
+
 # ---------------------------------------------------------------- argument parsing (wq-423)
 pa() {  # pa <args...>: prints "<rc> <MODE> <CHG> <WINDOW> <OWNER_HOME>"
   ( load; parse_args "$@" >/dev/null; rc=$?; echo "$rc ${MODE:--} ${CHG:--} $WINDOW $OWNER_HOME" )

@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 # wq-422: SLZB-OS v3.2.8 -> v3.4.7 on the Zigbee coordinator (SLZB-06P10), by day with the owner at home.
-# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home]
+# Usage:  hack/ops/wq-422-slzb-os-update.sh --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]
 #                                                 preflight + baseline only, no writes (no chg id)
-#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]
+#         hack/ops/wq-422-slzb-os-update.sh --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]
 #         Options may come in any order; only --go takes a value (the chg id).
+#           --ota-mode url     (default) the device fetches the pinned file itself: POST /api2 action=8&fwUrl=...
+#           --ota-mode upload  (2026-12-22) this script uploads the pinned file it already downloaded and
+#                              hash-checked: multipart POST /esp32update, one file field "update", exactly as the
+#                              SLZB-OS v3.2.8 web UI form Settings > OTA > Core OTA Update (#esp32otaForm in the
+#                              device's own /js/functions.js). The SHA-256 and size are checked once more right
+#                              before the upload; a dry run never uploads. Same baseline, canary, no-progress stop
+#                              and rollback (the rollback uploads the pinned v3.2.8 file). Why: two URL OTAs
+#                              (chg-2026-12-18, chg-2026-12-22-017) never started a download on v3.2.8.
 #           --phase update   (default) the OS update, flow below
 #           --phase restart  a separate first phase (chg-2026-12-21-920 follow-up): restart the SLZB itself
 #                            (ESP reboot, GET /api2?action=4&cmd=3 as pysmlight reboot(); NOT the Zigbee restart
@@ -57,7 +65,8 @@ MIN_BASE_LINES=200                                # 30 min norm is ~550; below =
 MIN_BASE_DEV=5                                    # norm is ~12 reporting devices (of 25, 3 offline) per 30 to 45 min
 DEV_FILTER="|~ \`topic .zigbee2mqtt/0x[0-9a-f]+', payload\`"
 STREAM='{namespace="home-automation", app="zigbee2mqtt"}'
-PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""; PHASE=update
+PF=""; OLD_WD=""; WD_SET=0; MODE=""; CHG=""; PHASE=update; OTA_MODE=url; FWDIR=""
+UPLOAD_TIMEOUT_S=${UPLOAD_TIMEOUT_S:-300}         # upload route: the whole multipart POST
 LOGPID=""
 # Timing knobs (seconds / counts): tests shrink them, a real run keeps the defaults.
 LOG_POLL_S=${LOG_POLL_S:-5}                       # SLZB log copy interval during the OTA
@@ -78,7 +87,7 @@ stop() { local rc="$1"; shift; log "RED: $*"; exit "$rc"; }   # stop <exit code>
 EXIT_OTA_REFUSED=3                                # SLZB did not accept the OTA command: nothing changed
 EXIT_NO_DOWNLOAD=4                                # SLZB said ok but showed no sign of a download: Z2M untouched
 EXIT_RESTART_FAILED=5                             # restart phase: SLZB did not (visibly) reboot
-USAGE="usage: $0 --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] | --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home]"
+USAGE="usage: $0 --dry-run [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload] | --go <chg-id> [--phase update|restart] [--window day|night] [--confirm-owner-home] [--ota-mode url|upload]"
 isnum() { [[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 int() { printf '%s' "${1%%.*}"; }
 ops() {  # ops <event> <json>
@@ -251,13 +260,42 @@ ota_post() {
   log "OTA reply: HTTP ${OTA_CODE:-none} body: '${body}'"
   [ "$OTA_CODE" = 200 ]
 }
+# ota_upload <file> <sha256> <size>: the upload route, as the web UI form #esp32otaForm: multipart/form-data,
+# one file field "update", POST /esp32update. The pinned SHA-256 and size are checked HERE, right before the
+# curl (the file may not have changed since the preflight check). Only in --go mode; a dry run or a missing mode
+# never uploads. Returns 3 (EXIT_OTA_REFUSED, nothing sent) on any check failure, 0 only on HTTP 200.
+ota_upload() {
+  local f="$1" sha="$2" size="$3" sz sh out body
+  [ "$MODE" = "--go" ] || { log "upload NOT executed: mode is '${MODE:-none}', only --go uploads"; OTA_CODE=""; return $EXIT_OTA_REFUSED; }
+  [ -f "$f" ] || { log "upload file missing: $f"; OTA_CODE=""; return $EXIT_OTA_REFUSED; }
+  sz=$(wc -c < "$f" | tr -d ' '); sh=$(shasum -a 256 "$f" | cut -d' ' -f1)
+  if [ "$sz" != "$size" ] || [ "$sh" != "$sha" ]; then
+    log "upload file $(basename "$f") does not match the pin right before the upload: size $sz (want $size) sha256 $sh (want $sha): NOT uploaded"
+    OTA_CODE=""; return $EXIT_OTA_REFUSED
+  fi
+  log "upload: $(basename "$f") $sz bytes, SHA-256 ${sh:0:8} matches the pin, POST /esp32update"
+  out=$(curl -s -m"$UPLOAD_TIMEOUT_S" -X POST -F "update=@${f};type=application/octet-stream" -w '\n%{http_code}' "$SLZB/esp32update" 2>/dev/null)
+  OTA_CODE="${out##*$'\n'}"; body="${out%$'\n'*}"; [ "$body" = "$out" ] && body=""
+  body=$(printf '%s' "$body" | tr '\r\n\t' '   ' | LC_ALL=C tr -cd '[:print:]' | cut -c1-200)
+  log "OTA upload reply: HTTP ${OTA_CODE:-none} body: '${body}'"
+  [ "$OTA_CODE" = 200 ]
+}
+# ota_send <url>: the OTA command by the chosen route. Upload mode maps the pinned url to the pinned file in FWDIR.
+ota_send() {
+  if [ "$OTA_MODE" != upload ]; then ota_post "$1"; return; fi
+  case "$1" in
+    "$URL_NEW") ota_upload "$FWDIR/$(basename "$URL_NEW")" "$SHA_NEW" "$SIZE_NEW" ;;
+    "$URL_OLD") ota_upload "$FWDIR/$(basename "$URL_OLD")" "$SHA_OLD" "$SIZE_OLD" ;;
+    *) log "upload route: no pinned file for $1"; OTA_CODE=""; return $EXIT_OTA_REFUSED ;;
+  esac
+}
 flash() {  # flash <url> <expected-version>: 0 on version, 1 not on version within ~10 min, 3 OTA refused,
            # 4 accepted but no sign of a download within DL_START_S (only when CHECK_DL=1, the update step)
   log "OTA -> $2"
   local pre_up from; pre_up=$(slzb_uptime_min)
   [ -n "${SLZB_LOG_FILE:-}" ] && slzb_log_snap >/dev/null   # bring the capture level, then fix the start point
   from=$( [ -n "${SLZB_LOG_FILE:-}" ] && wc -l < "$SLZB_LOG_FILE" 2>/dev/null | tr -d ' ' ); from=${from:-0}
-  ota_post "$1" || return $EXIT_OTA_REFUSED
+  ota_send "$1" || return $EXIT_OTA_REFUSED
   if [ "${CHECK_DL:-0}" = 1 ]; then
     if download_started "$pre_up" "$from"; then log "download started: $DL_SIGNAL"
     else log "no sign of a download within ${DL_START_S}s after the POST"; return $EXIT_NO_DOWNLOAD; fi
@@ -371,7 +409,7 @@ restart_step() {
 }
 # parse_args "$@": sets MODE CHG WINDOW OWNER_HOME; prints usage and returns 2 on any error.
 parse_args() {
-  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0; PHASE=update
+  MODE=""; CHG=""; WINDOW=day; OWNER_HOME=0; PHASE=update; OTA_MODE=url
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) [ -z "$MODE" ] || { echo "$USAGE"; return 2; }; MODE=--dry-run; shift ;;
@@ -381,6 +419,9 @@ parse_args() {
                  shift 2 ;;
       --phase)   [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
                  case "$2" in update|restart) PHASE="$2" ;; *) echo "--phase must be update or restart"; echo "$USAGE"; return 2 ;; esac
+                 shift 2 ;;
+      --ota-mode) [ $# -ge 2 ] || { echo "$USAGE"; return 2; }
+                 case "$2" in url|upload) OTA_MODE="$2" ;; *) echo "--ota-mode must be url or upload"; echo "$USAGE"; return 2 ;; esac
                  shift 2 ;;
       --confirm-owner-home) OWNER_HOME=1; shift ;;
       *) echo "unknown option $1"; echo "$USAGE"; return 2 ;;
@@ -449,7 +490,7 @@ ZB_AUTO=$(curl -s -m10 -o /dev/null -D - "$SLZB/api2?action=0&page=7" | tr -d '\
 log "radio auto-update enabled: ${ZB_AUTO:-unreadable}"
 [ "$ZB_AUTO" = "false" ] || die "SLZB 'Zigbee automatic update' is '${ZB_AUTO:-unreadable}', must be false (switch it off in the UI first)"
 # C1: both firmware files downloaded and compared against the pinned size + SHA-256, BEFORE any backup or write.
-log "phase: $PHASE; SLZB uptime $(slzb_uptime_min) min"
+log "phase: $PHASE; ota mode: $OTA_MODE$( [ "$OTA_MODE" = upload ] && [ "$MODE" = --dry-run ] && echo " (dry run: nothing is uploaded)" ); SLZB uptime $(slzb_uptime_min) min"
 if [ "$PHASE" = update ]; then
   FWDIR=$(mktemp -d "${TMPDIR:-/tmp}/wq422-fw.XXXXXX")
   fw_check "$URL_NEW" "$SHA_NEW" "$SIZE_NEW" "$FWDIR" || die "firmware $OS_NEW does not match the pinned hash/size"
@@ -529,7 +570,7 @@ if [ "$PHASE" = restart ]; then
 fi
 
 # ---------------------------------------------------------------- 3. update + 4. Z2M restart + 5. canary
-ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
+ops executed "{\"step\":\"ota\",\"from\":\"$OS_OLD\",\"to\":\"$OS_NEW\",\"mode\":\"$OTA_MODE\",\"url\":\"$URL_NEW\",\"sha256\":\"$SHA_NEW\"}"
 update_step
 case "$(radio_after_flash)" in
   SAME)    ;;
