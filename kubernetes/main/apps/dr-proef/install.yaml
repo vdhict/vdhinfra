@@ -1,0 +1,52 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The made-up app. Never suspended by the proof: patching a Kustomization is cluster-admin in practice (see README.md).
+# Interval 10m: the restore (about 3 minutes) starts right after a finished apply and fits before the next one.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dr-proef-app
+  namespace: flux-system
+spec:
+  targetNamespace: dr-proef
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: dr-proef
+  dependsOn:
+    - name: rook-ceph-cluster
+    - name: volsync
+    - name: external-secrets-stores
+  path: ./kubernetes/main/apps/dr-proef/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 10m
+  retryInterval: 2m
+  timeout: 5m
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dr-proef-proof
+  namespace: flux-system
+spec:
+  targetNamespace: dr-proef
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: dr-proef
+  dependsOn:
+    - name: dr-proef-app
+  path: ./kubernetes/main/apps/dr-proef/proof
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  retryInterval: 2m
+  timeout: 5m

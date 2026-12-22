@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The ConfigMaps take the files from their one home, so the proof always runs the scripts that are on main.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./job.yaml
+  - ./rbac.yaml
+configMapGenerator:
+  - name: dr-proef-scripts
+    files:
+      - ../../../../../hack/disaster-recovery/30-restore-volsync-app.sh
+      - ../../../../../hack/disaster-recovery/lib.sh
+      - ./proof.sh
+      - ./flux-gate.sh
+  - name: dr-proef-tree
+    files:
+      - ../install.yaml
+      - ../app/kustomization.yaml
+      - ../app/backup.yaml
+      - ../app/networkpolicy.yaml
+      - ../app/repository.yaml
+      - ../app/workload.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

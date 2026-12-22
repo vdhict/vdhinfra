@@ -1,0 +1,89 @@
+---
+# Restic repository of the proof only (emptyDir, gone with the pod). Password generated in the cluster, never in git.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/generators.external-secrets.io/password_v1alpha1.json
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: dr-proef-volsync
+spec:
+  length: 40
+  digits: 10
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: dr-proef-volsync
+spec:
+  refreshInterval: "0"
+  target:
+    name: dr-proef-volsync-secret
+    template:
+      engineVersion: v2
+      data:
+        RESTIC_REPOSITORY: rest:http://dr-proef-repository.dr-proef.svc.cluster.local:8000/dr-proef
+        RESTIC_PASSWORD: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: dr-proef-volsync
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dr-proef-repository
+spec:
+  selector:
+    app.kubernetes.io/name: dr-proef-repository
+  ports:
+    - {name: http, port: 8000, targetPort: 8000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dr-proef-repository
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dr-proef-repository
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dr-proef-repository
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 2000
+        runAsGroup: 2000
+        fsGroup: 2000
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: repo
+          emptyDir: {sizeLimit: 500Mi}
+      containers:
+        - name: rest-server
+          image: docker.io/restic/rest-server:0.14.0@sha256:d2aff06f47eb38637dff580c3e6bce4af98f386c396a25d32eb6727ec96214a5
+          # No login: the network policy lets only the movers of this namespace in, and the data is made up.
+          command: ["/usr/bin/rest-server", "--path", "/repo", "--no-auth", "--listen", ":8000"]
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            tcpSocket: {port: 8000}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: repo, mountPath: /repo}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 256Mi}
