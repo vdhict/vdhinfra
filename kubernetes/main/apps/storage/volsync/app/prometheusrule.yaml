@@ -18,7 +18,7 @@ spec:
       rules:
         - alert: VolsyncBackupStale
           expr: |-
-            max by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source",obj_namespace!="dr-proef"})
+            max by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source"})
             unless
             (sum by (obj_namespace, obj_name) (increase(volsync_sync_duration_seconds_count{role="source"}[3h])) > 0)
           for: 3h
@@ -31,9 +31,9 @@ spec:
           # Seen in the last day, not now. VolSync only drops the series of a
           # deleted source when it restarts.
           expr: |-
-            group by (obj_namespace, obj_name) (last_over_time(volsync_volume_out_of_sync{role="source",obj_namespace!="dr-proef"}[24h]))
+            group by (obj_namespace, obj_name) (last_over_time(volsync_volume_out_of_sync{role="source"}[24h]))
             unless
-            group by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source",obj_namespace!="dr-proef"})
+            group by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source"})
           for: 1h
           labels:
             severity: warning
