@@ -260,6 +260,7 @@ def load_tokens(path: str) -> Dict[str, str]:
 
 
 class _Server(ThreadingHTTPServer):
+    request_queue_size = 128   # the stock 5 resets connections when guards and the watcher arrive together
     def server_bind(self):   # the stock one does a reverse DNS lookup that can take 30 s on a NAS
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[0], self.server_address[1]
