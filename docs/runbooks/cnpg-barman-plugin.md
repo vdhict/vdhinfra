@@ -94,9 +94,20 @@ On a chart upgrade, in the same PR: move BOTH pinned tags with their digests in 
 
 grype 0.124.0, 2026-12-22, v0.16.0: plugin 1 Critical, 15 High (Go stdlib, golang.org/x/net, glibc; fixed upstream,
 not yet in a plugin release); sidecar 5 Critical, 120 High (among them Debian python3.13, marked wont-fix, and the same
-Go stdlib finding). Argus reviewed PR 271: GO with conditions, the findings accepted as a risk. Grounds as recorded by
-Heph (derived, not Argus' wording): the plugin takes connections from the operator only; the sidecar sits inside the
-database pod and handles our own data to and from our own MinIO; there is no newer release to move to.
+Go stdlib finding).
+
+Argus' assessment (check of 2026-12-22 on head 7d9740ba): acceptable, not a blocker. He scanned himself and got the
+same counts; v0.16.0 is the newest release (measured).
+
+- CVE-2026-19445 (Critical, Python): hits a TLS server with `sni_callback`; barman is only a client here (derived).
+- GO-2026-6612 (Critical, Go HTTP/2 server): the sidecar listens on a unix socket only and port 9090 of the plugin
+  requires a client certificate (read in the source); at most an outage, no data leak (derived).
+- High, expat and tarfile: only with malicious content from our own MinIO; whoever controls that already has the
+  database backups (derived).
+- High, krb5, sqlite and OpenSSL (QUIC, CMS): functions not called in this use (derived).
+- Not every High finding was judged one by one.
+- Conditions: record the accepted risk, rescan at every release, move both pinned tags on a chart upgrade.
+
 Rescan both images at EVERY plugin release, and before the upgrade merges:
 `grype registry:ghcr.io/cloudnative-pg/plugin-barman-cloud:<tag>@<digest>` (same for `-sidecar`). Put the new counts
 and date here; a new finding that is reachable over the network reopens this acceptance.
