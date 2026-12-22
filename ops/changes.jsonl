@@ -9514,3 +9514,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-018","event":"requested","payload":{"reason":"tsk-2026-12-22-515: private repo VDHICT/gezin-burrow (empty), standard create-wave2-repo.py route","requested_by":"k8s-engineer","summary":"Create empty private forge repo VDHICT/gezin-burrow with ** rule; rollback: create-wave2-repo.py gezin-burrow --undo"},"resource":"k8s.devtools.forgejo","risk":"low","ts":"2026-12-22T10:13:45Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-018","event":"executed","payload":{},"ts":"2026-12-22T10:13:51Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-018","event":"validated","payload":{},"ts":"2026-12-22T10:13:56Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-018","event":"closed","payload":{},"ts":"2026-12-22T10:14:01Z"}
