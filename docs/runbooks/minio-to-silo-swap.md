@@ -1,6 +1,6 @@
 # Runbook: MinIO 2024-09-09 to Silo 2026-12-16, with Silo on its own volume
 
-Card tsk-2026-12-20-121 (vault). Status: plan. Nothing executed on production. The earlier in-place swap on the same
+Card tsk-2026-12-20-121 (vault). Status: plan; gate points 1, 2, 3 and 6 proven, 4, 5, 7 and 8 open. Nothing changed on production. The earlier in-place swap on the same
 datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the MinIO datadir in Silo.
 
 ## What the proofs showed (measured on throwaway data in `minio-canary`, CephFS)
@@ -11,7 +11,7 @@ datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the 
 | restic (check --read-data, restore) | Silo reads old repo, sha256 equal, new backup and check ok |
 | barman-cloud (backup, WAL, restore, replay) | Silo restores a MinIO-written backup, 12000 rows md5 equal |
 | 60 GiB scale, then old MinIO reads the same datadir | 2026-12-22: Silo passes, old MinIO FAILS (`Unknown xl meta version 3`) |
-| uid 1032 on NFS | not tested: every proof ran on CephFS as uid 26 |
+| uid 1032 on NFS | not tested: every proof ran on CephFS or emptyDir with another uid |
 
 ## What is proven and what is not
 
@@ -19,20 +19,39 @@ A sequential round trip passed on 2026-12-22 01:30 (emptyDir, about 1.2 GiB): co
 `--overwrite --remove`; old MinIO then holds the same objects, SSE-S3 kept, restic check and restore pass. It never ran a
 writer during a copy.
 
-Two Jobs in `kubernetes/main/apps/minio-canary` test what was missing. They run once when their `install.yaml` is in
-the kustomization of that directory; the result is the termination message. Until that says PASS, nothing is proven.
+The gate at the end of this file has eight points. Proven on 2026-12-22 (throwaway data in `minio-canary`, except point 6,
+which read production):
 
-| Job | gate point | proves when PASS |
+| point | proof | measured |
 |---|---|---|
-| `switch-driver-1` (`switch/`) | 1, and 2 inside the cluster | both Services move to Silo and back by the pod label; while fenced no write is acknowledged on either address, long uploads are cut, no acknowledged write is lost |
-| `hack/minio-silo/mini-probe.py` on the Mini | 2, from the Mini | the same for the LAN address; `run` before the merge, `judge` afterwards |
-| `return-path-1` (`return-path/`) | 3 | the round trip with a writer during both copies; the content check finds a same-size overwrite |
+| 1 | Job `switch-driver-1` (`switch/`), SWITCH=PASS 20:43 | both Services moved to Silo and back by the pod label; 438 and 870 acknowledged writes, 0 lost |
+| 2 | the same Job, and `hack/minio-silo/mini-probe.py` on the Mini, MINI=PASS | while fenced 478 to 482 attempts per address in the cluster and 233 and 234 from the Mini, 0 acknowledged; long uploads cut; closed for 139 s and 145 s |
+| 3 | Job `return-path-1` (`return-path/`), RETURNPATH=PASS 20:40 | 509 and 493 writes acknowledged during the copies, 0 lost; restic check and restore on old MinIO pass; the content check finds a same-size overwrite |
+| 6 | Job `minio-versioning-check` on production, RESULT=OK 19:34 | 9 buckets, versioning and object lock off on all |
 
-The canary differs from production: volumes on CephFS and emptyDir, not NFS with uid 1032, small data, no CNPG or VolSync
-as writer, and a Job changes the pod label where production does it with a commit.
+The Jobs are out of the kustomization again (PR 369 and 379). To repeat one: add its `install.yaml` to
+`minio-canary/kustomization.yaml`, read the termination message, take the line out again.
 
-Not proven, whatever these Jobs say: the standby copy, `mc mirror --watch` against Silo, NFS with uid 1032, 60 GB over NFS,
-versioned buckets, bucket settings export, the content check at full size.
+Open, with the smallest honest proof for each:
+
+| point | proof | touches | needs |
+|---|---|---|---|
+| 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
+| 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
+| 7 | `mc mirror --watch` in `minio-canary`: kill and restart it, then stall it; the alarm rule must go to firing and back | Prometheus and Alertmanager; the canary alert must be routed to nobody | an alarm rule that measures lag (a marker object), not only whether the process lives |
+| 8 | Job `silo-dies-1` (`silo-dies/`): the drill below on one pod | nothing outside its pod | built, not run yet |
+
+Job `silo-dies-1` does the steps of "If Silo dies": Silo is killed while the standby copy lacks a WAL file and a restic
+backup, old MinIO takes over, new base backup, missing WAL from a copy of the Silo volume, missing restic files from
+off-site, mirror resumed with 0 deletions. Three controls must notice a fault: the deletions the mirror would do, the
+recovery that stops at the gap, the absent restic backup. Until its termination message says DRILL=PASS, point 8 is open.
+
+What the drill does not show: the CNPG operator and VolSync themselves (it uses their tools: barman-cloud and restic from
+the same images), step 3 (retention out of the clusters), Azure (a directory stands in for it), a lost or damaged Silo
+volume, the Flux steps, the size of production.
+
+All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032, and small data. Not proven by any of
+the eight: export of bucket settings.
 
 ## Hard stops (check first)
 
@@ -129,7 +148,8 @@ check that exactly one pod carries the label.
 5. WAL written to Silo and not yet copied is missing. Point-in-time recovery cannot pass such a gap: take a new base
    backup of every CNPG cluster at once.
 6. Keep the Silo volume. If its data is intact, start a fresh Silo on a copy and move the missing WAL across; that
-   closes the gap. Run `barman-cloud-check-wal-archive` and a test restore before calling recovery complete.
+   closes the gap. Prove it with a restore from a base backup of before the gap, replayed to the end (not with
+   `barman-cloud-check-wal-archive`: that one tests that an archive is still empty).
 7. Resume the off-site mirror last, only after both: `rclone sync --dry-run` (same flags as the CronJob) shows no
    deletion of anything still needed, and `restic check` passes on every repository in the `volsync` bucket. Files
    that Azure has and MinIO lacks are copied back first (`rclone copy`).
