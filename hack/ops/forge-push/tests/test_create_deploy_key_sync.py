@@ -32,6 +32,23 @@ class T(unittest.TestCase):
             self.assertEqual(cdk.run_sync("c"), 3)
         self.assertIn("PR-IDENTITY-SYNC FAILED", buf.getvalue())
 
+    def test_merge_lock_runs_first_and_a_failed_lock_stops_the_sync(self):
+        c = cdk.lock_cmd("chg-x", "VDHICT/n")
+        self.assertEqual(c[3:], ["merge-lock", "--execute", "--repos=VDHICT/n", "--chg=chg-x"])
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(cmd[3])
+            return mock.Mock(returncode=0)
+        with mock.patch.object(cdk.subprocess, "run", side_effect=fake):
+            self.assertEqual(cdk.run_sync("c", "VDHICT/n"), 0)
+        self.assertEqual(calls, ["merge-lock", "pr-identity-sync"])
+        calls.clear()
+        buf = io.StringIO()
+        with mock.patch.object(cdk.subprocess, "run", side_effect=lambda cmd, **kw: (calls.append(cmd[3]), mock.Mock(returncode=2))[1]), contextlib.redirect_stdout(buf):
+            self.assertEqual(cdk.run_sync("c", "VDHICT/n"), 2)
+        self.assertEqual(calls, ["merge-lock"])
+        self.assertIn("MERGE-LOCK FAILED", buf.getvalue())
+
     def test_dry_run_plans_the_sync_and_runs_nothing(self):
         reg = {"keys": [{"repo": "VDHICT/n", "status": "planned", "key_file": "/nonexistent/k", "title": "t"}]}
         buf = io.StringIO()

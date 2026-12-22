@@ -52,16 +52,23 @@ def plan(team, rules, tok, mains=MAINS, repos=REPOS):
     return fi.plan_sync(repos, team, rules, UID, tok, mains, TID)
 
 
-REAL_PULLS = ("test_dry_run_writes_nothing", "test_pulls_off_lists", "test_enable_pulls_on", "test_pulls_reversal")
+REAL_PULLS = ("test_pulls_off_sql", "test_dry_run_writes_nothing", "test_pulls_off_lists", "test_enable_pulls_on", "test_pulls_reversal")
+
+
+def fake_sql(q):
+    if "repo_unit" in q:
+        return ""  # no repo has the pull-request unit
+    return "vdhict/a"
 
 
 class T(unittest.TestCase):
     def setUp(self):
         # the older pr-identity-sync tests have no pull-request unit in their fake forge: nothing is off there
         if not self._testMethodName.startswith(REAL_PULLS):
-            p = mock.patch.object(fi, "pulls_off", return_value=[])
-            p.start()
-            self.addCleanup(p.stop)
+            for fn in ("pulls_off", "pulls_off_sql"):
+                p = mock.patch.object(fi, fn, return_value=[])
+                p.start()
+                self.addCleanup(p.stop)
         # baseline isolation: no test may mint a real token or call the forge pod (tests patch their own on top)
         for name, new in (("temp_token", fake_token), ("pod_api", mock.Mock(side_effect=AssertionError("real forge call")))):
             pp = mock.patch.object(fi.fat, name, new)
@@ -91,15 +98,26 @@ class T(unittest.TestCase):
              mock.patch.object(fi, "REG", {"control_repo": "VDHICT/ctl", "keys": [
                  {"repo": "VDHICT/a", "status": "active"}, {"repo": "VDHICT/ctl", "status": "active"},
                  {"repo": "VDHICT/p", "status": "planned"}]}), \
-             mock.patch.object(fi.fat, "sql", side_effect=AssertionError("write in dry run")), \
+             mock.patch.object(fi.fat, "sql", side_effect=fake_sql) as sq, \
              mock.patch.object(fi.fat, "restrict_to_repo", side_effect=AssertionError("write in dry run")), \
-             mock.patch.object(fi.fat, "temp_token", side_effect=fake_token) as tt, \
-             mock.patch.object(fi.fat, "pod_api", side_effect=pulls_api({"VDHICT/a": False})) as pa:
+             mock.patch.object(fi.fat, "temp_token", side_effect=AssertionError("token minted in a dry run")) as tt, \
+             mock.patch.object(fi.fat, "pod_api", side_effect=AssertionError("forge API call in a dry run")) as pa:
             p = fi.pr_sync(False)
         self.assertEqual(p["team"], ["vdhict/a"])  # control and planned repos are not in scope
         self.assertEqual(p["pulls"], ["vdhict/a"])
-        self.assertEqual(tt.call_args[0][1], "read:repository")  # only a read token in a dry run
-        self.assertTrue(all(c[0][1] == "GET" for c in pa.call_args_list))  # and only GETs
+        self.assertFalse(tt.called)  # a dry run mints no token at all
+        self.assertFalse(pa.called)
+        self.assertTrue(all(c[0][0].lstrip().lower().startswith("select") for c in sq.call_args_list))  # database reads only
+
+    def test_pulls_off_sql_lists_only_off_and_fails_closed(self):
+        def sql(q):
+            if "repo_unit" in q:
+                return "vdhict/a"
+            return "vdhict/a\nvdhict/b\nvdhict/c"
+        with mock.patch.object(fi.fat, "sql", side_effect=sql):
+            self.assertEqual(fi.pulls_off_sql(["VDHICT/a", "VDHICT/b", "VDHICT/c"]), ["vdhict/b", "vdhict/c"])
+            with self.assertRaises(SystemExit):
+                fi.pulls_off_sql(["VDHICT/zzz"])
 
     def test_pulls_off_lists_only_off_and_fails_closed(self):
         with mock.patch.object(fi.fat, "pod_api", side_effect=pulls_api({"VDHICT/a": True, "VDHICT/b": False, "VDHICT/c": None})):

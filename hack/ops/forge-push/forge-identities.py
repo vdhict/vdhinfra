@@ -318,6 +318,17 @@ def pulls_off(tok, repos):
     return off
 
 
+def pulls_off_sql(repos):
+    """Like pulls_off but straight from the database, so a dry run mints no token. Unit type 3 = pull requests.
+    Fails closed when a registry repo is not in the database."""
+    allr = {x for x in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name from repository r").split("\n") if x}
+    on = {x for x in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name from repository r join repo_unit u on u.repo_id=r.id and u.type=3").split("\n") if x}
+    missing = [r for r in repos if r.lower() not in allr]
+    if missing:
+        sys.exit("FAILED: repo not in the forge database %s, failing closed" % missing)
+    return sorted(r.lower() for r in repos if r.lower() not in on)
+
+
 def enable_pulls_on(tok, repos, journal=None):
     """PATCH has_pull_requests=true per repo, rollback line first, readback after. Idempotent (caller passes only the off ones)."""
     for r in repos:
@@ -338,8 +349,7 @@ def pr_sync(ex, chg="tsk-2026-12-22-102"):
     print("diff:", fmt_plan(plan))
     for r in plan["skip_main"]:
         print("SKIP no main protection: %s (no exact `main` rule with push whitelist-only that excludes pka-forge-pr; nothing granted)" % r)
-    with fat.temp_token(chg + "-pulls-read", "read:repository", log=print) as rtok:
-        off = pulls_off(rtok, [r for r in repos if r.lower() not in plan["skip_main"]])
+    off = pulls_off_sql([r for r in repos if r.lower() not in plan["skip_main"]])
     plan["pulls"] = off
     print("pull requests off (would enable) +%d %s" % (len(off), off))
     if not ex:
@@ -483,11 +493,43 @@ def plan_merge_lock(repo, rule):
     skip (no main rule, or the rule lets pka-forge-pr / team pr-write push main), noop (already locked), lock."""
     if rule is None:
         return "skip", "no main rule (a lock never creates one)"
+    absent = [k for k in MERGE_FIELDS if k not in rule]
+    if absent:
+        return "skip", "rule has no %s field(s): the pre-state cannot be snapshotted, so no rollback is possible" % ",".join(absent)
     if PR_USER in (rule.get("push_whitelist_usernames") or []) or "pr-write" in (rule.get("push_whitelist_teams") or []):
         return "skip", "main push whitelist contains %s or team pr-write, fix that first" % PR_USER
     if merge_state(rule) == MERGE_LOCKED:
         return "noop", "already locked"
     return "lock", "merge whitelist on and empty (was %s)" % json.dumps(merge_state(rule))
+
+
+def _ids(raw):
+    raw = (raw or "").strip()
+    if raw in ("", "null"):
+        return []
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        sys.exit("FAILED: malformed id list %r in a branch protection row, failing closed" % raw[:40])
+    if not isinstance(v, list):
+        sys.exit("FAILED: malformed id list in a branch protection row, failing closed")
+    return v
+
+
+def read_main_rules_sql():
+    """Exact `main` rules from the database in the API's field names (users and teams as ids, except forge-pr and pr-write by name).
+    Dry-run twin of read_main_rule_api: no token."""
+    uid = fat.sql("select id from \"user\" where lower_name=%s" % fat.lit(PR_USER))
+    tid = fat.sql("select t.id from team t join \"user\" o on o.id=t.org_id where t.lower_name=$$pr-write$$ and o.lower_name=$$vdhict$$")
+    name = lambda ids, special, label: [label if str(i) == special else "id:%s" % i for i in ids]
+    out = {}
+    for parts in split_rows(fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.whitelist_user_i_ds, pb.whitelist_team_i_ds, pb.enable_merge_whitelist, "
+                                    "pb.merge_whitelist_user_i_ds, pb.merge_whitelist_team_i_ds from protected_branch pb join repository r on r.id=pb.repo_id "
+                                    "where pb.branch_name=$$main$$"), 6, "main rule"):
+        out[parts[0]] = {"push_whitelist_usernames": name(_ids(parts[1]), uid, PR_USER), "push_whitelist_teams": name(_ids(parts[2]), tid, "pr-write"),
+                         "enable_merge_whitelist": parts[3] == "t",
+                         "merge_whitelist_usernames": name(_ids(parts[4]), None, ""), "merge_whitelist_teams": name(_ids(parts[5]), None, "")}
+    return out
 
 
 def read_main_rule_api(tok, repo):
@@ -516,9 +558,19 @@ def merge_lock(ex, repos=None, chg="tsk-2026-12-22-103"):
     """Merge whitelist on and empty on the `main` rule, so pka-forge-pr (and every non-admin) cannot merge through the API.
     forge-land pushes with the deploy key and does not use the merge API. Dry run only reads."""
     repos = repos or [k["repo"] for k in REG["keys"] if k["repo"] != REG["control_repo"] and k.get("status") == "active"]
-    scopes = MERGE_ADMIN_SCOPES if ex else "read:repository"
     d = None
-    with fat.temp_token(chg + "-merge-lock", scopes, log=print) as tok:
+    if not ex:
+        # dry run: database reads only, no token minted
+        plans = []
+        sql_rules = read_main_rules_sql()
+        for r in repos:
+            action, why = plan_merge_lock(r, sql_rules.get(r.lower()))
+            print("%s: %s (%s)" % (r, action.upper(), why))
+            plans.append((r, None, action))
+        print("merge-lock: %d to lock, %d already locked, %d skipped" % (sum(p[2] == "lock" for p in plans), sum(p[2] == "noop" for p in plans), sum(p[2] == "skip" for p in plans)))
+        print("dry run: nothing changed")
+        return plans
+    with fat.temp_token(chg + "-merge-lock", MERGE_ADMIN_SCOPES, log=print) as tok:
         plans = []
         for r in repos:
             rule = read_main_rule_api(tok, r)

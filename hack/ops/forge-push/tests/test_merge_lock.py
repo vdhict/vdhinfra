@@ -79,12 +79,36 @@ class T(unittest.TestCase):
         self.assertEqual(fi.plan_merge_lock("r", dict(OPEN, push_whitelist_usernames=["pka-forge-pr"]))[0], "skip")
         self.assertEqual(fi.plan_merge_lock("r", dict(OPEN, push_whitelist_teams=["pr-write"]))[0], "skip")
 
-    def test_dry_run_only_reads_with_read_scope(self):
-        f = Forge({"V/a": dict(OPEN)})
-        self.run_ml(f, False, ["V/a"])
-        self.assertTrue(all(c[0] == "GET" for c in f.calls))
-        self.assertEqual(fake_token.scopes, ["read:repository"])
+    def test_dry_run_reads_the_database_and_mints_no_token(self):
+        rows = {"merge": "v/a|[1]|null|f|null|null\nv/c|[1]|null|t|[]|null"}
+        def sql(q):
+            if "protected_branch" in q:
+                return rows["merge"]
+            return "7" if "user" in q and "team" not in q else "3"
+        with mock.patch.object(fi.fat, "sql", side_effect=sql), mock.patch.object(fi, "api", side_effect=AssertionError("API in dry run")), \
+             contextlib.redirect_stdout(open(os.devnull, "w")):
+            plans = fi.merge_lock(False, ["V/a", "V/b", "V/c"])
+        self.assertEqual([p[2] for p in plans], ["lock", "skip", "noop"])
+        self.assertEqual(fake_token.scopes, [])  # no token minted
         self.assertEqual(list(self.tmp.iterdir()), [])  # no evidence in a dry run
+
+    def test_sql_rule_names_forge_pr_and_pr_write_in_push_lists(self):
+        def sql(q):
+            if "protected_branch" in q:
+                return "v/a|[7]|[3]|f|null|null"
+            return "7" if "user" in q and "team" not in q else "3"
+        with mock.patch.object(fi.fat, "sql", side_effect=sql):
+            r = fi.read_main_rules_sql()["v/a"]
+        self.assertEqual((r["push_whitelist_usernames"], r["push_whitelist_teams"]), ([fi.PR_USER], ["pr-write"]))
+        self.assertEqual(fi.plan_merge_lock("v/a", r)[0], "skip")
+
+    def test_rule_without_merge_fields_is_skipped_not_snapshotted(self):
+        bare = {k: v for k, v in OPEN.items() if k not in fi.MERGE_FIELDS}
+        self.assertEqual(fi.plan_merge_lock("r", bare)[0], "skip")
+        f = Forge({"V/a": bare})
+        self.run_ml(f, True, ["V/a"])
+        self.assertEqual([c for c in f.calls if c[0] == "PATCH"], [])
+        self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_execute_locks_snapshots_and_reads_back(self):
         f = Forge({"V/a": dict(OPEN), "V/b": None, "V/c": dict(OPEN, enable_merge_whitelist=True, merge_whitelist_usernames=[], merge_whitelist_teams=[])})

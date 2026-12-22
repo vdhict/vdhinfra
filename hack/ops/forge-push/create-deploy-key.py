@@ -23,8 +23,18 @@ def sync_cmd(chg):
     return [sys.executable, "-I", str(HERE / "forge-identities.py"), "pr-identity-sync", "--execute", "--chg=" + chg]
 
 
-def run_sync(chg):
-    """Give the new repo the forge-pr identity and its pull-request unit (idempotent; a repo whose main is not locked is skipped by the step)."""
+def lock_cmd(chg, repo):
+    return [sys.executable, "-I", str(HERE / "forge-identities.py"), "merge-lock", "--execute", "--repos=" + repo, "--chg=" + chg]
+
+
+def run_sync(chg, repo=None):
+    """Merge-lock the new repo first (tsk-2026-12-22-103: no API merge for forge-pr), then give it the forge-pr identity and its
+    pull-request unit (idempotent; a repo whose main is not locked is skipped by both steps). A failed lock stops before the sync."""
+    if repo:
+        rc = subprocess.run(lock_cmd(chg, repo)).returncode
+        if rc != 0:
+            print("MERGE-LOCK FAILED (rc %s) for %s: pr-identity-sync NOT run; run %s merge-lock (dry run), then --execute" % (rc, repo, HERE / "forge-identities.py"))
+            return rc
     rc = subprocess.run(sync_cmd(chg)).returncode
     if rc != 0:
         print("PR-IDENTITY-SYNC FAILED (rc %s): run %s pr-identity-sync (dry run), then --execute" % (rc, HERE / "forge-identities.py"))
@@ -91,7 +101,7 @@ def main(argv):
     if sync and not lock:
         print("pr-identity-sync NOT run: main was not locked (--no-lock), the step would skip this repo anyway")
         return 0
-    return run_sync(chg) if sync else 0
+    return run_sync(chg, repo) if sync else 0
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
