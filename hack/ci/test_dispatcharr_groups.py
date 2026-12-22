@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Step 7 of the Dispatcharr bootstrap (tsk-2026-10-25-008), against a fake API. Stdlib only."""
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "kubernetes/main/apps/dispatcharr/dispatcharr/bootstrap/bootstrap.py"
+spec = importlib.util.spec_from_file_location("bootstrap", SCRIPT)
+boot = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(boot)
+boot.log = lambda *a, **k: None
+
+
+class Fake:
+    def __init__(self, names, enabled):
+        self.groups = [{"id": i, "name": n} for i, n in enumerate(names, 1)]
+        self.relations = [{"channel_group": g["id"], "enabled": g["name"] in enabled,
+                           "auto_channel_sync": g["name"] in enabled, "custom_properties": {"xc_id": g["id"] * 10}}
+                          for g in self.groups]
+        self.writes = []
+
+    def api(self, method, path, body=None, token=None, timeout=60):
+        if method == "GET":
+            if path == "/api/channels/groups/":
+                return 200, self.groups
+            if path == "/api/m3u/accounts/":
+                return 200, [{"id": 1, "name": "provider"}]
+            return 200, {"channel_groups": self.relations}
+        self.writes.append((method, path, body))
+        return (202 if method == "POST" else 200), None
+
+
+NAMES = ["NL | A", "BE | B", "FR | C"]
+
+
+class Groups(unittest.TestCase):
+    def run_step(self, fake, pattern):
+        boot.api = fake.api
+        boot.step_groups("t", pattern)
+        return fake.writes
+
+    def test_restrict_keeps_the_provider_id_and_refreshes(self):
+        writes = self.run_step(Fake(NAMES, NAMES), r"^NL \||^BE \|")
+        self.assertEqual(writes[0][2]["group_settings"], [{
+            "channel_group": 3, "enabled": False, "auto_channel_sync": False, "auto_sync_channel_start": None,
+            "auto_sync_channel_end": None, "custom_properties": {"xc_id": 30}}])
+        self.assertEqual(writes[1][2], {"auto_enable_new_groups_live": False})
+        self.assertEqual(writes[2][:2], ("POST", "/api/m3u/refresh/1/"))
+
+    def test_all_brings_back_what_was_off(self):
+        writes = self.run_step(Fake(NAMES, ["NL | A"]), ".*")
+        self.assertEqual([(c["channel_group"], c["enabled"]) for c in writes[0][2]["group_settings"]],
+                         [(2, True), (3, True)])
+        self.assertEqual(writes[1][2], {"auto_enable_new_groups_live": True})
+
+    def test_first_matching_line_gives_the_channel_number(self):
+        writes = self.run_step(Fake(NAMES, NAMES), "1=^BE \\|\n500=^(NL|BE) \\|")
+        got = {c["channel_group"]: (c["enabled"], c["auto_sync_channel_start"]) for c in writes[0][2]["group_settings"]}
+        self.assertEqual(got, {1: (True, 500), 2: (True, 1), 3: (False, None)})
+
+    def test_nothing_to_change_writes_nothing(self):
+        self.assertEqual(self.run_step(Fake(NAMES, NAMES), ".*"), [])
+        self.assertEqual(self.run_step(Fake(NAMES, NAMES), ""), [])
+
+    def test_a_pattern_that_matches_nothing_changes_nothing(self):
+        fake = Fake(NAMES, NAMES)
+        with self.assertRaises(boot.StepError):
+            self.run_step(fake, "^XX")
+        self.assertEqual(fake.writes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
