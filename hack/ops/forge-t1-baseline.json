@@ -470,6 +470,22 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
+   "sheijden"
+  ],
+  "repo": "vdhict/gezin-burrow",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
    "pka-forge-pr",
    "sheijden"
   ],
@@ -558,6 +574,66 @@
   "push_teams": [],
   "push_users": [],
   "repo": "vdhict/local-bench",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/mail-afspraken",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/mail-afspraken",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/mailcontrole",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/mailcontrole",
   "rule": "main",
   "whitelist": "true"
  },
@@ -925,6 +1001,36 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/proofread",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/proofread",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
    "sheijden"
   ],
   "repo": "vdhict/remote-control",
@@ -1049,6 +1155,36 @@
    "sheijden"
   ],
   "repo": "vdhict/travel-google",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/travel-vdh",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/travel-vdh",
   "rule": "main",
   "whitelist": "true"
  },
