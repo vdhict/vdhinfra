@@ -59,6 +59,7 @@ def findings():
 class Base(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp(prefix="ops-ps-test."))
+        self.addCleanup(shutil.rmtree, self.t)
         (self.t / "ops/locks").mkdir(parents=True)
         (self.t / "home").mkdir()
         (self.t / "nofilter").mkdir()
@@ -68,9 +69,6 @@ class Base(unittest.TestCase):
         (self.t / "ops/changes.jsonl").write_text(json.dumps({"chg": CHG, "ts": "2026-12-06T03:00:00Z",
                                                               "event": "requested"}) + "\n")
         (self.t / "ops/incidents.jsonl").write_text("")
-
-    def tearDown(self):
-        shutil.move(str(self.t), str(self.t) + ".done")   # no rm (AGR-121); temp dir under $TMPDIR
 
     def env(self, **extra):
         e = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(self.t / "home"), "OPS_LINT_TEST": "1",

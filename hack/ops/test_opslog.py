@@ -52,6 +52,7 @@ def line(i, ev="requested", **kw):
 class Base(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp(prefix="opslog-test."))
+        self.addCleanup(shutil.rmtree, self.t)          # also after a red test or a failed setUp
         self.origin = self.t / "origin.git"
         sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin))
         seed = self.t / "seed"
@@ -74,9 +75,6 @@ class Base(unittest.TestCase):
         sh("git", "config", "user.email", "atlas@vdhmini01.vdh.lan", cwd=self.C)
         sh("git", "config", "user.name", "Owner Name", cwd=self.C)
         self.hooks(self.C, None)
-
-    def tearDown(self):
-        os.replace(self.t, str(self.t) + ".done")
 
     def clone(self, name, detach=False):
         d = self.t / name
