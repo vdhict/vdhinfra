@@ -1,19 +1,14 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: &app calibre
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: calibre
   install:
     remediation:
       retries: 3
@@ -25,6 +20,11 @@ spec:
   values:
     controllers:
       calibre:
+        # app-template 4+ renames the pod label component to controller, and a
+        # Deployment selector is immutable. A new Deployment name (calibre-web)
+        # makes Helm create the new one and delete the old one, both on the
+        # upgrade and on a rollback (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         containers:
           app:
             image:
@@ -61,6 +61,9 @@ spec:
     persistence:
       config:
         enabled: true
+        # app-template 5 drops the -<id> suffix for a single chart-made PVC; keep the existing
+        # claim name (docs/runbooks/app-template-3-to-5.md, kind 2).
+        forceRename: calibre-config
         type: persistentVolumeClaim
         storageClass: rook-ceph-block
         size: 5Gi
