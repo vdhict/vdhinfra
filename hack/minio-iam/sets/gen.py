@@ -17,7 +17,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent  # hack/minio-iam
 
-MC = "quay.io/minio/mc:RELEASE.2024-09-09T07-53-10Z@sha256:782e3b2caa88fb565d5c78b15575939ea9778754a4577794922c1d359c06f422"
+MC = "docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080"
 # CNPG operand image of postgres16 (digest of the running pod, 2026-12-16):
 # its barman-cloud binaries are the ones that must work with the scoped key.
 CNPG_PG = "ghcr.io/cloudnative-pg/postgresql:16.6-3@sha256:4c63c316568d673545818b606175b34c763508098112665318de6f4bc4794dfc"
