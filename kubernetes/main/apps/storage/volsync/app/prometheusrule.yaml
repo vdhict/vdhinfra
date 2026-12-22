@@ -28,7 +28,8 @@ spec:
             summary: "No backup of {{ $labels.obj_namespace }}/{{ $labels.obj_name }} for about 6 hours"
             description: "Check: kubectl -n {{ $labels.obj_namespace }} get replicationsource {{ $labels.obj_name }} -o yaml (spec.paused, spec.trigger.manual, status.latestMoverStatus)"
         - alert: VolsyncSourceGone
-          # Seen in the last day, not now: deleted source, or VolSync not scraped.
+          # Seen in the last day, not now. VolSync only drops the series of a
+          # deleted source when it restarts.
           expr: |-
             group by (obj_namespace, obj_name) (last_over_time(volsync_volume_out_of_sync{role="source"}[24h]))
             unless
@@ -38,4 +39,15 @@ spec:
             severity: warning
           annotations:
             summary: "VolSync source {{ $labels.obj_namespace }}/{{ $labels.obj_name }} is gone, no more backups"
-            description: "Check: kubectl -n {{ $labels.obj_namespace }} get replicationsource; kubectl -n storage get pods. Removed on purpose: this clears within a day."
+            description: "Check: kubectl -n {{ $labels.obj_namespace }} get replicationsource; kubectl -n storage get pods. Removed on purpose: VolsyncBackupStale fires after about 6 hours, and this clears within a day after a VolSync restart."
+        - alert: VolsyncDown
+          # No default rule covers this: a removed or scaled-to-zero deployment
+          # leaves no target (TargetDown) and no replica mismatch.
+          expr: |-
+            absent(up{job="volsync-metrics",namespace="storage"} == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "VolSync is down or gone: no backups are made"
+            description: "Check: kubectl -n storage get deploy,hr volsync"

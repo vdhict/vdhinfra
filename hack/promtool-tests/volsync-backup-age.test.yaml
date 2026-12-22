@@ -107,3 +107,35 @@ tests:
         alertname: VolsyncSourceGone
         exp_alerts:
           - exp_labels: {severity: warning, obj_namespace: ns, obj_name: app}
+  # T7 VolSync scraped: nothing.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '1x24'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: VolsyncDown
+        exp_alerts: []
+  # T8 VolSync gone after 1h (scaled to 0 or removed, no target left): alert.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '1x12 stale'
+    alert_rule_test:
+      - eval_time: 1h15m
+        alertname: VolsyncDown
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: VolsyncDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+  # T9 target there but down: alert.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: VolsyncDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
