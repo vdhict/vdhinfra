@@ -114,6 +114,14 @@ class RcTests(unittest.TestCase):
         finally:
             self.cols = []
 
+    def test_write_baseline_refused_on_force_columns(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = os.path.join(d, "b.json")
+            m.fetch = lambda _f: [R]; m.schema_force_columns = lambda _f: ["enable_force_push"]
+            sys.modules["forge_admin_token"] = type(sys)("forge_admin_token")
+            self.assertEqual(m.main(["--baseline", b, "--write-baseline"]), 1)
+            self.assertFalse(os.path.exists(b))
+
     def test_drift_rc1_no_heartbeat(self):
         self.assertEqual(self.run_main([R], []), (1, False))
 

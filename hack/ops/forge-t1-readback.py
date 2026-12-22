@@ -168,6 +168,14 @@ def main(argv):
         print("T1 UNREADABLE: %s" % type(e).__name__)
         return 2
     if a.write_baseline:
+        try:
+            cols = schema_force_columns(fat)
+        except Exception as e:  # noqa: BLE001
+            print("SCHEMA UNREADABLE: %s" % type(e).__name__)
+            return 2
+        if cols:
+            print("baseline NOT written: force-push columns on protected_branch (%s); teach the readback first" % ", ".join(cols))
+            return 1
         json.dump(live, open(a.baseline, "w"), indent=1, sort_keys=True)
         print("baseline written: %d rules" % len(live))
         return 0
