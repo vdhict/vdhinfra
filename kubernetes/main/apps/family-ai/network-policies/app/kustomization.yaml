@@ -37,5 +37,8 @@ resources:
   - ./kennisdienst.yaml   # knowledge search, hermes-profiel-1/2/3 (own token each)
   - ./kennis-prive-vullen.yaml   # land-12q seed pod: no ingress, no egress
   # chg-2026-11-17-011 go (commit B, Argus Q4 5): api.anthropic.com:443 for hermes-profiel-3 ONLY. Rollback = git revert
-  # of this commit (also re-suspends the probe). The profiel-2 cloud file stays OUT until its own change (condition 4).
+  # of this commit (also re-suspends the probe).
   - ./hermes-profiel-3-cloud.yaml
+  # tsk-2026-12-22-127 (Larry 22-12, existing approval 21-10 and 17-12): api.anthropic.com:443 for hermes-profiel-2, same rule
+  # as profiel-3, own file. Rollback = git revert of this commit; prune: true on family-ai-network-policies.
+  - ./hermes-profiel-2-cloud.yaml
