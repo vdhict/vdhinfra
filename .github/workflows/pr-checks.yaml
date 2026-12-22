@@ -130,6 +130,8 @@ jobs:
           python3 -c 'import celpy'  # without it the expression tests are skipped silently
           python3 -m unittest hack/ci/test_nfs_guard.py
           python3 -m unittest hack/ci/test_ops_token_guard.py
+          # tsk-2026-12-22-123: code running in the family chat stays in its fence
+          python3 -m unittest hack/family-ai/test_open_webui_code.py
       - name: NAS share plan and family sync job (offline tests)
         run: |
           set -euo pipefail
