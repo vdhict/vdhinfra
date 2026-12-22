@@ -7,6 +7,7 @@ Run: python3 -I hack/ops/forge-push/tests/test_forge_push.py
 """
 from __future__ import annotations
 
+import base64
 import bz2
 import contextlib
 import gzip
@@ -14,6 +15,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import lzma
 import os
 import pathlib
 import random
@@ -134,7 +136,8 @@ class PushBase(unittest.TestCase):
                                                 "OPS_LINT_FILTER_DIR": str(t / "bin")})
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.orig = (fp.key_fingerprint, fp.agent_fingerprints, fp.control_probe, fp.scan_gitleaks)
+        self.orig = (fp.key_fingerprint, fp.agent_fingerprints, fp.control_probe, fp.scan_gitleaks,
+                     getattr(fp, "scan_gitleaks_added", None))
         self.sleep = mock.patch.object(fp.time, "sleep", lambda s: None)
         self.sleep.start()
         fp.key_fingerprint = lambda p: FP
@@ -144,10 +147,12 @@ class PushBase(unittest.TestCase):
         LocalForge.rules_value = RULES_T1
         LocalForge.keys_value = DEPLOY_KEYS
         LocalForge.db_commit = None
+        fp.scan_gitleaks_added = lambda *a: True
 
     def tearDown(self):
         self.sleep.stop()
-        fp.key_fingerprint, fp.agent_fingerprints, fp.control_probe, fp.scan_gitleaks = self.orig
+        (fp.key_fingerprint, fp.agent_fingerprints, fp.control_probe, fp.scan_gitleaks,
+         fp.scan_gitleaks_added) = self.orig
         self.tmp.cleanup()
 
     def commit(self, name, body=""):
@@ -491,7 +496,11 @@ class PushTests(PushBase):
                  ("old.xls", bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 20, "ole"),
                  ("a.7z", b"7z\xbc\xaf\x27\x1c\x00\x04", "7z"), ("a.xz", b"\xfd7zXZ\x00\x00", "xz"),
                  ("a.zst", b"\x28\xb5\x2f\xfd\x00", "zstd"), ("a.bz2", bz2.compress(b"made up"), "bzip2"),
-                 ("a.rar", b"Rar!\x1a\x07\x01\x00", "rar")]
+                 ("a.rar", b"Rar!\x1a\x07\x01\x00", "rar"),
+                 ("a.lz4", b"\x04\x22\x4d\x18\x64\x40\xa7\x00\x00", "lz4"),
+                 ("old.lz4", b"\x02\x21\x4c\x18\x10\x00\x00\x00", "lz4"),
+                 ("a.lzma", lzma.compress(b"made up", format=lzma.FORMAT_ALONE), "lzma"),
+                 ("small.bin", lzma.compress(b"made up", format=lzma.FORMAT_ALONE, preset=0), "lzma")]
         for name, data, kind in cases:
             for p in self.push_both_ways({name: data}):
                 self.assertTrue(p["reason"].endswith(": %s (%s)" % (name, kind)), p["reason"])
@@ -516,17 +525,90 @@ class PushTests(PushBase):
 
     @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
     def test_ordinary_binary_and_text_about_pdf_still_push(self):
-        fp.scan_gitleaks = self.orig[3]
+        self.real_gitleaks()
         png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + zlib.compress(bytes(range(256)) * 8)
         sha = self.commit_bytes({"photo.png": png, "wide.txt": "made up, caf\u00e9\n".encode("utf-16"),
                                  "empty": b"", "check.py": b'MAGIC = b"%PDF-", b"PK\\x05\\x06"\n'})
         self.assertEqual(self.push("main=" + sha), 0, self.out)
         self.assertEqual(self.remote_main(), sha)
 
+    # tsk-2026-12-22-149: gitleaks' default rules skip whole paths (lock files, vendored folders, images, documents),
+    # so the added lines are also read without any path
+    def real_gitleaks(self):
+        fp.scan_gitleaks, fp.scan_gitleaks_added = self.orig[3], self.orig[4]
+
+    def commit_text(self, name, body):
+        (self.work / name).parent.mkdir(parents=True, exist_ok=True)
+        return self.commit_bytes({name: body.encode()})
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_in_a_path_gitleaks_skips_refused(self):
+        self.real_gitleaks()
+        fake = "gh" + "p_" + hashlib.sha256(b"made up path value").hexdigest()[:36]
+        for name in ("package-lock.json", "node_modules/x/index.js", "vendor/github.com/x/y.go", "go.sum", "yarn.lock",
+                     "uv.lock", "poetry.lock", "logo.svg", "letter.pdf", "tool.exe", "static/jquery.min.js"):
+            with self.subTest(name):
+                sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+                sha = self.commit_text(name, 'made up\r\ntoken = "%s"\n' % fake)
+                self.assertEqual(self.push("main=" + sha), 1, self.out)
+                self.assertEqual(self.lines()[-1]["payload"]["checks"].get("gitleaks"), "LEAK")
+                self.assertNotIn(fake, json.dumps(self.lines()) + self.out)
+                self.assertEqual(self.remote_main(), self.a)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_removed_later_behind_a_lone_cr_and_no_diff_refused(self):
+        self.real_gitleaks()
+        fake = "gh" + "p_" + hashlib.sha256(b"made up cr value").hexdigest()[:36]
+        (self.work / ".gitattributes").write_text("go.sum -diff\n")
+        self.commit_text("go.sum", 'x\rtoken = "%s"\n' % fake)
+        (self.work / "go.sum").unlink()
+        (self.work / "note.txt").write_text("made up\n")   # a deletion alone is not counted by gitleaks
+        self.assertEqual(self.push("main=" + self.commit_bytes({})), 1, self.out)
+        self.assertEqual(self.lines()[0]["payload"]["checks"].get("gitleaks"), "LEAK", self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_lock_file_checksums_still_push(self):
+        self.real_gitleaks()
+
+        def b64(name, algo):
+            return base64.b64encode(hashlib.new(algo, name.encode()).digest()).decode()
+        go = "".join("%s v1.2.3 h1:%s\n%s v1.2.3/go.mod h1:%s\n" % (m, b64(m, "sha256"), m, b64(m + "m", "sha256"))
+                     for m in ("example.invalid/x/secret", "example.invalid/go-jwt-auth", "example.invalid/x/api-token"))
+        npm = "".join('"node_modules/%s": {"version": "4.0.0", "integrity": "sha512-%s"},\n' % (m, b64(m, "sha512"))
+                      for m in ("js-tokens", "keyv", "secret-stack"))
+        (self.work / "go.sum").write_text(go)
+        sha = self.commit_text("package-lock.json", npm)
+        self.assertEqual(self.push("main=" + sha), 0, self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_stdin_scan_reads_text_that_starts_like_a_document(self):
+        for head in ("%PDF-1.4", "PK\x03\x04"):
+            self.assertTrue(fp.scan_gitleaks_text(head + "\nclean\n"), repr(head))
+
+    # tsk-2026-12-22-149: letters above U+00FF in UTF-16 and UTF-32, with and without any NUL byte
+    def test_term_with_letters_above_latin1_in_wide_text_refused(self):
+        term = "\u017a\u0142\u0105\u010d\u0119"
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace('"ZORBACLIENT" in text', ascii(term) + " in text"))
+        cases = {"le.txt": ("one\n" + term + "\n").encode("utf-16-le"),
+                 "be.txt": ("one\n" + term + "\n").encode("utf-16-be"),
+                 "bom.txt": ("one\n" + term + "\n").encode("utf-16"),
+                 "no-nul.txt": b"\xff\xfe" + term.encode("utf-16-le"),
+                 "u32.txt": ("one " + term + "\n").encode("utf-32")}
+        for name, data in cases.items():
+            for p in self.push_both_ways({name: data}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", name)
+
+    # tsk-2026-12-22-149: a short string between NUL bytes in a binary file (a metadata field)
+    def test_short_term_in_nul_delimited_field_of_binary_refused(self):
+        self.short_terms()
+        noise = random.Random(7).randbytes(4000)
+        for p in self.push_both_ways({"meta.jpg": noise + b"\x00by zq co\x00" + noise}):
+            self.assertEqual(p["checks"].get("client_terms"), "HIT")
+
     # L2: a local replace ref must not let the scans read another commit than the one that is pushed
     @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
     def test_replace_ref_does_not_hide_the_pushed_commit(self):
-        fp.scan_gitleaks = self.orig[3]
+        self.real_gitleaks()
         fake = "gh" + "p_" + hashlib.sha256(b"made up replace value").hexdigest()[:36]
         for body, check in ((" ZORBACLIENT", "client_terms"), (' token = "%s"' % fake, "gitleaks")):
             with self.subTest(check=check):
