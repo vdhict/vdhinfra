@@ -54,7 +54,7 @@ data:
          "owner": "k8s-engineer", "expires": "2027-01-28T07:37:15Z"},
         {"name": "anthropic/hermes-antrophic-api-key family-ai cloud route p3 + cloud probe (1P home-infra, rotated 2026-12-17)", "kind": "anthropic",
          "owner": "k8s-engineer", "expires": "2027-12-31T00:00:00Z"},
-        {"name": "cloudflare/tunnel-read (1P home-infra cloudflare-tunnel-read, not in use yet: scan check reverted 2026-12-22, account list empty with this token; rotate-by, one year as given at creation, not measured)", "kind": "cloudflare-tunnel-read",
+        {"name": "cloudflare/tunnel-read (1P home-infra cloudflare-tunnel-read, posture scan ar-018; rotate-by, one year as given at creation, not yet measured)", "kind": "cloudflare-tunnel-read",
          "owner": "k8s-engineer", "expires": "2027-12-21T00:00:00Z"},
         {"name": "cloudflare/cert-manager-dns01", "kind": "cloudflare", "owner": "k8s-engineer",
          "expires": "2027-12-19T23:59:59Z"},
