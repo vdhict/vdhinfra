@@ -29,6 +29,11 @@ were read from the Dispatcharr v0.33.0 source, not guessed:
   6. viewer      user VIEWER_USERNAME (user_level 0) with custom property
                  xc_password = VIEWER_PASSWORD: the Xtream login for TiViMate
                  (apps/accounts/xc_auth.py compares that property).
+  7. groups      (tsk-2026-10-25-008) which live groups of the provider account
+                 are loaded: CHANNEL_GROUP_REGEX on the group name. ".*" = all.
+                 PATCH /api/m3u/accounts/{id}/group-settings/ (v0.35.0), then
+                 POST /api/m3u/refresh/{id}/: the refresh removes the streams of
+                 disabled groups and their auto-created channels.
 
 LOGGING RULE: only step names, HTTP status codes, counts and booleans. Never
 a URL, username, password, token or response body. Exceptions are reported
@@ -359,6 +364,61 @@ def step_viewer(token):
         raise StepError("6.viewer-readback")
 
 
+def step_groups(token, pattern):
+    """Enable exactly the groups matching pattern. Every other property of a relation is sent back unchanged:
+    the endpoint overwrites them all, and custom_properties holds the provider's category id (xc_id)."""
+    if not pattern:
+        log("7.groups", skipped=True)
+        return
+    wanted_re = re.compile(pattern)
+    status, accounts = api("GET", "/api/m3u/accounts/", token=token)
+    ids = [a["id"] for a in as_list(accounts) if a.get("name") == ACCOUNT_NAME]
+    if status != 200 or len(ids) != 1:
+        raise StepError("7.groups-account")
+    status, account = api("GET", f"/api/m3u/accounts/{ids[0]}/", token=token)
+    status2, groups = api("GET", "/api/channels/groups/", token=token)
+    if status != 200 or status2 != 200:
+        raise StepError("7.groups-read")
+    names = {g["id"]: g["name"] for g in as_list(groups)}
+    relations = account.get("channel_groups") or []
+    matched = [r for r in relations if wanted_re.search(names.get(r["channel_group"], ""))]
+    if not matched:  # a typo must never empty the whole list
+        log("7.groups", matched=0, of=len(relations))
+        raise StepError("7.groups-nothing-matches")
+    keep = {r["channel_group"] for r in matched}
+    changes = []
+    for r in relations:
+        on = r["channel_group"] in keep
+        if bool(r.get("enabled")) == on and (not on or r.get("auto_channel_sync")):
+            continue
+        changes.append({
+            "channel_group": r["channel_group"],
+            "enabled": on,
+            "auto_channel_sync": on,
+            "auto_sync_channel_start": r.get("auto_sync_channel_start"),
+            "auto_sync_channel_end": r.get("auto_sync_channel_end"),
+            "custom_properties": r.get("custom_properties") or {},
+        })
+    log("7.groups", relations=len(relations), wanted=len(keep), changes=len(changes))
+    if not changes:
+        return
+    status, _ = api("PATCH", f"/api/m3u/accounts/{ids[0]}/group-settings/",
+                    {"group_settings": changes}, token=token, timeout=180)
+    log("7.groups-set", status=status)
+    if status != 200:
+        raise StepError("7.groups-set")
+    # a restricted list must not grow by itself when the provider adds a group
+    status, _ = api("PATCH", f"/api/m3u/accounts/{ids[0]}/",
+                    {"auto_enable_new_groups_live": len(keep) == len(relations)}, token=token)
+    log("7.groups-new", status=status)
+    if status != 200:
+        raise StepError("7.groups-new")
+    status, _ = api("POST", f"/api/m3u/refresh/{ids[0]}/", {}, token=token)
+    log("7.groups-refresh", status=status)
+    if status not in (200, 202):
+        raise StepError("7.groups-refresh")
+
+
 def main():
     user = env("DISPATCHARR_ADMIN_USER")
     password = env("DISPATCHARR_ADMIN_PASS")
@@ -375,6 +435,8 @@ def main():
     configured = step_provider(token)
     step_buffering(token)
     step_viewer(token)
+    if configured:
+        step_groups(token, os.environ.get("CHANNEL_GROUP_REGEX", "").strip())
     log("done", ok=True, provider_configured=configured)
 
 

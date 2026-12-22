@@ -37,7 +37,11 @@ spec:
           command: ["python3", "-I", "-B", "/scripts/bootstrap.py"]
           env:
             - name: RUN_GENERATION
-              value: "3"
+              value: "4"
+            # Live groups to load (step 7), a regex on the group name; ".*" = all (tsk-2026-10-25-008).
+            # No "$" in it: Flux post-build substitution reads this file.
+            - name: CHANNEL_GROUP_REGEX
+              value: ".*"
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: DISPATCHARR_URL
