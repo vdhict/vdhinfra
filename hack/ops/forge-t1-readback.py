@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Daily forge posture readback (wq-168, Argus R2, tsk-2026-12-20-195): T1 rules and T3 after a Forgejo upgrade.
 
-T1: every branch and tag protection rule on the forge (who may push, deploy keys, merge allow-list, admins) is read
+T1: every branch and tag protection rule on the forge (who may push and force-push, deploy keys, merge allow-list, admins) is read
     read-only from forge-pg and compared with hack/ops/forge-t1-baseline.json (the state Argus accepted in
     chg-2026-10-05-031). A rule added, removed or changed is DRIFT (rc 1). Users are shown by name, never a secret.
 T3: after the Forgejo pod (re)started, a green run of the T3 repo (print3d-mini, ci.yml carries scripts/ci/prove-job-token.sh,
@@ -24,14 +24,27 @@ def fetch(fat):
         users[int(i)] = n
     names = lambda raw: sorted(users.get(i, "uid%d" % i) for i in (json.loads(raw or "[]") or []))
     rules = []
+    # Force-push right: Forgejo 15 has no force-push columns (measured 2026-12-22: protected_branch has only can_push),
+    # so the right to force-push IS the push right (can_push, whitelist users/teams, deploy keys). It is recorded
+    # explicitly (source "push-whitelist"); if a Forgejo upgrade adds separate columns the source flips and that is drift.
+    fp_col = fat.sql("select count(*) from information_schema.columns where table_name=%s and column_name=%s"
+                     % (fat.lit("protected_branch"), fat.lit("enable_force_push"))).strip() != "0"
     q = ("select r.owner_name||chr(47)||r.name, pb.branch_name, pb.can_push, pb.enable_whitelist, pb.whitelist_deploy_keys, "
          "pb.apply_to_admins, pb.enable_merge_whitelist, coalesce(pb.whitelist_user_i_ds,'[]'), coalesce(pb.whitelist_team_i_ds,'[]'), "
-         "coalesce(pb.merge_whitelist_user_i_ds,'[]') from protected_branch pb join repository r on r.id=pb.repo_id")
+         "coalesce(pb.merge_whitelist_user_i_ds,'[]')" + (", pb.enable_force_push, pb.enable_force_push_allowlist, "
+         "coalesce(pb.force_push_allowlist_user_i_ds,'[]'), coalesce(pb.force_push_allowlist_team_i_ds,'[]')" if fp_col else "") + " from protected_branch pb join repository r on r.id=pb.repo_id")
     for row in fat.sql(_join(q)).splitlines():
         f = row.split(SEP)
         rules.append({"repo": f[0].lower(), "kind": "branch", "rule": f[1], "can_push": f[2], "whitelist": f[3],
                       "deploy_keys": f[4], "admins": f[5], "merge_whitelist": f[6], "push_users": names(f[7]),
                       "push_teams": (json.loads(f[8]) or []), "merge_users": names(f[9])})
+        if fp_col:
+            rules[-1].update({"force_push_source": "column", "force_push": f[10], "force_push_allowlist": f[11],
+                              "force_push_users": names(f[12]), "force_push_teams": (json.loads(f[13]) or [])})
+        else:  # force-push right equals push right on this Forgejo
+            rules[-1].update({"force_push_source": "push-whitelist", "force_push": f[2],
+                              "force_push_users": rules[-1]["push_users"], "force_push_teams": rules[-1]["push_teams"],
+                              "force_push_deploy_keys": f[4]})
     qt = ("select r.owner_name||chr(47)||r.name||chr(124)||pt.name_pattern||chr(124)||coalesce(pt.allowlist_user_i_ds,'[]')||chr(124)||"
           "coalesce(pt.allowlist_team_i_ds,'[]') from protected_tag pt join repository r on r.id=pt.repo_id")
     for row in fat.sql(qt).splitlines():
