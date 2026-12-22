@@ -66,6 +66,11 @@ class FixOwner(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
             self.assertFalse((self.d / sub).exists())
 
+    def test_lock_sweep_outside_installs(self):
+        self.plant("state/x.lock", OTHER[0])
+        self.run_fix()
+        self.assertEqual(self.gid("state/x.lock"), os.getgid())
+
     def test_other_dirs_are_left_alone(self):
         self.plant("memories/m.md", OTHER[0])
         self.plant("sessions/s.json", OTHER[0])
@@ -88,8 +93,8 @@ class FixOwner(unittest.TestCase):
         self.assertIn("files given back to", self.run_fix())
 
     def test_component_sets_bytecode_env(self):
-        k = KUST.read_text()
-        self.assertIn("PYTHONDONTWRITEBYTECODE", k)
+        code = [l for l in KUST.read_text().splitlines() if not l.strip().startswith("#")]
+        self.assertTrue(any("name: PYTHONDONTWRITEBYTECODE" in l for l in code))
 
 
 if __name__ == "__main__":
