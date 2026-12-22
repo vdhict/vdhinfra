@@ -303,6 +303,22 @@
       "tested": "scratch repo with copied rules: branch push ok, push to main refused (protected branch), PR created, squash merge refused (500, PR stays open, main unchanged), merge commit 405",
       "landing": "forge-land does NOT merge as this identity; the PR lands on main by the repo deploy key (forge-deploy-key-push.py, ff only) after the status check is green",
       "rollback": "restore the `**` whitelists from ops/evidence/chg-2026-12-20-035/pr-identity-rules-before.tsv, DELETE team pr-write, DELETE /admin/users/pka-forge-pr, delete the token row, remove both key files"
+    },
+    {
+      "name": "mypka-bot",
+      "chg": "tsk-2026-12-22-109",
+      "purpose": "team bot: push and PR work for the myPKA wires on its own repos (measured 2026-12-22); 2 tokens and 1 SSH key, no deploy keys",
+      "forge_user_id": 3,
+      "access": "unrestricted user (not site admin); team mypka-write in VDHICT (id 3; permission write; unit types 1 to 5 write = code, issues, pulls, releases, wiki; unit types 9 and 10 at access mode 1) on 7 repos: cluster-wires-exchange, gezin-dashboard, passkey-point-dotnet, pka-tennis-sync, pka-voetbal-sync, prikbord, print3d",
+      "tested": "measured 2026-12-22 by SQL readback of team, team_repo, team_user, team_unit"
+    },
+    {
+      "name": "pka-release",
+      "chg": "tsk-2026-12-22-109",
+      "purpose": "Passkey Point release: publishes packages (hack/ops/pp-release-token-rotate.sh, docs/runbooks/passkey-point-release-cluster.md)",
+      "forge_user_id": 13,
+      "access": "unrestricted user (not site admin); team release-write in VDHICT (id 8; permission read; unit type 1 code at access mode 1, unit type 9 packages at access mode 2) on VDHICT/passkey-point only; 1 token, no SSH key; scopes per the runbook",
+      "tested": "measured 2026-12-22 by SQL readback of team, team_repo, team_user, team_unit"
     }
   ]
 }
