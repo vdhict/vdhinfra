@@ -3,7 +3,7 @@
 
     hack/family-ai/check-cloud-wiring.py [--cloud 3|2,3|1,2,3] [--egress-off N] [--plugin <family-cloud/__init__.py>] [--self-test]
 
---cloud names the profiles that are ON the cloud in this render (default 3; W2c stages: A = 3, B = 2,3, C = 1,2,3).
+--cloud names the profiles that are ON the cloud in this render (default 1,2,3; W2c stages: A = 3, B = 2,3, C = 1,2,3).
 --egress-off N: profile N is fully wired but its cloud CNP must be ABSENT (stages B1/C1: the live fallback test).
 Renders kubernetes/main/apps/family-ai/{hermes,network-policies/app,open-webui/app,gezinsdienst/app,
 kennisdienst/app} with kustomize (+ yq for JSON) and checks, for every profile N:
@@ -278,7 +278,7 @@ def mutations(cloud, egress_off=frozenset()):
 
 def main():
     args = sys.argv[1:]
-    cloud = {3}
+    cloud = {1, 2, 3}
     if "--cloud" in args:
         raw = args[args.index("--cloud") + 1]
         if not re.fullmatch(r"[123](,[123])*", raw):
