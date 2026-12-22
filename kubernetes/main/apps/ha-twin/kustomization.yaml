@@ -22,4 +22,3 @@ resources:
   - ./ha-twin/install.yaml
   - ./export/install.yaml
   - ./reseed/install.yaml
-  - ./pgtest/install.yaml
