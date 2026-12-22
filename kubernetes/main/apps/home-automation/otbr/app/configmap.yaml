@@ -9,6 +9,8 @@ data:
   haproxy.cfg: |
     global
       log stderr format raw local0 notice
+      # without this haproxy sizes itself on the node's fd limit and is OOM-killed
+      maxconn 256
     defaults
       mode tcp
       timeout connect 5s
