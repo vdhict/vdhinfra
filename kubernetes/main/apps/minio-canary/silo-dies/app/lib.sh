@@ -8,14 +8,17 @@ CTL=/work/ctl
 A=http://127.0.0.1:9000 B=http://127.0.0.1:9100 C=http://127.0.0.1:9200
 MINE=
 say() { echo "$*"; echo "$*" >> /work/result; MINE+="$*"$'\n'; }
-# Kubernetes keeps 12 KiB of messages per pod: a step leaves its own lines, a failure and the last step leave everything.
+# Kubernetes shares 12 KiB of messages over the 19 containers (646 bytes each) and cuts off the end: each step leaves
+# its own lines only, the result (DRILL=...) first, never more than 600 bytes. Earlier lines are on the earlier steps.
 finish() {
-  local rc=$?
-  [ $rc = 0 ] || say "DRILL=FAIL step=$STEP rc=$rc"
-  case "$MINE" in *DRILL=*) tail -c 3800 /work/result;; *) printf %s "$MINE";; esac > /dev/termination-log
+  local rc=$? cmd=$BASH_COMMAND line top= rest=
+  [ $rc = 0 ] || say "DRILL=FAIL step=$STEP rc=$rc cmd=${cmd:0:160}"
+  while IFS= read -r line; do case $line in DRILL=*) top+=$line$'\n';; *) rest+=$line$'\n';; esac; done <<< "$MINE"
+  top+=$rest
+  printf %s "${top:0:600}" > /dev/termination-log
 }
 # wait_for <seconds> <command...>: polls until the command succeeds, fails after the time.
-wait_for() { local end=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $end ] || { echo "timeout: $*"; return 1; }; sleep 2; done; }
+wait_for() { local end=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $end ] || { say "timeout: $*"; return 1; }; sleep 2; done; }
 # same <a> <b>: equal and not empty. (A bare `[ x ] && [ y ]` does not stop a script under set -e when x is false.)
 same() { if [ -z "$1" ] || [ "$1" != "$2" ]; then say "DIFFERENT: got ${1%% *}, expected ${2%% *}"; return 1; fi; }
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }

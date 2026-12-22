@@ -39,16 +39,24 @@ Open, with the smallest honest proof for each:
 | 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
 | 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
 | 7 | `mc mirror --watch` in `minio-canary`: kill and restart it, then stall it; the alarm rule must go to firing and back | Prometheus and Alertmanager; the canary alert must be routed to nobody | an alarm rule that measures lag (a marker object), not only whether the process lives |
-| 8 | Job `silo-dies-1` (`silo-dies/`): the drill below on one pod | nothing outside its pod | built, not run yet |
+| 8 | data part: Job `silo-dies-1` (`silo-dies/`). Operator part: a throwaway CNPG cluster and a VolSync ReplicationSource in `minio-canary` | the Job: nothing outside its pod; operator part: `minio-canary` | Job built, not run yet; operator part not built |
 
-Job `silo-dies-1` does the steps of "If Silo dies": Silo is killed while the standby copy lacks a WAL file and a restic
-backup, old MinIO takes over, new base backup, missing WAL from a copy of the Silo volume, missing restic files from
-off-site, mirror resumed with 0 deletions. Three controls must notice a fault: the deletions the mirror would do, the
-recovery that stops at the gap, the absent restic backup. Until its termination message says DRILL=PASS, point 8 is open.
+Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
+the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
+the Silo volume, missing restic files from off-site, mirror resumed with 0 deletions. Step 2 is only the stopping of a
+process. Three controls must notice a fault: the deletions the mirror would do, the recovery that stops at the gap, the
+absent restic backup.
 
-What the drill does not show: the CNPG operator and VolSync themselves (it uses their tools: barman-cloud and restic from
-the same images), step 3 (retention out of the clusters), Azure (a directory stands in for it), a lost or damaged Silo
-volume, the Flux steps, the size of production.
+Read the termination message of each step; the last one that ran starts with DRILL=PASS or DRILL=FAIL. Read it before
+minute 40: then the deadline deletes a hanging pod, result and all. A pod without a result is no PASS. DRILL=PASS proves
+the data part only; point 8 stays open until the operator part is proven as well.
+
+Not shown by the drill: step 1 and step 3; the CNPG operator and VolSync (archiving that fails and drains by itself, a
+`Backup` that succeeds, recovery into a new cluster under another `serverName`, VolSync carrying on); a write in flight
+when Silo fails (here it dies at rest); the move through the Service (the drill changes an address in a file, point 1
+covers the Service); Azure (a directory stands in for it); a lost or damaged Silo volume; the Flux steps; the size of
+production. It does not use all production images either: the CNPG image is that of `forge-pg` only (`postgres16` runs
+16.6-3, `immich-pg` a PostgreSQL 18 image), and the Azure mirror runs rclone 1.69.1 from another image.
 
 All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032, and small data. Not proven by any of
 the eight: export of bucket settings.
