@@ -42,18 +42,38 @@ versioned buckets, bucket settings export, the content check job (not written ye
 
 Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNPG clusters).
 
+## Which pod the Services select (prepare once, days before)
+
+Today both Services select the MinIO pod by name: `minio` (chart: name, instance, component) and `minio-lb` (name
+`minio`). A Deployment selector is immutable and stays as it is. The Services move to one extra pod label,
+`storage.vdhict.nl/s3-front: "true"`, which may be added to and removed from a pod template. In this order:
+
+1. MinIO HelmRelease: `controllers.minio.pod.labels` gets the label. The pod restarts once (short S3 outage). Wait
+   for Ready and check the label.
+2. Next commit: `minio-lb` (`loadbalancer.yaml`) selects only the label; `minio` gets the same selector through a
+   HelmRelease `postRenderers` kustomize patch (replace `/spec/selector`). Names and addresses do not change. Check
+   both EndpointSlices show the MinIO pod.
+3. Same commit: the network policies that allow egress to `app.kubernetes.io/name: minio` select the label instead
+   (ha-twin reseed, export and seed-fetch, immich-pg, the volsync movers of family-ai, ntfy and vikunja; search again
+   on the day). Otherwise they block Silo.
+
+The Silo Deployment is named and labelled `silo`, never `app.kubernetes.io/name: minio`, so neither the old selector
+of `minio-lb` nor the MinIO Deployment can pick it up. Each server also gets its own migration Service selecting its
+name label (`minio-migrate`, `silo-migrate`).
+
 ## Fence a server (used in both directions)
 
-Removing the endpoints of `minio` is not enough: `minio-lb` selects the same pod directly, and open connections and
-accepted uploads keep running. So, in this order:
+Removing endpoints is not enough: open connections and accepted uploads keep running. So, in this order:
 
 1. Stop the writers above.
-2. One commit: neither `minio` nor `minio-lb` selects the server any more (its pod label changes), a
-   CiliumNetworkPolicy allows port 9000 of that pod from the migration pod only, and the migration pod reaches it
-   through its own Service.
-3. The pod is replaced (Recreate). That cuts open connections; an upload that was not acknowledged is retried.
-4. Prove it: a request to `minio.storage.svc` and to 172.16.2.245:9000 must fail; the migration Service answers.
-   If either endpoint still answers, stop.
+2. One commit: the server's pod template loses `storage.vdhict.nl/s3-front`, and a CiliumNetworkPolicy allows port
+   9000 of that pod from the migration pod only. No pod carries the label now, so both Services are empty.
+3. The pod is replaced (Recreate), which cuts open connections; an upload that was not acknowledged is retried.
+4. Prove it: a request to `minio.storage.svc` and to 172.16.2.245:9000 must fail, also from the Mini; the migration
+   Service answers. If either address still answers, stop.
+
+Opening a server is the reverse in a second commit: its pod template gets the label. Never both servers in one state:
+check that exactly one pod carries the label.
 
 ## Cut over to Silo
 
@@ -67,9 +87,9 @@ accepted uploads keep running. So, in this order:
 5. Content check: SHA-256 of every object on both sides (`mc cat` piped to `sha256sum`), same key lists, encryption
    flag present where it was. Counts and sizes are not enough: a missed same-size overwrite passes them. A read or
    list error fails the check.
-6. Point `minio` and `minio-lb` at Silo, resume the writers, read back a restic check, a WAL archive and a new base
+6. Give the Silo pod template the `s3-front` label (MinIO stays without it), resume the writers, read back a restic check, a WAL archive and a new base
    backup. Resume the off-site mirror last, after `rclone sync --dry-run` shows no unexpected deletions.
-7. Old MinIO: never selected by `minio` or `minio-lb` again while Silo is in charge.
+7. Old MinIO: never gets the label back while Silo is in charge.
 
 ## Standby copy in the first week (Silo to old MinIO, through its own Service)
 
@@ -82,11 +102,22 @@ accepted uploads keep running. So, in this order:
 
 ## If Silo dies
 
-1. Stop the standby workers and wait until they are gone. Point the Services at old MinIO.
-2. WAL written to Silo and not yet copied is missing. Point-in-time recovery cannot pass such a gap: take a new base
-   backup of every CNPG cluster at once, and hold barman retention until it has succeeded.
-3. Keep the Silo volume. If its data is intact, start a fresh Silo on a copy and move the missing WAL across; that
+1. First: suspend the off-site mirror in git (`spec.suspend: true` in `minio-offsite-mirror/app/cronjob.yaml`), wait
+   until Flux applied it, and delete any running mirror Job. Otherwise `rclone sync` deletes in Azure exactly the
+   files that are missing locally.
+2. Stop the standby workers and wait until they are gone.
+3. Stop barman expiry: in one commit remove `spec.backup.retentionPolicy` from the CNPG clusters
+   `database/postgres16` (7d), `devtools/forge-pg` (120d) and `photos/immich-pg` (7d). Check each with
+   `kubectl get cluster -n <ns> <name> -o jsonpath='{.spec.backup.retentionPolicy}'` (empty). Put the values back only
+   after step 5 succeeded.
+4. Open old MinIO (label on its pod template).
+5. WAL written to Silo and not yet copied is missing. Point-in-time recovery cannot pass such a gap: take a new base
+   backup of every CNPG cluster at once.
+6. Keep the Silo volume. If its data is intact, start a fresh Silo on a copy and move the missing WAL across; that
    closes the gap. Run `barman-cloud-check-wal-archive` and a test restore before calling recovery complete.
+7. Resume the off-site mirror last, only after both: `rclone sync --dry-run` (same flags as the CronJob) shows no
+   deletion of anything still needed, and `restic check` passes on every repository in the `volsync` bucket. Files
+   that Azure has and MinIO lacks are copied back first (`rclone copy`).
 
 ## Way back with a healthy Silo
 
@@ -95,7 +126,20 @@ accepted uploads keep running. So, in this order:
 3. List keys that exist only on old MinIO. Each must be explainable by a delete on Silo; anything else is a write that
    went to the wrong side, copy it first.
 4. `mc mirror --preserve --overwrite --remove` Silo to MinIO, then the content check of cut over step 5.
-5. Point `minio` and `minio-lb` at MinIO, resume writers, check, off-site mirror last. Keep the Silo volume a week.
+5. Give the MinIO pod template the `s3-front` label (Silo stays without it), resume writers, check, off-site mirror last. Keep the Silo volume a week.
+
+## Gate before a production switch (Argus, all eight proven; until then NO-GO)
+
+Verbatim:
+
+1. omschakelen van beide Services op een canary;
+2. schrijven mislukt op beide adressen, ook vanaf de Mini en bij een lopende upload;
+3. huidige return-path-test.sh met een schrijver tijdens het kopiëren;
+4. uid 1032 op NFS;
+5. inhoudscontrole die een overschrijving van gelijke grootte vindt, met duur op volle omvang (68,8 GB, 32655 objecten);
+6. versioning en object lock op alle 9 buckets;
+7. mc mirror --watch na een herstart met alarm bij stilstand;
+8. oefening van "If Silo dies".
 
 ## Before
 
