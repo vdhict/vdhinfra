@@ -48,6 +48,13 @@ DECIDE = '03:05'      # local; still red then means back now: the postgres16 bac
 BLIND_LIMIT = 300     # no answer from the API at all, after a step
 BASELINE_MAX_AGE = 3600
 FRESH = 120           # seconds; a lease is renewed every few seconds, measured age under 30
+# Probe jobs that measure every 5 minutes (measured 22-12-2026; all others measure every minute or faster). Their last
+# value is read over 6 minutes; the others over 2, so that a fallen or vanished one is not seen later.
+SLOW_PROBES = 'blackbox-setup-closed'
+# A commit on main makes a wave of Flux objects not Ready (measured up to 96). After a step such an object only counts
+# when it stays not Ready this long. Cilium's own HelmRelease gets no such time.
+FLUX_GRACE = 180
+CILIUM_RELEASE = 'HelmRelease/kube-system/cilium'
 # IPsec errors per second per node that are never red. Measured 20 to 22-12-2026, highest 5 minute rate: 51 for
 # state_protocol (packets outside the replay window, bursts in normal use), 0.03 for every other kind.
 XFRM_FLOOR = {'state_protocol': 60.0}
@@ -204,7 +211,8 @@ class Reader:
         return out
 
     def probes(self):
-        rows = self.prom('max by (job, instance) (max_over_time(probe_success[2m]))')
+        rows = self.prom(f'max by (job, instance) (max_over_time(probe_success{{job!="{SLOW_PROBES}"}}[2m]) '
+                         f'or last_over_time(probe_success{{job="{SLOW_PROBES}"}}[6m]))')
         return {f"{m.get('job')} {m.get('instance')}": v for m, v in rows}
 
     def critical(self):
@@ -241,8 +249,9 @@ class Reader:
         return facts, unread
 
 
-def judge(facts, unread, version, base=None):
-    """Everything that is not green, as text. With a baseline: compared to it; without: absolute (before the step)."""
+def judge(facts, unread, version, base=None, tolerated=()):
+    """Everything that is not green, as text. With a baseline: compared to it; without: absolute (before the step).
+    `tolerated`: Flux objects that are not Ready only since shortly."""
     red = [f'not readable: {name} ({why})' for name, why in unread.items()]
 
     def look(name, test):
@@ -266,7 +275,8 @@ def judge(facts, unread, version, base=None):
          [f"HelmRelease cilium: chart {r['chart']} {r['state']}, ready {r['ready']}"])
     look('release', lambda r: ['HelmRelease cilium is suspended'] if r['suspended'] else [])
     look('chart', lambda c: [] if c == version else [f'chart source holds {c or "nothing"}, want {version}'])
-    look('flux', lambda bad: [f'{len(bad)} Flux objects not Ready: ' + ', '.join(bad[:4])] if bad else [])
+    look('flux', lambda all_: [f'{len(bad)} Flux objects not Ready: ' + ', '.join(bad[:4])]
+         if (bad := [o for o in all_ if o not in tolerated]) else [])
     look('policies', lambda p: [f"{len(p['bad'])} Cilium policies not Valid: " + ', '.join(p['bad'][:4])] if p['bad'] else [])
     look('health', lambda h: ([f'cilium health reported by {len(h)} of {2 * NODES} views'] if len(h) != 2 * NODES else [])
          + [f'{k}: reaches {v:.0f} of {NODES}' for k, v in h.items() if v < NODES])
@@ -339,11 +349,21 @@ class Night:
         temp.write_text(json.dumps(data | {'time': self.now()}))
         os.replace(temp, target)
 
-    def look(self, version, base=None):
+    def look(self, version, base=None, since=None):
+        """`since` (object -> first seen not Ready) switches the grace for Flux waves on."""
         facts, unread = self.reader.snapshot()
-        red = judge(facts, unread, version, base)
-        self.say(f"{self.local():%H:%M:%S} {'all green' if not red else f'{len(red)} red: ' + '; '.join(red[:6])}")
-        return facts, unread, red
+        young = ()
+        if since is not None and 'flux' in facts:
+            now = self.now()
+            for name in set(since) - set(facts['flux']):
+                del since[name]
+            young = [o for o in facts['flux'] if now - since.setdefault(o, now) < FLUX_GRACE and o != CILIUM_RELEASE]
+        red = judge(facts, unread, version, base, young)
+        text = 'all green' if not red else f'{len(red)} red: ' + '; '.join(red[:6])
+        if young:
+            text += f' ({len(young)} Flux objects shortly not Ready, tolerated)'
+        self.say(f'{self.local():%H:%M:%S} {text}')
+        return facts, unread, red, young
 
     def closed(self, version):
         """Why the step may not start now, or None."""
@@ -368,7 +388,7 @@ class Night:
             why = self.closed(version)
             if why:
                 return STOP, why
-            facts, _, red = self.look(step['before'])
+            facts, _, red, _ = self.look(step['before'])
             why = self.closed(version)  # the reading itself takes time
             if not red and not why:
                 self.store('vooraf', version, {'facts': facts})
@@ -402,8 +422,9 @@ class Night:
     def watch(self, version, base, quiet, undo=False):
         start, fetched, rolled, green, blind, thin = self.now(), None, None, None, None, 0
         late = self.past_decision()  # the extra verdict at the end of the night gets its normal time
+        since = {}
         while True:
-            facts, unread, red = self.look(version, base)
+            facts, unread, red, young = self.look(version, base, since)
             now = self.now()
             lost = failed(facts, version)
             # After a revert the old failure stays in the conditions until Flux has run again.
@@ -426,7 +447,8 @@ class Night:
                     ds['ready'] == ds['updated'] == NODES and all(p['version'] == version for p in facts['agents']):
                 rolled = now
             green = None if red else green or now
-            if green is not None and now - green >= quiet:
+            calm = green is not None and now - green >= quiet
+            if calm and not young:  # no GO while an object is still not Ready
                 return GO, (f'{version} runs on all nodes and everything was green for {quiet // 60} minutes; '
                             'the step is good after the hand checks listed above are green too')
             detail = '; '.join(red[:6]) or 'green, but not long enough'
@@ -437,7 +459,7 @@ class Night:
                               f'and it must not land later: {detail}')
             if fetched is not None and rolled is None and now - fetched >= ROLL_LIMIT:
                 return BACK, f'the roll was not done in {ROLL_LIMIT // 60} minutes: {detail}'
-            if rolled is not None and now - rolled >= quiet + SETTLE_LIMIT:
+            if rolled is not None and now - rolled >= quiet + SETTLE_LIMIT + (FLUX_GRACE if calm else 0):
                 return BACK, f'not steadily green after the roll: {detail}'
             self.sleep(POLL)
 

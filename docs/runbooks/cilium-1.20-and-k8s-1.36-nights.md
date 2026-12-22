@@ -130,6 +130,8 @@ git diff --stat          # 1 file, 1 insertion, 1 deletion
 Commit, open as a **new** branch and PR (no force push), wait for CI, then ask Argus for the verdict on that head.
 A merge is not yet a roll: `flux-deploy-promote` first moves the `deploy` branch (0.5 to 1 minute).
 
+**Main stays quiet during the steps.** From the first `vooraf` until the last verdict nothing lands on main except the step PRs and their revert: no other merge, also no automatic `ops(log)` commit and no Renovate. Each commit on main puts Flux objects briefly not Ready. The verdict script tolerates a wave after a step only when every object is Ready again within 3 minutes (Cilium's HelmRelease gets no such time); `vooraf` wants all of them Ready.
+
 ### 4.2 Timeline
 
 Every step: Heph in the attended session, unless named. "Verdict" = the script of B2 (`vooraf` before a merge, `na` after it) plus what it does

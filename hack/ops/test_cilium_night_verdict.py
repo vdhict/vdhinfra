@@ -5,6 +5,7 @@ Run: python3 hack/ops/test_cilium_night_verdict.py
 """
 import datetime
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,7 +41,9 @@ class Cluster:
         self.critical, self.probe_down, self.flux_bad, self.refuse, self.dead = [], False, False, (), False
         self.ceph, self.denied, self.rule, self.policy_ok, self.reach = 0, 0.2, 'x lease_dotted x', True, 6
         self.policies, self.suspended = 1, False
+        self.wave = set()  # (kind, namespace, name) not Ready right now
         self.xfrm = {'state_protocol': 1.0, 'no_state': 0.0}
+        self.setup_down, self.gone = None, {}  # time the 5 minute probe fell; instance -> time it disappeared
 
     # time
     def sleep(self, seconds):
@@ -64,6 +67,35 @@ class Cluster:
     def upgrade(self, version, fetched=60, rolled=180):
         self.after(fetched, lambda: self.fetch(version))
         self.after(rolled, lambda: self.roll(version))
+
+    # probes: (job, instance) -> seconds between two measurements
+    PROBES = {('p', 'hass'): 60, ('p', 'nas'): 60, ('blackbox-setup-closed', 'setup'): 300}
+
+    def samples(self, job, instance, window):
+        """What Prometheus holds for this probe in the last `window` seconds, oldest first."""
+        step, first = self.PROBES[job, instance], at('00:00', '2026-12-01')
+        t, out = first + ((self.now - window - first) // step + 1) * step, []
+        while t <= self.now:
+            down = (instance == 'hass' and self.probe_down) or (instance == 'setup' and self.setup_down is not None
+                                                                and t >= self.setup_down)
+            if t < self.gone.get(instance, self.now + 1):
+                out.append(0 if down else 1)
+            t += step
+        return out
+
+    def probe_rows(self, query):
+        """Enough of PromQL for the probe query: *_over_time(probe_success{job..}[Nm]) terms joined by `or`."""
+        found = re.findall(r'(max|last)_over_time\(probe_success(?:\{job(!?=)"([^"]+)"\})?\[(\d+)m\]\)', query)
+        assert found and len(found) == query.count('probe_success'), query
+        rows = {}
+        for func, op, job, minutes in found:
+            for key in self.PROBES:
+                if op and (key[0] == job) != (op == '='):
+                    continue
+                values = self.samples(*key, int(minutes) * 60)
+                if values:
+                    rows.setdefault(key, max(values) if func == 'max' else values[-1])
+        return [({'job': j, 'instance': i}, x) for (j, i), x in rows.items()]
 
     # the gate
     def ask(self, args):
@@ -107,7 +139,9 @@ class Cluster:
         if kind == 'ocirepository':
             return {'status': {'artifact': {'revision': f'{self.chart}@sha256:ab'}}}
         if kind == 'ks,hr':
-            return {'items': [
+            wave = [{'kind': k, 'metadata': {'namespace': ns, 'name': n}, 'status': {'conditions': [cond(status='False')]}}
+                    for k, ns, n in self.wave]
+            return {'items': wave + [
                 {'kind': 'Kustomization', 'metadata': {'namespace': 'flux-system', 'name': 'a'},
                  'status': {'conditions': [cond(status='False' if self.flux_bad else 'True')]}},
                 {'kind': 'Kustomization', 'metadata': {'namespace': 'flux-system', 'name': 'off'}, 'spec': {'suspend': True},
@@ -138,7 +172,7 @@ class Cluster:
             rows = [({'lease': f'cilium-l2announce-{a}-{b}'}, 1) for a, b in self.old_lease] + [
                 ({'lease': f'cilium-l2announce-{a}.{b}'}, 1) for a, b in self.new_lease]
         elif 'probe_success' in q:
-            rows = [({'job': 'p', 'instance': 'hass'}, 0 if self.probe_down else 1), ({'job': 'p', 'instance': 'nas'}, 1)]
+            rows = self.probe_rows(q)
         elif 'ceph_health' in q:
             rows = [({}, self.ceph)]
         elif 'drop_count' in q:
@@ -377,6 +411,86 @@ class Back(Case):
         c.fetch('1.20.6')
         c.roll('1.20.6')
         self.run_it(c, 'terug', '1.20.6', 'STOP', 'NOT green')
+
+
+class Probes(Case):
+    """M1: blackbox-setup-closed measures every 5 minutes, the others every minute."""
+
+    def red(self, c):
+        return v.judge({'probes': v.Reader(c.ask).probes()}, {}, '1.19.12',
+                       {'probes': {'p hass': 1, 'p nas': 1, 'blackbox-setup-closed setup': 1}, 'xfrm': {}, 'leases': {},
+                        'policies': {'count': 1}, 'critical': {}, 'ceph': 0, 'denied': 0})
+
+    def seconds_until_red(self, c):
+        start = c.now
+        while not self.red(c):
+            c.sleep(15)
+            self.assertLess(c.now - start, 900)
+        return c.now - start
+
+    def test_slow_probe_is_never_falsely_gone(self):
+        c = Cluster()
+        for _ in range(40):
+            self.assertEqual(self.red(c), [])
+            c.sleep(15)
+
+    def test_fast_probe_is_not_seen_later(self):
+        for what in ('down', 'gone'):
+            with self.subTest(what):
+                c = Cluster()
+                if what == 'down':
+                    c.probe_down = True
+                else:
+                    c.gone['hass'] = c.now
+                self.assertLessEqual(self.seconds_until_red(c), 120)
+
+    def test_fallen_slow_probe_is_red_at_its_next_measurement(self):
+        c = Cluster()
+        c.setup_down = c.now + 1
+        self.assertLessEqual(self.seconds_until_red(c), 300)
+
+
+class Waves(Case):
+    """M2: a commit on main makes Flux objects briefly not Ready."""
+
+    WAVE = {('Kustomization', 'flux-system', 'cert-manager'), ('Kustomization', 'flux-system', 'cilium'),
+            ('HelmRelease', 'default', 'app')}
+
+    def waves(self, c, lasting, every, first=200, count=12):
+        for i in range(count):
+            c.after(first + i * every, lambda: c.wave.update(self.WAVE))
+            c.after(first + i * every + lasting, lambda: c.wave.clear())
+
+    def test_short_waves_do_not_reset_the_green_time(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        start = c.now
+        self.waves(c, lasting=90, every=240)
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertLess(c.now - start, 180 + 300 + 180)
+
+    def test_no_go_while_objects_are_still_not_ready(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        self.waves(c, lasting=120, every=600, first=420, count=1)
+        start = c.now
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertGreaterEqual(c.now - start, 540)
+
+    def test_object_not_ready_longer_than_3_minutes_is_red(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        c.after(200, lambda: c.wave.update(self.WAVE))
+        self.run_it(c, 'na', '1.19.12', 'TERUG', 'Flux objects not Ready')
+
+    def test_cilium_itself_gets_no_grace(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        c.after(300, lambda: c.wave.add(('HelmRelease', 'kube-system', 'cilium')))
+        c.after(330, lambda: c.wave.clear())
+        start = c.now
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertGreaterEqual(c.now - start, 330 + 300)
 
 
 class Rules(Case):
