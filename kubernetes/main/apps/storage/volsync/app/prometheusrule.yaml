@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Every VolSync source must complete a backup (tsk-2026-12-16-104). VolSync has
+# no last-sync timestamp metric, only a completion counter and out_of_sync. The
+# counter is what counts: a source on a manual trigger never goes out_of_sync.
+# All schedules are hourly: 3h without a completion, for 3h, fits each of them
+# and rides out controller restarts and a new source. A source that runs less
+# often than hourly needs a wider window here.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: volsync-backup-age
+spec:
+  groups:
+    - name: volsync.backup-age
+      interval: 5m
+      rules:
+        - alert: VolsyncBackupStale
+          expr: |-
+            max by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source"})
+            unless
+            (sum by (obj_namespace, obj_name) (increase(volsync_sync_duration_seconds_count{role="source"}[3h])) > 0)
+          for: 3h
+          labels:
+            severity: warning
+          annotations:
+            summary: "No backup of {{ $labels.obj_namespace }}/{{ $labels.obj_name }} for about 6 hours"
+            description: "Check: kubectl -n {{ $labels.obj_namespace }} get replicationsource {{ $labels.obj_name }} -o yaml (spec.paused, spec.trigger.manual, status.latestMoverStatus)"
+        - alert: VolsyncSourceGone
+          # Seen in the last day, not now: deleted source, or VolSync not scraped.
+          expr: |-
+            group by (obj_namespace, obj_name) (last_over_time(volsync_volume_out_of_sync{role="source"}[24h]))
+            unless
+            group by (obj_namespace, obj_name) (volsync_volume_out_of_sync{role="source"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "VolSync source {{ $labels.obj_namespace }}/{{ $labels.obj_name }} is gone, no more backups"
+            description: "Check: kubectl -n {{ $labels.obj_namespace }} get replicationsource; kubectl -n storage get pods. Removed on purpose: this clears within a day."
