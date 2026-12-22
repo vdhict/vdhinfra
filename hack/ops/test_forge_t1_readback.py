@@ -5,9 +5,7 @@ spec = importlib.util.spec_from_file_location("t1rb", os.path.join(HERE, "forge-
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 R = {"repo": "vdhict/x", "kind": "branch", "rule": "**", "can_push": "true", "whitelist": "true", "deploy_keys": "false",
-     "admins": "true", "merge_whitelist": "false", "push_users": ["admforgejo", "sheijden"], "push_teams": [], "merge_users": [],
-     "force_push_source": "push-right-proxy", "force_push": "true", "force_push_users": ["admforgejo", "sheijden"],
-     "force_push_teams": [], "force_push_deploy_keys": "false"}
+     "admins": "true", "merge_whitelist": "false", "push_users": ["admforgejo", "sheijden"], "push_teams": [], "merge_users": []}
 
 
 class Fake:
@@ -32,32 +30,25 @@ class DiffTests(unittest.TestCase):
         self.assertTrue(m.diff([R], [dict(R, deploy_keys="true")]))
 
 
-class ForcePushTests(unittest.TestCase):
-    def test_force_push_right_change_is_drift(self):
-        for field, val in (("force_push", "false"), ("force_push_users", ["mypka-bot"]), ("force_push_teams", [3]),
-                           ("force_push_deploy_keys", "true"), ("force_push_source", "column")):
-            out = m.diff([R], [dict(R, **{field: val})])
-            self.assertEqual(len(out), 1, field)
-            self.assertIn(field, out[0])
-
-    def _fetch(self, has_col):
+class CoverageTests(unittest.TestCase):
+    def test_no_force_push_fields_in_rules(self):
         class F:
             def lit(self, v): return "'%s'" % v
             def sql(self, q):
-                if "information_schema" in q: return "4" if has_col else "0"
+                if "information_schema" in q: return "4"  # old proxy/column reading would trigger on this
                 if "from \"user\"" in q: return "1|sheijden"
-                if "protected_branch" in q:
-                    return "a/b|main|true|true|false|true|false|[1]|[]|[]" + ("|true|true|[1]|[]" if has_col else "")
+                if "protected_branch" in q: return "a/b|main|true|true|false|true|false|[1]|[]|[]"
                 return ""
-        return m.fetch(F())
+        r = m.fetch(F())[0]
+        self.assertFalse([k for k in r if k.startswith("force_push")])
 
-    def test_fetch_derives_force_push_from_push_right(self):
-        r = self._fetch(False)[0]
-        self.assertEqual((r["force_push_source"], r["force_push_users"], r["force_push"]), ("push-right-proxy", ["sheijden"], "true"))
+    def test_coverage_lists_uncovered_default_branches(self):
+        rules = [dict(R, repo="a/b", rule="main"), dict(R, repo="a/c", rule="**"), dict(R, repo="a/d", rule="runner/**")]
+        repos = [("a/b", "main"), ("A/C", "trunk"), ("a/d", "main"), ("a/e", "main")]
+        self.assertEqual(m.coverage(rules, repos), ["a/d:main", "a/e:main"])
 
-    def test_fetch_reads_columns_when_present(self):
-        r = self._fetch(True)[0]
-        self.assertEqual((r["force_push_source"], r["force_push_allowlist"]), ("column", "true"))
+    def test_star_does_not_cross_slash(self):
+        self.assertEqual(m.coverage([dict(R, repo="a/b", rule="*")], [("a/b", "x/y")]), ["a/b:x/y"])
 
 
 class RcTests(unittest.TestCase):
@@ -67,7 +58,7 @@ class RcTests(unittest.TestCase):
             def fetch(_):
                 if unreadable: raise RuntimeError("down")
                 return live
-            m.fetch = fetch; m.t3_state = lambda _f: ("2026-12-20T00:00:00Z", t3[1])
+            m.fetch = fetch; m.default_branches = lambda _f: [("vdhict/x", "main")]; m.t3_state = lambda _f: ("2026-12-20T00:00:00Z", t3[1])
             sys.modules["forge_admin_token"] = type(sys)("forge_admin_token")
             rc = m.main(["--baseline", b, "--heartbeat", hb])
             return rc, os.path.exists(hb)
@@ -80,6 +71,15 @@ class RcTests(unittest.TestCase):
 
     def test_unreadable_rc2(self):
         self.assertEqual(self.run_main([R], [R], unreadable=True), (2, False))
+
+    def test_uncovered_default_branch_rc1(self):
+        m.default_branches = lambda _f: [("vdhict/x", "main")]
+        rc, hb = self.run_main([R], [R]); self.assertEqual((rc, hb), (0, True))
+        orig = m.coverage; m.coverage = lambda *_: ["vdhict/y:main"]
+        try:
+            self.assertEqual(self.run_main([R], [R]), (1, False))
+        finally:
+            m.coverage = orig
 
     def test_t3_due_rc3(self):
         self.assertEqual(self.run_main([R], [R], t3=(1, 0)), (3, False))

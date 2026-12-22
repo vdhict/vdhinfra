@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Daily forge posture readback (wq-168, Argus R2, tsk-2026-12-20-195): T1 rules and T3 after a Forgejo upgrade.
 
-T1: every branch and tag protection rule on the forge (who may push and force-push, deploy keys, merge allow-list, admins) is read
+T1: every branch and tag protection rule on the forge (who may push, deploy keys, merge allow-list, admins) is read
     read-only from forge-pg and compared with hack/ops/forge-t1-baseline.json (the state Argus accepted in
     chg-2026-10-05-031). A rule added, removed or changed is DRIFT (rc 1). Users are shown by name, never a secret.
 T3: after the Forgejo pod (re)started, a green run of the T3 repo (print3d-mini, ci.yml carries scripts/ci/prove-job-token.sh,
@@ -9,7 +9,7 @@ T3: after the Forgejo pod (re)started, a green run of the T3 repo (print3d-mini,
 rc 0 clean (heartbeat written), 1 drift, 2 cannot read, 3 T3 due. Nothing secret is printed.
 Usage: forge-t1-readback.py [--baseline PATH] [--write-baseline] [--heartbeat PATH]
 """
-import argparse, calendar, json, os, sys, time
+import argparse, calendar, json, os, re, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,38 +24,55 @@ def fetch(fat):
         users[int(i)] = n
     names = lambda raw: sorted(users.get(i, "uid%d" % i) for i in (json.loads(raw or "[]") or []))
     rules = []
-    # Force-push right: Forgejo 15 has no force-push columns (measured 2026-12-22: protected_branch has only can_push),
-    # so the readback records the push right as the upper bound of who could force-push (can_push, whitelist users/teams, deploy keys). It is recorded
-    # explicitly (source "push-right-proxy"); if a Forgejo upgrade adds separate columns the source flips and that is drift.
-    n_fp = int(fat.sql("select count(*) from information_schema.columns where table_schema=current_schema() and table_name=%s "
-                       "and column_name in ('enable_force_push','enable_force_push_allowlist','force_push_allowlist_user_i_ds',"
-                       "'force_push_allowlist_team_i_ds')" % fat.lit("protected_branch")).strip() or 0)
-    if n_fp not in (0, 4):
-        raise RuntimeError("partial force-push schema")  # unreadable (rc 2), never a silent pass
-    fp_col = n_fp == 4
+    # Force-push: Forgejo v15.0.9 refuses it on every branch under any protection rule (hook_pre_receive.go, measured 2026-12-22);
+    # there is no force-push column or whitelist. So the readback does not report a force-push right, it reports COVERAGE:
+    # which default branches sit under a rule (see coverage()).
     q = ("select r.owner_name||chr(47)||r.name, pb.branch_name, pb.can_push, pb.enable_whitelist, pb.whitelist_deploy_keys, "
          "pb.apply_to_admins, pb.enable_merge_whitelist, coalesce(pb.whitelist_user_i_ds,'[]'), coalesce(pb.whitelist_team_i_ds,'[]'), "
-         "coalesce(pb.merge_whitelist_user_i_ds,'[]')" + (", pb.enable_force_push, pb.enable_force_push_allowlist, "
-         "coalesce(pb.force_push_allowlist_user_i_ds,'[]'), coalesce(pb.force_push_allowlist_team_i_ds,'[]')" if fp_col else "") + " from protected_branch pb join repository r on r.id=pb.repo_id")
+         "coalesce(pb.merge_whitelist_user_i_ds,'[]')" + " from protected_branch pb join repository r on r.id=pb.repo_id")
     for row in fat.sql(_join(q)).splitlines():
         f = row.split(SEP)
         rules.append({"repo": f[0].lower(), "kind": "branch", "rule": f[1], "can_push": f[2], "whitelist": f[3],
                       "deploy_keys": f[4], "admins": f[5], "merge_whitelist": f[6], "push_users": names(f[7]),
                       "push_teams": (json.loads(f[8]) or []), "merge_users": names(f[9])})
-        if fp_col:
-            rules[-1].update({"force_push_source": "column", "force_push": f[10], "force_push_allowlist": f[11],
-                              "force_push_users": names(f[12]), "force_push_teams": (json.loads(f[13]) or []),
-                              "force_push_deploy_keys": f[4]})
-        else:  # no force-push setting on this Forgejo: upper bound = push right (a proxy, not proof of enforcement; the posture scan's forge push audit tests behaviour)
-            rules[-1].update({"force_push_source": "push-right-proxy", "force_push": f[2],
-                              "force_push_users": rules[-1]["push_users"], "force_push_teams": rules[-1]["push_teams"],
-                              "force_push_deploy_keys": f[4]})
     qt = ("select r.owner_name||chr(47)||r.name||chr(124)||pt.name_pattern||chr(124)||coalesce(pt.allowlist_user_i_ds,'[]')||chr(124)||"
           "coalesce(pt.allowlist_team_i_ds,'[]') from protected_tag pt join repository r on r.id=pt.repo_id")
     for row in fat.sql(qt).splitlines():
         f = row.split(SEP)
         rules.append({"repo": f[0].lower(), "kind": "tag", "rule": f[1], "push_users": names(f[2]), "push_teams": (json.loads(f[3]) or [])})
     return sorted(rules, key=lambda r: (r["repo"], r["kind"], r["rule"]))
+
+
+def _glob(pat):
+    """Forgejo branch rule glob: ** matches anything, * matches within one path segment."""
+    out, i = "", 0
+    while i < len(pat):
+        if pat.startswith("**", i):
+            out += ".*"; i += 2
+        elif pat[i] == "*":
+            out += "[^/]*"; i += 1
+        else:
+            out += re.escape(pat[i]); i += 1
+    return re.compile("^" + out + "$")
+
+
+def coverage(rules, repos):
+    """Sorted 'repo:branch' of default branches under no branch rule. Force-push is refused on every protected branch, so an
+    uncovered default branch is where a force-push could succeed."""
+    pats = {}
+    for r in rules:
+        if r["kind"] == "branch":
+            pats.setdefault(r["repo"], []).append(_glob(r["rule"]))
+    return sorted("%s:%s" % (repo.lower(), br) for repo, br in repos
+                  if not any(p.match(br) for p in pats.get(repo.lower(), [])))
+
+
+def default_branches(fat):
+    out = []
+    for row in fat.sql("select owner_name||chr(47)||name||chr(124)||default_branch from repository where not is_empty").splitlines():
+        repo, br = row.split(SEP, 1)
+        out.append((repo, br))
+    return out
 
 
 def _join(q):
@@ -114,6 +131,15 @@ def main(argv):
     for line in d:
         print("  " + line)
     rc = 1 if d else 0
+    try:
+        gaps = coverage(live, default_branches(fat))
+        print("COVERAGE: force-push is refused on every protected branch (Forgejo 15.0.9); default branches under no rule: %d%s"
+              % (len(gaps), "" if not gaps else " -> " + ", ".join(gaps)))
+        if gaps:
+            rc = 1
+    except Exception as e:  # noqa: BLE001
+        print("COVERAGE UNREADABLE: %s" % type(e).__name__)
+        rc = rc or 2
     if not a.no_t3:
         try:
             start, n = t3_state(fat)
