@@ -13,8 +13,7 @@ spec:
     labels:
       app.kubernetes.io/name: *app
   dependsOn:
-    # CRDs (ScrapeConfig, PrometheusRule, ServiceMonitor) + the alertmanager-ntfy
-    # Secret the morning summary reads.
+    # CRDs (ScrapeConfig, PrometheusRule, ServiceMonitor).
     - name: kube-prometheus-stack
   path: ./kubernetes/main/apps/observability/aiops/app
   prune: true
