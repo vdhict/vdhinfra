@@ -46,7 +46,7 @@ PVC and primary-Service points above were not exercised by it; they are checked 
 
 ## Schedule
 
-Owner decision of 2026-12-12: no production steps 2026-12-23 to 2027-01-03; nothing lands after 22-12 until 04-01.
+No date stop: the holiday stop of 2026-12-12 was withdrawn by the owner on 2026-12-22.
 Home-automation apps only between 01:00 and 06:00, one per night. Dates live in
 `docs/design/track-f-cluster-update-plan-20261212.md` (F5b); this runbook holds no dates of its own.
 

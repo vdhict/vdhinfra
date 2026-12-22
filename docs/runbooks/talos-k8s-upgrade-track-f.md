@@ -40,8 +40,9 @@ path in `.justfile` does not exist; talosctl falls back to `~/.talos/config`). T
 master01 (the only endpoint in `~/.talos/config`) reboots.
 
 Unattended night runs: start it in a detached tmux session or a launchd one-shot at the slot time. The wrapper
-enforces the slot itself: night steps start only between 01:00 and 04:59, day steps between 07:00 and 19:59, and
-nothing runs from 23-12-2026 to 03-01-2027 (holiday freeze, owner decision 12-12).
+enforces the slot itself: night steps start only between 01:00 and 04:59 and day steps between 07:00 and 19:59.
+There is no date stop (the holiday stop of 12-12 was withdrawn by the owner on 22-12-2026); `FREEZE_FROM` and
+`FREEZE_TO` in the wrapper can set one again. A step with possible user impact is asked first.
 
 ## 2. The commit that goes with a step (the downgrade footgun)
 
@@ -80,7 +81,7 @@ stays in the backup dir.
 
 ## 3. Pre-check (every run, also `--dry-run`)
 
-Tools and talosconfig; git (talos dir and script equal `origin/main`); slot window and holiday freeze; ops lock
+Tools and talosconfig; git (talos dir and script equal `origin/main`); slot window and date stop (if set); ops lock
 free; backup dir `0700` with at least 5 GB free; talenv guard (§2); etcd 3 members, no errors, one leader, raft
 index converged; Ceph HEALTH_OK (or only the chronic BLUESTORE_SLOW_OP_ALERT / DB_DEVICE_STALLED_READ_ALERT),
 all PGs active+clean, 3 OSDs up/in, 3 mons; Flux: every non-suspended Kustomization and HelmRelease Ready
