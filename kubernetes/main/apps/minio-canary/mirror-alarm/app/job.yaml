@@ -1,0 +1,144 @@
+---
+# Proof point 7 (tsk-2026-12-20-121): `mc mirror --watch` is killed and restarted, then stalled (alive, copying nothing),
+# and the exporter goes silent. The alarm of prometheusrule.yaml must stay quiet, fire, clear, fire and clear. One pod,
+# 127.0.0.1 only, synthetic data, about 40 minutes. Start it by day: see the runbook.
+# Read: the termination message of container driver (MIRROR=PASS and the times), then hack/minio-silo/alarm-judge.py.
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mirror-alarm-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mirror-alarm
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 10
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: scripts, configMap: {name: mirror-alarm-scripts, defaultMode: 0555}}
+        - {name: ctl, emptyDir: {sizeLimit: 1Mi}}
+        - {name: data-old, emptyDir: {sizeLimit: 1Gi}}
+        - {name: data-silo, emptyDir: {sizeLimit: 1Gi}}
+        - {name: tmp-old, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-silo, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-mirror, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-marker, emptyDir: {sizeLimit: 16Mi}}
+        - {name: tmp-driver, emptyDir: {sizeLimit: 16Mi}}
+      initContainers:
+        - name: old
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          restartPolicy: Always
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data-old, mountPath: /data}
+            - {name: tmp-old, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          args: ["silo", "server", "/data", "--address", "127.0.0.1:9100", "--console-address", "127.0.0.1:9101"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data-silo, mountPath: /data}
+            - {name: tmp-silo, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: mirror
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          restartPolicy: Always
+          command: ["/bin/bash", "/scripts/mirror.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://127.0.0.1:9100"}
+            - {name: DESTINATION, value: "http://127.0.0.1:9000"}
+            - {name: BUCKETS, value: cnpg forge}
+            - {name: CTL, value: /ctl}
+            - {name: MUTE_FILE, value: /ctl/mute}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: ctl, mountPath: /ctl}
+            - {name: tmp-mirror, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+        - name: marker
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          restartPolicy: Always
+          command: ["python3", "/scripts/marker.py"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://127.0.0.1:9100"}
+            - {name: DESTINATION, value: "http://127.0.0.1:9000"}
+            - {name: BUCKETS, value: cnpg forge}
+            - {name: CTL, value: /ctl}
+            - {name: MUTE_FILE, value: /ctl/mute}
+          ports: [{name: metrics, containerPort: 9180}]
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: ctl, mountPath: /ctl}
+            - {name: tmp-marker, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+      containers:
+        - name: driver
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "/scripts/driver.py"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://127.0.0.1:9100"}
+            - {name: DESTINATION, value: "http://127.0.0.1:9000"}
+            - {name: BUCKETS, value: cnpg forge}
+            - {name: CTL, value: /ctl}
+            - {name: MUTE_FILE, value: /ctl/mute}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: ctl, mountPath: /ctl}
+            - {name: tmp-driver, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
