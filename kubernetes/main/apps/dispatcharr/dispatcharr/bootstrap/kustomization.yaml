@@ -7,11 +7,27 @@ resources:
   - ./provider-account.sops.yaml
   - ./viewer.sops.yaml
   - ./job.yaml
+  - ./cronjob.yaml
 # Hashed name (see jellyfin/bootstrap): a script change re-runs the Job.
 configMapGenerator:
   - name: dispatcharr-bootstrap
     files:
       - bootstrap.py=./bootstrap.py
+  # its own ConfigMap, so a change to the refresh does not re-run the bootstrap Job
+  - name: dispatcharr-refresh
+    files:
+      - refresh.py=./refresh.py
+      - bootstrap.py=./bootstrap.py
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
+# The CronJob uses the group choice of the bootstrap Job.
+replacements:
+  - source:
+      kind: Job
+      name: dispatcharr-bootstrap
+      fieldPath: spec.template.spec.containers.[name=bootstrap].env.[name=CHANNEL_GROUPS].value
+    targets:
+      - select: {kind: CronJob, name: dispatcharr-refresh}
+        fieldPaths:
+          - spec.jobTemplate.spec.template.spec.containers.[name=refresh].env.[name=CHANNEL_GROUPS].value
