@@ -1,17 +1,16 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/batch/cronjob_v1.json
-# Proof run of the post-merge check (tsk-2026-11-20-933): checks the newest commit on `deploy`, only reads, only logs.
-# Doubly inert: nothing references this directory, and suspend is true. It is not the guard yet: starting it per
-# Renovate merge, the revert and the alert are later slices (docs/design/renovate-postmerge-guard.md).
-# Exit 0 ok, 1 not ok, 2 not measured; the last log line starts with RENOVATE_POSTMERGE.
+# Post-merge check (tsk-2026-11-20-933): 30 and 30 minutes after the two Renovate runs it checks what Renovate
+# merged in the last 30h on `deploy`, plus the home canary. Read only: no revert, no alert of its own. A failed Job
+# raises KubeJobFailed (warning, team card). Exit 0 ok, 1 not ok, 2 not measured; the last log line starts with
+# RENOVATE_POSTMERGE. Revert is not built (docs/design/renovate-postmerge-guard.md).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: renovate-postmerge-check
   namespace: renovate
 spec:
-  suspend: true
-  schedule: "15 5 * * *"
+  schedule: "0 2,5 * * *"
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
@@ -74,8 +73,8 @@ spec:
               image: *image
               imagePullPolicy: IfNotPresent
               # /usr/bin/python3: the Alpine one, which is where the image's py3-yaml package lands.
-              # Daily schedule, no stored state: the window reaches 30h back, so no merge falls between two runs.
-              command: ["/usr/bin/python3", "/scripts/postmerge_check.py", "--repo=/work/repo", "--sha=origin/deploy", "--since-hours=30"]
+              # No stored state: the window reaches 30h back, so no merge falls between two runs.
+              command: ["/usr/bin/python3", "/scripts/postmerge_check.py", "--repo=/work/repo", "--sha=origin/deploy", "--since-hours=30", "--renovate-only"]
               env: *env
               resources: *resources
               securityContext: *secure

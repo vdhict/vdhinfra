@@ -10,3 +10,4 @@ resources:
   - ./namespace.yaml
   - ./network-policies/install.yaml
   - ./renovate/install.yaml
+  - ./postmerge-check/install.yaml

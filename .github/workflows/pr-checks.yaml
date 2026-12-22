@@ -129,6 +129,11 @@ jobs:
           python3 -c 'import celpy'  # without it the expression tests are skipped silently
           python3 -m unittest hack/ci/test_nfs_guard.py
           python3 -m unittest hack/ci/test_ops_token_guard.py
+      - name: Renovate policy and post-merge check (offline tests)
+        run: |
+          set -euo pipefail
+          python3 hack/ops/renovate/tests/test_renovate_policy.py
+          python3 hack/ops/renovate/tests/test_postmerge_check.py
       - name: NAS share plan and family sync job (offline tests)
         run: |
           set -euo pipefail

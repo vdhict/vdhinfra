@@ -65,14 +65,14 @@ class Fixture(unittest.TestCase):
                                "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", str(self.dir), *args],
                               check=True, capture_output=True, text=True).stdout.strip()
 
-    def commit(self, files, remove=()):
+    def commit(self, files, remove=(), message="change"):
         for name, text in files.items():
             (self.dir / name).parent.mkdir(parents=True, exist_ok=True)
             (self.dir / name).write_text(text)
         for name in remove:
             (self.dir / name).unlink()
         self.git("add", "-A")
-        self.git("commit", "-q", "-m", "change")
+        self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
     def touch(self, sha):
@@ -396,6 +396,34 @@ class WholeRepo(unittest.TestCase):
         graph = pmc.flux_graph(repo.tree("HEAD"))
         self.assertGreater(len(graph), 100)
         self.assertEqual([n for n, g in graph.items() if g["ours"] and not g["files"]], [])
+
+
+class RenovateOnly(Fixture):
+    """The CronJob judges Renovate merges only; a team commit in the same window is left alone."""
+
+    def test_only_renovate_merges_are_in_scope(self):
+        renovate = self.commit({f"{APPS}/home/a/app/app.yaml": "version: 2\n"},
+                               message="chore(container): update image docker.io/x/y ( a to b ) (#1)")
+        head = self.commit({f"{APPS}/home/b/app/app.yaml": "version: 2\n"}, message="ops: team change")
+        _, names, gone, _, loose, need = pmc.scope(pmc.Repo(str(self.dir)), head, self.base, True)
+        self.assertEqual((names, gone, loose, need), ({"a"}, set(), [], renovate))
+
+    def test_no_renovate_merge_means_nothing_to_judge(self):
+        head = self.commit({f"{APPS}/home/b/app/app.yaml": "version: 2\n"}, message="ops: team change")
+        _, names, gone, _, _, need = pmc.scope(pmc.Repo(str(self.dir)), head, self.base, True)
+        self.assertEqual((names, gone, need), (set(), set(), self.base))
+
+
+class OwnNamespace(Fixture):
+    def test_a_kustomization_outside_flux_system_is_found(self):
+        head = self.commit({f"{APPS}/home/a/install.yaml": ks_yaml("a", f"{APPS}/home/a/app")
+                            .replace("namespace: flux-system", "namespace: tenant")})
+        graph = pmc.flux_graph(pmc.Repo(str(self.dir)).tree(head))
+        self.assertEqual((graph["a"]["namespace"], graph["b"]["namespace"]), ("tenant", "flux-system"))
+        live = {"kind": "Kustomization", "metadata": {"name": "a", "namespace": "tenant", "generation": 1},
+                "spec": {"suspend": True}}
+        states = pmc.evaluate([live], {"a"}, set(), graph, lambda _: True)
+        self.assertEqual(states["Kustomization/a"][0], pmc.SKIPPED)
 
 
 if __name__ == "__main__":

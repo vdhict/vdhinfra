@@ -1,23 +1,27 @@
-# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). CHECK WRITTEN, GUARD NOT LIVE
+# Design: Renovate post-merge guard (tsk-2026-11-20-933, Argus C3/C4). CHECK ON, REVERT NOT BUILT
 
-Status 2026-12-21: **nothing guards a merge yet, so nothing automerges.** Since 2026-12-21 Renovate only opens PRs
-(last packageRule in `.renovaterc.json5`).
+Status 2026-12-22 (from the merge of this change): **the check reports, nothing reverts.** Renovate still only opens
+PRs (last packageRule in `.renovaterc.json5`).
 
 | Part | State |
 |---|---|
-| The check (requirements 1 and 2): which apps did a merge touch, are they Ready at that commit, workloads, home canary | Written, unit tested with a fake cluster. **Never run against the live cluster.** |
-| CronJob, read-only RBAC, network policy | Committed, not referenced by any kustomization and `suspend: true`: not in the cluster |
-| Start it after each Renovate merge | Not built |
-| Revert, re-check and alert (requirement 3) | Not built |
+| The check (requirements 1 and 2): which apps did a Renovate merge touch, are they Ready at that commit, workloads, home canary | On: CronJob `renovate/renovate-postmerge-check`, 02:00 and 05:00, Renovate merges of the last 30h |
+| Alert on a failed check | Through `KubeJobFailed` (warning, team card). No alert of its own |
+| Within 15 minutes of each merge (requirement 1) | Not built: it runs on a schedule, so a daytime merge waits until the night |
+| Revert, re-check and alert (requirement 3) | Not built. Needs a write token in the cluster: a new right, so a new Argus read |
 | VolSync snapshot before a minor bump of a stateful app (requirement 4) | Not built |
 | Change-log line per action (requirement 6) | Not built |
+
+Proof on 2026-12-22, outside production, in the CronJob image with a snapshot of the live cluster behind a fake
+`kubectl` and the live Prometheus and Loki queries (read only): merge `02184cb2` gave `ok`; the same snapshot with
+the courseware Deployment at 0 available gave `not_ok`; with its HelmRelease stalled `not_ok` within seconds.
 
 The team decision of 2026-12-11 (automerge patch, minor and digest for all apps) waits for all of these.
 
 ## Slice 1: the check
 
 `kubernetes/main/apps/renovate/postmerge-check/app/postmerge_check.py`, tests in
-`hack/ops/renovate/tests/test_postmerge_check.py` (run by hand, pr-checks does not run them yet).
+`hack/ops/renovate/tests/test_postmerge_check.py` (run by pr-checks).
 
 ```
 postmerge_check.py --sha <merge commit> --list     # offline: which Kustomizations does this merge touch
@@ -45,19 +49,13 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
     permission is wider than the output.
 - **Range, not head:** a branch name (`--sha origin/deploy`) is never `ok` on its own: its newest commit can be a log
   commit that sits on top of an earlier Renovate merge. It needs `--since <last checked sha>` or `--since-hours H`, and
-  then the whole range is compared. The CronJob uses `--since-hours=30` (daily run, so overlapping windows and no
-  stored state; a merge may be checked twice, never missed). An explicit merge sha or `--pr` keeps the first-parent rule.
+  then the whole range is compared. The CronJob uses `--since-hours=30 --renovate-only` (overlapping windows, no
+  stored state). `--renovate-only` checks what each Renovate merge commit touched, recognised by its title
+  (`chore(container): ...` and the like); the team's other commits in the window are not judged. An explicit merge sha or `--pr` keeps the first-parent rule.
   Without a known start the verdict is `not_measured`.
 - **Settle** below 180 seconds is refused (`not_measured`): the two canary queries look back 3 minutes.
 
-Before the CronJob is switched on:
-
-1. Run the check by hand on a few past merges and compare with what is live. The label selectors of the two canary
-   queries and `lastAttemptedRevisionDigest` come from the repo and the Flux API, not from a live reading.
-2. Add the ServiceAccount to the Prometheus ingress list
-   (`kubernetes/main/apps/observability/kube-prometheus-stack/app/networkpolicy.yaml`).
-3. Prove in a pod that `/usr/bin/python3` in the cluster-health image has PyYAML.
-4. Add `./postmerge-check/install.yaml` to `kubernetes/main/apps/renovate/kustomization.yaml` and drop `suspend`.
+A CronJob-only app (vikunja-sync, renovate itself) gives `not_measured` and so a card: its new version has not run.
 
 Release age: home-automation waits 2 days (AGR-126). Renovate can only enforce that where the registry gives a release
 date; ghcr.io gives none, so for images from there, Home Assistant included, the age is **not** enforced
