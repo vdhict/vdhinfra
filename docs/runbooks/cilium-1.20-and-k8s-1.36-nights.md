@@ -123,7 +123,26 @@ before the night, else the night moves.
 - P1 is not done on an earlier day: the owner's yes covers these two nights only.
 - Prepared 22-12. P1: PR 407 (`heph/135-p1-cilium-1.19.12`). P2: branch `heph/135-p2-cilium-1.20.6` (no PR; rebuilt as below). Way back:
   `heph/135-revert-p1` and `heph/135-revert-p2`. Night 2: PR 408 (`heph/135-k8s-1.36.8`), way back `heph/135-revert-k8s`.
-  A branch that is older than main gets its one commit put on current main first (`git cherry-pick`), never a force push.
+  **Never merge a `heph/135-revert-*` branch as prepared:** they also carry the step commit, so after the squash merge of
+  the step `revert-p1` and `revert-k8s` change nothing and `revert-p2` conflicts. Only the **last** commit goes on current
+  main, on a new branch (never a force push).
+
+Way back, after the step is on main. Run in the vdhinfra worktree; take the one line of the step that failed:
+
+```bash
+git fetch origin && git switch -c heph/135-back-p1 origin/main && git cherry-pick origin/heph/135-revert-p1
+git fetch origin && git switch -c heph/135-back-p2 origin/main && git cherry-pick origin/heph/135-revert-p2
+git fetch origin && git switch -c heph/135-back-k8s origin/main && git cherry-pick origin/heph/135-revert-k8s
+```
+
+Then always the check, before the PR:
+
+```bash
+git diff --quiet origin/main HEAD && echo "EMPTY OR FAILED: do not open a PR" || git diff --stat origin/main HEAD
+```
+
+It must list changed files. `EMPTY OR FAILED` means the cherry-pick did not land or there is nothing to take back: stop and
+read `git status`.
 
 Rebase of P2, in its own worktree, after P1 is on main (the conflict is that one line; the result must be a one-line diff):
 
@@ -260,7 +279,7 @@ The first line stops Flux from putting the new version back. The second shows th
 Always one step back: 1.20.6 to 1.19.12, 1.19.12 to 1.19.8. The trial went back with the older chart (`helm upgrade`), not with `helm rollback`; on
 production neither was done.
 
-**Git revert, after row 2, 3 or 5.** Rebase the prepared revert branch, PR, CI, Argus GO on that head (cilium is a sensitive path), merge: 15 to 20
+**Git revert, after row 2, 3 or 5.** New branch with the cherry-pick and the check of §4.1, PR, CI, Argus GO on that head (cilium is a sensitive path), merge: 15 to 20
 minutes. The house already runs on the old version meanwhile, so this may end after 03:30. Then `flux resume hr cilium -n kube-system` and the verdict
 once more. Never resume before the revert is on the `deploy` branch. Git or Flux out of reach: leave it suspended, revert in the morning.
 
@@ -299,7 +318,7 @@ The patch run of 20-12 took 7 minutes for the same path. The minor took place on
 
 | Until | Way back | Time |
 |---|---|---|
-| Before the first 1.36 API server | Revert the talenv commit. Nothing else changed | 10 to 20 min |
+| Before the first 1.36 API server | Revert the talenv commit (cherry-pick and check of §4.1, line `k8s`). Nothing else changed | 10 to 20 min |
 | **From the first 1.36 API server on** | **None that is automatic or gentle.** `upgrade-k8s` refuses 1.36 to 1.35. Only the etcd restore of track F §6.1, by hand; all cluster changes since the snapshot are lost. Practised only on a test cluster without Flux, Ceph, CNPG or Home Assistant | API back after about 2 min there; for production no time is known, count on more than an hour |
 | After the reset in the etcd restore | None. The only copy of the present state is the one from step 4 there | |
 
