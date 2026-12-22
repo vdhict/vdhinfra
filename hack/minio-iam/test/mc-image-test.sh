@@ -9,8 +9,8 @@ MC=$(sed -n 's/^MC = "\(.*\)"$/\1/p' "$DIR/sets/gen.py")
 SERVER=$(grep -m1 -o 'quay.io/minio/minio:RELEASE[^ ]*' "$DIR/../../kubernetes/main/apps/storage/minio/app/image-hold.yaml")
 [ -n "$MC" ] && [ -n "$SERVER" ]
 rnd() { openssl rand -hex 16; }
-trap 'kubectl delete ns "$NS" --wait=false >/dev/null 2>&1 || true' EXIT
 kubectl create ns "$NS" >/dev/null
+trap 'kubectl delete ns "$NS" --wait=false >/dev/null 2>&1 || true' EXIT
 kubectl label ns "$NS" pod-security.kubernetes.io/enforce=restricted >/dev/null
 kubectl -n "$NS" create configmap scripts --from-file="$DIR/iam-apply.sh" --from-file="$DIR/iam-verify.sh" \
   --from-file="$DIR/policies/forge-backups-rw.json" --from-file="$DIR/policies/forge-volsync-rw.json" >/dev/null
