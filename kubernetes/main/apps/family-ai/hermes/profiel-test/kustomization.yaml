@@ -18,6 +18,7 @@ labels:
     includeTemplates: true
 components:
   - ../components/start-robust   # tsk-2026-12-20-993
+  - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
   - ./externalsecret.yaml
