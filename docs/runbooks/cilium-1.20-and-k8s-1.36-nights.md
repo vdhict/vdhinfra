@@ -95,6 +95,9 @@ API is used by any client (measured), so the risk is low; Heph reads them before
 
 ## 4. Night 1: Cilium, Tuesday 29-12, 02:00 to 04:00
 
+Pasting blocks from this document into zsh: type `setopt interactivecomments` once in that shell first. Without it zsh takes the text after a
+`#` as arguments, and the command fails or does something else.
+
 ### 4.0 Pre-flight (B5, daytime before 28-12)
 
 ```bash
@@ -207,12 +210,27 @@ time it prints them: the loopback rule on every node, the etcd snapshot, the res
 One command at a time, in `tmux` on the Mini, from a fresh checkout of main. The last line, `UITSLAG`, is the answer:
 
 ```bash
-hack/ops/cilium-night-verdict.py vooraf --to 1.19.12   # 02:00 to 02:15; GO: merge P1
-hack/ops/cilium-night-verdict.py na     --to 1.19.12   # right after the merge; GO after 6 minutes all green
-hack/ops/cilium-night-verdict.py vooraf --to 1.20.6    # 02:40 at the latest; GO: merge P2
-hack/ops/cilium-night-verdict.py na     --to 1.20.6    # right after the merge; GO after 10 minutes all green
-hack/ops/cilium-night-verdict.py terug  --to <version> # only after §4.4: revert merged and Flux resumed; 6 minutes all green
+hack/ops/cilium-night-verdict.py vooraf --to 1.19.12
+hack/ops/cilium-night-verdict.py na --to 1.19.12
+hack/ops/cilium-night-verdict.py vooraf --to 1.20.6
+hack/ops/cilium-night-verdict.py na --to 1.20.6
 ```
+
+| Line | When | Good answer |
+|---|---|---|
+| 1 | 02:00 to 02:15 | GO: merge P1 |
+| 2 | Right after the merge of P1 | GO after 6 minutes all green |
+| 3 | 02:40 at the latest | GO: merge P2 |
+| 4 | Right after the merge of P2 | GO after 10 minutes all green |
+
+Only after §4.4, with the revert merged and Flux resumed: one of these two. Fill in the version that **failed**, not the one you go back to.
+
+```bash
+hack/ops/cilium-night-verdict.py terug --to 1.19.12
+hack/ops/cilium-night-verdict.py terug --to 1.20.6
+```
+
+A way back that worked ends, after 6 minutes all green, with `UITSLAG: STOP the way back worked`. It never says GO: the night ends there.
 
 A GO can name Flux objects that were not Ready in between, with a count. Once is the normal wave after a merge. More than once: look at that object
 before the next step. A probe added to or removed from the Probe manifests must also change in `PROBES` in the script; its test compares the two.
@@ -228,11 +246,13 @@ before the next step. A probe added to or removed from the Probe manifests must 
 | 5 | Helm cannot be used | Emergency only: `kubectl -n kube-system rollout undo ds/cilium` and `deploy/cilium-operator`. Puts back only the pods; ConfigMap and RBAC stay at the new version (derived), so row 3 or the git revert must follow the same night | 3 to 5 min |
 
 ```bash
-flux suspend hr cilium -n kube-system                    # else Flux puts the new version back
-helm -n kube-system history cilium | tail -4             # find the last good revision
+flux suspend hr cilium -n kube-system
+helm -n kube-system history cilium | tail -4
 helm -n kube-system rollback cilium <revision> --wait --timeout 15m
 kubectl -n kube-system rollout status ds/cilium --timeout=300s
 ```
+
+The first line stops Flux from putting the new version back. The second shows the last good revision; fill that in on the third.
 
 Always one step back: 1.20.6 to 1.19.12, 1.19.12 to 1.19.8. The trial went back with the older chart (`helm upgrade`), not with `helm rollback`; on
 production neither was done.
