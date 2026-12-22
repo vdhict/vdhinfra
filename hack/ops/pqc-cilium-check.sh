@@ -18,6 +18,8 @@ sweep(){
     done <<< "$L"
   done <<< "$L"
   say "sweep pairs=$n ok=$ok lost=$bad_"
+  # No pairs means nothing was tested (probe DaemonSet away, or the pod list could not be read): never a pass.
+  [ "$n" -gt 0 ] || { say "FAIL sweep tested 0 pairs: fewer than 2 pqc-probe pods in namespace pqc-test"; return 1; }
   [ "$bad_" = 0 ]
 }
 case "$MODE" in
@@ -33,7 +35,7 @@ case "$MODE" in
       say "$P encryption=$MODEL keys-in-use=$KEYS xfrm-errors=${ERR:-?}"
       [ "$MODEL" = "IPsec" ] || bad "$P encryption mode is $MODEL"
     done
-    sweep || bad "pods lost connectivity"
+    sweep || bad "pod sweep failed (lost pairs, or none tested)"
     # sample of real traffic through the gateway (status codes only)
     for h in grafana hass chat; do
       C=$(curl -sk -o /dev/null -m 10 -w '%{http_code}' --resolve $h.bluejungle.net:443:172.16.2.241 https://$h.bluejungle.net/ 2>/dev/null)
