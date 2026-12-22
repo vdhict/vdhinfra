@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""Offline tests for cilium-night-verdict.py: a fake gate with the answers of a cluster whose clock and state we set.
+
+Run: python3 hack/ops/test_cilium_night_verdict.py
+"""
+import datetime
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location('verdict', HERE / 'cilium-night-verdict.py')
+v = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(v)
+
+NAMES = [f'node{i}' for i in range(6)]
+SERVICES = [('network', 'envoy'), ('home-automation', 'home-assistant')]
+
+
+def at(clock, day='2026-12-29'):
+    return datetime.datetime.fromisoformat(f'{day}T{clock}:00').replace(tzinfo=ZoneInfo('Europe/Amsterdam')).timestamp()
+
+
+def cond(kind='Ready', status='True', reason='Succeeded'):
+    return {'type': kind, 'status': status, 'reason': reason}
+
+
+class Cluster:
+    """Healthy by default. `events` is a list of (time, function) that change it when the clock gets there."""
+
+    def __init__(self, version='1.19.8', clock='02:00', day='2026-12-29'):
+        self.now, self.calls, self.events = at(clock, day), [], []
+        self.version = dict.fromkeys(NAMES, version)
+        self.chart = self.deployed = version
+        self.reasons = ['UpgradeSucceeded', 'UpgradeSucceeded']
+        self.agent_down, self.crash, self.restarts, self.node_down = set(), set(), set(), set()
+        self.old_lease, self.new_lease = set(SERVICES), set()
+        self.critical, self.probe_down, self.flux_bad, self.refuse, self.dead = [], False, False, (), False
+        self.ceph, self.denied, self.rule, self.policy_ok, self.reach = 0, 0.2, 'x lease_dotted x', True, 6
+        self.xfrm = {'state_protocol': 1.0, 'no_state': 0.0}
+
+    # time
+    def sleep(self, seconds):
+        self.now += seconds
+        while self.events and self.events[0][0] <= self.now:
+            self.events.pop(0)[1]()
+
+    def after(self, seconds, change):
+        self.events.append((self.now + seconds, change))
+        self.events.sort(key=lambda e: e[0])
+
+    # changes
+    def fetch(self, version):
+        self.chart = version
+
+    def roll(self, version):
+        self.version = dict.fromkeys(NAMES, version)
+        self.deployed = version
+        self.old_lease, self.new_lease = (set(), set(SERVICES)) if version == '1.20.6' else (set(SERVICES), set())
+
+    def upgrade(self, version, fetched=60, rolled=180):
+        self.after(fetched, lambda: self.fetch(version))
+        self.after(rolled, lambda: self.roll(version))
+
+    # the gate
+    def ask(self, args):
+        self.calls.append(args)
+        if self.dead:
+            raise v.Unread('exit 1')
+        if args[0] == 'get' and args[1] in self.refuse:
+            raise v.Refused(args[1])
+        return self.get(args) if args[0] == 'get' else self.reading(args)
+
+    def get(self, args):
+        kind = args[1]
+        if kind == 'nodes':
+            return {'items': [{'metadata': {'name': n}, 'status': {'conditions': [
+                cond(status='False' if n in self.node_down else 'True')]}} for n in NAMES]}
+        if kind == 'ds':
+            new = sum(x == self.chart for x in self.version.values())
+            return {'metadata': {'generation': 5}, 'status': {
+                'observedGeneration': 5, 'desiredNumberScheduled': 6, 'updatedNumberScheduled': new,
+                'numberReady': 6 - len(self.agent_down)}}
+        if kind == 'pods':
+            return {'items': [{
+                'metadata': {'name': f'cilium-{n}'},
+                'spec': {'nodeName': n, 'containers': [{'image': f'quay.io/cilium/cilium:v{self.version[n]}@sha256:ab'}]},
+                'status': {'conditions': [cond(status='False' if n in self.agent_down else 'True')], 'containerStatuses': [
+                    {'restartCount': int(n in self.restarts),
+                     'state': {'waiting': {'reason': 'CrashLoopBackOff'}} if n in self.crash else {'running': {}}}]},
+            } for n in NAMES]}
+        if kind == 'deploy':
+            return {'items': [{
+                'metadata': {'name': n, 'generation': 2},
+                'spec': {'replicas': 1, 'template': {'spec': {'containers': [{'image': f'quay.io/cilium/{n}:v{ver}@sha256:ab'}]}}},
+                'status': {'observedGeneration': 2, 'readyReplicas': 1, 'updatedReplicas': 1},
+            } for n, ver in (('cilium-operator', self.deployed), ('hubble-relay', self.deployed), ('hubble-ui', '0.13.6'),
+                             ('coredns', '1.12.0'))]}
+        if kind == 'hr':
+            good = self.reasons[0] == 'UpgradeSucceeded'
+            return {'status': {'conditions': [cond(status=str(good), reason=self.reasons[0]),
+                                              cond('Released', str(good), self.reasons[1])],
+                               'history': [{'chartVersion': self.deployed, 'status': 'deployed'}]}}
+        if kind == 'ocirepository':
+            return {'status': {'artifact': {'revision': f'{self.chart}@sha256:ab'}}}
+        if kind == 'ks,hr':
+            return {'items': [
+                {'kind': 'Kustomization', 'metadata': {'namespace': 'flux-system', 'name': 'a'},
+                 'status': {'conditions': [cond(status='False' if self.flux_bad else 'True')]}},
+                {'kind': 'Kustomization', 'metadata': {'namespace': 'flux-system', 'name': 'off'}, 'spec': {'suspend': True},
+                 'status': None}]}
+        if kind == 'cnp,ccnp':
+            return {'items': [{'metadata': {'namespace': 'n', 'name': 'p'},
+                               'status': {'conditions': [cond('Valid', str(self.policy_ok))]}}]}
+        raise AssertionError(f'reading the gate does not have: {args}')
+
+    def reading(self, args):
+        if args == ['alerts']:
+            return [{'fingerprint': 'w', 'labels': {'alertname': 'Watchdog', 'severity': 'none'}}] + [
+                {'fingerprint': n, 'labels': {'alertname': n, 'severity': 'critical'}} for n in self.critical]
+        if args == ['prom', 'rules']:
+            return {'data': {'groups': [{'rules': [{'name': n, 'query': self.rule, 'health': 'ok'} for n in (
+                'CiliumL2AnnounceLeaseMissing', 'CiliumL2AnnounceLeaseMissingGateway')]}]}}
+        assert args[:2] == ['prom', 'query'] and len(args) == 3, args
+        q = args[2]
+        if 'connectivity_status' in q:
+            rows = [({'node': n, 'type': t}, self.reach) for n in NAMES for t in ('node', 'endpoint')]
+        elif 'ipsec_keys' in q:
+            rows = [({'node': n}, 10) for n in NAMES]
+        elif 'xfrm_error' in q:
+            rows = [({'node': n, 'error': e}, x) for n in NAMES for e, x in self.xfrm.items()]
+        elif 'load_balancer_ingress' in q:
+            rows = [({'namespace': a, 'service': b}, 1) for a, b in SERVICES]
+        elif 'lease_renew_time' in q:
+            rows = [({'lease': f'cilium-l2announce-{a}-{b}'}, 1) for a, b in self.old_lease] + [
+                ({'lease': f'cilium-l2announce-{a}.{b}'}, 1) for a, b in self.new_lease]
+        elif 'probe_success' in q:
+            rows = [({'job': 'p', 'instance': 'hass'}, 0 if self.probe_down else 1), ({'job': 'p', 'instance': 'nas'}, 1)]
+        elif 'ceph_health' in q:
+            rows = [({}, self.ceph)]
+        elif 'drop_count' in q:
+            rows = [({}, self.denied)]
+        else:
+            raise AssertionError(q)
+        return {'status': 'success', 'data': {'result': [{'metric': m, 'value': [0, str(x)]} for m, x in rows]}}
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.log = []
+
+    def night(self, cluster, trial=False):
+        return v.Night(v.Reader(cluster.ask), self.dir.name, trial=trial, sleep=cluster.sleep, now=lambda: cluster.now,
+                       say=self.log.append)
+
+    def run_it(self, cluster, command, version, want, text='', trial=False):
+        code = self.night(cluster, trial).run(command, version)
+        last = self.log[-1]
+        self.assertTrue(last.startswith(f'UITSLAG: {want} '), last)
+        self.assertEqual(code, {'GO': 0, 'STOP': 10, 'TERUG': 20}[want])
+        self.assertIn(text, last)
+
+    def ready_for(self, version, **kw):
+        """A cluster that has had its GO for this step."""
+        if version == '1.19.12':
+            c = Cluster(**kw)
+        else:
+            c = Cluster('1.19.12', clock='02:25', **kw)
+            self.night(c).store('na', '1.19.12', {'verdict': 'GO'})
+        self.run_it(c, 'vooraf', version, 'GO')
+        return c
+
+
+class Before(Case):
+    def test_green_is_go(self):
+        self.run_it(Cluster(), 'vooraf', '1.19.12', 'GO', 'merge the step PR to 1.19.12')
+
+    def test_every_red_measurement_stops(self):
+        changes = {
+            'node not Ready': lambda c: c.node_down.add('node1'),
+            'agent on node2 not Ready': lambda c: c.agent_down.add('node2'),
+            'want 1.19.8': lambda c: c.version.update(node3='1.19.7'),
+            'Flux objects': lambda c: setattr(c, 'flux_bad', True),
+            'policies not Valid': lambda c: setattr(c, 'policy_ok', False),
+            'reaches 5 of 6': lambda c: setattr(c, 'reach', 5),
+            'IPsec errors node0 no_state': lambda c: c.xfrm.update(no_state=3),
+            'no renewed lease': lambda c: c.old_lease.clear(),
+            'two leases renewed': lambda c: c.new_lease.update(SERVICES),
+            'probe down': lambda c: setattr(c, 'probe_down', True),
+            'critical alert: X': lambda c: c.critical.append('X'),
+            'Ceph health 1': lambda c: setattr(c, 'ceph', 1),
+            'new lease name yet (B1)': lambda c: setattr(c, 'rule', 'old rule'),
+            'chart source holds 1.19.12': lambda c: c.fetch('1.19.12'),
+        }
+        for text, change in changes.items():
+            with self.subTest(text):
+                c = Cluster()
+                change(c)
+                self.run_it(c, 'vooraf', '1.19.12', 'STOP', text.replace('node not', 'node node1 not'))
+                self.assertIsNone(self.night(c).load('vooraf', '1.19.12'))
+
+    def test_waits_for_a_flux_wave(self):
+        c = Cluster()
+        c.flux_bad = True
+        c.after(120, lambda: setattr(c, 'flux_bad', False))
+        self.run_it(c, 'vooraf', '1.19.12', 'GO')
+
+    def test_clock(self):
+        for clock, day in (('01:59', '2026-12-29'), ('02:21', '2026-12-29'), ('14:00', '2026-12-29'), ('02:05', '2026-12-28')):
+            with self.subTest(clock=clock, day=day):
+                c = Cluster(clock=clock, day=day)
+                self.run_it(c, 'vooraf', '1.19.12', 'STOP')
+                self.assertEqual(c.calls, [])
+
+    def test_window_closes_while_waiting(self):
+        c = Cluster(clock='02:18')
+        c.flux_bad = True
+        c.after(180, lambda: setattr(c, 'flux_bad', False))
+        self.run_it(c, 'vooraf', '1.19.12', 'STOP', 'outside')
+
+    def test_second_step_needs_go_of_the_first_and_an_hour_left(self):
+        c = Cluster('1.19.12', clock='02:30')
+        self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'no GO')
+        self.night(c).store('na', '1.19.12', {'verdict': 'TERUG'})
+        self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'no GO')
+        self.night(c).store('na', '1.19.12', {'verdict': 'GO'})
+        self.run_it(c, 'vooraf', '1.20.6', 'GO')
+        c.now = at('02:51')
+        self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'outside')
+
+    def test_refusal_and_silence_are_never_green(self):
+        c = Cluster()
+        c.refuse = ('cnp,ccnp',)
+        self.run_it(c, 'vooraf', '1.19.12', 'STOP', 'refuses')
+        c = Cluster()
+        c.dead = True
+        self.run_it(c, 'vooraf', '1.19.12', 'STOP', 'not readable')
+
+
+class After(Case):
+    def test_both_steps_good(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        self.run_it(c, 'na', '1.19.12', 'GO', 'green for 5 minutes')
+        self.run_it(c, 'vooraf', '1.20.6', 'GO')
+        c.upgrade('1.20.6')
+        self.run_it(c, 'na', '1.20.6', 'GO', 'green for 10 minutes')
+
+    def test_no_baseline(self):
+        self.run_it(Cluster(), 'na', '1.19.12', 'STOP', 'no baseline')
+
+    def test_old_baseline(self):
+        c = self.ready_for('1.19.12')
+        c.now += 3700
+        self.run_it(c, 'na', '1.19.12', 'STOP', 'older than an hour')
+
+    def test_failed_precheck_removes_the_old_baseline(self):
+        c = self.ready_for('1.19.12')
+        c.critical.append('X')
+        self.run_it(c, 'vooraf', '1.19.12', 'STOP')
+        self.run_it(c, 'na', '1.19.12', 'STOP', 'no baseline')
+
+    def test_not_picked_up(self):
+        self.run_it(self.ready_for('1.19.12'), 'na', '1.19.12', 'TERUG', 'did not pick the step up')
+
+    def test_roll_too_slow(self):
+        c = self.ready_for('1.19.12')
+        c.after(60, lambda: c.fetch('1.19.12'))
+        c.after(120, lambda: c.version.update(node0='1.19.12'))
+        self.run_it(c, 'na', '1.19.12', 'TERUG', 'roll was not done')
+
+    def test_stop_at_once(self):
+        def helm(c):
+            c.reasons = ['RollbackSucceeded', 'UpgradeFailed']
+        for text, change in (('CrashLoopBackOff', lambda c: c.crash.add('node0')), ('UpgradeFailed', helm),
+                             ('two or more nodes', lambda c: c.agent_down.update(('node0', 'node1')))):
+            with self.subTest(text):
+                c = self.ready_for('1.19.12')
+                start = c.now
+                c.after(60, lambda c=c: c.fetch('1.19.12'))
+                c.after(90, lambda c=c, change=change: change(c))
+                self.run_it(c, 'na', '1.19.12', 'TERUG', text)
+                self.assertLess(c.now - start, 150)
+
+    def test_one_agent_at_a_time_and_one_odd_poll_are_fine(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12', rolled=300)
+        c.after(100, lambda: c.agent_down.add('node0'))
+        c.after(130, lambda: c.agent_down.add('node1'))
+        c.after(140, lambda: c.agent_down.clear())
+        self.run_it(c, 'na', '1.19.12', 'GO')
+
+    def test_red_after_the_roll(self):
+        changes = {
+            'no renewed lease': lambda c: c.new_lease.clear(),
+            'two leases renewed': lambda c: c.old_lease.update(SERVICES),
+            'probe down or gone': lambda c: setattr(c, 'probe_down', True),
+            'new critical alert: X': lambda c: c.critical.append('X'),
+            'policy drops': lambda c: setattr(c, 'denied', 5),
+            'Ceph health 1, before 0': lambda c: setattr(c, 'ceph', 1),
+            'restarted 1 times': lambda c: c.restarts.add('node4'),
+            'reaches 5 of 6': lambda c: setattr(c, 'reach', 5),
+            'state_protocol': lambda c: c.xfrm.update(state_protocol=300),
+        }
+        for text, change in changes.items():
+            with self.subTest(text):
+                c = self.ready_for('1.20.6')
+                c.upgrade('1.20.6')
+                c.after(200, lambda c=c, change=change: change(c))
+                self.run_it(c, 'na', '1.20.6', 'TERUG', text)
+
+    def test_short_red_restarts_the_quiet_period(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        c.after(300, lambda: c.critical.append('X'))
+        c.after(330, lambda: c.critical.clear())
+        start = c.now
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertGreaterEqual(c.now - start, 330 + 300)
+
+    def test_cluster_silent(self):
+        c = self.ready_for('1.20.6')
+        c.after(60, lambda: setattr(c, 'dead', True))
+        self.run_it(c, 'na', '1.20.6', 'TERUG', 'not answered for 5 minutes')
+
+    def test_last_moment(self):
+        c = self.ready_for('1.20.6')
+        c.now = at('02:55')
+        c.upgrade('1.20.6')
+        c.after(1100, lambda: setattr(c, 'reach', 5))
+        c.after(400, lambda: c.critical.append('X'))
+        self.run_it(c, 'na', '1.20.6', 'TERUG')
+        self.assertLessEqual(c.now, at('03:16'))
+
+    def test_refusal_after_the_step_is_for_a_person(self):
+        c = self.ready_for('1.19.12')
+        c.refuse = ('ds',)
+        self.run_it(c, 'na', '1.19.12', 'STOP', 'refuses')
+
+
+class Back(Case):
+    def test_way_back(self):
+        c = self.ready_for('1.20.6')
+        c.fetch('1.20.6')
+        c.roll('1.20.6')
+        c.reasons = ['UpgradeFailed', 'UpgradeFailed']
+        c.upgrade('1.19.12')
+        c.after(180, lambda: setattr(c, 'reasons', ['UpgradeSucceeded'] * 2))
+        self.run_it(c, 'terug', '1.20.6', 'STOP', 'the way back worked: 1.19.12')
+
+    def test_way_back_fails(self):
+        c = self.ready_for('1.20.6')
+        c.fetch('1.20.6')
+        c.roll('1.20.6')
+        self.run_it(c, 'terug', '1.20.6', 'STOP', 'NOT green')
+
+
+class Rules(Case):
+    def test_trial_ignores_the_clock_and_never_counts(self):
+        c = Cluster(clock='14:00', day='2026-12-23')
+        self.run_it(c, 'vooraf', '1.19.12', 'GO', 'PROEF', trial=True)
+        c.now = at('02:05')
+        self.run_it(c, 'na', '1.19.12', 'STOP', 'no baseline')
+
+    def test_only_reading_verbs(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertEqual({a[0] for a in c.calls}, {'get', 'prom', 'alerts'})
+        source = (HERE / 'cilium-night-verdict.py').read_text()
+        self.assertEqual(source.count('subprocess.run('), 1)
+        self.assertIn('subprocess.run([str(GATE)] + args', source)
+
+    def test_says_what_was_not_measured(self):
+        self.run_it(Cluster(), 'vooraf', '1.19.12', 'GO')
+        self.assertTrue(any('loopback rule' in line for line in self.log))
+
+
+if __name__ == '__main__':
+    unittest.main()
