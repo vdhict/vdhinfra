@@ -135,6 +135,10 @@ policy calls, `CreateBucket`, admin. After step 10 this is **proven, not assumed
 
 Sets, in order: `volsync-canary` (esphome), `volsync-apps` (11), `backup-infra` (cnpg, mirror, Mini).
 
+Each set has its own ClusterSecretStore, ServiceAccount and Role (tsk-2026-12-22-138): `minio-keys` (apps),
+`minio-keys-canary` (canary). The `backup-infra` steps bring their own store for `database` and `storage`; the two
+existing stores do not read that set.
+
 ### Workload switch
 
 - **`components/volsync/secrets.yaml`:** explicit `data` refs replace `dataFrom.extract: minio`, so the Azure key
