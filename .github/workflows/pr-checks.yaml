@@ -84,7 +84,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install yq (checksum-verified)
+      - &install-yq
+        name: Install yq (checksum-verified)
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/bin"
@@ -114,6 +115,9 @@ jobs:
         run: hack/ci/install-flux-tools.sh "${RUNNER_TEMP}/bin" && echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
       - name: Unit tests of the check
         run: python3 hack/ci/test_flux_substitute_check.py
+      - *install-yq
+      - run: python3 hack/ci/test_dr_restore.py
+      - run: python3 hack/ops/test_flux_deploy_lag.py
       - name: Strict post-build substitution (as Flux does it)
         run: python3 hack/ci/flux-substitute-check.py .
       - name: Admission rules (NFS allow list equals git, token guard; expressions evaluated)

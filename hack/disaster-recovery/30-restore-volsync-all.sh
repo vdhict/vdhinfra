@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# Restore all 7 VolSync-protected apps in priority order.
-# Each app is restored sequentially (not in parallel) to keep the
-# bookkeeping simple — total wall time is still <15 min.
 source "$(dirname "$0")/lib.sh"
-require_cluster
-
-log "starting full VolSync restore for all 7 protected apps"
-log "order: zwave-js-ui → zigbee2mqtt → home-assistant → node-red → esphome → mealie → radarr"
-echo
-confirm "Begin full VolSync restore?"
-
-FAILED=()
-for spec in "${VOLSYNC_APPS[@]}"; do
-  IFS=: read -r ns app pvc <<< "$spec"
-  echo
-  log "===== restoring $app ====="
-  if "$(dirname "$0")/30-restore-volsync-app.sh" "$app"; then
-    ok "$app restored"
-  else
-    err "$app FAILED — continuing with next app, will report at end"
-    FAILED+=("$app")
+if [[ ${DR_DRY_RUN:-0} != 1 ]]; then
+  confirm "Begin full VolSync restore?"
+fi
+# No associative arrays: macOS ships bash 3.2.
+blocked=" "
+failed=()
+for row in "${VOLSYNC_APPS[@]}"; do
+  read -r _ app _ ks _ _ _ _ owner _ <<< "$row"
+  if [[ $owner == cnpg ]]; then
+    warn "Skipping $app, manual CNPG recovery required"
+    blocked="$blocked$ks "
+  elif ! DR_NO_RESUME=1 "$(dirname "$0")/30-restore-volsync-app.sh" "$app"; then
+    blocked="$blocked$ks "
+    failed+=("$app")
   fi
 done
-
-echo
-if [ ${#FAILED[@]} -eq 0 ]; then
-  ok "all 7 VolSync apps restored successfully"
-else
-  err "the following apps FAILED to restore: ${FAILED[*]}"
-  err "investigate per-app: kubectl -n <ns> describe replicationdestination <app>-dst"
-  exit 1
+for ks in $(volsync_ks); do
+  if [[ $blocked != *" $ks "* && ${DR_DRY_RUN:-0} != 1 ]]; then
+    if ! flux resume ks "$ks"; then
+      failed+=("$ks resume")
+      continue
+    fi
+    for row in "${VOLSYNC_APPS[@]}"; do
+      read -r _ app _ group _ <<< "$row"
+      [[ $group == "$ks" ]] || continue
+      DR_NO_RESUME=0 DR_BATCH_FINISH=1 "$(dirname "$0")/30-restore-volsync-app.sh" "$app" || failed+=("$app finish")
+    done
+  fi
+done
+if (( ${#failed[@]} )); then
+  fatal "Failed: ${failed[*]}"
 fi
