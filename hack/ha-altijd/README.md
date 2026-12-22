@@ -316,10 +316,29 @@ Slim is no pod, so it keeps a fixed token (one new secret). With pod tokens on, 
 
 Argus L1 to L6 on PR 402 (22-12): nested JSON is refused (400 or no credential), the key directory and keys must be
 writable by their owner only (this user or root; the parent directory is not checked), at most 4 openssl checks run at
-once (measure on the NAS), a token with more than 25 h between `iat` and `exp`, or with an `iat` more than 60 s ahead, is refused, and the component matches
+once, served in order of arrival, wait and check together at most 3.5 s against a 5 s client (M1; measure on the NAS with `nas_proef.py measure`), a token with more than 25 h between `iat` and `exp`, or with an `iat` more than 60 s ahead, is refused, and the component matches
 `ha-twin` too (same account name; start that server with `--pod-namespace ha-twin`). L6 is accepted for now: the
 server does not judge whether a lock has expired before another pod takes it (it has no clock for the wait); only our
 own code holds a credential, and the wait stays in `lease.py`.
+
+### Proof on the NAS (kit built 22-12, not run: no allowed DSM session)
+
+With throwaway keys (`nas_proef.py`), so no cluster key or certificate is needed. Nothing in the house uses it.
+Needs on the NAS: Python 3.9 (measure: `python3 -V`; DSM's own may be older) and `openssl`.
+
+1. Mini: `python3 nas_proef.py prepare /tmp/ha-proef --host <NAS IP>` (OpenSSL first in PATH, not LibreSSL).
+2. DSM, by hand or with an allowed session: a folder outside every shared folder, owned by one user, mode 700, for
+   `nas_cas.py`, `lease.py`, `nas_proef.py`, `tls.crt`, `tls.key`, `tokens.json` (600) and `pubkeys/` (755).
+3. NAS: `python3 nas_proef.py rights <folder> <folder>/pubkeys <folder>/pubkeys/proef.pem <folder>/tokens.json`
+   (M4). "refused" with a DSM ACL: move the folder. The accepted wording of `synoacltool` is not yet measured.
+4. NAS: `python3 nas_cas.py --data-dir <volume A> --mark-dir <volume B> --cert tls.crt --key tls.key --token-file
+   tokens.json --pod-keys-dir pubkeys --pod-issuer ha-altijd-proef --host <NAS IP> --port 9443`. It refuses a mark on
+   the volume of the record: with one volume only, that is an open design choice and the proof stops here.
+5. Mini: `python3 nas_proef.py measure /tmp/ha-proef --url https://<NAS IP>:9443`. PASSED = clock within 30 s and
+   the real read 20 of 20, also while 16 connections send forged credentials.
+6. Stop the server, delete the folder on the NAS and `/tmp/ha-proef`.
+
+Clock, measured 22-12 from the Mini through the DSM web server (HTTP Date, 1 s steps): NAS within 1 s.
 
 Order: Argus verdict; NAS side (`python3 nas_cas.py --help`, needs the `openssl` program; the first free record is
 written with slim's token); `./ha-altijd/install.yaml` into the home-automation kustomization; the component on the
