@@ -9533,3 +9533,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2026-12-22T11:26:43Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-22-022","event":"executed","payload":{},"ts":"2026-12-22T11:46:39Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-22-022","event":"validated","payload":{"automations_changed":0,"db_user_env":"home_assistant","log_errors":0,"outage_s":47,"recorder":"recording, new rows after restart, pre-restart history present"},"ts":"2026-12-22T11:55:23Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-22-022","event":"closed","payload":{},"ts":"2026-12-22T11:55:28Z"}
