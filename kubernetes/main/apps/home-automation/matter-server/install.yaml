@@ -1,0 +1,34 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app matter-server
+  namespace: flux-system
+spec:
+  targetNamespace: home-automation
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  dependsOn:
+    - name: rook-ceph-cluster
+    - name: volsync
+  path: ./kubernetes/main/apps/home-automation/matter-server/app
+  postBuild:
+    substitute:
+      APP: matter-server
+      # StatefulSet PVC has the -0 ordinal suffix
+      VOLSYNC_CLAIM: data-matter-server-0
+      # Own scoped MinIO user, to be provisioned before merge (docs/design/minio-per-app-users-20261216.md).
+      VOLSYNC_S3_STORE: minio-keys
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_AK_FIELD: VS_MATTER_SERVER_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_MATTER_SERVER_SECRET_KEY
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

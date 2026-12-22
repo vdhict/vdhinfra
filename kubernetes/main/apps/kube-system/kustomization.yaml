@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ./cilium/install.yaml
   - ./fq-flow-limit/install.yaml
+  - ./generic-device-plugin/install.yaml
   - ./coredns/install.yaml
   - ./kubelet-csr-approver/install.yaml
   - ./metrics-server/install.yaml

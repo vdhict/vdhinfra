@@ -1,0 +1,27 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: matter-server-proxy
+data:
+  # The server itself listens on loopback only. This is the single way in: cluster node addresses (Home Assistant
+  # runs hostNetwork on one of them), everything else on the LAN is refused.
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+    events { worker_connections 64; }
+    stream {
+      server {
+        listen 172.16.2.83:5580;
+        allow 172.16.2.81;
+        allow 172.16.2.82;
+        allow 172.16.2.83;
+        allow 172.16.2.84;
+        allow 172.16.2.85;
+        allow 172.16.2.86;
+        deny all;
+        proxy_timeout 1h;
+        proxy_pass 127.0.0.1:5580;
+      }
+    }
