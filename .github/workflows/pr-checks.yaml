@@ -118,6 +118,7 @@ jobs:
       - *install-yq
       - run: python3 hack/ci/test_dr_restore.py
       - run: python3 hack/ci/test_dispatcharr_groups.py
+      - run: python3 hack/ci/test_dispatcharr_refresh.py
       - run: python3 hack/ops/test_flux_deploy_lag.py
       - name: Flow baseline records the Studio as studio, not world
         run: hack/ci/test_hubble_studio.sh
