@@ -1,0 +1,29 @@
+---
+# The database namespace has no default-deny (measured: no CiliumNetworkPolicy in it), so a CNP that selects only this
+# Job pod puts that one pod on deny-by-default for egress: DNS and postgres16:5432, nothing else. Ingress untouched.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres16-comment-clear
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres16-comment-clear
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: database
+            cnpg.io/cluster: postgres16
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
