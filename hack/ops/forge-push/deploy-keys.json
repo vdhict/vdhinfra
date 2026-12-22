@@ -196,6 +196,32 @@
         "main"
       ],
       "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/proofread",
+      "key_file": "~/.ssh/forge-proofread-push",
+      "title": "vdhmini01 proofread push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 151,
+      "deploy_key_id": 143,
+      "fingerprint": "SHA256:WjcXfaHTudfT7UxFcQUo9PbDnYGjQuaRDOCg5ApMp8E",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/travel-vdh",
+      "key_file": "~/.ssh/forge-travel-vdh-push",
+      "title": "vdhmini01 travel-vdh push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 152,
+      "deploy_key_id": 144,
+      "fingerprint": "SHA256:ZHumpsMlqhGDTWQuCQxGVBgoRnoT58zIEN2WSArV7MM",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
     }
   ],
   "wire_held": [
