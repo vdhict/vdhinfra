@@ -235,6 +235,55 @@ data:
                 Count only, no content. Query:
                 sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-1-.*"} |= "route=cloud_failed profile=p1" [24h]))
                 Refunds / cloud route follow-up: Mack's team.
+          # Count only exact router judge_error markers for each profile.
+          - alert: FamilyP1JudgeFailing
+            expr: |
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-1-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p1$" [1h])) > 5
+            for: 0s
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
+              profile: p1
+            annotations:
+              summary: "p1 safety judge failed {{ $value }} times in 1h"
+              description: |
+                The safety judge on the Studio gives no judgement, so the chat stays local.
+                Count only, no content. Card tsk-2026-12-22-530.
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-1-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p1$" [1h]))
+          - alert: FamilyP2JudgeFailing
+            expr: |
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-2-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p2$" [1h])) > 5
+            for: 0s
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
+              profile: p2
+            annotations:
+              summary: "p2 safety judge failed {{ $value }} times in 1h"
+              description: |
+                The safety judge on the Studio gives no judgement, so the chat stays local.
+                Count only, no content. Card tsk-2026-12-22-530.
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-2-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p2$" [1h]))
+          - alert: FamilyJudgeFailing
+            expr: |
+              sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p3$" [1h])) > 5
+            for: 0s
+            labels:
+              severity: warning
+              component: family-cloud
+              cause: app # wq-390
+              cause_scope: family-ai
+              profile: p3
+            annotations:
+              summary: "p3 safety judge failed {{ $value }} times in 1h"
+              description: |
+                The safety judge on the Studio gives no judgement, so the chat stays local.
+                Count only, no content. Card tsk-2026-12-22-530.
+                sum(count_over_time({namespace="family-ai", pod=~"hermes-profiel-3-.*"} |~ "^judge_error=(timeout|http|unreadable) profile=p3$" [1h]))
       - name: family-p3-cloud-guard
         rules:
           # tsk-2026-12-15-107, inc-2026-12-17-003 follow-up (Heph). Always-on p3 cloud guard
