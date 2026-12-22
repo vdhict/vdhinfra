@@ -1,0 +1,34 @@
+# Throwaway probe pods for the Cilium night (tsk-2026-12-21-135, runbook B3): one per node, so that
+# `hack/ops/pqc-cilium-check.sh sweep` counts 6 x 5 = 30 pairs, and a source pod for the checks of 4.3 item 8.
+# Not managed by Flux: the attended session applies it by hand and removes it afterwards (runbook 7).
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pqc-test
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: pqc-probe
+  namespace: pqc-test
+spec:
+  selector:
+    matchLabels: {app: pqc-probe}
+  template:
+    metadata:
+      labels: {app: pqc-probe}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: probe
+          image: busybox:1.37
+          command: ["sleep", "2147483647"]
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {memory: 32Mi}
