@@ -1,0 +1,53 @@
+---
+# What the driver needs, only in this throwaway namespace. No Secrets, no exec, no delete. create cannot be limited to
+# a name: the driver could make another cluster or VolSync object here, under pod-security restricted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: operator-drill
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: operator-drill
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [drill-minio, drill-silo]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [get, create]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    resourceNames: [drill-pg]
+    verbs: [patch]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [backups]
+    verbs: [get, create]
+  - apiGroups: [volsync.backube]
+    resources: [replicationsources]
+    verbs: [get, create, patch]
+  - apiGroups: [volsync.backube]
+    resources: [replicationdestinations]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: operator-drill
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: operator-drill
+subjects:
+  - kind: ServiceAccount
+    name: operator-drill
+    namespace: minio-canary

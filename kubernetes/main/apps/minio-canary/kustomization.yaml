@@ -9,3 +9,5 @@ resources:
   - ./canary/disk-check.yaml
   - ./canary/barman.yaml
   - ./versioning
+  # Proof point 8, operator part: runs once after merge, out again after reading (same runbook).
+  - ./operators/install.yaml

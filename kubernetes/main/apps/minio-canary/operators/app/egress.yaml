@@ -1,0 +1,102 @@
+---
+# Outgoing traffic of every pod of the drill. The server credentials are public in this repo, so the servers get no way
+# out at all (an empty egress rule means default deny). Nothing here reaches another namespace except DNS and the API.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: drill-egress-servers
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [drill-minio, drill-silo]}
+  egress:
+    - {}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: drill-egress-postgres
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: cnpg.io/cluster, operator: In, values: [drill-pg, drill-pg-restore]}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: drill-minio
+        - matchLabels:
+            app.kubernetes.io/name: drill-silo
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: drill-egress-mover
+spec:
+  endpointSelector:
+    matchLabels:
+      drill.vdhict.nl/role: volsync-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: drill-minio
+        - matchLabels:
+            app.kubernetes.io/name: drill-silo
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: drill-egress-driver
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: operator-drill
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: drill-minio
+        - matchLabels:
+            app.kubernetes.io/name: drill-silo
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEndpoints:
+        - matchExpressions:
+            - {key: cnpg.io/cluster, operator: In, values: [drill-pg, drill-pg-restore]}
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]

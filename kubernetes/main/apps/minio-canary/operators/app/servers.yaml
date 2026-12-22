@@ -1,0 +1,158 @@
+---
+# Old MinIO and Silo for the operator part of proof point 8 (tsk-2026-12-20-121), shape of ../../switch/app/servers.yaml.
+# Silo starts in front. ssa IfNotPresent: the driver changes replicas and the s3-front label (in production: git).
+# Each on its own volume, because the label change replaces the pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: drill-minio
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-minio
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: drill-minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: drill-minio
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: drill-minio}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+      containers:
+        - name: server
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          ports: [{name: s3, containerPort: 9000}]
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: 9000}
+            periodSeconds: 3
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+---
+# Own address of this server, whether or not it is in front.
+apiVersion: v1
+kind: Service
+metadata:
+  name: drill-minio
+spec:
+  selector:
+    app.kubernetes.io/name: drill-minio
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: drill-silo
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-silo
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: drill-silo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: drill-silo
+        storage.vdhict.nl/s3-front: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: drill-silo}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+      containers:
+        - name: server
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          args: ["silo", "server", "/data", "--console-address", ":9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          ports: [{name: s3, containerPort: 9000}]
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: 9000}
+            periodSeconds: 3
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+---
+# Own address of this server, whether or not it is in front.
+apiVersion: v1
+kind: Service
+metadata:
+  name: drill-silo
+spec:
+  selector:
+    app.kubernetes.io/name: drill-silo
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
+---
+# The address CNPG and VolSync use, like the Service `minio`: it selects ONLY the s3-front pod label.
+apiVersion: v1
+kind: Service
+metadata:
+  name: drill-front
+spec:
+  selector:
+    storage.vdhict.nl/s3-front: "true"
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
