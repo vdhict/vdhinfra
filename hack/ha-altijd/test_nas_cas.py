@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import shutil
+import ssl
 import sys
 import tempfile
 import threading
@@ -16,6 +17,13 @@ from lease import CAS_FLAG, FREE, MAIN, SLIM, Lease, MainGuard, Record, StoreErr
 TOK = {MAIN: "m" * 24, SLIM: "s" * 24}
 
 
+def serve_test(*a, **kw):
+    """The old tests use one temp volume and free-text instances; the new tests below use the strict defaults."""
+    kw.setdefault("same_volume_ok", True)
+    kw.setdefault("strict_instance", False)
+    return nas_cas.serve(*a, **kw)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="cas-test-")
@@ -23,7 +31,7 @@ class Base(unittest.TestCase):
         self.start()
 
     def start(self):
-        self.srv = nas_cas.serve(os.path.join(self.dir, "data"), TOK)
+        self.srv = serve_test(os.path.join(self.dir, "data"), TOK)
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
@@ -252,7 +260,7 @@ class LostOrRestored(Base):
 
     def test_second_server_on_the_same_directory_is_refused(self):
         with self.assertRaises(RuntimeError):
-            nas_cas.serve(os.path.join(self.dir, "data"), TOK)
+            serve_test(os.path.join(self.dir, "data"), TOK)
 
 
 class Steps(Base):
@@ -292,7 +300,7 @@ class Steps(Base):
 
     def test_mark_on_another_volume(self):
         self.stop()
-        srv = nas_cas.serve(os.path.join(self.dir, "d2"), TOK, os.path.join(self.dir, "m2"))
+        srv = serve_test(os.path.join(self.dir, "d2"), TOK, os.path.join(self.dir, "m2"))
         t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         t.start()
         try:
@@ -309,7 +317,7 @@ class Steps(Base):
 
     def test_two_roles_with_one_token_are_refused(self):
         with self.assertRaises(ValueError):
-            nas_cas.serve(os.path.join(self.dir, "d3"), {MAIN: "q" * 24, SLIM: "q" * 24})
+            serve_test(os.path.join(self.dir, "d3"), {MAIN: "q" * 24, SLIM: "q" * 24})
 
     def test_client_distrusts_an_ack_that_is_not_the_next_version(self):
         for ack in ({"seq": 0}, {"seq": 9}):   # unchanged, jumped
@@ -525,6 +533,142 @@ class WithTheLeaseCode(Base):
                          "HA_ALTIJD_NAS_TOKEN_FILE": p}, sentinel)
         self.assertIsInstance(st, nas_cas.CasStore)
         self.assertIsNone(st.read())
+
+
+UID_A = "0f8fad5b-d9cb-469f-a165-70867728950e"
+UID_B = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+
+class PodInstance(unittest.TestCase):
+    """V6: the instance is the pod UID, not free text."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cas-uid-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def test_pod_uid_from_the_downward_api_file(self):
+        f = os.path.join(self.dir, "uid")
+        with open(f, "w") as fh:
+            fh.write(UID_A + "\n")
+        self.assertEqual(nas_cas.pod_uid({}, f), UID_A)
+
+    def test_pod_uid_from_the_environment_when_there_is_no_file(self):
+        self.assertEqual(nas_cas.pod_uid({"POD_UID": UID_B}, os.path.join(self.dir, "none")), UID_B)
+
+    def test_no_uid_or_a_hostname_is_an_error_never_a_fallback(self):
+        for env in ({}, {"POD_UID": ""}, {"POD_UID": "home-assistant-0"}, {"POD_UID": UID_A.upper()}, {"POD_UID": UID_A + "x"}):
+            with self.assertRaises(ValueError, msg=env):
+                nas_cas.pod_uid(env, os.path.join(self.dir, "none"))
+
+    def test_server_refuses_a_main_owner_that_is_not_a_pod_uid(self):
+        core = nas_cas.CasCore(os.path.join(self.dir, "d"), strict_instance=True)
+        self.addCleanup(core._flock.close)
+        with self.assertRaises(nas_cas.Refused) as e:
+            core.put(MAIN, None, "*", Record(MAIN + "/pod1", 1, 0, 90))
+        self.assertEqual(e.exception.status, 403)
+        with self.assertRaises(nas_cas.Refused):
+            core.put(MAIN, None, "*", Record(MAIN, 1, 0, 90))
+        self.assertEqual(core.put(MAIN, None, "*", Record(MAIN + "/" + UID_A, 1, 0, 90)), 1)
+
+    def test_a_uid_with_a_trailing_newline_is_not_a_uid(self):
+        self.assertFalse(nas_cas._UID.fullmatch(UID_A + "\n"))
+        with self.assertRaises(ValueError):
+            nas_cas.pod_uid({"POD_UID": UID_A + "\nx"}, os.path.join(self.dir, "none"))
+
+    def test_serve_is_strict_by_default(self):
+        srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), same_volume_ok=True)
+        self.addCleanup(srv.core._flock.close)
+        self.addCleanup(srv.server_close)
+        with self.assertRaises(nas_cas.Refused):
+            srv.core.put(MAIN, None, "*", Record(MAIN + "/pod1", 1, 0, 90))
+
+    def test_slim_owner_is_not_held_to_a_uid(self):
+        core = nas_cas.CasCore(os.path.join(self.dir, "d"), strict_instance=True)
+        self.addCleanup(core._flock.close)
+        self.assertEqual(core.put(SLIM, None, "*", Record(SLIM, 1, 0, 90)), 1)
+
+
+class MarkVolume(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cas-vol-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def test_mark_on_the_same_volume_is_refused(self):
+        with self.assertRaises(ValueError):
+            nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"))
+
+    def test_no_mark_dir_is_refused(self):
+        with self.assertRaises(ValueError):
+            nas_cas.serve(os.path.join(self.dir, "d"), TOK)
+
+    def test_mark_on_another_device_is_accepted(self):
+        real = nas_cas._device
+        nas_cas._device = lambda p: 1 if p.endswith("/d") else 2
+        try:
+            srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), strict_instance=False)
+        finally:
+            nas_cas._device = real
+        srv.core._flock.close()
+        srv.server_close()
+
+
+def _cert(directory):
+    """A throwaway self-signed certificate for 127.0.0.1, made with openssl."""
+    crt, key = os.path.join(directory, "c.pem"), os.path.join(directory, "k.pem")
+    import subprocess
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", key, "-out", crt, "-days", "1", "-subj", "/CN=127.0.0.1",
+                    "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+    return crt, key
+
+
+class Tls(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cas-tls-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.crt, key = _cert(self.dir)
+        self.srv = serve_test(os.path.join(self.dir, "d"), TOK, certfile=self.crt, keyfile=key)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(self._stop)
+
+    def _stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.srv.core._flock.close()
+
+    def store(self, cafile, role=MAIN):
+        return nas_cas.CasStore(nas_cas.http_transport("https://127.0.0.1:%d" % self.port, TOK[role], timeout=3, cafile=cafile))
+
+    def test_round_trip_over_tls_with_the_right_ca(self):
+        s = self.store(self.crt)
+        self.assertIsNone(s.read())
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        self.assertEqual(s.read().owner, "main/a")
+
+    def test_client_without_the_ca_refuses_the_server(self):
+        other = tempfile.mkdtemp(prefix="cas-tls2-")
+        self.addCleanup(shutil.rmtree, other, True)
+        wrong, _ = _cert(other)
+        with self.assertRaises(StoreError):
+            self.store(wrong).read()
+
+    def test_plain_http_to_the_tls_port_gets_nothing(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        with self.assertRaises((OSError, http.client.HTTPException)):
+            c.request("GET", "/lock", headers={"Authorization": "Bearer " + TOK[MAIN]})
+            c.getresponse().read()
+
+    def test_a_silent_connection_does_not_block_the_others(self):
+        """The handshake must not run in the accept loop: one client that never speaks would stop everybody."""
+        import socket
+        silent = socket.create_connection(("127.0.0.1", self.port))
+        self.addCleanup(silent.close)
+        s = self.store(self.crt)
+        self.assertIsNone(s.read())
+
+    def test_the_server_demands_tls_1_2_or_newer(self):
+        self.assertGreaterEqual(self.srv.socket.context.minimum_version, ssl.TLSVersion.TLSv1_2)
 
 
 if __name__ == "__main__":
