@@ -1,0 +1,16 @@
+---
+# open-webui-bestanden-opruimen (CronJob, tsk-2026-12-22-147): local SQLite file
+# and uploads only. NO ingress and NO egress, not even DNS, as chat-retention.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: bestanden-opruimen
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: open-webui-bestanden-opruimen
+  ingress:
+    - {}
+  egress:
+    - {}

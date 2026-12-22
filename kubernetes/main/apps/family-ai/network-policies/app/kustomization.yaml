@@ -33,6 +33,7 @@ resources:
   - ./gezinsdienst.yaml
   - ./volsync-mover.yaml
   - ./chat-retention.yaml
+  - ./bestanden-opruimen.yaml
   - ./web.yaml   # controlled internet (search + fetch)
   - ./kennisdienst.yaml   # knowledge search, hermes-profiel-1/2/3 (own token each)
   - ./kennis-prive-vullen.yaml   # land-12q seed pod: no ingress, no egress
