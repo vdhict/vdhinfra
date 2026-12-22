@@ -36,6 +36,7 @@ import os
 import socketserver
 import re
 import ssl
+import sys
 import threading
 import urllib.parse
 from dataclasses import asdict
@@ -89,7 +90,7 @@ def pod_uid(env=None, uid_file: str = POD_UID_FILE) -> str:
             raw = f.read(100).strip()
     except OSError:
         raw = (env.get("POD_UID") or "").strip()
-    if not _UID.match(raw or ""):
+    if not _UID.fullmatch(raw or ""):
         raise ValueError("no valid pod UID (downward API file or POD_UID)")
     return raw
 
@@ -213,7 +214,7 @@ class CasCore:
                 raise Refused(403, "release of somebody else's lock")
         elif _role(new.owner) != role:
             raise Refused(403, "owner does not match the token")
-        if self.strict_instance and new.owner != FREE and role == MAIN and not _UID.match(new.owner[len(MAIN) + 1:]):
+        if self.strict_instance and new.owner != FREE and role == MAIN and not _UID.fullmatch(new.owner[len(MAIN) + 1:]):
             raise Refused(403, "main must name its pod UID as instance")
         old = self._rec
         # only the exact shapes lease.py writes (acquire, renew, release), and the operator's free first record
@@ -326,7 +327,8 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 128   # the stock 5 resets connections when guards and the watcher arrive together
 
     def handle_error(self, request, client_address):   # a failed handshake or a dropped client: no traceback spam
-        pass
+        if not isinstance(sys.exc_info()[1], (OSError, ssl.SSLError)):
+            super().handle_error(request, client_address)   # a real bug stays visible
 
     def server_bind(self):   # the stock one does a reverse DNS lookup that can take 30 s on a NAS
         socketserver.TCPServer.server_bind(self)

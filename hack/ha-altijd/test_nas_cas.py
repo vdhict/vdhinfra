@@ -570,6 +570,18 @@ class PodInstance(unittest.TestCase):
             core.put(MAIN, None, "*", Record(MAIN, 1, 0, 90))
         self.assertEqual(core.put(MAIN, None, "*", Record(MAIN + "/" + UID_A, 1, 0, 90)), 1)
 
+    def test_a_uid_with_a_trailing_newline_is_not_a_uid(self):
+        self.assertFalse(nas_cas._UID.fullmatch(UID_A + "\n"))
+        with self.assertRaises(ValueError):
+            nas_cas.pod_uid({"POD_UID": UID_A + "\nx"}, os.path.join(self.dir, "none"))
+
+    def test_serve_is_strict_by_default(self):
+        srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), same_volume_ok=True)
+        self.addCleanup(srv.core._flock.close)
+        self.addCleanup(srv.server_close)
+        with self.assertRaises(nas_cas.Refused):
+            srv.core.put(MAIN, None, "*", Record(MAIN + "/pod1", 1, 0, 90))
+
     def test_slim_owner_is_not_held_to_a_uid(self):
         core = nas_cas.CasCore(os.path.join(self.dir, "d"), strict_instance=True)
         self.addCleanup(core._flock.close)
