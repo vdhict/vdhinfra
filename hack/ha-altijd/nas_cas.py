@@ -111,9 +111,11 @@ class CasCore:
     def _read_mark(self) -> int:
         try:
             with open(os.path.join(self.mark_dir, "mark")) as f:
-                return int(f.read().strip() or 0)
+                return _int(int(f.read().strip() or 0))
         except FileNotFoundError:
             return 0
+        except ValueError:
+            return -1   # unreadable mark: never equal to a seq, so the server refuses (503)
 
     def _load(self):
         try:
@@ -187,7 +189,7 @@ class CasCore:
         old = self._rec
         # only the exact shapes lease.py writes (acquire, renew, release), and the operator's free first record
         if old is None:
-            ok = new.beat == 0 and new.prev == "" and (new.fence == 1 if new.owner != FREE else new.fence >= 1)
+            ok = new.beat == 0 and new.prev == "" and (new.fence == 1 if new.owner != FREE else True)
         elif new.owner == FREE:   # release: by the holder, same fence, beat + 1, prev names the holder
             ok = (old.owner != FREE and new.fence == old.fence and new.beat == old.beat + 1 and new.prev == old.owner)
         elif new.owner == old.owner and new.fence == old.fence:   # renew

@@ -365,6 +365,19 @@ class Steps(Base):
         s.read()
         self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
 
+    def test_free_seed_with_fence_0_and_unreadable_mark(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(FREE, 0, 0, 90)))
+        mark = os.path.join(self.dir, "data", "mark")
+        with open(mark, "w") as f:
+            f.write("abc")
+        self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 503)
+        self.assertEqual(self.raw("PUT", {"If-Match": '"1"'}, {"owner": SLIM, "fence": 1, "beat": 0, "ttl_s": 90}, TOK[SLIM])[0], 503)
+        with open(mark, "w") as f:
+            f.write("1")
+        self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 200)
+
     def test_h3_exact_shapes_only(self):
         s = self.store(SLIM)
         s.read()
