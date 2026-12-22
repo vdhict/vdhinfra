@@ -1,0 +1,24 @@
+---
+# One-shot (tsk-2026-12-16-104): MinIO users for set volsync-rest, then proofs with the scoped keys.
+# Read the result with `get job -n storage minio-iam-volsync-rest` and its logs, then remove the
+# line from apps/storage/kustomization.yaml (also the rollback; users go with
+# `IAM_SET=volsync-rest hack/minio-iam/run.sh remove <file>`).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: minio-iam-rest
+  namespace: flux-system
+spec:
+  targetNamespace: storage
+  path: ./kubernetes/main/apps/storage/minio-iam-rest/app
+  dependsOn:
+    - name: minio
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  timeout: 5m

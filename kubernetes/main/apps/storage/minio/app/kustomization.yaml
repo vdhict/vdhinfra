@@ -11,3 +11,4 @@ resources:
   - keystore.yaml
   - minio-iam-keys-volsync-canary.sops.yaml
   - minio-iam-keys-volsync-apps.sops.yaml
+  - minio-iam-keys-volsync-rest.sops.yaml
