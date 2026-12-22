@@ -9582,3 +9582,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"executed","payload":{},"ts":"2026-12-22T16:25:06Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"validated","payload":{},"ts":"2026-12-22T16:25:11Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-030","event":"closed","payload":{},"ts":"2026-12-22T16:25:15Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-22-031","event":"requested","payload":{"reason":"","requested_by":"k8s-engineer","summary":"tsk-2026-12-02-126: IPv6 forwarding and RIO sysctls on node03 (PR 348), no-reboot. Before: all.forwarding=0, rio=0. Rollback: patch all.forwarding 0, rio 0, no-reboot."},"resource":"k8s.node.vdhclu01node03","risk":"high","ts":"2026-12-22T16:34:17Z"}
