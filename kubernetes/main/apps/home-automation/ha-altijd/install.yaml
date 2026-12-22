@@ -1,0 +1,25 @@
+---
+# NOT LISTED in ../kustomization.yaml on purpose: nothing here reaches the cluster until step 4 of card
+# tsk-2026-12-21-122 has its own Argus verdict. Gate and order: hack/ha-altijd/README.md, "Switching step 4 on".
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app ha-altijd
+  namespace: flux-system
+spec:
+  targetNamespace: home-automation
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  dependsOn:
+    - name: cert-manager
+  path: ./kubernetes/main/apps/home-automation/ha-altijd/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  timeout: 5m

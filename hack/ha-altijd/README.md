@@ -155,14 +155,14 @@ node freezes has the same window; the simulator does not model a frozen node.
   `If-Match` (or `If-None-Match: *` for the first write), else 412 or 428. Check and write happen under one
   lock, with fsync of the file and the directory, and the seq goes into a second file (the mark) before the
   record. Fails closed: a record that is gone, damaged or older than the mark gives 503; the client remembers
-  the highest seq it saw and raises StoreError on a lower one or a vanished record. Bearer token per role
-  (main, slim) from a mode-600 file; a token may only write its own role's owner, and not release the other's
+  the highest seq it saw and raises StoreError on a lower one or a vanished record. Bearer token for slim
+  from a mode-600 file, a pod token for main (since 22-12); a token may only write its own role's owner, and not release the other's
   lock. One server per directory (flock). Tests: `test_nas_cas.py` (real HTTP on localhost) and
   `test_the_same_sequences_through_the_nas_adapter` in the simulator. Not covered, still open for step 4:
-  deploy on the real NAS and test it there (the team has no write path to the NAS from the Mini: SSH is nologin, the DSM API login as atlas-ops works but an unattended run may not use it, measured 22-12), TLS is now tested (self-signed certificate over real HTTPS, wrong CA refused, plain HTTP refused, a silent connection does not block the accept loop, TLS 1.2 minimum; the certificate and its renewal on the NAS stay open),
+  deploy on the real NAS and test it there (the team has no write path to the NAS from the Mini: SSH is nologin, the DSM API login as atlas-ops works but an unattended run may not use it, measured 22-12), TLS is required since 22-12 and a renewed certificate is picked up without a restart; bringing the renewed files to the NAS stays open (see "Switching step 4 on"),
   a freshly started client has no memory of the seq (only the server's mark protects it; a restore that
   takes the lock file and the mark back together is not noticed by a new client), the instance in the owner
-  is now the pod UID (`pod_uid()`, downward API file or POD_UID, no hostname fallback; the server refuses a main owner that is not a UID) but still the caller's word until each pod has its own credential (V6), and the first free record is written once by the
+  is now the pod UID (`pod_uid()`, downward API file or POD_UID, no hostname fallback; the server refuses a main owner that is not a UID) and proven with a credential per pod (V6, see "Switching step 4 on"), and the first free record is written once by the
   operator (an empty NAS is not a free lock; when both files are gone a new server starts empty, which
   `Lease.free()` counts as free after 120 s: `serve()` now refuses a `mark_dir` on the same device as the record or none at all; the real NAS needs two volumes there, which is a check to make on the NAS). Codex review of
   22-12 (code review, not a verdict on security): taken over, the server accepts only the steps `Lease` makes
@@ -295,7 +295,30 @@ stop_after_s + kill_s + one tick (75 s):
   lock and question channel, `promise_to_main()` and `tick()` serialised, fail closed, CLOCK_BOOTTIME in the VM
   (the list under "Other limits"), and new: `ask()` does not bind the instance to a pod. A caller can pass any
   instance name, so the adapter must derive the instance from the authenticated pod identity (UID), never from
-  the request body.
+  the request body. Done as code on 22-12: `PodTokens` in `nas_cas.py`.
+
+### Switching step 4 on (22-12, all of it is code only and off)
+
+| Condition (Argus 22-12) | Built | Still open |
+|---|---|---|
+| TLS required | `serve()` and `http_transport()` refuse plain HTTP; the client needs a named CA file | nothing |
+| Certificate and renewal | cert-manager, own CA that can sign for this endpoint only, 90 days, renewed 30 days before the end (`kubernetes/main/apps/home-automation/ha-altijd`); the server takes a new pair without a restart and keeps the old one when the new one is broken | who brings `tls.crt` and `tls.key` to the NAS (no write path) |
+| Credential per pod (V6) | a service account token the kubelet makes for one pod, audience `ha-altijd-cas`; the server checks it offline and takes the pod UID from the signed claims (`kubernetes/main/components/ha-altijd`) | issuer and public keys of the cluster onto the NAS |
+| Mark on another volume | `--mark-dir` required; refused on the same device, and on Linux also as another share or subvolume of the same source | two volumes on the real NAS; one storage pool below two volumes is not seen |
+| Failed handshakes visible | `/metrics` (counts and certificate end date), one line a minute on stderr, four alerts that make a card, no push | port 9443 is a choice, not measured on the NAS |
+
+Choices. The pod credential is a Kubernetes token and not a client certificate per pod: that needs the cert-manager
+CSI driver, which this cluster does not run, and a shared certificate would prove nothing about the pod. It costs no
+new secret. The token lives 24 h, because the endpoint must work while the cluster is away: a deleted pod's token stays
+valid that long, but only for the lock in its own name. After a change of the cluster's signing key the new public
+key must be on the NAS first; the server reads the directory at every check, more than one `*.pem` is fine.
+Slim is no pod, so it keeps a fixed token (one new secret). With pod tokens on, a fixed token for main is refused.
+
+Order: Argus verdict; NAS side (`python3 nas_cas.py --help`, needs the `openssl` program; the first free record is
+written with slim's token); `./ha-altijd/install.yaml` into the home-automation kustomization; the component on the
+twin, then on main (this restarts Home Assistant: a named stop on user impact); last the flag. The component gives
+`/etc/podinfo/uid` and `/etc/ha-altijd/{token,ca.crt}`; it does not run a guard, that is step 5. The test `StillOff`
+is red as soon as a manifest uses any of this, and goes away in the change that has the verdict.
 
 Open choice, decided later: after step 5 an expired lock may count as proof that a cut-off main is off, only
 if the lock was seen unchanged for wait_s, main_port is DOWN, the API reports the node of the main pod

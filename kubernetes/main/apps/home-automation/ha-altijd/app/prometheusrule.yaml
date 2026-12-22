@@ -1,0 +1,42 @@
+---
+# Routing: severity=warning without an ntfy component, so a card and no push (as presence-guard-sensors).
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ha-altijd-cas
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: ha-altijd-cas
+      interval: 1m
+      rules:
+        - alert: HaAltijdCasDown
+          expr: up{job=~".*ha-altijd-cas"} == 0 or absent(up{job=~".*ha-altijd-cas"})
+          for: 10m
+          labels: &labels
+            severity: warning
+            component: ha-altijd
+          annotations:
+            summary: "The Home Assistant lock endpoint on the NAS does not answer (or its certificate is refused)"
+        - alert: HaAltijdCasFailedHandshakes
+          expr: sum(increase(ha_altijd_cas_handshake_failures_total[15m])) > 5
+          for: 5m
+          labels: *labels
+          annotations:
+            summary: "Failed TLS handshakes on the lock endpoint: a client without the right CA, or something scanning"
+        - alert: HaAltijdCasRefusedCredentials
+          expr: sum(increase(ha_altijd_cas_credential_failures_total[15m])) > 5
+          for: 5m
+          labels: *labels
+          annotations:
+            summary: "Refused credentials on the lock endpoint: an expired pod token, changed signing keys, or a stranger"
+        - alert: HaAltijdCasCertificateNotRenewed
+          expr: >-
+            max(ha_altijd_cas_cert_not_after_seconds) - time() < 21 * 86400
+            or sum(increase(ha_altijd_cas_cert_reload_failures_total[1h])) > 5
+          for: 1h
+          labels: *labels
+          annotations:
+            summary: "The lock endpoint still uses an old certificate: the renewed one did not reach the NAS or is broken"

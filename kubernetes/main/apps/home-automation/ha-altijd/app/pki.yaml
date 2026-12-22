@@ -1,0 +1,74 @@
+---
+# TLS for the lock endpoint on the NAS (hack/ha-altijd/nas_cas.py). Same chain as onepassword-connect/pki:
+# self-signed Issuer -> local CA (this namespace only) -> CA Issuer -> leaf. Not Let's Encrypt: the clients
+# (main, the slim Home Assistant, Prometheus) trust this one CA only, and renewal must not need the internet.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cert-manager.io/issuer_v1.json
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ha-altijd-cas-selfsigned
+spec:
+  selfSigned: {}
+---
+# rotationPolicy Never: a renewed CA keeps its key, so a leaf of the previous CA certificate still verifies.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ha-altijd-cas-ca
+spec:
+  isCA: true
+  commonName: ha-altijd-cas local CA
+  secretName: ha-altijd-cas-ca
+  duration: 87600h
+  # This CA can sign for the lock endpoint only. A DNS name is in the list too: with only an IP range every
+  # DNS name would stay free.
+  nameConstraints:
+    critical: true
+    permitted:
+      dnsDomains:
+        - ha-altijd-cas.internal
+      ipRanges:
+        - 172.16.2.246/32
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    kind: Issuer
+    name: ha-altijd-cas-selfsigned
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cert-manager.io/issuer_v1.json
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ha-altijd-cas-ca
+spec:
+  ca:
+    secretName: ha-altijd-cas-ca
+---
+# Leaf: 90 days, renewed 30 days before the end. Bringing tls.crt and tls.key to the NAS is not built yet (no
+# write path); nas_cas.py picks a new pair up without a restart, and HaAltijdCasCertificateNotRenewed fires when
+# the copy on the NAS stays behind.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ha-altijd-cas-tls
+spec:
+  secretName: ha-altijd-cas-tls
+  commonName: ha-altijd-cas.internal
+  dnsNames:
+    - ha-altijd-cas.internal
+  ipAddresses:
+    - 172.16.2.246
+  duration: 2160h
+  renewBefore: 720h
+  usages: [server auth, digital signature]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: ha-altijd-cas-ca

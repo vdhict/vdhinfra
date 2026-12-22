@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """The NAS adapter: a CAS endpoint with If-Match (Argus V6). Real HTTP on 127.0.0.1, real files, stdlib only."""
+import base64
 import http.client
+import io
 import json
 import os
 import shutil
+import socket
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +26,13 @@ def serve_test(*a, **kw):
     """The old tests use one temp volume and free-text instances; the new tests below use the strict defaults."""
     kw.setdefault("same_volume_ok", True)
     kw.setdefault("strict_instance", False)
+    kw.setdefault("insecure_ok", True)
     return nas_cas.serve(*a, **kw)
+
+
+def plain(url, token, **kw):
+    """Plain HTTP exists for the tests only."""
+    return nas_cas.http_transport(url, token, insecure_ok=True, **kw)
 
 
 class Base(unittest.TestCase):
@@ -51,7 +62,7 @@ class Base(unittest.TestCase):
         self.assertTrue(s.swap(None, Record(FREE, 7, 0, 90)))
 
     def store(self, role=MAIN):
-        return nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % self.port, TOK[role]))
+        return nas_cas.CasStore(plain("http://127.0.0.1:%d" % self.port, TOK[role]))
 
     def raw(self, method, headers=None, body=None, token=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -304,7 +315,7 @@ class Steps(Base):
         t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         t.start()
         try:
-            st = nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % srv.server_address[1], TOK[MAIN]))
+            st = nas_cas.CasStore(plain("http://127.0.0.1:%d" % srv.server_address[1], TOK[MAIN]))
             st.read()
             self.assertTrue(st.swap(None, Record(MAIN + "/a", 1, 0, 90)))
             self.assertTrue(os.path.exists(os.path.join(self.dir, "m2", "mark")))
@@ -489,12 +500,12 @@ class FailsClosed(Base):
             s.swap(None, Record(MAIN + "/a", 1, 0, 90))
 
     def test_wrong_token_is_store_error_for_the_client(self):
-        s = nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % self.port, "z" * 24))
+        s = nas_cas.CasStore(plain("http://127.0.0.1:%d" % self.port, "z" * 24))
         with self.assertRaises(StoreError):
             s.read()
 
     def test_answer_lost_after_the_write_is_store_error_and_the_record_shows_the_write(self):
-        real = nas_cas.http_transport("http://127.0.0.1:%d" % self.port, TOK[MAIN])
+        real = plain("http://127.0.0.1:%d" % self.port, TOK[MAIN])
 
         def lossy(method, headers, body):
             out = real(method, headers, body)
@@ -529,10 +540,13 @@ class WithTheLeaseCode(Base):
         with open(p, "w") as f:
             f.write(TOK[MAIN] + "\n")
         os.chmod(p, 0o600)
-        st = open_store({CAS_FLAG: "1", "HA_ALTIJD_NAS_URL": "http://127.0.0.1:%d" % self.port,
-                         "HA_ALTIJD_NAS_TOKEN_FILE": p}, sentinel)
-        self.assertIsInstance(st, nas_cas.CasStore)
-        self.assertIsNone(st.read())
+        env = {CAS_FLAG: "1", "HA_ALTIJD_NAS_URL": "https://127.0.0.1:1", "HA_ALTIJD_NAS_TOKEN_FILE": p,
+               "HA_ALTIJD_NAS_CA": p}
+        self.assertIsInstance(open_store(env, sentinel), nas_cas.CasStore)
+        with self.assertRaises(KeyError):   # no CA named: not the system's CAs, no store at all
+            open_store({k: v for k, v in env.items() if k != "HA_ALTIJD_NAS_CA"}, sentinel)
+        with self.assertRaises(ValueError):
+            open_store(dict(env, HA_ALTIJD_NAS_URL="http://127.0.0.1:%d" % self.port), sentinel)
 
 
 UID_A = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -576,7 +590,8 @@ class PodInstance(unittest.TestCase):
             nas_cas.pod_uid({"POD_UID": UID_A + "\nx"}, os.path.join(self.dir, "none"))
 
     def test_serve_is_strict_by_default(self):
-        srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), same_volume_ok=True)
+        srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), same_volume_ok=True,
+                            insecure_ok=True)
         self.addCleanup(srv.core._flock.close)
         self.addCleanup(srv.server_close)
         with self.assertRaises(nas_cas.Refused):
@@ -595,27 +610,54 @@ class MarkVolume(unittest.TestCase):
 
     def test_mark_on_the_same_volume_is_refused(self):
         with self.assertRaises(ValueError):
-            nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"))
+            nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), insecure_ok=True)
 
     def test_no_mark_dir_is_refused(self):
         with self.assertRaises(ValueError):
-            nas_cas.serve(os.path.join(self.dir, "d"), TOK)
+            nas_cas.serve(os.path.join(self.dir, "d"), TOK, insecure_ok=True)
 
     def test_mark_on_another_device_is_accepted(self):
-        real = nas_cas._device
+        real, src = nas_cas._device, nas_cas._source
         nas_cas._device = lambda p: 1 if p.endswith("/d") else 2
+        nas_cas._source = lambda p: "/dev/mapper/vol1" if p.endswith("/d") else "/dev/mapper/vol2"
         try:
-            srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), strict_instance=False)
+            srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), strict_instance=False,
+                                insecure_ok=True)
         finally:
-            nas_cas._device = real
+            nas_cas._device, nas_cas._source = real, src
         srv.core._flock.close()
         srv.server_close()
+
+    def test_another_device_number_of_the_same_volume_is_refused(self):
+        """Argus L4: two shares or btrfs subvolumes of one NAS volume have different st_dev."""
+        dev, src = nas_cas._device, nas_cas._source
+        nas_cas._device, nas_cas._source = (lambda p: 1 if p.endswith("/d") else 2), (lambda p: "/dev/mapper/vol1")
+        try:
+            with self.assertRaisesRegex(ValueError, "same volume"):
+                nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), insecure_ok=True)
+        finally:
+            nas_cas._device, nas_cas._source = dev, src
+
+    def test_source_of_a_mount(self):
+        info = os.path.join(self.dir, "mountinfo")
+        with open(info, "w") as f:
+            f.write("1 0 0:1 / / rw - overlay overlay rw\n"
+                    "2 1 0:41 /@a /data rw shared:1 - btrfs /dev/mapper/vol1 rw\n"
+                    "3 1 0:42 /@b /mark rw - btrfs /dev/mapper/vol1 rw\n"
+                    "4 1 0:43 / /other\\040one rw - ext4 /dev/mapper/vol2 rw\n"
+                    "5 1 0:44 / /nfs1 rw - nfs4 nas:/volume1/a rw\n"
+                    "6 1 0:45 / /nfs2 rw - nfs4 nas:/volume1/b rw\n")
+        got = lambda p: nas_cas._source(p, info)
+        self.assertEqual(got("/data/x"), got("/mark"))
+        self.assertEqual(got("/other one/x"), "/dev/mapper/vol2")
+        self.assertEqual(got("/nfs1"), got("/nfs2"))
+        self.assertEqual(got("/database"), "overlay")   # /data is not a parent of /database
+        self.assertIsNone(nas_cas._source("/data", os.path.join(self.dir, "none")))
 
 
 def _cert(directory):
     """A throwaway self-signed certificate for 127.0.0.1, made with openssl."""
     crt, key = os.path.join(directory, "c.pem"), os.path.join(directory, "k.pem")
-    import subprocess
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                     "-keyout", key, "-out", crt, "-days", "1", "-subj", "/CN=127.0.0.1",
                     "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
@@ -627,7 +669,10 @@ class Tls(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="cas-tls-")
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.crt, key = _cert(self.dir)
-        self.srv = serve_test(os.path.join(self.dir, "d"), TOK, certfile=self.crt, keyfile=key)
+        self.key, self.out = key, io.StringIO()
+        self.counts = nas_cas.Counts(out=self.out)
+        self.srv = serve_test(os.path.join(self.dir, "d"), TOK, certfile=self.crt, keyfile=key, counts=self.counts,
+                              cert_look_s=0)
         self.port = self.srv.server_address[1]
         threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self._stop)
@@ -661,14 +706,247 @@ class Tls(unittest.TestCase):
 
     def test_a_silent_connection_does_not_block_the_others(self):
         """The handshake must not run in the accept loop: one client that never speaks would stop everybody."""
-        import socket
         silent = socket.create_connection(("127.0.0.1", self.port))
         self.addCleanup(silent.close)
         s = self.store(self.crt)
         self.assertIsNone(s.read())
 
     def test_the_server_demands_tls_1_2_or_newer(self):
-        self.assertGreaterEqual(self.srv.socket.context.minimum_version, ssl.TLSVersion.TLSv1_2)
+        self.assertGreaterEqual(self.srv.tls.ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
+
+    def wait(self, what, seconds=5):
+        end = time.monotonic() + seconds
+        while not what() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertTrue(what())
+
+    # required, not optional (Argus L1)
+    def test_no_certificate_no_server(self):
+        for kw in ({}, {"certfile": self.crt}, {"keyfile": self.key}):
+            with self.assertRaisesRegex(ValueError, "plain HTTP"):
+                nas_cas.serve(os.path.join(self.dir, "x"), TOK, same_volume_ok=True, **kw)
+
+    def test_client_refuses_plain_http_and_a_missing_ca(self):
+        for url, ca in (("http://127.0.0.1:1", self.crt), ("https://127.0.0.1:1", None)):
+            with self.assertRaisesRegex(ValueError, "plain HTTP"):
+                nas_cas.http_transport(url, TOK[MAIN], cafile=ca)
+
+    # renewal
+    def test_a_renewed_certificate_is_used_without_a_restart(self):
+        other = tempfile.mkdtemp(prefix="cas-new-")
+        self.addCleanup(shutil.rmtree, other, True)
+        crt, key = _cert(other)
+        with self.assertRaises(StoreError):
+            self.store(crt).read()
+        old = os.path.join(other, "old.pem")
+        shutil.copy(self.crt, old)
+        before = self.srv.tls.ctx
+        shutil.copy(crt, self.crt)   # half a renewal: the new certificate with the old key
+        self.wait(lambda: self.counts.get("cert_reload"))
+        self.assertIs(self.srv.tls.ctx, before)
+        self.assertIsNone(self.store(old).read())   # the old pair still serves
+        shutil.copy(key, self.key)
+        self.wait(lambda: self.srv.tls.ctx is not before)
+        self.assertIsNone(self.store(crt).read())
+
+    # failed handshakes are visible (Argus L2)
+    def metrics(self):
+        c = http.client.HTTPSConnection("127.0.0.1", self.port, timeout=3, context=ssl.create_default_context(cafile=self.crt))
+        self.addCleanup(c.close)
+        c.request("GET", "/metrics")
+        return c.getresponse().read().decode()
+
+    def test_failed_handshakes_are_counted_and_reported_without_an_address(self):
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.sendall(b"GET /lock HTTP/1.1\r\nAuthorization: Bearer geheim\r\n\r\n")
+        s.close()
+        self.wait(lambda: self.counts.get("handshake"))
+        self.wait(lambda: "handshake/" in self.out.getvalue())
+        self.assertNotIn("127.0.0.1", self.out.getvalue())
+        self.assertNotIn("geheim", self.out.getvalue())
+        text = self.metrics()
+        self.assertRegex(text, r'handshake_failures_total\{reason="(tls|dropped)"\} 1')
+        end = int(text.rsplit(" ", 1)[1])
+        self.assertTrue(time.time() < end < time.time() + 2 * 86400)
+
+    def test_a_silent_handshake_counts_as_a_timeout(self):
+        self.srv.RequestHandlerClass.timeout = 0.2
+        s = socket.create_connection(("127.0.0.1", self.port))
+        self.addCleanup(s.close)
+        self.wait(lambda: self.counts.get("handshake", "timeout") == 1)
+
+    def test_a_refused_credential_is_counted(self):
+        s = nas_cas.CasStore(nas_cas.http_transport("https://127.0.0.1:%d" % self.port, "z" * 24, cafile=self.crt))
+        with self.assertRaises(StoreError):
+            s.read()
+        self.assertEqual(self.counts.get("credential", "wrong"), 1)
+        self.assertNotIn("z" * 24, self.metrics() + self.out.getvalue())
+
+
+class CountLines(unittest.TestCase):
+    def test_one_line_per_period_and_nothing_is_lost(self):
+        now, out = [0.0], io.StringIO()
+        c = nas_cas.Counts(60, out, lambda: now[0])
+        for _ in range(500):
+            c.add("handshake", "tls")
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        now[0] = 61
+        c.flush()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("handshake/tls=499", lines[1])
+        now[0] = 200
+        c.flush()   # nothing new: silence
+        self.assertEqual(len(out.getvalue().splitlines()), 2)
+
+
+def _b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _raw_sig(der):
+    """openssl's DER signature as the 64 bytes of ES256."""
+    out, i = b"", 2
+    for _ in range(2):
+        n = der[i + 1]
+        out += der[i + 2:i + 2 + n].lstrip(b"\0").rjust(32, b"\0")
+        i += 2 + n
+    return out
+
+
+class PodCredential(unittest.TestCase):
+    """V6: main proves which pod it is with its own service account token; its word alone counts for nothing."""
+
+    ISS, NOW = "https://cluster.test", 1_800_000_000
+
+    @classmethod
+    def setUpClass(cls):
+        cls.top = tempfile.mkdtemp(prefix="cas-pod-")
+        cls.addClassCleanup(shutil.rmtree, cls.top, True)
+        cls.keys = os.path.join(cls.top, "keys")
+        os.mkdir(cls.keys)
+        for name, opt in (("RS256", ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"]),
+                          ("ES256", ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1"]),
+                          ("foreign", ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"])):
+            key = os.path.join(cls.top, name + ".key")
+            subprocess.run(["openssl", "genpkey", *opt, "-out", key], check=True, capture_output=True)
+            if name != "foreign":
+                subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", os.path.join(cls.keys, name + ".pem")],
+                               check=True, capture_output=True)
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cas-podd-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.now = self.NOW
+        self.pods = nas_cas.PodTokens(self.keys, self.ISS, nas_cas.POD_AUDIENCE, "home-automation", "home-assistant",
+                                      lambda: self.now)
+
+    def token(self, uid=UID_A, alg="RS256", key=None, head=None, ns="home-automation", sa="home-assistant", **claims):
+        c = {"iss": self.ISS, "aud": [nas_cas.POD_AUDIENCE], "exp": self.NOW + 3600, "nbf": self.NOW,
+             "kubernetes.io": {"namespace": ns, "serviceaccount": {"name": sa, "uid": UID_B}, "pod": {"name": "x", "uid": uid}}}
+        c.update(claims)
+        signed = _b64(json.dumps(head or {"alg": alg}).encode()) + "." + _b64(json.dumps(c).encode())
+        sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.path.join(self.top, (key or alg) + ".key")],
+                             input=signed.encode(), check=True, capture_output=True).stdout
+        return signed + "." + _b64(_raw_sig(sig) if alg == "ES256" else sig)
+
+    def test_a_good_token_gives_the_uid_with_both_key_types(self):
+        self.assertEqual(self.pods.uid(self.token()), UID_A)
+        for _ in range(8):   # r and s of different lengths
+            self.assertEqual(self.pods.uid(self.token(UID_B, "ES256")), UID_B)
+
+    def test_every_wrong_token_is_refused(self):
+        good = self.token()
+        h, b, sig = good.split(".")
+        other = self.token(UID_B).split(".")[1]
+        bad = {"another key": self.token(key="foreign"), "issuer": self.token(iss="https://other"),
+               "audience": self.token(aud=["https://kubernetes.default.svc"]), "namespace": self.token(ns="default"),
+               "account": self.token(sa="default"), "expired": self.token(exp=self.NOW - 61),
+               "not yet": self.token(nbf=self.NOW + 61), "uid shape": self.token("home-assistant-0"),
+               "swapped body": ".".join((h, other, sig)), "no signature": h + "." + b + ".",
+               "alg none": self.token(head={"alg": "none"}), "alg HS256": self.token(head={"alg": "HS256"}),
+               "no pod": self.token(**{"kubernetes.io": {"namespace": "home-automation"}}),
+               "no expiry": self.token(exp=None), "junk": "x", "junk body": "a.b.c", "list": "a." + _b64(b"[]") + ".c",
+               "long": "a" * 5000}
+        for why, tok in bad.items():
+            self.assertIsNone(self.pods.uid(tok), why)
+
+    def test_a_token_ends(self):
+        tok = self.token()
+        self.assertEqual(self.pods.uid(tok), UID_A)
+        self.now += 3600 + 61
+        self.assertIsNone(self.pods.uid(tok))
+
+    def test_no_public_key_is_an_error_at_the_start(self):
+        with self.assertRaises(ValueError):
+            nas_cas.PodTokens(self.dir, self.ISS, "a", "b", "c")
+
+    def test_a_fixed_main_token_or_no_pod_check_is_refused_by_serve(self):
+        crt, key = _cert(self.dir)
+        args = dict(same_volume_ok=True, certfile=crt, keyfile=key)
+        with self.assertRaisesRegex(ValueError, "fixed token for main"):
+            nas_cas.serve(os.path.join(self.dir, "d"), TOK, pods=self.pods, **args)
+        with self.assertRaisesRegex(ValueError, "pods is required"):
+            nas_cas.serve(os.path.join(self.dir, "d"), {SLIM: TOK[SLIM]}, **args)
+
+    def test_over_https_a_pod_writes_only_its_own_lock(self):
+        crt, key = _cert(self.dir)
+        srv = nas_cas.serve(os.path.join(self.dir, "d"), {SLIM: TOK[SLIM]}, same_volume_ok=True, certfile=crt,
+                            keyfile=key, pods=self.pods, counts=nas_cas.Counts(out=io.StringIO()))
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(srv.core._flock.close)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = "https://127.0.0.1:%d" % srv.server_address[1]
+        files = {}
+        for uid in (UID_A, UID_B):
+            files[uid] = os.path.join(self.dir, uid)
+            with open(files[uid], "w") as f:
+                f.write(self.token(uid))
+
+        def store(uid):
+            return open_store({CAS_FLAG: "1", "HA_ALTIJD_NAS_URL": url, "HA_ALTIJD_NAS_CA": crt,
+                               "HA_ALTIJD_NAS_TOKEN_FILE": files[uid]})
+        slim = nas_cas.CasStore(nas_cas.http_transport(url, TOK[SLIM], cafile=crt))
+        slim.read()
+        self.assertTrue(slim.swap(None, Record(FREE, 7, 0, 90)))
+        a, b = store(UID_A), store(UID_B)
+        with self.assertRaisesRegex(StoreError, "403"):   # B's credential, A's name
+            b.swap(b.read(), Record(MAIN + "/" + UID_A, 8, 0, 90))
+        self.assertTrue(a.swap(a.read(), Record(MAIN + "/" + UID_A, 8, 0, 90)))
+        with self.assertRaisesRegex(StoreError, "403"):   # B cannot renew or release A's lock
+            b.swap(b.read(), Record(MAIN + "/" + UID_A, 8, 1, 90))
+        with self.assertRaisesRegex(StoreError, "403"):
+            b.swap(b.read(), Record(FREE, 8, 1, 90, MAIN + "/" + UID_A))
+        self.assertTrue(b.swap(b.read(), Record(MAIN + "/" + UID_B, 9, 0, 90)))   # a take in its own name is a normal step
+        self.assertTrue(b.swap(b.read(), Record(FREE, 9, 1, 90, MAIN + "/" + UID_B)))
+        # the kubelet replaces the file: the same store goes on with the new token
+        self.now += 7200
+        with self.assertRaisesRegex(StoreError, "401"):
+            b.read()
+        with open(files[UID_B], "w") as f:
+            f.write(self.token(UID_B, exp=self.now + 3600))
+        self.assertEqual(b.read().owner, FREE)
+
+
+class StillOff(unittest.TestCase):
+    """Red on purpose the moment somebody wires step 4 in. Then: Argus verdict first, and this class goes away."""
+
+    def test_no_manifest_uses_the_lock(self):
+        top = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kubernetes")
+        own = (os.path.join("home-automation", "ha-altijd"), os.path.join("components", "ha-altijd"))
+        seen, hits = 0, []
+        for d, _, names in os.walk(top):
+            if d.endswith(own) or os.path.dirname(d).endswith(own):
+                continue
+            for n in names:
+                if n.endswith((".yaml", ".yml", ".json")):
+                    seen += 1
+                    with open(os.path.join(d, n), encoding="utf-8", errors="replace") as f:
+                        hits += [os.path.join(d, n) for line in f
+                                 if not line.lstrip().startswith("#") and ("ha-altijd" in line or CAS_FLAG in line)]
+        self.assertGreater(seen, 100)
+        self.assertEqual(hits, [])
 
 
 if __name__ == "__main__":
