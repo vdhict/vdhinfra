@@ -459,11 +459,21 @@ class PushTests(PushBase):
     def test_text_turned_binary_keeps_its_added_and_removed_lines(self):
         noise = random.Random(9).randbytes(2000)
         self.commit_bytes({"f": noise})
-        self.assertEqual(self.push("main=" + self.commit_bytes({"f": b"made up zq line\n"})), 0, self.out)
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + self.commit_bytes({"f": b"made up zq line\n"})), 0, self.out)
+            self.short_terms()
+            sh(*G, "checkout", "-q", "-B", "next", "HEAD", cwd=self.work)
+            sha = self.commit_bytes({"f": noise})                      # the removed text line is still scanned
+            self.assertEqual(self.push("main=" + sha), 1, self.out)
+
+    def test_short_term_in_colour_code_log_with_late_nul_refused(self):
         self.short_terms()
-        sh(*G, "checkout", "-q", "-B", "next", "HEAD", cwd=self.work)
-        sha = self.commit_bytes({"f": noise})                          # the removed text line is still scanned
-        self.assertEqual(self.push("main=" + sha), 1, self.out)
+        log = b"\x1b[0m\x1b[31m zq \x1b[0m\n" * 600 + b"\x00"     # text for git (NUL past 8000), binary for is_binary
+        self.assertGreater(log.index(b"\x00"), 8000)
+        self.assertTrue(fp.is_binary(log))
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            for p in self.push_both_ways({"run.log": log}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT")
 
     def packed(self):
         buf = io.BytesIO()

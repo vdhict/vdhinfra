@@ -24,7 +24,7 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
                .gitleaksignore and .gitleaks.toml do not count, and diffs are read with --text so no attribute hides
                content: tsk-2026-12-22-142). Both also read content without its NUL bytes (UTF-16). Of binary content the term
-               filter gets only the longer readable stretches. Packed content
+               filter gets only the longer readable stretches, plus git's own text diff (without --text). Packed content
                (zip and Office, pdf, gzip and the like, recognised by content) is refused with its path and kind;
                ordinary binary files such as images pass.
   7 probe      control-repo write probe: `git push --dry-run` with the key to the control repo (holds none of our
@@ -599,8 +599,12 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
         # scan each merge against its first parent too (chg-2026-12-20-032, fail closed).
         merge_diffs = [git(a.gitdir, "diff", "--no-color", *FULL_DIFF, m + "^1", m).stdout for m in merges]
         messages = git(a.gitdir, "log", "--no-color", "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout
+        # Also the diffs as main reads them (no --text): git and is_binary disagree on what is binary (a log with
+        # colour codes and a late NUL), so this scan never sees less than git's own text diff.
+        as_git = [git(a.gitdir, "log", "-p", "--format=", "--no-color", "--no-ext-diff", *rng).stdout,
+                  *(git(a.gitdir, "diff", "--no-color", "--no-ext-diff", m + "^1", m).stdout for m in merges)]
         text = "\n".join([branch, messages, term_diff(a.gitdir, "log", "-p", "--format=", *rng),
-                          *(term_diff(a.gitdir, "diff", m + "^1", m) for m in merges)])
+                          *(term_diff(a.gitdir, "diff", m + "^1", m) for m in merges), *as_git])
         # UTF-16 and other content with NUL bytes is unreadable to both scans as it stands: read it without them too.
         blobs = new_blobs(a.gitdir, rng)
         no_nul = "\n".join(d.replace(b"\x00", b"").decode("utf-8", "latin1-fallback") for _, d in blobs if b"\x00" in d)
