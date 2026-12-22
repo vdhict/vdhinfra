@@ -234,3 +234,18 @@ class MainGuard:
         self._promised = None
         self.lease._lost = False
         self.lease.release(now, store)
+
+
+CAS_FLAG = "HA_ALTIJD_NAS_CAS"
+
+
+def open_store(env, fallback: Optional[Store] = None) -> Optional[Store]:
+    """The store the guard uses. The NAS adapter (nas_cas.py) only when HA_ALTIJD_NAS_CAS=1 and
+    HA_ALTIJD_NAS_URL plus HA_ALTIJD_NAS_TOKEN_FILE are set; otherwise `fallback`. Off by default: nothing
+    reaches the NAS until step 4 turns the flag on. The token is read from a file, never from the environment."""
+    if env.get(CAS_FLAG) != "1":
+        return fallback
+    import nas_cas   # only when asked, so the guard has no network code in its default path
+    with open(env["HA_ALTIJD_NAS_TOKEN_FILE"]) as f:
+        token = f.read().strip()
+    return nas_cas.CasStore(nas_cas.http_transport(env["HA_ALTIJD_NAS_URL"], token, cafile=env.get("HA_ALTIJD_NAS_CA")))

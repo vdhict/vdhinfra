@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from lease import FREE, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
+from lease import FREE, MAIN, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
+from nas_cas import CasCore, CasStore, core_transport
 from watcher import (NODES, main_starting_probe, Action, Answer, P, Probes, Rules, State, Watcher,
                      main_may_ask_for_lease)
 
@@ -55,18 +56,23 @@ class World:
     """
 
     def __init__(self, lease=True, without_nas="ask", dt=DT, main_drift=0.0, vm_drift=0.0,
-                 wall_offset=0, clock_jumps=True, kill_s=0, phase=0):
+                 wall_offset=0, clock_jumps=True, kill_s=0, phase=0, cas=False):
         self.with_lease, self.without_nas, self.dt = lease, without_nas, dt
         self.main_rate, self.vm_rate = 1 + main_drift, 1 + vm_drift
         self.wall_offset, self.clock_jumps, self.kill_s, self.phase = wall_offset, clock_jumps, kill_s, phase
         self.main_clock, self.vm_clock = 5000.0, 90000.0   # monotonic clocks have no common zero
-        self.record = Record(FREE, 7, 0, 90)
+        self.cas = cas   # True: the stores run through the CAS adapter logic (nas_cas.py) instead of the bare record
+        self._rec = Record(FREE, 7, 0, 90)
+        if cas:
+            self.core = CasCore()
+            self.core._seq = self.core._mark = 1
+            self.core._rec = self._rec
         self.lost_reply = self.cut_main_nas = self.cut_slim_nas = False
         self.rules = Rules()
         self.guard = MainGuard(instance="pod1")
-        self.main_store = NasStore(self, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
+        self.main_store = self._store(MAIN, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
         self.slim_lease = Lease(SLIM)
-        self.slim_store = NasStore(self, lambda: self.nas and self.vm_lan() and not self.cut_slim_nas)
+        self.slim_store = self._store(SLIM, lambda: self.nas and self.vm_lan() and not self.cut_slim_nas)
         self.main_dying = self.slim_dying = None  # seconds left until really off
         self.slim_addr = False
         self.wake_t, self.wake_overlap, self.nobody_s = None, [], 0
@@ -132,6 +138,32 @@ class World:
         return (self.t + self.phase) % DT < self.dt
 
     # one step -----------------------------------------------------------------
+    @property
+    def record(self):
+        return self.core._rec if self.cas else self._rec
+
+    @record.setter
+    def record(self, rec):
+        if self.cas:   # somebody else changed the record behind the NAS's back: a new version
+            self.core._seq += 1
+            self.core._mark = max(self.core._mark, self.core._seq)
+            self.core._rec = rec
+        self._rec = rec
+
+    def _store(self, role, reachable):
+        if not self.cas:
+            return NasStore(self, reachable)
+        world, call = self, core_transport(self.core, role, reachable)
+
+        def transport(method, headers, body):
+            out = call(method, headers, body)
+            if method == "PUT" and out[0] == 200 and world.lost_reply:
+                raise StoreError("no answer")
+            return out
+        store = CasStore(transport)
+        store.reachable = reachable
+        return store
+
     def step(self):
         self.t += self.dt
         self.main_clock += self.dt * self.main_rate
@@ -194,7 +226,7 @@ class World:
         and started a new pod, but this one still reaches the NAS and keeps trying to run.
         It is its own instance with its own guard; it never answers to the watcher."""
         self.twin, self.twin_active = MainGuard(instance="twin"), False
-        self.twin_store = NasStore(self, lambda: self.nas)
+        self.twin_store = self._store(MAIN, lambda: self.nas)
         return self
 
     @property

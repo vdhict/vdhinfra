@@ -540,6 +540,20 @@ class RandomSequences(unittest.TestCase):
         self.assertEqual(bad, [], f"{len(bad)} of {len(SEEDS)} seeds have two active")
         self.assertEqual(promise, [], f"{len(promise)} of {len(SEEDS)} seeds: promise overlap")
 
+    def test_the_same_sequences_through_the_nas_adapter(self):
+        """The stores run through nas_cas.CasStore and CasCore (If-Match, seq, fail closed) instead of the bare
+        record. Nothing may get worse than without the adapter: the 150 regular seeds, with and without the
+        second pod, and the pinned promise-overlap seeds with their measured ceilings (30, 20, 10 s).
+        The long series are measured in the README (6000, 20000 sequences)."""
+        faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
+        for s in SEEDS:
+            w = play(s, faults, cas=True)[0]
+            self.assertEqual((w.overlap, w.promise_overlap), ([], []), s)
+        for s, ceiling in {1002540: 30, 1003590: 20, 1005558: 10}.items():
+            self.assertLessEqual(_longest_run(play(s, faults, cas=True)[0].promise_overlap), ceiling, s)
+        w = play(1004462, TRIPLE, cas=True)[0]
+        self.assertLessEqual(_longest_run(w.overlap), DT)
+
     def test_second_main_pod_promise_overlap_known_seeds(self):
         """tsk-2026-12-21-122: seeds that once had promise_overlap. 1000348: the second pod stopped
         without the NAS confirming, its old record stayed; main started on the watcher's promise;
