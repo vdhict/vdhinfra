@@ -25,17 +25,20 @@ spec:
 YAML
 ok "  triggered backup postgres16-post-recovery-$TS"
 
-log "=== triggering immediate VolSync sync for existing sources ==="
-NOW=$(date -u +%Y-%m-%dT%H-%M-%SZ)
+# Only unpause. Never set trigger.manual here: it survives Flux under our field
+# manager and VolSync then ignores the schedule after one sync.
+log "=== unpausing VolSync sources ==="
+missing=()
 for spec in "${VOLSYNC_APPS[@]}"; do
   read -r ns app pvc _ <<< "$spec"
   rs=$(kubectl -n "$ns" get replicationsource "$app" --ignore-not-found -o name)
   if [[ -z $rs ]]; then
     warn "Missing ReplicationSource $ns/$app"
+    missing+=("$ns/$app(missing)")
     continue
   fi
   patch=(-n "$ns" patch replicationsource "$app" --field-manager=dr-restore --type merge
-    -p "{\"spec\":{\"paused\":false,\"trigger\":{\"manual\":\"post-recovery-$NOW\"}}}")
+    -p '{"spec":{"paused":false}}')
   if [[ ${DR_UNPAUSE_ALL:-0} != 1 ]]; then
     restored=$(kubectl -n "$ns" get pvc "$pvc" --ignore-not-found -o jsonpath='{.metadata.annotations.dr\.vdhinfra/restored}')
     if [[ -z $restored ]]; then
@@ -47,7 +50,18 @@ for spec in "${VOLSYNC_APPS[@]}"; do
     fi
   fi
   kubectl "${patch[@]}" >/dev/null
-  echo "  triggered $ns/$app"
+  echo "  unpaused $ns/$app"
 done
 
-ok "backup triggers processed. Wait ~5 min then verify with cluster-health daily report."
+# One source that does not run on its schedule makes this script fail, by name.
+sources=$(kubectl get replicationsource -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{" "}{.spec.paused}{" "}{.spec.trigger.manual}{"\n"}{end}')
+stuck=$(awk -F'[ ]' '$2 == "true" {printf " %s(paused)", $1} $3 != "" {printf " %s(manual)", $1}' <<< "$sources")
+if (( ${#missing[@]} )); then
+  stuck="$stuck ${missing[*]}"
+fi
+if [[ -n $stuck ]]; then
+  err "Still not backing up:$stuck"
+  err "paused: finish the restore, then patch spec.paused=false. manual: remove spec.trigger.manual."
+  fatal "Backups are not fully resumed."
+fi
+ok "all sources unpaused and on their schedule. Check after an hour that each has a new lastSyncTime."

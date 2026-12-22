@@ -239,7 +239,8 @@ Check cluster health and PVC binding. Verify file contents separately.
 ### A.8. Trigger backups
 
 Check backup schedules separately. This script triggers a postgres16 backup
-and unpauses and triggers sources with marked claims. For other sources
+and unpauses sources with marked claims; VolSync then runs on its schedule.
+It fails, with names, while any source is paused, missing or on a manual trigger. For other sources
 it prints a command to run after verification. Use `DR_UNPAUSE_ALL=1`
 only after verifying all claims, including manual recoveries.
 
@@ -257,14 +258,26 @@ After this, the next scheduled CNPG ScheduledBackup + VolSync hourly sync will c
 
 Scenario: just one PVC is corrupted (e.g. zwave store got nuked by a bad upgrade).
 
-Pause the affected source and choose a cutoff as in A.6. For example, replace
-the timestamp below with the verified cutoff.
+Order matters. While the Kustomization runs, Flux reverts a pause made with
+plain `kubectl`, and the source may back up the damaged volume again. So:
+
+1. Suspend the Kustomization (`ks` column in `lib.sh`; the Hermes profiles share
+   `family-ai-hermes`).
+2. Pause the source.
+3. Choose a cutoff as in A.6.
+4. Restore. The script resumes the Kustomization and unpauses the source.
 
 ```bash
+flux suspend ks zwave-js-ui
 kubectl -n home-automation patch replicationsource zwave-js-ui --type merge -p '{"spec":{"paused":true}}'
 hack/disaster-recovery/restic-list.sh zwave-js-ui
 DR_RESTORE_AS_OF='2025-01-02T03:04:05Z' hack/disaster-recovery/30-restore-volsync-app.sh zwave-js-ui
 ```
+
+If you stop halfway, `flux resume ks <ks>` and unpause the source yourself.
+An app with a suspended HelmRelease, or with 0 replicas that no script
+remembered, gets its volume back and stays off. A second restore with another
+cutoff is refused unless `DR_REPLACE_RESTORED=1`.
 
 `DR_DRY_RUN=1` previews without writes. The script pauses the source and
 saves the live PVC request before replacement. An absent claim needs a
@@ -434,7 +447,8 @@ mc ls local/cnpg-backups/postgres16/postgres16/base/ | sort | tail -5
 # List all restic snapshots for a VolSync app
 hack/disaster-recovery/restic-list.sh zwave-js-ui
 
-# Force a fresh manual sync trigger on a ReplicationSource
+# Force a fresh manual sync trigger on a ReplicationSource. Remove trigger.manual
+# afterwards: while it is set, VolSync ignores the schedule.
 kubectl -n home-automation patch replicationsource zwave-js-ui --type merge \
   -p '{"spec":{"trigger":{"manual":"force-'$(date -u +%s)'"}}}'
 

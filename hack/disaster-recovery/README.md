@@ -18,7 +18,7 @@ Verify the snapshot before restoring and check the files afterwards.
 | `30-restore-volsync-all.sh` | Data recovery | Restores 18 claims, skipping immich-db for manual CNPG recovery |
 | `restic-list.sh <app>` | Inspection | Lists all snapshots in a temporary pod in the app namespace |
 | `90-verify.sh` | Post-recovery | Checks cluster health and PVC binding |
-| `95-resume-backups.sh` | Post-recovery | Triggers postgres16 and unpauses and triggers sources with marked claims |
+| `95-resume-backups.sh` | Post-recovery | Triggers a postgres16 backup, unpauses sources with marked claims, fails while any source is not on its schedule |
 
 VolSync scripts take the ReplicationSource name from `lib.sh`. They render
 settings from Git and use the live PVC size when available. Only postgres16

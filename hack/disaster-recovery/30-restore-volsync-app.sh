@@ -10,9 +10,16 @@ wait_bound() {
 }
 
 finish() {
-  local row sibling_ns sibling sibling_ks count resume=1
+  local row sibling_ns sibling sibling_ks count resume=1 off=""
   wait_bound
   kubectl -n "$ns" delete replicationdestination "$app-dst" --ignore-not-found --wait=true
+  # A suspended HelmRelease, or 0 replicas that no script remembered, is someone's
+  # decision: restore the volume, leave the app off.
+  if [[ $(kubectl -n "$ns" get helmrelease "$app" --ignore-not-found -o jsonpath='{.spec.suspend}') == true ]]; then
+    off="HelmRelease $app is suspended"
+  elif [[ $(live_count) == 0 && ! -s $state_dir/$app.replicas ]]; then
+    off="0 replicas and no remembered count"
+  fi
   if [[ ${DR_BATCH_FINISH:-0} != 1 ]]; then
     for row in "${VOLSYNC_APPS[@]}"; do
       read -r sibling_ns _ sibling sibling_ks _ <<< "$row"
@@ -21,13 +28,18 @@ finish() {
         warn "Missing sibling PVC $sibling. Leaving $ks suspended."
         resume=0
         count=$(live_count)
-        [[ -n $count ]] || { warn "$workload is not running yet"; return 0; }
+        [[ -n $count || -n $off ]] || { warn "$workload is not running yet"; return 0; }
         break
       fi
     done
     if [[ $resume == 1 ]]; then
       flux resume ks "$ks"
     fi
+  fi
+  if [[ -n $off ]]; then
+    set_paused false
+    warn "Volume $ns/$pvc restored; $workload left off ($off). Start it yourself when wanted."
+    return 0
   fi
   kubectl -n "$ns" wait --for=create "$kind/$workload" --timeout=600s
   count=$(live_count)
@@ -49,6 +61,11 @@ if [[ -n $live ]]; then
   marked=$(yq '.metadata.annotations | has("dr.vdhinfra/restored")' <<< "$live")
 fi
 if [[ $marked == true && ( ${DR_REPLACE_RESTORED:-0} != 1 || ${DR_BATCH_FINISH:-0} == 1 ) ]]; then
+  marker=$(yq '.metadata.annotations."dr.vdhinfra/restored"' <<< "$live")
+  if [[ -n ${DR_RESTORE_AS_OF:-} && $DR_RESTORE_AS_OF != "$marker" && ${DR_REPLACE_RESTORED:-0} != 1 ]]; then
+    fatal "$ns/$pvc holds the restore of $marker, not of $DR_RESTORE_AS_OF. Nothing changed. \
+Set DR_REPLACE_RESTORED=1 to replace it, or unset DR_RESTORE_AS_OF to finish the earlier restore."
+  fi
   log "$ns/$pvc already has a restored volume"
   if [[ $dry != 1 && ${DR_NO_RESUME:-0} != 1 ]]; then
     finish

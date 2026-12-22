@@ -26,6 +26,8 @@ case "$*" in
   *"get pvc "*) if [[ -f $LOG.$5 && -z ${LOST:-} ]]; then cat "$LOG.$5"; elif [[ -z ${ABSENT:-} ]]; then echo '{"spec":{"resources":{"requests":{"storage":"75Gi"}}}}'; elif [[ $* != *--ignore-not-found* ]]; then exit 1; fi ;;
   *"get secret "*) if [[ -z ${MISSING:-} ]]; then echo secret/exists; fi ;;
   *"wait --for=create"*) if [[ -n ${TIMEOUT:-} && $* == *"$TIMEOUT"* ]]; then exit 1; fi ;;
+  *"get replicationsource -A "*) printf '%b' "${SOURCES:-}" ;;
+  *"get helmrelease "*) echo "${HR_SUSPEND:-}" ;;
   *"get replicationsource "*) if [[ -n ${NOCRD:-} ]]; then exit 1; elif [[ $* != *" plex "* ]]; then echo present; fi ;;
   *"get deployment "*|*"get statefulset "*) echo "${COUNT-3}" ;;
   *"rollout status "*) exit "${ROLLOUT:-0}" ;;
@@ -217,6 +219,40 @@ class Restore(unittest.TestCase):
         self.script(DR / "15-pause-stateful.sh")
         self.assertLess(self.calls.index("flux suspend"), self.calls.index("patch replicationsource"))
 
+    def test_1_no_manual_trigger(self):
+        # A manual trigger owned by dr-restore survives Flux and overrides the schedule for ever.
+        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)  # plex has no source
+        self.assertIn('"paused":false', self.calls)
+        self.assertNotIn('"trigger"', self.calls)
+
+    def test_2_other_moment(self):
+        self.restore("esphome", DR_NO_RESUME="1")
+        for resume in ("1", "0"):
+            self.restore("esphome", DR_NO_RESUME=resume, DR_RESTORE_AS_OF="2024-12-31T00:00:00Z", fail=True)
+            self.assertIn("DR_REPLACE_RESTORED=1", self.messages)
+            self.assertNotIn("Restored", self.messages)
+            self.assertNotRegex(self.calls, r"\b(apply|create|delete|patch|scale|suspend|resume)\b")
+
+    def test_3_kept_off(self):
+        for env in (dict(HR_SUSPEND="true", COUNT="0"), dict(COUNT="0")):
+            self.restore("node-red", DR_REPLACE_RESTORED="1", **env)
+            self.assertIn("PersistentVolumeClaim", self.calls)
+            self.assertNotIn("--replicas=1", self.calls)
+            self.assertNotIn("rollout status", self.calls)
+            self.assertNotIn("Restored", self.messages)
+            self.assertIn("left off", self.messages)
+        # A suspended HelmRelease also wins over a remembered count.
+        self.restore("esphome", HR_SUSPEND="true")
+        self.assertNotIn("--replicas=3", self.calls)
+        self.assertIn("left off", self.messages)
+
+    def test_4_stuck_sources(self):
+        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True, SOURCES=
+                    "photos/immich-db true \nmedia/plex  post-recovery-1\nvikunja/vikunja false \n")
+        self.assertIn("photos/immich-db", self.messages)
+        self.assertIn("media/plex", self.messages)
+        self.assertNotIn("vikunja/vikunja", self.messages.split("Still not backing up")[1])
+
     def test_preview(self):
         self.restore("esphome", DR_DRY_RUN="1", DR_RESTORE_AS_OF="", ABSENT="1")
         self.assertIn("restic-list.sh esphome", self.messages)
@@ -282,12 +318,13 @@ class Restore(unittest.TestCase):
         self.assertEqual(self.calls.count("ExternalSecret"), 18)
         self.assertEqual(self.calls.count("rollout status"), 18)
         self.assertEqual(self.calls.count("PersistentVolumeClaim"), 18)
-        self.script(DR / "95-resume-backups.sh")
+        self.script(DR / "95-resume-backups.sh", fail=True)
+        self.assertIn("media/plex(missing)", self.messages)
         self.assertNotIn("patch replicationsource plex", self.calls)
         self.assertNotIn("patch replicationsource immich-db", self.calls)
         self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
         self.assertEqual(self.calls.count("patch replicationsource "), 17)
-        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1")
+        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
         self.assertEqual(self.calls.count("patch replicationsource "), 18)
 
     def test_list(self):
