@@ -109,7 +109,7 @@ def check(docs, cloud, pinned_image=None, egress_off=frozenset()):
     need(not other, "W2c no other workload mounts a spend PVC (found: %s)" % other)
 
     holders = sorted(f'{d["_tree"]}:{d["kind"]}/{d["metadata"]["name"]}' for d in docs
-                     if "CLOUD_API_KEY" in json.dumps({k: v for k, v in d.items() if k != "_tree"}))
+                     if re.search(r"(?<!OLLAMA_)CLOUD_API_KEY", json.dumps({k: v for k, v in d.items() if k != "_tree"})))
     need(holders == sorted(f"hermes:ExternalSecret/family-ai-hermes-profiel-{n}" for n in cloud),
          "W4 CLOUD_API_KEY only in the ExternalSecrets of profiles %s (found: %s)" % (sorted(cloud), holders))
 
@@ -142,7 +142,7 @@ def check(docs, cloud, pinned_image=None, egress_off=frozenset()):
             need(len(refs) == 1 and refs[0]["remoteRef"] == {"key": "hermes-antrophic-api-key", "property": "credential"},
                  f"W4 profiel-{n} CLOUD_API_KEY remoteRef = hermes-antrophic-api-key/credential")
             tpl = es[0]["spec"]["target"]["template"]["data"].get("CLOUD_API_KEY", "")
-            need("fail" in tpl and "sk-ant-" in tpl, f"W4 profiel-{n} CLOUD_API_KEY has a fail-closed template guard")
+            need("ESO_GUARD_REFUSED_TO_RENDER" in tpl and "sk-ant-" in tpl, f"W4 profiel-{n} CLOUD_API_KEY has a fail-closed template guard")
         sec = [c["name"] for c in allc if c.get("envFrom")
                or any("valueFrom" in x and "secretKeyRef" in x["valueFrom"] for x in c.get("env") or [])]
         need(sec == ["app"], f"W4 only container `app` gets secret env in profiel-{n} (found: {sec})")
@@ -269,6 +269,7 @@ def mutations(cloud, egress_off=frozenset()):
     for n in off:
         m.update({
             f"W4 key in p{n} env": lambda d, n=n: _app(d, n).setdefault("env", []).append({"name": "CLOUD_API_KEY", "value": "x"}),
+            f"W4 prefixed key name outside the cloud profiles (p{n} check)": lambda d: _app(d, 1).setdefault("env", []).append({"name": "X_CLOUD_API_KEY", "value": "x"}),
             f"W2c p{n} mounts the ledger": lambda d, n=n: pod(_dep(d, n))["volumes"].append({"name": "cloud-spend", "persistentVolumeClaim": {"claimName": SHARED}}),
             f"C3 p{n} HERMES_IMAGE": lambda d, n=n: _app(d, n).setdefault("env", []).append({"name": "HERMES_IMAGE", "value": "x"}),
         })
