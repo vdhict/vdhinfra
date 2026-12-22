@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Weekly etcd defragmentation (tsk-2026-12-20-967). Does nothing unless a member is below THRESHOLD percent in use.
+# Etcd defragmentation (tsk-2026-12-20-967), runs daily. Does nothing unless a member is below THRESHOLD percent in use.
 # Before the first defrag: snapshot into memory, gzip, encrypt to the backup recipient, plaintext removed; only the
 # encrypted file is kept. One member at a time, followers first, leader last; stops at the first unhealthy read.
 set -euo pipefail

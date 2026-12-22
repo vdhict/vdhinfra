@@ -1,5 +1,5 @@
 ---
-# Weekly etcd defrag (tsk-2026-12-20-967), Monday 11:00. Needs talos/patches/controller/api-access.yaml applied to
+# etcd defrag (tsk-2026-12-20-967), daily 11:00; acts only when a member is below 60 percent. Needs talos/patches/controller/api-access.yaml applied to
 # the control planes first (os:operator for this namespace). Restore of a snapshot: sops --decrypt
 # --input-type json --output-type binary with the talos-backup age key, then gunzip.
 apiVersion: talos.dev/v1alpha1
@@ -28,7 +28,7 @@ kind: CronJob
 metadata:
   name: etcd-defrag
 spec:
-  schedule: "0 11 * * 1"
+  schedule: "0 11 * * *"
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
