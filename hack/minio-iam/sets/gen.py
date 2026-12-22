@@ -31,6 +31,11 @@ VOLSYNC_APPS = [
 ]
 # Thread and Matter (tsk-2026-12-02-126): own apps from the start, set volsync-thread.
 THREAD_APPS = ["otbr", "matter-server"]
+# Sets volsync-photos (immich-db, still root) and volsync-family (the five family-ai repos
+# that shared one user), tsk-2026-12-16-104. No 1Password: the Jobs read minio-iam-keys-<set>.
+FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
+# Sets that Flux runs itself (kubernetes/main/apps/storage/minio-iam-rest).
+GITOPS_SETS = {"volsync-photos", "volsync-family"}
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
 
@@ -103,6 +108,19 @@ def identities():
             foreign=[f"volsync/{o}" for o in others[:2]] + ["volsync"]
             + [b for b in ALL_BUCKETS if b != "volsync"]))
     out.append(dict(
+        ak="volsync-immich-db", policy="volsync-immich-db-rw", doc=prefix_rw("volsync", "immich-db"),
+        bucket="volsync", pfx="VS_IMMICH_DB", mode="restic+rw", own="volsync/immich-db",
+        foreign=[f"volsync/{o}" for o in VOLSYNC_APPS[:2]] + ["volsync"]
+        + [b for b in ALL_BUCKETS if b != "volsync"]))
+    for app in FAMILY_APPS:
+        others = [a for a in FAMILY_APPS if a != app]
+        out.append(dict(
+            ak=f"family-ai-{app}", policy=f"family-ai-{app}-rw",
+            doc=prefix_rw("family-ai-volsync", app), bucket="family-ai-volsync", pfx=f"FA_{pfx(app)}",
+            mode="restic+rw", own=f"family-ai-volsync/{app}",
+            foreign=[f"family-ai-volsync/{o}" for o in others[:2]] + ["family-ai-volsync"]
+            + [b for b in ALL_BUCKETS if b != "family-ai-volsync"]))
+    out.append(dict(
         ak="cnpg-postgres16", policy="cnpg-postgres16-rw", doc=prefix_rw("cnpg-backups", "postgres16"),
         bucket="cnpg-backups", pfx="CNPG_PG16", mode="rw+barman", own="cnpg-backups/postgres16",
         foreign=["cnpg-backups"] + [b for b in ALL_BUCKETS if b != "cnpg-backups"]))
@@ -121,6 +139,8 @@ SETS = {
     "volsync-canary": ["volsync-esphome"],
     "volsync-apps": [f"volsync-{a}" for a in VOLSYNC_APPS[1:]],
     "volsync-thread": [f"volsync-{a}" for a in THREAD_APPS],
+    "volsync-photos": ["volsync-immich-db"],
+    "volsync-family": [f"family-ai-{a}" for a in FAMILY_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
 }
 
@@ -145,10 +165,12 @@ def render_set(name, ids):
         "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: storage\n"
         f"labels:\n  - pairs:\n      app.kubernetes.io/name: {job}\n      app.kubernetes.io/part-of: minio-iam\n"
         "    includeSelectors: false\n"
-        "resources:\n  - ./externalsecret.yaml\n  - ./job.yaml\n"
+        "resources:\n" + ("" if name in GITOPS_SETS else "  - ./externalsecret.yaml\n") + "  - ./job.yaml\n"
         f"configMapGenerator:\n  - name: {job}-scripts\n    files:\n"
         + "".join(f"      - {f}\n" for f in files)
-        + "generatorOptions:\n  disableNameSuffixHash: true\n")
+        + "generatorOptions:\n  disableNameSuffixHash: true\n"
+        # The scripts hold shell ${...}: Flux must not substitute them.
+        + ("  annotations:\n    kustomize.toolkit.fluxcd.io/substitute: disabled\n" if name in GITOPS_SETS else ""))
     # externalsecret
     es = [
         "---",
@@ -165,7 +187,8 @@ def render_set(name, ids):
     for i in ids:
         for f in ("ACCESS_KEY", "SECRET_KEY"):
             es.append(f"    - secretKey: {i['pfx']}_{f}\n      remoteRef: {{key: minio-{i['ak']}, property: {f}}}")
-    (d / "externalsecret.yaml").write_text("\n".join(es) + "\n")
+    if name not in GITOPS_SETS:  # a GitOps set has no 1Password items
+        (d / "externalsecret.yaml").write_text("\n".join(es) + "\n")
     # job
     ident = " ".join(f"{i['policy']}:{i['bucket']}:{i['pfx']}:{i['ak']}" for i in ids)
     restic_ids = " ".join(f"{i['pfx']}|{i['own']}" for i in ids if i["mode"].startswith("restic"))
@@ -309,6 +332,10 @@ spec:
             requests: {{cpu: 50m, memory: 64Mi}}
             limits: {{memory: 256Mi}}
 """
+    if name in GITOPS_SETS:
+        # Keys straight from the SOPS Secret. No ttl: Flux would recreate the Job and run root again.
+        job_yaml = job_yaml.replace(f"secretKeyRef: {{name: {job}, ", f"secretKeyRef: {{name: minio-iam-keys-{name}, ")
+        job_yaml = job_yaml.replace("  ttlSecondsAfterFinished: 600\n", "")
     (d / "job.yaml").write_text(job_yaml)
 
 
