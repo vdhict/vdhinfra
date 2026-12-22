@@ -13,7 +13,7 @@
 | # | What | Done when | Who |
 |---|---|---|---|
 | B1 | L2 lease alerts accept the old and the new lease name (§3, C1). Built separately, branch `heph/135-l2-lease-names`; the PR is the source for the form | Promtool tests green for old, new and **both at once**; merged; live on 1.19 without a false alert | Heph |
-| B2 | Read-only verdict script for the Cilium night (`hack/ops/cilium-night-verdict.py`), built separately, branch `heph/135-cilium-night-verdict`. It measures and says GO, STOP or TERUG (go back); it changes nothing. The writes below are typed by the session | Run once on today's cluster; the PR names the script and which checks of §4.3 it covers. What it does not cover is done by hand | Heph |
+| B2 | Read-only verdict script for the Cilium night: `hack/ops/cilium-night-verdict.py`. It measures and says GO, STOP or TERUG (go back); it changes nothing. The writes below are typed by the session | `vooraf --proef` and `terug --proef` green on today's cluster, with the version of the script that is used in the night. What it covers and what stays hand work: §4.3.1 | Heph |
 | B3 | Pod sweep that fails on 0 pairs (same branch as B1), and the `pqc-probe` DaemonSet back in `pqc-test` | `pqc-cilium-check.sh sweep` says `pairs=30 ok=30` | Heph |
 | B4 | `track-f-step.sh --dry-run F4 --from v1.35.12 --to v1.36.8` on the Mini | Exit 0; one WARN on talenv is expected | Heph |
 | B5 | Cilium pre-flight, "Required" in the upgrade guide [S1]: §4.0 | `All CCNPs and CNPs valid!` from the 1.20.6 validator, image on six nodes, pre-flight removed | Heph, daytime |
@@ -187,6 +187,35 @@ A failure counts only when Hubble shows "Policy denied" for it; a device that is
 
 Limit of the trial of 22-12: a bare test cluster without network policies, Gateway, Flux, Ceph, CNPG or Home Assistant. It proves the
 agent roll and the way back, nothing about items 4, 6, 7 and 8.
+
+#### 4.3.1 What the script covers (B2)
+
+| §4.3 | Script | By hand |
+|---|---|---|
+| 1 | All of it | - |
+| 2 | IPsec keys in use on six nodes; error counters per node against fixed limits and the baseline | `cilium-dbg status`, encryption `IPsec` |
+| 3 | Cilium's own health view between all nodes, 12 views | Sweep 30 of 30; new pod with a Service on every worker |
+| 4 | Forge over HTTPS, through its probe | DNS with `toFQDNs`; the other gateways |
+| 5 | One renewed lease per LoadBalancer service | ARP answer from the LAN, .237 and .244 first |
+| 6 | All 14 probes: `vooraf` wants each of them present and up; `na` and `terug` compare with that | Home canary |
+| 7 | Policies Valid and the same number; policy drops at most twice the rate at `vooraf`, under 1 per second is never red | - |
+| 8 | Nothing | All of it |
+
+The script also reads: six nodes Ready, the Cilium HelmRelease and chart version, all Flux objects, critical alerts and Ceph. By hand as well, every
+time it prints them: the loopback rule on every node, the etcd snapshot, the restart of one agent, and `retries: 0` in the step PR.
+
+One command at a time, in `tmux` on the Mini, from a fresh checkout of main. The last line, `UITSLAG`, is the answer:
+
+```bash
+hack/ops/cilium-night-verdict.py vooraf --to 1.19.12   # 02:00 to 02:15; GO: merge P1
+hack/ops/cilium-night-verdict.py na     --to 1.19.12   # right after the merge; GO after 6 minutes all green
+hack/ops/cilium-night-verdict.py vooraf --to 1.20.6    # 02:40 at the latest; GO: merge P2
+hack/ops/cilium-night-verdict.py na     --to 1.20.6    # right after the merge; GO after 10 minutes all green
+hack/ops/cilium-night-verdict.py terug  --to <version> # only after §4.4: revert merged and Flux resumed; 6 minutes all green
+```
+
+A GO can name Flux objects that were not Ready in between, with a count. Once is the normal wave after a merge. More than once: look at that object
+before the next step. A probe added to or removed from the Probe manifests must also change in `PROBES` in the script; its test compares the two.
 
 ### 4.4 Way back
 
