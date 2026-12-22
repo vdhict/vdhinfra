@@ -1,0 +1,67 @@
+---
+# Default deny. Open: mover -> repository (8000) and DNS, proof Job -> API server. The workload gets no network.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: repository
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dr-proef-repository
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            dr-proef/role: volsync-mover
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: volsync-mover
+spec:
+  endpointSelector:
+    matchLabels:
+      dr-proef/role: volsync-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: dr-proef-repository
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "**.cluster.local"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: proof
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dr-proef-proof
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]

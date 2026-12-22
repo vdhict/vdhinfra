@@ -1,0 +1,10 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# dr-proef (tsk-2026-12-16-104): throwaway proof of the REAL hack/disaster-recovery/30-restore-volsync-app.sh on a
+# made-up app with made-up data. See README.md. Rollback = delete this directory from git; cluster-apps prunes it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./install.yaml

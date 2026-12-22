@@ -139,3 +139,15 @@ tests:
         alertname: VolsyncDown
         exp_alerts:
           - exp_labels: {severity: warning}
+  # The throwaway source of the DR proof never alerts: not stale, not gone after it is removed.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="dr-proef",obj_name="dr-proef",role="source",pod="a"}'
+        values: '1x72 stale'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 9h
+        alertname: VolsyncSourceGone
+        exp_alerts: []

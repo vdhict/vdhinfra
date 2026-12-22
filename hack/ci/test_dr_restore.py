@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_dr_proef import Proof  # noqa: F401  (the DR proof runs these scripts, so CI tests both here)
+
 ROOT = Path(__file__).resolve().parents[2]
 DR = ROOT / "hack/disaster-recovery"
 FLUX = shutil.which("flux")
@@ -101,6 +103,8 @@ class Restore(unittest.TestCase):
         # Discover installs independently, including nested profile overlays.
         installs = set()
         for file in (ROOT / "kubernetes").glob("*/apps/**/*.yaml"):
+            if "dr-proef" in file.parts:  # made-up app of the DR proof, never restored for real
+                continue
             if re.search(r"^\s*(?:- .*components/volsync\s*$|kind:\s*ReplicationSource\s*$)",
                          file.read_text(), re.M):
                 installs.add(next(p / "install.yaml" for p in file.parents
