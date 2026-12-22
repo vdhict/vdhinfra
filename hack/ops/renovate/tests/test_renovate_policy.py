@@ -3,14 +3,18 @@
 in stdlib), same approach as hack/ops/pin-guard/tests/test_pin_guard.py RenovateF4."""
 from __future__ import annotations
 
+import importlib.util
 import pathlib
 import re
+import time
 import unittest
+from datetime import datetime, timedelta, timezone
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
 RC = REPO_ROOT / ".renovaterc.json5"
 CRONJOB = REPO_ROOT / "kubernetes/main/apps/renovate/renovate/app/cronjob.yaml"
 TOKEN = REPO_ROOT / "kubernetes/main/apps/renovate/renovate/app/scripts/gh-app-token.mjs"
+EXPORTER = REPO_ROOT / "kubernetes/main/apps/observability/aiops/app/scripts/aiops_exporter.py"
 
 
 def code(txt: str) -> str:
@@ -242,6 +246,63 @@ class C2KeyOnlyInInit(unittest.TestCase):
         self.assertIn('const WANT = { contents: "write", issues: "write", metadata: "read", pull_requests: "write" };', js)
         self.assertNotIn("workflows", js.split("const WANT", 1)[1].split("process.exit(1);\n}\nif (process.env.TOKEN_OUT)")[0].replace("No workflows", ""))
         self.assertIn("FAIL CLOSED", js)
+
+
+class ExporterLastContainerCommit(unittest.TestCase):
+    """tsk-2026-12-16-907: the App writes far more than 100 commits a day, so one page per author misses the landings."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("aiops_exporter", EXPORTER)
+        self.x = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.x)
+        self.x.BOTS, self.x.BOT_EMAILS = ["app[bot]"], ["app@example.invalid"]
+        self.x.log = lambda msg: None
+        self.commits, self.calls = [], []
+        self.x.gh_get = self.fake_get
+
+    def fake_get(self, path, params):
+        if not path.endswith("/commits"):
+            return []
+        self.calls.append(params)
+        since = params.get("since", "")
+        rows = [c for c in self.commits if c["commit"]["committer"]["date"] >= since]
+        start = (params.get("page", 1) - 1) * params["per_page"]
+        return rows[start:start + params["per_page"]]
+
+    def history(self, *titles_and_ages):
+        """(title, count, age in days of the newest of them), newest first."""
+        for title, count, age in titles_and_ages:
+            for i in range(count):
+                when = datetime.now(timezone.utc) - timedelta(days=age, seconds=i)
+                self.commits.append({"commit": {"message": title,
+                                                "committer": {"date": when.strftime("%Y-%m-%dT%H:%M:%SZ")}}})
+
+    def value(self):
+        self.x.poll_github()
+        return self.x._gh["last_container_commit"]
+
+    def age_days(self):
+        return (time.time() - self.value()) / 86400
+
+    def test_landing_behind_the_first_page_is_found_and_paging_stops_there(self):
+        self.history(("ops-log drain", 250, 0), ("chore(container): update image x", 1, 1), ("ops-log drain", 500, 2))
+        self.assertAlmostEqual(self.age_days(), 1, delta=0.1)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_nothing_in_the_whole_window_is_zero(self):
+        self.history(("ops-log drain", 250, 0), ("chore(container): old", 1, 45))
+        self.assertEqual(self.value(), 0.0)
+        self.assertEqual(self.x._gh["up"], 1)
+
+    def test_page_limit_without_a_hit_is_unknown_not_zero(self):
+        self.x.MAX_COMMIT_PAGES = 3
+        self.history(("ops-log drain", 400, 0), ("chore(container): unread", 1, 1))
+        with self.assertRaisesRegex(RuntimeError, "not fully read"):
+            self.x.poll_github()
+        self.assertIsNone(self.x._gh["last_container_commit"])
+        self.assertEqual(self.x._gh["up"], 0)
+        self.assertEqual(self.x._gh["last_success"], 0.0)  # RenovateMonitorBlind sees this
+        self.assertEqual(len(self.calls), 3)
 
 
 if __name__ == "__main__":

@@ -18,9 +18,12 @@ Exposes on :9900/metrics, for the aiops PrometheusRules:
                                                     committer date of the newest
                                                     "(container)" commit by a
                                                     Renovate bot on main (0 if
-                                                    none in the last 100). Proves
-                                                    updates LAND, not only that
-                                                    the bot touched an issue.
+                                                    none in the last 30 days).
+                                                    Proves updates LAND, not only
+                                                    that the bot touched an issue.
+                                                    If the page limit is reached
+                                                    first, the poll counts as
+                                                    failed (unknown, never 0).
     renovate_pr_created_timestamp_seconds{number}   one series per open
                                                     Renovate PR (bounded by the
                                                     open-PR count, < 100)
@@ -64,6 +67,10 @@ BOT_EMAILS = [e.strip() for e in os.environ.get(
     "RENOVATE_AUTHOR_EMAILS",
     os.environ.get("RENOVATE_AUTHOR_EMAIL", "29139614+renovate[bot]@users.noreply.github.com")).split(",") if e.strip()]
 BRANCH_PREFIX = os.environ.get("RENOVATE_BRANCH_PREFIX", "renovate/")
+# tsk-2026-12-16-907: the App writes well over 100 commits a day, so the search for a landing has to page. The window is
+# twice the alert threshold; the page limit (6000 commits) only bounds the API calls.
+COMMIT_WINDOW_DAYS = 30
+MAX_COMMIT_PAGES = 60
 
 _lock = threading.Lock()
 _gh = {"up": 0, "last_success": 0.0, "last_activity": None, "prs": [], "last_container_commit": None}
@@ -138,6 +145,21 @@ def is_renovate_pr(p: dict) -> bool:
             and ((p.get("head") or {}).get("ref") or "").startswith(BRANCH_PREFIX))
 
 
+def newest_container_commit(email: str) -> tuple[float | None, bool]:
+    """(committer date of the newest (container) commit of this author, whether the window was read far enough)."""
+    since = datetime.fromtimestamp(time.time() - COMMIT_WINDOW_DAYS * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for page in range(1, MAX_COMMIT_PAGES + 1):
+        commits = gh_get(f"/repos/{REPO}/commits",
+                         {"sha": "main", "author": email, "since": since, "per_page": 100, "page": page})
+        hits = [ts(c["commit"]["committer"]["date"]) for c in commits
+                if "(container)" in (c.get("commit", {}).get("message") or "").split("\n", 1)[0]]
+        if hits:
+            return max(hits), True
+        if len(commits) < 100:
+            return None, True
+    return None, False
+
+
 def poll_github() -> None:
     activity = []
     for bot in BOTS:
@@ -151,17 +173,19 @@ def poll_github() -> None:
         if len(batch) < 100:
             break
         page += 1
-    container = []
-    for email in BOT_EMAILS:
-        commits = gh_get(f"/repos/{REPO}/commits", {"sha": "main", "author": email, "per_page": 100})
-        container += [ts(c["commit"]["committer"]["date"]) for c in commits
-                      if "(container)" in (c.get("commit", {}).get("message") or "").split("\n", 1)[0]]
+    searched = [newest_container_commit(email) for email in BOT_EMAILS]
+    container = [found for found, _ in searched if found is not None]
+    complete = bool(container) or all(read for _, read in searched)
     with _lock:
         _gh["last_activity"] = max(activity) if activity else None
-        _gh["last_container_commit"] = max(container) if container else 0.0
         _gh["prs"] = [(p["number"], ts(p["created_at"])) for p in prs]
-        _gh["up"] = 1
-        _gh["last_success"] = time.time()
+        if complete:
+            _gh["last_container_commit"] = max(container) if container else 0.0
+            _gh["up"] = 1
+            _gh["last_success"] = time.time()
+    if not complete:
+        # Keep the previous value and let last_success age: RenovateMonitorBlind fires after 3 hours.
+        raise RuntimeError(f"no (container) commit within {MAX_COMMIT_PAGES} pages, window not fully read")
     log(f"github poll ok: renovate open_prs={len(prs)}")
 
 
