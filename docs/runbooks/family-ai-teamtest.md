@@ -77,6 +77,10 @@ origin/main (guards). Team objects only, by literal name.
   Since 2026-12-20 the component `hermes/components/start-robust` repairs it on every start (initContainer
   `fix-owner`) and acknowledges turns lost in a restart (postStart `discard-unknown`, counts in the app log).
   Rollback: `git revert` of the `components:` lines.
+- Same for plugins (tsk-2026-12-22-913): never load a plugin as root in a pod (a probe, `python3 -c`, importlib). Run it
+  as uid 10000 and with `python3 -B` (PYTHONDONTWRITEBYTECODE=1): a root `__pycache__` in `plugins/` blocked seed-once
+  on 2026-12-22. `fix-owner` now also repairs `plugins/`, `.plugins.old` and `.plugins.new`, and the app env sets
+  PYTHONDONTWRITEBYTECODE=1 (rollout from 2027-01-04, production stop 23-12 to 03-01).
 - Memory (F5): the family provider plugin forces thinking off; with thinking off the Studio model often answers
   "onthoud dat ..." with a confirmation and no memory tool call (measured 5 of 6 prompts). `reasoning_effort` in
   config.yaml does not change that (the plugin ignores it). Open: tsk-2026-12-20-991.
