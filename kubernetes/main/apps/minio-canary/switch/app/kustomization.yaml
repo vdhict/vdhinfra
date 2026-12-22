@@ -7,6 +7,7 @@ resources:
   - ./servers.yaml
   - ./services.yaml
   - ./fence.yaml
+  - ./egress.yaml
   - ./rbac.yaml
   - ./jobs.yaml
 configMapGenerator:

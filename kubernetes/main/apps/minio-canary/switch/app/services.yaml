@@ -11,7 +11,7 @@ spec:
   ports: [{name: s3, port: 9000, targetPort: 9000}]
 ---
 # LAN address for as long as the proof runs. Outside the cluster only the Mini gets in (loadBalancerSourceRanges):
-# the credentials are public in this repo.
+# the credentials are public in this repo. No NodePort, because Cilium does not apply those ranges to it.
 apiVersion: v1
 kind: Service
 metadata:
@@ -20,6 +20,7 @@ metadata:
     lbipam.cilium.io/ips: 172.16.2.250
 spec:
   type: LoadBalancer
+  allocateLoadBalancerNodePorts: false
   loadBalancerSourceRanges: ["172.16.2.201/32", "172.16.3.200/32"]
   selector:
     storage.vdhict.nl/s3-front: "true"

@@ -37,16 +37,17 @@ stop_writer() { touch /work/stop; wait "$WRITER"; }
 # The runbook allows no --remove while the writer runs. Errors of those passes are normal (a key can go away mid-copy);
 # the last pass must be clean. At least two passes and 30 seconds.
 copy_live() {
-  local from=$1 to=$2 tag=$3 x n rc t0 t1 during=0 m bad stale=0 k
+  local from=$1 to=$2 tag=$3 x n rc t0 t1 during=0 clean=0 ok m bad stale=0 k
   start_writer "$from" "$tag"
   t0=$(date +%s%3N)
   n=0
-  while [ $n -lt 2 ] || [ $(($(date +%s%3N) - t0)) -lt 30000 ]; do n=$((n+1)); for x in plain enc restic; do rc=0; mc mirror --quiet --preserve --overwrite "$from/$x" "$to/$x" >/dev/null 2>&1 || rc=$?; echo "live pass $n $x rc=$rc"; done; done
+  while [ $n -lt 2 ] || [ $(($(date +%s%3N) - t0)) -lt 30000 ]; do n=$((n+1)); ok=1; for x in plain enc restic; do rc=0; mc mirror --quiet --preserve --overwrite "$from/$x" "$to/$x" >/dev/null 2>&1 || rc=$?; [ $rc = 0 ] || ok=0; echo "live pass $n $x rc=$rc"; done; clean=$((clean+ok)); done
   t1=$(date +%s%3N)
   kill -0 "$WRITER"
   stop_writer
   while read -r m; do if [ "$m" -ge "$t0" ] && [ "$m" -le "$t1" ]; then during=$((during+1)); fi; done < /work/acks
   say "$tag writes acknowledged during the copy=$during copy-ms=$((t1-t0))"
+  say "$tag copy rounds while writing=$n without any error=$clean"
   [ "$during" -ge 20 ]
   for x in plain enc restic; do mc mirror --quiet --preserve --overwrite --remove "$from/$x" "$to/$x" >/dev/null; done
   # Runbook step 5: what the last pass missed is copied by key and checked again.

@@ -1,0 +1,78 @@
+---
+# Outgoing traffic of the four switch pods. The server credentials are public in this repo, so the servers get no way
+# out at all: an empty egress rule in a CiliumNetworkPolicy means default deny. All selectors use
+# app.kubernetes.io/name, so the policies hold with and without the s3-front label.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: switch-egress-servers
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [switch-minio, switch-silo]}
+  egress:
+    - {}
+---
+# Writer: DNS and both servers. Cilium checks the pod behind a Service, so this covers switch-front, switch-front-lb and
+# the migration Services. BOTH servers stay allowed here, fenced or not: what stops the writer must be the fence under
+# test (fence.yaml), not this policy.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: switch-egress-writer
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: switch-writer
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: switch-minio
+        - matchLabels:
+            app.kubernetes.io/name: switch-silo
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+---
+# Driver: DNS, both servers (migration Services), the writer's control port and the API server.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: switch-egress-driver
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: switch-driver
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: switch-minio
+        - matchLabels:
+            app.kubernetes.io/name: switch-silo
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: switch-writer
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]

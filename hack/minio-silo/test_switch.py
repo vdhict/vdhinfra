@@ -3,7 +3,9 @@
 
 The good run must end in PASS, and each planted fault must end in FAIL. It tests our scripts, not MinIO or Cilium.
 """
+import contextlib
 import http.server
+import io
 import json
 import os
 import pathlib
@@ -187,6 +189,39 @@ class Switch(unittest.TestCase):
                 code, text, _ = play(fault)
                 self.assertEqual((code, text.split("\n")[0]), (1, "SWITCH=FAIL"), text)
                 self.assertIn(words, text)
+
+    def judge(self, leak=False):
+        """A driver that says PASS and a hand-made Mini log, so only the judge itself can find the leak."""
+        sys.path[:0] = [str(HERE)]
+        probe = __import__("mini-probe")
+        windows = {"to-silo": (1000, 1010, 1130, 1140), "back": (1200, 1210, 1330, 1340)}
+        message = "\n".join(["SWITCH=PASS"] + [f"WINDOW {tag} begin={b} fenced={f} released={r} opened={o}"
+                                               for tag, (b, f, r, o) in windows.items()])
+        lines = []
+        for second in range(960, 1380):
+            fenced = any(b <= second <= o for b, _, _, o in windows.values())
+            status = "error:ConnectionRefusedError" if fenced else 200
+            if leak and second == 1270:
+                status = 200
+            lines.append({"kind": "put", "start": second, "end": second, "status": status})
+        for begin, *_ in windows.values():
+            lines.append({"kind": "long", "start": begin - 30, "end": begin + 5, "status": "error:BrokenPipeError"})
+        with tempfile.TemporaryDirectory() as tmp:
+            log, pod = pathlib.Path(tmp, "mini.log"), pathlib.Path(tmp, "pod.json")
+            log.write_text("\n".join(map(json.dumps, lines)))
+            pod.write_text(json.dumps({"items": [{"status": {"containerStatuses": [
+                {"name": "driver", "state": {"terminated": {"message": message}}}]}}]}))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                return probe.judge(log, pod), out.getvalue()
+
+    def test_judge_leak(self):
+        code, text = self.judge()
+        self.assertEqual(code, 0, text)
+        code, text = self.judge(leak=True)
+        self.assertEqual(code, 1, text)
+        self.assertIn("to-silo PASS", text)
+        self.assertRegex(text, r"back FAIL .* fenced-acked=1 ")
+        self.assertIn("MINI=FAIL", text)
 
 
 if __name__ == "__main__":
