@@ -16,6 +16,27 @@ spec = importlib.util.spec_from_file_location('verdict', HERE / 'cilium-night-ve
 v = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v)
 
+APPS = HERE.parents[1] / 'kubernetes/main/apps'
+
+
+def manifest_probes():
+    """(job, instance) -> seconds between two measurements, read from the Probe manifests."""
+    text = '\n---\n'.join((APPS / p).read_text() for p in (
+        'observability/blackbox-exporter/app/probe.yaml', 'devtools/forgejo/monitoring/probe.yaml'))
+    text = text.replace('${SECRET_DOMAIN}', re.search(r'https://pikvm\.([a-z.]+)/', text)[1])
+    out = {}
+    for doc in re.split(r'^---$', text, flags=re.M):
+        if 'kind: Probe' in doc:
+            job = re.search(r'^  jobName: (\S+)$', doc, re.M)[1]
+            number, unit = re.search(r'^  interval: (\d+)([sm])$', doc, re.M).groups()
+            for target in re.findall(r'^        - (\S+)$', re.search(r'^      static:\n((?:        - .*\n)+)', doc, re.M)[1], re.M):
+                out[job, target] = int(number) * {'s': 1, 'm': 60}[unit]
+    return out
+
+
+ALL_PROBES = manifest_probes()
+SETUP = next(i for j, i in ALL_PROBES if j == 'blackbox-setup-closed' and 'jellyfin' in i)
+FAST = next(i for j, i in ALL_PROBES if j == 'blackbox-esphome-pqc-proxy')
 NAMES = [f'node{i}' for i in range(6)]
 SERVICES = [('network', 'envoy'), ('home-automation', 'home-assistant')]
 
@@ -68,15 +89,12 @@ class Cluster:
         self.after(fetched, lambda: self.fetch(version))
         self.after(rolled, lambda: self.roll(version))
 
-    # probes: (job, instance) -> seconds between two measurements
-    PROBES = {('p', 'hass'): 60, ('p', 'nas'): 60, ('blackbox-setup-closed', 'setup'): 300}
-
     def samples(self, job, instance, window):
         """What Prometheus holds for this probe in the last `window` seconds, oldest first."""
-        step, first = self.PROBES[job, instance], at('00:00', '2026-12-01')
+        step, first = ALL_PROBES[job, instance], at('00:00', '2026-12-01')
         t, out = first + ((self.now - window - first) // step + 1) * step, []
         while t <= self.now:
-            down = (instance == 'hass' and self.probe_down) or (instance == 'setup' and self.setup_down is not None
+            down = (instance == FAST and self.probe_down) or (instance == SETUP and self.setup_down is not None
                                                                 and t >= self.setup_down)
             if t < self.gone.get(instance, self.now + 1):
                 out.append(0 if down else 1)
@@ -89,7 +107,7 @@ class Cluster:
         assert found and len(found) == query.count('probe_success'), query
         rows = {}
         for func, op, job, minutes in found:
-            for key in self.PROBES:
+            for key in ALL_PROBES:
                 if op and (key[0] == job) != (op == '='):
                     continue
                 values = self.samples(*key, int(minutes) * 60)
@@ -239,6 +257,14 @@ class Before(Case):
                 self.run_it(c, 'vooraf', '1.19.12', 'STOP', text.replace('node not', 'node node1 not'))
                 self.assertIsNone(self.night(c).load('vooraf', '1.19.12'))
 
+    def test_every_missing_probe_stops(self):
+        for job, instance in ALL_PROBES:
+            with self.subTest(instance):
+                c = Cluster()
+                c.gone[instance] = c.now - 3600
+                self.run_it(c, 'vooraf', '1.19.12', 'STOP', f'1 of {len(ALL_PROBES)} probes missing: {job} {instance}')
+                self.assertIsNone(self.night(c).load('vooraf', '1.19.12'))
+
     def test_suspended_release_is_red(self):
         c = Cluster()
         c.suspended = True
@@ -289,7 +315,7 @@ class After(Case):
     def test_both_steps_good(self):
         c = self.ready_for('1.19.12')
         c.upgrade('1.19.12')
-        self.run_it(c, 'na', '1.19.12', 'GO', 'green for 5 minutes')
+        self.run_it(c, 'na', '1.19.12', 'GO', 'green for 6 minutes')
         self.run_it(c, 'vooraf', '1.20.6', 'GO')
         c.upgrade('1.20.6')
         self.run_it(c, 'na', '1.20.6', 'GO', 'green for 10 minutes')
@@ -366,7 +392,7 @@ class After(Case):
         c.after(330, lambda: c.critical.clear())
         start = c.now
         self.run_it(c, 'na', '1.19.12', 'GO')
-        self.assertGreaterEqual(c.now - start, 330 + 300)
+        self.assertGreaterEqual(c.now - start, 330 + 360)
 
     def test_cluster_silent(self):
         c = self.ready_for('1.20.6')
@@ -418,7 +444,7 @@ class Probes(Case):
 
     def red(self, c):
         return v.judge({'probes': v.Reader(c.ask).probes()}, {}, '1.19.12',
-                       {'probes': {'p hass': 1, 'p nas': 1, 'blackbox-setup-closed setup': 1}, 'xfrm': {}, 'leases': {},
+                       {'probes': {f'{j} {i}': 1 for j, i in ALL_PROBES}, 'xfrm': {}, 'leases': {},
                         'policies': {'count': 1}, 'critical': {}, 'ceph': 0, 'denied': 0})
 
     def seconds_until_red(self, c):
@@ -441,13 +467,36 @@ class Probes(Case):
                 if what == 'down':
                     c.probe_down = True
                 else:
-                    c.gone['hass'] = c.now
+                    c.gone[FAST] = c.now
                 self.assertLessEqual(self.seconds_until_red(c), 120)
 
     def test_fallen_slow_probe_is_red_at_its_next_measurement(self):
         c = Cluster()
         c.setup_down = c.now + 1
         self.assertLessEqual(self.seconds_until_red(c), 300)
+
+
+class SlowProbe(Case):
+    """L1: a 5 minute probe that falls right after the roll is seen, wherever its measurements fall."""
+
+    def everywhere(self, command, target, want, text):
+        for shift in range(0, 300, 15):
+            for fell in (1, 10, 20):
+                with self.subTest(shift=shift, fell=fell):
+                    c = self.ready_for('1.19.12')
+                    c.sleep(shift)
+                    if command == 'terug':
+                        c.fetch('1.19.12')
+                        c.roll('1.19.12')
+                    c.upgrade(target)
+                    c.setup_down = c.now + 180 + fell
+                    self.run_it(c, command, '1.19.12', want, text)
+
+    def test_after_the_step(self):
+        self.everywhere('na', '1.19.12', 'TERUG', 'probe down or gone: blackbox-setup-closed')
+
+    def test_after_the_way_back(self):
+        self.everywhere('terug', '1.19.8', 'STOP', 'NOT green')
 
 
 class Waves(Case):
@@ -467,7 +516,35 @@ class Waves(Case):
         start = c.now
         self.waves(c, lasting=90, every=240)
         self.run_it(c, 'na', '1.19.12', 'GO')
-        self.assertLess(c.now - start, 180 + 300 + 180)
+        self.assertLess(c.now - start, 180 + 360 + 180)
+        self.assertRegex(self.log[-1], 'HelmRelease/default/app [23]x')
+        self.assertIn('Kustomization/flux-system/cert-manager', self.log[-1])
+
+    def test_an_object_that_keeps_falling_is_named_first(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        flapper = ('HelmRelease', 'default', 'flapper')
+        self.waves(c, lasting=60, every=600, first=200, count=1)
+        for i in range(3):
+            c.after(270 + i * 90, lambda: c.wave.add(flapper))
+            c.after(300 + i * 90, lambda: c.wave.discard(flapper))
+        self.run_it(c, 'na', '1.19.12', 'GO', 'more than 1: HelmRelease/default/flapper 3x, HelmRelease/default/app 1x')
+        self.assertIn('flapper 3x', self.night(c).load('na', '1.19.12')['why'])
+
+    def test_the_way_back_names_them_too(self):
+        c = self.ready_for('1.19.12')
+        c.fetch('1.19.12')
+        c.roll('1.19.12')
+        c.upgrade('1.19.8')
+        self.waves(c, lasting=60, every=600, first=200, count=1)
+        self.run_it(c, 'terug', '1.19.12', 'STOP', 'HelmRelease/default/app 1x')
+        self.assertIn('green for 6 minutes', self.log[-1])
+
+    def test_nothing_tolerated_nothing_named(self):
+        c = self.ready_for('1.19.12')
+        c.upgrade('1.19.12')
+        self.run_it(c, 'na', '1.19.12', 'GO')
+        self.assertNotIn('not Ready in between', self.log[-1])
 
     def test_no_go_while_objects_are_still_not_ready(self):
         c = self.ready_for('1.19.12')
@@ -480,8 +557,19 @@ class Waves(Case):
     def test_object_not_ready_longer_than_3_minutes_is_red(self):
         c = self.ready_for('1.19.12')
         c.upgrade('1.19.12')
+        fell, seen = c.now + 200, []
         c.after(200, lambda: c.wave.update(self.WAVE))
-        self.run_it(c, 'na', '1.19.12', 'TERUG', 'Flux objects not Ready')
+        start = c.now
+        night = self.night(c)
+        night.say = lambda text: (self.log.append(text), seen.append((c.now, text)))
+        self.assertEqual(night.run('na', '1.19.12'), 20)
+        self.assertIn('Flux objects not Ready', self.log[-1])
+        # The margin is 3 minutes: not shorter, and at most two polls longer.
+        first_red = next(t for t, text in seen if t >= fell and 'red: ' in text and 'Flux objects not Ready' in text)
+        self.assertGreaterEqual(first_red - fell, 180)
+        self.assertLessEqual(first_red - fell, 180 + 2 * v.POLL)
+        # And the end: 6 minutes quiet plus 5 minutes to settle after the roll, no extra margin.
+        self.assertLessEqual(c.now - start, 180 + 360 + 300 + v.POLL)
 
     def test_cilium_itself_gets_no_grace(self):
         c = self.ready_for('1.19.12')
@@ -490,10 +578,14 @@ class Waves(Case):
         c.after(330, lambda: c.wave.clear())
         start = c.now
         self.run_it(c, 'na', '1.19.12', 'GO')
-        self.assertGreaterEqual(c.now - start, 330 + 300)
+        self.assertGreaterEqual(c.now - start, 330 + 360)
 
 
 class Rules(Case):
+    def test_expected_probes_are_the_ones_in_the_manifests(self):
+        self.assertEqual(sorted(v.PROBES), sorted(f'{j} {i}' for j, i in ALL_PROBES))
+        self.assertEqual({j for (j, _), seconds in ALL_PROBES.items() if seconds > 60}, {v.SLOW_PROBES})
+
     def test_trial_ignores_the_clock_and_never_counts(self):
         c = Cluster(clock='14:00', day='2026-12-23')
         self.run_it(c, 'vooraf', '1.19.12', 'GO', 'PROEF', trial=True)

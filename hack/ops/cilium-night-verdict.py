@@ -18,7 +18,7 @@ Last line: `UITSLAG: <GO|STOP|TERUG> <reason>`. Exit 0 GO, 10 STOP, 20 TERUG; an
   STOP   merge nothing more. Nothing to undo, or a person has to look.
   TERUG  go back now, by section 4.4 of the runbook. Helm busy or red: let its own rollback finish first. Helm green: roll
          back by hand. After the revert PR and `flux resume`, run `terug`.
-`na` can take up to 40 minutes: run it in the background and wait for the UITSLAG line.
+`na` can take up to 45 minutes: run it in the background and wait for the UITSLAG line.
 """
 import argparse
 import datetime
@@ -33,9 +33,12 @@ from zoneinfo import ZoneInfo
 GATE = Path.home() / 'pka-larry-session/bin/pka-gate-kube'
 NIGHT = '2026-12-29'
 NODES = 6
+# The quiet time must be longer than the 5 minutes between two measurements of the slowest probes: at exactly 5 minutes a
+# probe that falls right after the roll can be missed.
+QUIET = 360
 # before: version that must run before the step. last: latest local time to start. quiet: seconds all green in a row.
 STEPS = {
-    '1.19.12': {'before': '1.19.8', 'last': '02:15', 'quiet': 300, 'previous': None},
+    '1.19.12': {'before': '1.19.8', 'last': '02:15', 'quiet': QUIET, 'previous': None},
     '1.20.6': {'before': '1.19.12', 'last': '02:40', 'quiet': 600, 'previous': '1.19.12'},
 }
 FIRST = '02:00'
@@ -51,6 +54,24 @@ FRESH = 120           # seconds; a lease is renewed every few seconds, measured 
 # Probe jobs that measure every 5 minutes (measured 22-12-2026; all others measure every minute or faster). Their last
 # value is read over 6 minutes; the others over 2, so that a fallen or vanished one is not seen later.
 SLOW_PROBES = 'blackbox-setup-closed'
+# Every probe that must be there before a step: job and instance, as in the Probe manifests (a test compares the two). One
+# that is missing before the step is not in the baseline either, so nobody would miss it afterwards.
+PROBES = (
+    'blackbox-esphome-pqc-proxy http://esphome-pqc-proxy.home-automation.svc.cluster.local:8080/',
+    'blackbox-forge-http http://forgejo-http.devtools.svc.cluster.local:3000/api/healthz',
+    'blackbox-forge-http https://forge.bluejungle.net/api/healthz',
+    'blackbox-forge-ssh 172.16.2.248:22',
+    'blackbox-lan-hosts 172.16.2.200:22',
+    'blackbox-lan-hosts 172.16.2.201:22',
+    'blackbox-lan-hosts 172.16.2.246:2049',
+    'blackbox-lan-hosts 172.16.2.246:5001',
+    'blackbox-music-assistant-pqc-proxy http://music-assistant-pqc-proxy.home-automation.svc.cluster.local:8080/',
+    'blackbox-pikvm-https https://pikvm.bluejungle.net/login/',
+    'blackbox-pikvm-icmp 172.16.3.115',
+    'blackbox-setup-closed http://dispatcharr.dispatcharr.svc.cluster.local:9191/api/accounts/initialize-superuser/',
+    'blackbox-setup-closed http://jellyfin.jellyfin.svc.cluster.local:8096/System/Info/Public',
+    'blackbox-tcp slzb.vdh.lan:6638',
+)
 # A commit on main makes a wave of Flux objects not Ready (measured up to 96). After a step such an object only counts
 # when it stays not Ready this long. Cilium's own HelmRelease gets no such time.
 FLUX_GRACE = 180
@@ -299,7 +320,9 @@ def judge(facts, unread, version, base=None, tolerated=()):
         look('denied', lambda d: [f'policy drops {d:.2f} per second, before {base["denied"]:.2f}']
              if d > max(DENIED_FLOOR, 2 * base['denied']) else [])
     else:
-        look('probes', lambda p: [f'probe down: {k}' for k, v in p.items() if not v])
+        look('probes', lambda p: ([f'{len(gone)} of {len(PROBES)} probes missing: ' + ', '.join(gone)]
+                                  if (gone := [k for k in PROBES if k not in p]) else []) +
+             [f'probe down: {k}' for k, v in p.items() if not v])
         look('critical', lambda c: [f'critical alert: {n}' for n in c.values()])
         look('ceph', lambda c: [f'Ceph health {c:.0f}, want 0'] if c else [])
         look('alert_rule', lambda ok: [] if ok else ['L2 lease alerts do not know the new lease name yet (B1)'])
@@ -320,6 +343,14 @@ def nodes_without_agent(facts):
     if 'agents' not in facts or 'nodes' not in facts:
         return 0
     return len(set(facts['nodes']) - {p['node'] for p in facts['agents'] if p['ready']})
+
+
+def tolerated_text(times):
+    """All of them by name, the most frequent first: one that keeps falling and coming back is for a person to judge."""
+    if not times:
+        return ''
+    return '. Flux objects that were not Ready in between, look at the ones with more than 1: ' + ', '.join(
+        f'{name} {n}x' for name, n in sorted(times.items(), key=lambda item: (-item[1], item[0])))
 
 
 class Night:
@@ -349,15 +380,20 @@ class Night:
         temp.write_text(json.dumps(data | {'time': self.now()}))
         os.replace(temp, target)
 
-    def look(self, version, base=None, since=None):
-        """`since` (object -> first seen not Ready) switches the grace for Flux waves on."""
+    def look(self, version, base=None, since=None, times=None):
+        """`since` (object -> first seen not Ready) switches the grace for Flux waves on; `times` (object -> how often it
+        fell and was tolerated) is filled along."""
         facts, unread = self.reader.snapshot()
         young = ()
         if since is not None and 'flux' in facts:
             now = self.now()
             for name in set(since) - set(facts['flux']):
                 del since[name]
-            young = [o for o in facts['flux'] if now - since.setdefault(o, now) < FLUX_GRACE and o != CILIUM_RELEASE]
+            for name in set(facts['flux']) - set(since):
+                since[name] = now
+                if times is not None and name != CILIUM_RELEASE:
+                    times[name] = times.get(name, 0) + 1
+            young = [o for o in facts['flux'] if now - since[o] < FLUX_GRACE and o != CILIUM_RELEASE]
         red = judge(facts, unread, version, base, young)
         text = 'all green' if not red else f'{len(red)} red: ' + '; '.join(red[:6])
         if young:
@@ -414,17 +450,17 @@ class Night:
         if not saved:
             return STOP, 'no baseline, so the way back cannot be judged: a person has to look'
         target = STEPS[version]['before']
-        verdict, why = self.watch(target, saved['facts'], 300, undo=True)
+        verdict, why = self.watch(target, saved['facts'], QUIET, undo=True)
         if verdict == GO:
-            return STOP, f'the way back worked: {target} runs and all is green. The night ends here'
+            return STOP, f'the way back worked: {why}. The night ends here'
         return STOP, f'the way back is NOT green, a person has to look now: {why}'
 
     def watch(self, version, base, quiet, undo=False):
         start, fetched, rolled, green, blind, thin = self.now(), None, None, None, None, 0
         late = self.past_decision()  # the extra verdict at the end of the night gets its normal time
-        since = {}
+        since, times = {}, {}
         while True:
-            facts, unread, red, young = self.look(version, base, since)
+            facts, unread, red, young = self.look(version, base, since, times)
             now = self.now()
             lost = failed(facts, version)
             # After a revert the old failure stays in the conditions until Flux has run again.
@@ -449,8 +485,9 @@ class Night:
             green = None if red else green or now
             calm = green is not None and now - green >= quiet
             if calm and not young:  # no GO while an object is still not Ready
-                return GO, (f'{version} runs on all nodes and everything was green for {quiet // 60} minutes; '
-                            'the step is good after the hand checks listed above are green too')
+                good = '' if undo else '; the step is good after the hand checks listed above are green too'
+                return GO, (f'{version} runs on all nodes and everything was green for {quiet // 60} minutes{good}'
+                            + tolerated_text(times))
             detail = '; '.join(red[:6]) or 'green, but not long enough'
             if red and not undo and not self.trial and not late and self.past_decision():
                 return BACK, f'still red at {DECIDE}, the last moment to decide: {detail}'
