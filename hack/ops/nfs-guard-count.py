@@ -17,7 +17,7 @@ import time
 # Baseline: 22-12 23:45 Europe/Amsterdam, after the last proof runs of this rule (hits until then are known tests).
 BASELINE = 1797979500
 SERVERS = 3
-STEP = 300
+STEP = 60          # a coarse step puts a hit from just before the baseline after it
 GATE = os.path.expanduser('~/pka-larry-session/bin/pka-gate-kube')
 HITS = 'apiserver_validating_admission_policy_check_total{policy=~"nfs-guard.*",enforcement_action="audit"}'
 DENY = 'apiserver_validating_admission_policy_check_total{policy=~"nfs-guard.*",enforcement_action="deny"}'
@@ -74,12 +74,13 @@ def main(argv=None):
     if a.since <= 0 or window <= 0:
         print('CANNOT TELL: give --since, a time in the past')
         return 2
+    step = max(STEP, -(-window // 10000 // 60) * 60)   # Prometheus gives at most 11000 points
     try:
         # a whole number of steps, so the last point of the range is now; minutes: the gate takes at most five digits
-        span = '%dm' % (-(-(window + 2 * STEP) // STEP) * (STEP // 60))
-        series = prom('range', HITS, '--since', span, '--step', '%ds' % STEP) + \
-            prom('range', DENY, '--since', span, '--step', '%ds' % STEP)
-        starts = prom('range', 'process_start_time_seconds{job="apiserver"}', '--since', span, '--step', '%ds' % STEP)
+        span = '%dm' % (-(-(window + 2 * step) // step) * (step // 60))
+        series = prom('range', HITS, '--since', span, '--step', '%ds' % step) + \
+            prom('range', DENY, '--since', span, '--step', '%ds' % step)
+        starts = prom('range', 'process_start_time_seconds{job="apiserver"}', '--since', span, '--step', '%ds' % step)
         # one sample a minute of up==1, so the share does not depend on the scrape interval
         up = prom('query', 'count_over_time((up{job="apiserver"} == 1)[%ds:1m])' % window)
     except (RuntimeError, ValueError, KeyError, OSError, subprocess.SubprocessError) as e:
