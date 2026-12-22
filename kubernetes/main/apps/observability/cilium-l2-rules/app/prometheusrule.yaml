@@ -5,7 +5,11 @@
 #
 # Every LoadBalancer Service that Cilium LB-IPAM has given an IP is answered
 # on the LAN (ARP) by exactly one node: the holder of the Lease
-# kube-system/cilium-l2announce-<namespace>-<service>. No Lease = nobody
+# kube-system/cilium-l2announce-<namespace>-<service>, and from Cilium 1.20.5
+# kube-system/cilium-l2announce-<namespace>.<service> (pkg/l2announcer/
+# l2announcer.go newLeaseLock: v1.19.12 line 826, v1.20.6 line 914). Both names
+# count here, so the rule holds before, during and after that upgrade
+# (tsk-2026-12-21-135). No Lease = nobody
 # answers ARP for that IP. LAN clients keep working only until their ARP
 # cache entry expires, which is why these outages go unnoticed and then
 # suddenly "nc says closed".
@@ -18,7 +22,10 @@
 # pkg/l2announcer/l2announcer.go upsertSvc/gcOrphanedService).
 #
 # The expression builds the expected Lease name from kube-state-metrics'
-# service ingress series and subtracts the Leases that exist. It is written
+# service ingress series and subtracts the Leases that are being renewed. A
+# Lease not renewed for 2 minutes does not count (normal age is under 30s,
+# measured 2026-12-22): Cilium only cleans up Leases without a holder, so after
+# a rename an old one could stay and hide a real loss. It is written
 # WITHOUT `$` capture groups on purpose (constant label + label_join), so
 # Flux postBuild substitution cannot touch it.
 #
@@ -48,16 +55,27 @@ spec:
         - alert: CiliumL2AnnounceLeaseMissingGateway
           expr: |
             label_join(
-              label_replace(
-                max by (namespace, service) (
-                  kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip!="", namespace="network", service=~"envoy-network-envoy-.+"}
+              label_join(
+                label_join(
+                  label_replace(
+                    max by (namespace, service) (
+                      kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip!="", namespace="network", service=~"envoy-network-envoy-.+"}
+                    ),
+                    "lease_prefix", "cilium-l2announce", "", ""
+                  ),
+                  "lease", "-", "lease_prefix", "namespace", "service"
                 ),
-                "lease_prefix", "cilium-l2announce", "", ""
+                "lease_prefix", "-", "lease_prefix", "namespace"
               ),
-              "lease", "-", "lease_prefix", "namespace", "service"
+              "lease_dotted", ".", "lease_prefix", "service"
             )
             unless on (lease)
-              kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}
+              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120)
+            unless on (lease_dotted)
+              label_join(
+                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120,
+                "lease_dotted", "", "lease"
+              )
           for: 3m
           labels:
             severity: critical
@@ -65,8 +83,9 @@ spec:
           annotations:
             summary: "Envoy gateway IP not announced on the LAN: {{ $labels.service }}"
             description: |
-              Lease kube-system/{{ $labels.lease }} has been missing for more
-              than 3 minutes: no node answers ARP for the envoy gateway IP,
+              Lease kube-system/{{ $labels.lease }} (Cilium 1.20:
+              {{ $labels.lease_dotted }}) has been missing or not renewed for
+              more than 3 minutes: no node answers ARP for the envoy gateway IP,
               so every *.bluejungle.net service is unreachable on the LAN once
               client ARP caches expire. The status-keeper normally restores it
               within 60s; it did not.
@@ -77,16 +96,27 @@ spec:
         - alert: CiliumL2AnnounceLeaseMissing
           expr: |
             label_join(
-              label_replace(
-                max by (namespace, service) (
-                  kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip!="", service!~"envoy-network-envoy-.+"}
+              label_join(
+                label_join(
+                  label_replace(
+                    max by (namespace, service) (
+                      kube_service_status_load_balancer_ingress{job="kube-state-metrics", ip!="", service!~"envoy-network-envoy-.+"}
+                    ),
+                    "lease_prefix", "cilium-l2announce", "", ""
+                  ),
+                  "lease", "-", "lease_prefix", "namespace", "service"
                 ),
-                "lease_prefix", "cilium-l2announce", "", ""
+                "lease_prefix", "-", "lease_prefix", "namespace"
               ),
-              "lease", "-", "lease_prefix", "namespace", "service"
+              "lease_dotted", ".", "lease_prefix", "service"
             )
             unless on (lease)
-              kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"}
+              (kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120)
+            unless on (lease_dotted)
+              label_join(
+                kube_lease_renew_time{job="kube-state-metrics", namespace="kube-system", lease=~"cilium-l2announce-.+"} > time() - 120,
+                "lease_dotted", "", "lease"
+              )
           for: 3m
           labels:
             severity: warning
@@ -94,8 +124,9 @@ spec:
           annotations:
             summary: "No L2 announcement lease for LoadBalancer {{ $labels.namespace }}/{{ $labels.service }}"
             description: |
-              Lease kube-system/{{ $labels.lease }} has been missing for more
-              than 3 minutes, so no node answers ARP for this LoadBalancer IP.
+              Lease kube-system/{{ $labels.lease }} (Cilium 1.20:
+              {{ $labels.lease_dotted }}) has been missing or not renewed for
+              more than 3 minutes, so no node answers ARP for this LoadBalancer IP.
               LAN clients lose the service as soon as their ARP cache expires.
               Check cilium-agent logs for "l2-announcer" and the service's
               spec.externalIPs.

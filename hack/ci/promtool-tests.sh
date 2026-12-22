@@ -21,6 +21,7 @@ ceph-node-diskspace|$apps/rook-ceph/rook-ceph-cluster/app/prometheusrule.yaml|gr
 aiops-mac-heartbeat|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-pka-checker|$apps/observability/aiops/app/prometheusrule.yaml|strip
 aiops-renovate-landed|$apps/observability/aiops/app/prometheusrule.yaml|strip
+cilium-l2-rules|$apps/observability/cilium-l2-rules/app/prometheusrule.yaml|strip
 cronjob-failure-team|$apps/observability/cronjob-failure-team/app/prometheusrule.yaml|strip
 esphome-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 immich-db-dump|$apps/photos/immich/app/prometheusrule.yaml|strip
