@@ -135,7 +135,14 @@ git fetch origin && git switch -c heph/135-back-p2 origin/main && git cherry-pic
 git fetch origin && git switch -c heph/135-back-k8s origin/main && git cherry-pick origin/heph/135-revert-k8s
 ```
 
-Then always the check, before the PR:
+Then always the check, before the PR. First the branch:
+
+```bash
+git branch --show-current
+```
+
+It must print the `heph/135-back-*` of the line you ran. Another name means `git switch` stopped, for example because that branch already
+exists: nothing was cherry-picked and the diff below would be of the branch you happen to be on. Stop, do not open a PR from it.
 
 ```bash
 git diff --quiet origin/main HEAD && echo "EMPTY OR FAILED: do not open a PR" || git diff --stat origin/main HEAD
@@ -371,7 +378,7 @@ Run in bash. A rule that lets the bad object through, or refuses the good one: r
 
 ## 7. After both nights (daytime)
 
-`networks.yaml:2` to `cilium.io/v2`; `retries: 3` back; probe DaemonSet of B3 away; the kubectl 1.33.4 image; comments that name "Cilium v1.19";
+`networks.yaml:2` to `cilium.io/v2`; `retries: 3` back; the whole probe file of B3 away, namespace and DaemonSet (`kubectl delete -f hack/ops/pqc-cilium-probe.yaml`); the kubectl 1.33.4 image; comments that name "Cilium v1.19";
 Renovate lanes for Kubernetes and Cilium. Kubernetes 1.37 waits for Cilium 1.21, CNPG 1.31 and Flux 2.10.
 
 ## Sources (read 22-12-2026)
