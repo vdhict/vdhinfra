@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Own Flux Kustomization: a failed proof does not turn cluster-apps red, and taking this file out of
+# ../kustomization.yaml removes everything it made (prune). That is the rollback.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: minio-canary-return-path
+  namespace: flux-system
+spec:
+  targetNamespace: minio-canary
+  path: ./kubernetes/main/apps/minio-canary/return-path/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  timeout: 5m

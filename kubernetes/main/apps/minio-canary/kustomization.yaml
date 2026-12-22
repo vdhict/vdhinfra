@@ -9,3 +9,6 @@ resources:
   - ./canary/disk-check.yaml
   - ./canary/barman.yaml
   - ./versioning
+  # Proof points 1, 2 and 3. Take both lines out again after reading the results; Flux then removes everything.
+  - ./switch/install.yaml
+  - ./return-path/install.yaml

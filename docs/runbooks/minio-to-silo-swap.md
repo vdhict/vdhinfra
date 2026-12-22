@@ -15,13 +15,24 @@ datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the 
 
 ## What is proven and what is not
 
-`hack/minio-silo/return-path-test.sh` (throwaway namespace, emptyDir, about 1.2 GiB, run 2026-12-22 01:30, before the
-error handling of the script was tightened; not run again since) showed a sequential round trip: copy to Silo, work on
-Silo, copy back with `--overwrite --remove`, old MinIO then holds the same objects, SSE-S3 kept, restic check and
-restore pass. It never ran a writer during a copy.
+A sequential round trip passed on 2026-12-22 01:30 (emptyDir, about 1.2 GiB): copy to Silo, work on Silo, copy back with
+`--overwrite --remove`; old MinIO then holds the same objects, SSE-S3 kept, restic check and restore pass. It never ran a
+writer during a copy.
 
-Not proven: the write fence, the standby copy, `mc mirror --watch` against Silo, NFS with uid 1032, 60 GB over NFS,
-versioned buckets, bucket settings export, the content check job (not written yet).
+Two Jobs in `kubernetes/main/apps/minio-canary` test what was missing. They run once when their `install.yaml` is in
+the kustomization of that directory; the result is the termination message. Until that says PASS, nothing is proven.
+
+| Job | gate point | proves when PASS |
+|---|---|---|
+| `switch-driver-1` (`switch/`) | 1, and 2 inside the cluster | both Services move to Silo and back by the pod label; while fenced no write is acknowledged on either address, long uploads are cut, no acknowledged write is lost |
+| `hack/minio-silo/mini-probe.py` on the Mini | 2, from the Mini | the same for the LAN address; `run` before the merge, `judge` afterwards |
+| `return-path-1` (`return-path/`) | 3 | the round trip with a writer during both copies; the content check finds a same-size overwrite |
+
+The canary differs from production: volumes on CephFS and emptyDir, not NFS with uid 1032, small data, no CNPG or VolSync
+as writer, and a Job changes the pod label where production does it with a commit.
+
+Not proven, whatever these Jobs say: the standby copy, `mc mirror --watch` against Silo, NFS with uid 1032, 60 GB over NFS,
+versioned buckets, bucket settings export, the content check at full size.
 
 ## Hard stops (check first)
 
@@ -66,8 +77,10 @@ name label (`minio-migrate`, `silo-migrate`).
 Removing endpoints is not enough: open connections and accepted uploads keep running. So, in this order:
 
 1. Stop the writers above.
-2. One commit: the server's pod template loses `storage.vdhict.nl/s3-front`, and a CiliumNetworkPolicy allows port
-   9000 of that pod from the migration pod only. No pod carries the label now, so both Services are empty.
+2. One commit: the server's pod template loses `storage.vdhict.nl/s3-front`. No pod carries the label now, so both
+   Services are empty. A CiliumNetworkPolicy that is in place days before selects the server's pods WITHOUT the label and
+   allows port 9000 from the migration pod only (shape: `minio-canary/switch/app/fence.yaml`), so it closes the pod in
+   the same step.
 3. The pod is replaced (Recreate), which cuts open connections; an upload that was not acknowledged is retried.
 4. Prove it: a request to `minio.storage.svc` and to 172.16.2.245:9000 must fail, also from the Mini; the migration
    Service answers. If either address still answers, stop.
@@ -80,13 +93,15 @@ check that exactly one pod carries the label.
 1. Prepare: new NAS shared folder (not inside `/volume1/minio`), own PV, Deployment and Services, same root
    credentials and KMS key. Buckets with the same encryption, lifecycle and policies, `mc admin cluster iam
    export` and `import`.
-2. Copy while production runs (`mc mirror --preserve`), repeat until the delta is small. No `--remove`.
+2. Copy while production runs (`mc mirror --preserve --overwrite`), repeat until the delta is small. No `--remove`.
 3. Suspend the off-site mirror. Fence MinIO.
 4. Last `mc mirror --preserve --overwrite --remove`, after listing the keys that exist only on Silo (`mc diff`): there
    should be only objects that were deleted on MinIO during the copy.
 5. Content check: SHA-256 of every object on both sides (`mc cat` piped to `sha256sum`), same key lists, encryption
    flag present where it was. Counts and sizes are not enough: a missed same-size overwrite passes them. A read or
-   list error fails the check.
+   list error fails the check. Keys that differ are copied one by one (`mc cp`) and the whole check runs again: a mirror
+   pass can miss an object that was overwritten while it was being copied. Shape: `differ` in
+   `minio-canary/return-path/app/lib.sh`.
 6. Give the Silo pod template the `s3-front` label (MinIO stays without it), resume the writers, read back a restic check, a WAL archive and a new base
    backup. Resume the off-site mirror last, after `rclone sync --dry-run` shows no unexpected deletions.
 7. Old MinIO: never gets the label back while Silo is in charge.
@@ -130,7 +145,7 @@ check that exactly one pod carries the label.
 
 ## Gate before a production switch (Argus, all eight proven; until then NO-GO)
 
-Verbatim:
+Verbatim (point 3 names a script that is now the Job `return-path-1`):
 
 1. omschakelen van beide Services op een canary;
 2. schrijven mislukt op beide adressen, ook vanaf de Mini en bij een lopende upload;

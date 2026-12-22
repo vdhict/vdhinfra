@@ -1,0 +1,38 @@
+---
+# Fence: a minio pod WITHOUT the s3-front label accepts port 9000 from the migration pod only. It follows from the label,
+# so taking the label away closes the Services and the pod in one step; with the label this policy does not apply.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: switch-fence-minio
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: switch-minio
+    matchExpressions:
+      - {key: storage.vdhict.nl/s3-front, operator: DoesNotExist}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: switch-driver
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+---
+# Fence: a silo pod WITHOUT the s3-front label accepts port 9000 from the migration pod only. It follows from the label,
+# so taking the label away closes the Services and the pod in one step; with the label this policy does not apply.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: switch-fence-silo
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: switch-silo
+    matchExpressions:
+      - {key: storage.vdhict.nl/s3-front, operator: DoesNotExist}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: switch-driver
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

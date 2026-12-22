@@ -1,0 +1,160 @@
+---
+# Proof point 3 (tsk-2026-12-20-121): copy MinIO to Silo, work on Silo, copy back to MinIO, with a writer running during
+# both copies. Both servers live in this pod, each on its own emptyDir; data moves over S3 only. Synthetic data.
+# Read: the last container `restic-back` ends with RETURNPATH=PASS; a failed step says RETURNPATH=FAIL and its name.
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: return-path-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 2400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: return-path
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: s, configMap: {name: return-path-scripts, defaultMode: 0555}}
+        - {name: data-old, emptyDir: {sizeLimit: 5Gi}}
+        - {name: data-silo, emptyDir: {sizeLimit: 5Gi}}
+        - {name: work, emptyDir: {sizeLimit: 8Gi}}
+        - {name: tmp, emptyDir: {sizeLimit: 1Gi}}
+        - {name: tmp-old, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-silo, emptyDir: {sizeLimit: 64Mi}}
+      initContainers:
+        - name: old
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          restartPolicy: Always
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts: [{name: data-old, mountPath: /data}, {name: tmp-old, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          args: ["silo", "server", "/data", "--address", "127.0.0.1:9100", "--console-address", "127.0.0.1:9101"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts: [{name: data-silo, mountPath: /data}, {name: tmp-silo, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: seed
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/seed.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: restic-a
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/restic-a.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: forward
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/forward.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: restic-b
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/restic-b.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+        - name: back
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/back.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      containers:
+        - name: restic-back
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/restic-back.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: USER_SK, value: return-path-throwaway-0001}
+            - {name: RESTIC_PASSWORD, value: return-path-throwaway-0002}
+          volumeMounts: [{name: s, mountPath: /s, readOnly: true}, {name: work, mountPath: /work}, {name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
