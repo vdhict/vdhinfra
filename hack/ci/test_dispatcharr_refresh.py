@@ -224,6 +224,35 @@ class Night(unittest.TestCase):
         self.assertEqual((self.server.restores, self.server.refreshed), (1, [1]))
         self.assertEqual(self.server.numbers(), before)
 
+    def break_reads(self, path, times):
+        """After the refresh POST, the next `times` reads of `path` answer 502."""
+        real, left = self.server.api, [times]
+
+        def api(method, url, body=None, token=None, timeout=60):
+            if method == "GET" and url == path and self.server.refreshed and left[0]:
+                left[0] -= 1
+                return 502, None
+            return real(method, url, body, token, timeout)
+
+        self.server.api = api
+
+    def test_one_bad_read_after_the_refresh_still_finds_the_loss(self):
+        for path in ("/api/channels/channels/", "/api/m3u/accounts/1/"):
+            self.setUp()
+            before = self.server.numbers()
+            self.provider.keep = [1.0, 1.0, 0.2, 1.0]
+            self.break_reads(path, 1)
+            self.assertEqual(self.night(), 1, path)
+            self.assertEqual(self.server.numbers(), before, path)
+
+    def test_a_refresh_that_cannot_be_read_back_is_undone_and_reported(self):
+        before = self.server.numbers()
+        self.provider.keep = [1.0, 1.0, 0.2, 1.0]
+        self.break_reads("/api/channels/channels/", 5)
+        self.assertEqual(self.night(), 1)
+        self.assertGreaterEqual(self.server.restores, 1)
+        self.assertEqual(self.server.numbers(), before)
+
     def test_each_subscription_is_judged_on_its_own(self):
         self.server = Dispatcharr(self.provider, accounts=2)
         real = self.provider.get

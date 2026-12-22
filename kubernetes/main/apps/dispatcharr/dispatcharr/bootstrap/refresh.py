@@ -242,18 +242,22 @@ def apply_groups(token, spec):
 
 
 def refresh(token, acc_id):
-    """Start one refresh and wait for its end. True when Dispatcharr reports success."""
+    """Start one refresh and wait for its end. True: success; False: it failed or never started;
+    None: still running or unknown when the time was up. A read that fails while waiting is retried."""
     before = account(token, acc_id)
     status, _ = boot.api("POST", f"/api/m3u/refresh/{before['id']}/", {}, token=token)
     log("refresh.start", status=status)
     if status not in (200, 202):
         return False
-    deadline = time.time() + seconds("REFRESH_TIMEOUT", 1500)
+    deadline = time.time() + seconds("REFRESH_TIMEOUT", 3600)
     busy = False
     while time.time() < deadline:
         time.sleep(seconds("POLL_SECONDS", 10))
-        token = login()
-        now = account(token, acc_id)
+        try:
+            now = account(login(), acc_id)
+        except Exception as err:  # noqa: BLE001 - the refresh runs on; ask again
+            log("refresh.poll", error=type(err).__name__)
+            continue
         state = now.get("status")
         if state in ("fetching", "parsing"):
             busy = True
@@ -267,7 +271,7 @@ def refresh(token, acc_id):
             log("refresh.done", ok=False)
             return False
     log("refresh.done", ok=False, timeout=True)
-    return False
+    return None
 
 
 def lost(token, before, wanted, acc_id):
@@ -283,6 +287,18 @@ def lost(token, before, wanted, acc_id):
 
 
 # ---------- the run ----------
+
+def read_back(before, wanted, acc_id):
+    """lost(), patient with a Dispatcharr that answers badly for a moment."""
+    for attempt in range(5):
+        try:
+            return lost(login(), before, wanted, acc_id)
+        except Exception as err:  # noqa: BLE001
+            log("readback.error", error=type(err).__name__, attempt=attempt + 1)
+            if attempt == 4:
+                raise
+            time.sleep(seconds("POLL_SECONDS", 10) * 3)
+
 
 def good(count, base_wanted, base_total):
     floor = 1 - MAX_DROP
@@ -327,14 +343,23 @@ def run(token, acc, spec, state):
     if acc.get("name") == boot.ACCOUNT_NAME:  # the group choice belongs to the bootstrap's account
         apply_groups(token, spec)
 
-    token = login()
-    ok = refresh(token, acc_id)
-    token = login()
-    bad, after = lost(token, before, second["wanted"], acc_id)
+    # From here on nothing is a "skipped night": whatever cannot be verified counts as a loss.
+    try:
+        ok = refresh(login(), acc_id)
+        bad, after = read_back(before, second["wanted"], acc_id)
+    except Exception as err:  # noqa: BLE001
+        log("refresh.unverified", error=type(err).__name__)
+        ok, bad, after = False, True, None
     if not bad:
-        if not ok:
+        if ok is False:
             raise Skip("refresh-failed")  # Dispatcharr kept the lineup
-        pin_numbers(token, after)
+        try:
+            pin_numbers(login(), after)
+        except Exception as err:  # noqa: BLE001 - the list is whole, the new numbers are not pinned yet
+            log("pin.failed", error=type(err).__name__)
+            return 1, second
+        if ok is None:
+            return 1, None  # it may still delete: somebody has to look
         return 0, second
 
     return repair(acc, rules, state, before, name), None
@@ -344,7 +369,7 @@ def restored(acc_id, before, name):
     """Put the copy of before the refresh back. True when the lineup is whole again."""
     try:
         restore(login(), name)
-        return not lost(login(), before, len(before), acc_id)[0]
+        return not read_back(before, len(before), acc_id)[0]
     except Exception as err:  # noqa: BLE001 - whatever fails here, the fallback is a refresh
         log("restore.failed", error=type(err).__name__)
         return False
@@ -360,13 +385,17 @@ def repair(acc, rules, state, before, name):
     try:
         again = checked_count(login(), acc, rules, state, len(before), "retry")
         refresh(login(), acc_id)
-        bad, after = lost(login(), before, again["wanted"], acc_id)
-    except Exception as why:  # noqa: BLE001 - a skipped or failed retry leaves what the copy gave
-        log("retry", skipped=True, reason=str(why) if isinstance(why, Skip) else type(why).__name__)
+        bad, after = read_back(before, again["wanted"], acc_id)
+        if not bad:
+            pin_numbers(login(), after)
+    except Skip as why:  # no retry: the copy stays
+        log("retry", skipped=True, reason=str(why))
         log("loss", repaired="copy" if whole else "no", ok=whole)
         return 1
+    except Exception as why:  # noqa: BLE001 - a retry that cannot be verified is undone below
+        log("retry", failed=True, error=type(why).__name__)
+        bad = True
     if not bad:
-        pin_numbers(login(), after)
         log("loss", repaired="refresh", ok=True)
         return 1
     whole = restored(acc_id, before, name)
