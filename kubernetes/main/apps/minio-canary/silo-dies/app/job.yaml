@@ -1,0 +1,416 @@
+---
+# Proof point 8 (tsk-2026-12-20-121): the drill "If Silo dies" of docs/runbooks/minio-to-silo-swap.md. Silo is in charge
+# with Postgres archiving WAL through CNPG's own barman-cloud tools and restic from the VolSync image; it is killed with
+# work on it that the standby copy lacks, then the runbook steps are followed. Synthetic data, one pod, 127.0.0.1 only.
+# Three controls must notice a fault: the off-site mirror that would delete, the WAL gap, the missing restic backup.
+# Read: the termination message of the last container that ran: DRILL=PASS, or DRILL=FAIL with the step.
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: silo-dies-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 2400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: silo-dies
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 10
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: s, configMap: {name: silo-dies-scripts, defaultMode: 0555}}
+        - {name: data-old, emptyDir: {sizeLimit: 3Gi}}
+        - {name: data-silo, emptyDir: {sizeLimit: 3Gi}}
+        - {name: data-copy, emptyDir: {sizeLimit: 3Gi}}
+        - {name: work, emptyDir: {sizeLimit: 3Gi}}
+        - {name: pgdata, emptyDir: {sizeLimit: 2Gi}}
+        - {name: restore, emptyDir: {sizeLimit: 2Gi}}
+        - {name: sock, emptyDir: {sizeLimit: 1Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 1Gi}}
+        - {name: tmp-old, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-silo, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-copy, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-standby, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-pg, emptyDir: {sizeLimit: 256Mi}}
+      initContainers:
+        - name: old
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          restartPolicy: Always
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: data-old, mountPath: /data}
+            - {name: tmp-old, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/server.sh", "9100", "-"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: data-silo, mountPath: /data}
+            - {name: tmp-silo, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo-on-copy
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/server.sh", "9200", "/work/ctl/start-copy"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: data-copy, mountPath: /data}
+            - {name: tmp-copy, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: pg
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/pg.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: tmp-pg, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: standby
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/standby.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp-standby, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-01-buckets
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/01-buckets.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-02-base
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/02-base.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-03-restic
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/03-restic.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-04-standby
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/04-standby.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-05-wal-copied
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/05-wal-copied.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-06-watch
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/06-watch.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-07-gap
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/07-gap.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-08-offsite
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/08-offsite.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-09-silo-dies
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/09-silo-dies.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-10-danger
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/10-danger.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-11-open-old
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/11-open-old.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-12-copy-volume
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/12-copy-volume.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: data-silo, mountPath: /silo, readOnly: true}
+            - {name: data-copy, mountPath: /silo-copy}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: step-13-gap-closed
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/13-gap-closed.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: pgdata, mountPath: /pgdata}
+            - {name: sock, mountPath: /sock}
+            - {name: restore, mountPath: /restore}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+      containers:
+        - name: step-14-offsite-back
+          image: quay.io/backube/volsync:0.13.1@sha256:b2e36d392fa557383066f41828b9737cde0433250b65e1a9fc2301568979a1e4
+          command: ["/bin/bash", "/s/14-offsite-back.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: RESTIC_PASSWORD, value: silo-dies-throwaway-0001}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}

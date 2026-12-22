@@ -1,0 +1,14 @@
+---
+# No way out: the servers, Postgres and every step talk over 127.0.0.1 inside this one pod. An empty egress rule in a
+# CiliumNetworkPolicy means default deny; loopback traffic never reaches it.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: silo-dies-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: silo-dies
+  egress:
+    - {}

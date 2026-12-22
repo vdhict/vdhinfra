@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: minio-canary
+resources:
+  - ./egress.yaml
+  - ./job.yaml
+configMapGenerator:
+  - name: silo-dies-scripts
+    files:
+      - ./01-buckets.sh
+      - ./02-base.sh
+      - ./03-restic.sh
+      - ./04-standby.sh
+      - ./05-wal-copied.sh
+      - ./06-watch.sh
+      - ./07-gap.sh
+      - ./08-offsite.sh
+      - ./09-silo-dies.sh
+      - ./10-danger.sh
+      - ./11-open-old.sh
+      - ./12-copy-volume.sh
+      - ./13-gap-closed.sh
+      - ./14-offsite-back.sh
+      - ./archive.sh
+      - ./lib.sh
+      - ./pg.sh
+      - ./server.sh
+      - ./standby.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

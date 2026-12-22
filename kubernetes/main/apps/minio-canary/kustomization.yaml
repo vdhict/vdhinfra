@@ -9,3 +9,4 @@ resources:
   - ./canary/disk-check.yaml
   - ./canary/barman.yaml
   - ./versioning
+  - ./silo-dies/install.yaml
