@@ -31,6 +31,9 @@
 #   --webzoek profiel-3 (check-bundle rc 0 on that output); gezin/lesstof f98d53e; rest as round 4.
 # tsk-2026-12-11-204 round 4 (family-ai-cluster 4363691, Codex GO): SOUL ab8d4b81 + cloud-SOUL pins (workspace_id EMPTY),
 #   plugins gezin/lesstof/family-cloud/webeerlijk from 4363691, webzoek=true, web block, NO web toolset. Rollback: git revert.
+# tsk-2026-12-22-914: ./bundle.sops.yaml is the full render of the source, no per-file patches: family-ai-cluster 2689ca4,
+#   bin/render-bundle --testprofielen --modus live --webzoek profiel-test --extern-plugins hack/family-ai/plugins, then
+#   hack/family-ai/build-bundle.sh test-kind <render>. gz sha 790f7453. Rollback: git revert -> 1c066146.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test-kind"
