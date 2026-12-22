@@ -9,3 +9,5 @@ resources:
   - ./canary/disk-check.yaml
   - ./canary/barman.yaml
   - ./versioning
+  # Proof point 7: runs once after merge, out again after reading (docs/runbooks/minio-to-silo-swap.md).
+  - ./mirror-alarm/install.yaml

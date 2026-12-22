@@ -1,0 +1,42 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Alarm on the standby mirror Silo to old MinIO (tsk-2026-12-20-121, gate point 7). It measures lag, not whether the
+# process lives: marker.py writes the time into every mirrored bucket on the source and reads it back from the
+# destination. Whatever stops the copying (mirror dead, hung or behind, a server down, the exporter stuck) makes the
+# newest marker at the destination old. Tests: hack/promtool-tests/silo-mirror.test.yaml.
+#
+# While the namespace is minio-canary, Alertmanager sends both alerts to the receiver "null" (alertmanager-secret.yaml).
+# For production: copy this file next to the mirror and change the namespace in both expressions and both labels; the
+# route matches minio-canary only, so there the alerts become a card.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: silo-mirror
+spec:
+  groups:
+    - name: silo-mirror
+      interval: 30s
+      rules:
+        - alert: SiloMirrorLagging
+          expr: |-
+            time() - max by (bucket) (silo_mirror_marker_timestamp_seconds{namespace="minio-canary"}) > 180
+          for: 2m
+          labels:
+            severity: warning
+            component: silo-mirror
+            namespace: minio-canary
+          annotations:
+            summary: "The standby copy of bucket {{ $labels.bucket }} is {{ $value | humanizeDuration }} behind"
+            description: "Nothing written to Silo since then is on old MinIO. A mirror that hangs does not recover by itself: delete its pod, it then copies what it missed. Check that Silo and old MinIO are up. Runbook: docs/runbooks/minio-to-silo-swap.md, Standby copy."
+        - alert: SiloMirrorUnmeasured
+          expr: |-
+            absent(silo_mirror_marker_timestamp_seconds{namespace="minio-canary"})
+          for: 5m
+          labels:
+            severity: warning
+            component: silo-mirror
+            namespace: minio-canary
+          annotations:
+            summary: "Nobody measures whether the standby copy of Silo keeps up"
+            description: "The marker exporter gives no metric, so SiloMirrorLagging cannot fire. Check its pod and the PodMonitor. Runbook: docs/runbooks/minio-to-silo-swap.md, Standby copy."

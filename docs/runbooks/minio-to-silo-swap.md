@@ -1,6 +1,6 @@
 # Runbook: MinIO 2024-09-09 to Silo 2026-12-16, with Silo on its own volume
 
-Card tsk-2026-12-20-121 (vault). Status: plan; gate points 1, 2, 3 and 6 proven, 4, 5, 7 and 8 open. Nothing changed on production. The earlier in-place swap on the same
+Card tsk-2026-12-20-121 (vault). Status: plan; gate points 1, 2, 3, 6 and the data part of 8 proven; 4, 5, 7 and the operator part of 8 open. Nothing changed on production. The earlier in-place swap on the same
 datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the MinIO datadir in Silo.
 
 ## What the proofs showed (measured on throwaway data in `minio-canary`, CephFS)
@@ -38,8 +38,8 @@ Open, with the smallest honest proof for each:
 |---|---|---|---|
 | 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
 | 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
-| 7 | `mc mirror --watch` in `minio-canary`: kill and restart it, then stall it; the alarm rule must go to firing and back | Prometheus and Alertmanager; the canary alert must be routed to nobody | an alarm rule that measures lag (a marker object), not only whether the process lives |
-| 8 | data part: Job `silo-dies-1` (`silo-dies/`). Operator part: a throwaway CNPG cluster and a VolSync ReplicationSource in `minio-canary` | the Job: nothing outside its pod; operator part: `minio-canary` | Job built, not run yet; operator part not built |
+| 7 | Job `mirror-alarm-1` (`mirror-alarm/`), see "Alarm on the standby copy" | `minio-canary`, one PodMonitor and rule, one route in Alertmanager | built, not run yet |
+| 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: a throwaway CNPG cluster and a VolSync ReplicationSource in `minio-canary` | `minio-canary` | operator part not built |
 
 Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
 the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
@@ -141,6 +141,58 @@ check that exactly one pod carries the label.
   That time, not "one hour", is the recovery point: a pass that runs while restic writes can end inconsistent.
 - No `--remove`: a fault or wrong delete on Silo must not reach the copy. Pruned restic packs and expired barman
   backups stay behind; that costs space only. After a failover run `restic unlock` for stale locks.
+
+### Alarm on the standby copy (gate point 7)
+
+`marker.py` (`minio-canary/mirror-alarm/app/`) writes the time into every mirrored bucket on Silo each 15 seconds (object
+`mirror-marker`) and reads it back from old MinIO. Two alerts, tests in `hack/promtool-tests/silo-mirror.test.yaml`:
+
+| alert | fires when | what to do |
+|---|---|---|
+| `SiloMirrorLagging` (per bucket) | the newest marker on old MinIO is over 3 minutes old, for 2 minutes | delete the mirror pod: it copies what it missed. Not better in 5 minutes: check both servers |
+| `SiloMirrorUnmeasured` | the metric is gone for 5 minutes | check the exporter pod and the PodMonitor |
+
+It measures the copying, not the process: a mirror that hangs but lives is found too. It covers the watched WAL buckets
+only. The hourly full pass has no marker and needs its own alarm (time of the last clean pass); not built.
+
+Canary, Job `mirror-alarm-1`, about 42 minutes, by day only: be done, line out again, before 23:00, because the morning
+summary counts every warning that starts at night, also one that is routed to nobody. It kills and restarts one of two
+mirrors (alarm stays quiet), stalls it with SIGSTOP (alarm fires, clears after a restart), then hides the metric (second
+alert fires, clears). The other mirror is the control and must never alarm.
+
+Nobody is told: Alertmanager sends exactly these two alert names, from namespace `minio-canary` only, to receiver `null`.
+Check from git, with amtool of the live version: `amtool config routes test` on the `alertmanager.yaml` of
+`kube-prometheus-stack/app/alertmanager-secret.yaml` gives `null` for `minio-canary` and `cards` for the same alert from
+`storage`. The Flux Kustomization waits for `kube-prometheus-stack`, so the route is applied before the rule. A canary
+Job that fails does make a card (`KubeJobFailed`); that is meant.
+
+Reading it. Phase `stall` begins about 15 minutes after the start and lasts 9; the alarm should fire 6 to 7 minutes into
+it, so take the first snapshot 22 to 24 minutes after the start. The second can wait until the Job has ended: then the
+metric is gone for good.
+
+```bash
+G=~/pka-larry-session/bin/pka-gate-kube
+$G alerts > am-1.json      # SiloMirrorLagging active, 22 to 24 minutes after the start
+$G alerts > am-2.json      # SiloMirrorUnmeasured active, 5 minutes or more after the Job ended
+$G get pod -n minio-canary -o json > pod.json
+$G prom range 'ALERTS{namespace="minio-canary"}' --since 2h --step 30s > alerts.json
+$G prom range 'silo_mirror_marker_timestamp_seconds{namespace="minio-canary"}' --since 2h --step 30s > markers.json
+python3 hack/minio-silo/alarm-judge.py pod.json alerts.json markers.json am-1.json am-2.json
+```
+
+ALARM=PASS proves: on the live Prometheus the alarm is quiet for a healthy mirror and for a restart of about a minute,
+fires for a stall of one bucket and names that bucket, fires when the metric is gone, clears both times, and reached
+nobody; after a restart the mirror copied everything it had missed. MIRROR=PASS alone (the message of the Job) says
+nothing about the alarm.
+
+It does not prove: that a production alert reaches the team (that is the route to `cards`, shown by amtool only); the
+rule for namespace `storage` (a copy with another namespace, test it again); NFS, uid 1032 and production load, where a
+large base backup may delay the marker and the 3 minutes may prove too tight; a failing network between two pods (here
+everything is on 127.0.0.1); that a hanging mirror recovers by itself (it does not, someone deletes the pod).
+
+Way back: `git revert` of the merge commit. That removes the Job, exporter, rule and PodMonitor (Flux prune) and the
+`null` route. After a normal run take only `./mirror-alarm/install.yaml` out of `minio-canary/kustomization.yaml`, also on
+FAIL. The route may stay for a repeat; it matches nothing else. No production data or server is touched either way.
 
 ## If Silo dies
 
