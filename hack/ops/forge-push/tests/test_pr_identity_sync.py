@@ -36,11 +36,45 @@ def mk_tmp():
         return pathlib.Path(tempfile.mkdtemp(dir=d))
 
 
+@contextlib.contextmanager
+def fake_token(purpose, scopes, *a, **k):
+    yield "tok"
+
+
+def pulls_api(state):
+    def pod(tok, m, path, body=None):
+        r = path[len("/repos/"):]
+        return 200, json.dumps({"has_pull_requests": state.get(r)})
+    return pod
+
+
 def plan(team, rules, tok, mains=MAINS, repos=REPOS):
     return fi.plan_sync(repos, team, rules, UID, tok, mains, TID)
 
 
+REAL_PULLS = ("test_pulls_off_sql", "test_dry_run_writes_nothing", "test_pulls_off_lists", "test_enable_pulls_on", "test_pulls_reversal")
+
+
+def fake_sql(q):
+    if "repo_unit" in q:
+        return ""  # no repo has the pull-request unit
+    return "vdhict/a"
+
+
 class T(unittest.TestCase):
+    def setUp(self):
+        # the older pr-identity-sync tests have no pull-request unit in their fake forge: nothing is off there
+        if not self._testMethodName.startswith(REAL_PULLS):
+            for fn in ("pulls_off", "pulls_off_sql"):
+                p = mock.patch.object(fi, fn, return_value=[])
+                p.start()
+                self.addCleanup(p.stop)
+        # baseline isolation: no test may mint a real token or call the forge pod (tests patch their own on top)
+        for name, new in (("temp_token", fake_token), ("pod_api", mock.Mock(side_effect=AssertionError("real forge call")))):
+            pp = mock.patch.object(fi.fat, name, new)
+            pp.start()
+            self.addCleanup(pp.stop)
+
     def test_all_covered_is_empty(self):
         rules = {r.lower(): ("1", "[1,7]") for r in REPOS}
         p = plan({r.lower() for r in REPOS}, rules, {r.lower() for r in REPOS})
@@ -64,11 +98,85 @@ class T(unittest.TestCase):
              mock.patch.object(fi, "REG", {"control_repo": "VDHICT/ctl", "keys": [
                  {"repo": "VDHICT/a", "status": "active"}, {"repo": "VDHICT/ctl", "status": "active"},
                  {"repo": "VDHICT/p", "status": "planned"}]}), \
-             mock.patch.object(fi.fat, "sql", side_effect=AssertionError("write in dry run")), \
+             mock.patch.object(fi.fat, "sql", side_effect=fake_sql) as sq, \
              mock.patch.object(fi.fat, "restrict_to_repo", side_effect=AssertionError("write in dry run")), \
-             mock.patch.object(fi.fat, "temp_token", side_effect=AssertionError("token in dry run")):
+             mock.patch.object(fi.fat, "temp_token", side_effect=AssertionError("token minted in a dry run")) as tt, \
+             mock.patch.object(fi.fat, "pod_api", side_effect=AssertionError("forge API call in a dry run")) as pa:
             p = fi.pr_sync(False)
         self.assertEqual(p["team"], ["vdhict/a"])  # control and planned repos are not in scope
+        self.assertEqual(p["pulls"], ["vdhict/a"])
+        self.assertFalse(tt.called)  # a dry run mints no token at all
+        self.assertFalse(pa.called)
+        self.assertTrue(all(c[0][0].lstrip().lower().startswith("select") for c in sq.call_args_list))  # database reads only
+
+    def test_pulls_off_sql_lists_only_off_and_fails_closed(self):
+        def sql(q):
+            if "repo_unit" in q:
+                return "vdhict/a"
+            return "vdhict/a\nvdhict/b\nvdhict/c"
+        with mock.patch.object(fi.fat, "sql", side_effect=sql):
+            self.assertEqual(fi.pulls_off_sql(["VDHICT/a", "VDHICT/b", "VDHICT/c"]), ["vdhict/b", "vdhict/c"])
+            with self.assertRaises(SystemExit):
+                fi.pulls_off_sql(["VDHICT/zzz"])
+
+    def test_pulls_off_lists_only_off_and_fails_closed(self):
+        with mock.patch.object(fi.fat, "pod_api", side_effect=pulls_api({"VDHICT/a": True, "VDHICT/b": False, "VDHICT/c": None})):
+            self.assertEqual(fi.pulls_off("t", REPOS), ["vdhict/b", "vdhict/c"])
+        with mock.patch.object(fi.fat, "pod_api", return_value=(404, "")):
+            with self.assertRaises(SystemExit):
+                fi.pulls_off("t", ["VDHICT/a"])
+        with mock.patch.object(fi.fat, "pod_api", return_value=(200, "not json")):
+            with self.assertRaises(SystemExit):
+                fi.pulls_off("t", ["VDHICT/a"])
+
+    def test_enable_pulls_on_patches_then_reads_back_and_is_idempotent(self):
+        state = {"VDHICT/b": False}
+        patched = []
+
+        def pod(tok, m, path, body=None):
+            if m == "PATCH":
+                patched.append((path, body))
+                state[path[len("/repos/"):]] = True
+                return 200, "{}"
+            return 200, json.dumps({"has_pull_requests": state[path[len("/repos/"):]]})
+        with mock.patch.object(fi.fat, "pod_api", side_effect=pod):
+            fi.enable_pulls_on("t", ["VDHICT/b"])
+            self.assertEqual(patched, [("/repos/VDHICT/b", {"has_pull_requests": True})])
+            self.assertEqual(fi.pulls_off("t", ["VDHICT/b"]), [])
+            fi.enable_pulls_on("t", [])  # nothing off: no write
+        self.assertEqual(len(patched), 1)
+
+    def test_enable_pulls_on_readback_mismatch_fails(self):
+        def pod(tok, m, path, body=None):
+            return 200, json.dumps({"has_pull_requests": False})
+        with mock.patch.object(fi.fat, "pod_api", side_effect=pod):
+            with self.assertRaises(SystemExit):
+                fi.enable_pulls_on("t", ["VDHICT/b"])
+
+    def test_pulls_reversal_is_written_before_the_patch(self):
+        tmp = mk_tmp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fake = tmp / "hack" / "ops" / "forge-push"
+        fake.mkdir(parents=True)
+        order = []
+        with mock.patch.object(fi, "HERE", fake):
+            j = fi.Journal("chg-p")
+
+            def pod(tok, m, path, body=None):
+                if m == "PATCH":
+                    order.append("rb" if "rollback-pulls" in j.rb.read_text() else "NO-ROLLBACK-YET")
+                    return 200, "{}"
+                return 200, json.dumps({"has_pull_requests": bool(order)})
+            with mock.patch.object(fi.fat, "pod_api", side_effect=pod):
+                fi.enable_pulls_on("t", ["VDHICT/b"], j)
+        self.assertEqual(order, ["rb"])
+
+    def test_rollback_pulls_patches_false(self):
+        calls = []
+        with mock.patch.object(fi.fat, "temp_token", side_effect=fake_token), \
+             mock.patch.object(fi.fat, "pod_api", side_effect=lambda t, m, p, b=None: calls.append((m, p, b)) or (200, "{}")):
+            fi.rollback_pulls("vdhict/b")
+        self.assertEqual(calls, [("PATCH", "/repos/vdhict/b", {"has_pull_requests": False})])
 
     # blocker 1: JSON-aware whitelist
     def test_wl_add_empty_list(self):
