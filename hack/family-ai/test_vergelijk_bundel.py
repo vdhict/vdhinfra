@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -28,7 +29,9 @@ CODE = "plugins/zoek/__init__.py"
 PRIVATE = "plugins/zoek/instellingen.json"
 FAKE_SOPS = """#!/bin/sh
 [ "$*" = "-d --input-type yaml --output-type json /dev/stdin" ] || exit 99
-read -r label
+label=---
+while [ "$label" = --- ]; do read -r label; done
+[ "$label" != interrupt ] || { kill -INT $PPID; exec sleep 30; }
 [ "$label" != broken ] || { echo "$FAKE_LURE" >&2; echo "$FAKE_LURE"; exit 128; }
 exec cat "$FAKE_DIR/$label.json"
 """
@@ -68,7 +71,8 @@ def bundle(files, extra=(), sums=None, meta=None, tail=b""):
 def secret(raw, outer=None, **more):
     b64 = lambda b: base64.b64encode(b).decode()
     outer = f"{sha(raw)}  bundle.tar.gz\n" if outer is None else outer
-    return {"kind": "Secret", "data": {"bundle.tar.gz": b64(raw), "bundle.tar.gz.sha256": b64(outer.encode())}, **more}
+    return {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "family-ai-hermes-profiel-bundle"}, "type": "Opaque",
+            "data": {"bundle.tar.gz": b64(raw), "bundle.tar.gz.sha256": b64(outer.encode())}, **more}
 
 
 class Base(unittest.TestCase):
@@ -116,7 +120,8 @@ class Base(unittest.TestCase):
     def run_script(self, *args, script=None):
         before = self.tree()
         r = subprocess.run([sys.executable, "-I", str(script or self.script), *map(str, args)], cwd=self.t,
-                           env=self.env, capture_output=True, text=True)
+                           env=self.env, capture_output=True, text=True,
+                           preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         self.assertEqual(before, self.tree(), "nothing may be written to disk")
         self.assertNotIn("Traceback", r.stderr)
         return r
@@ -175,6 +180,86 @@ class Compare(Base):
         r = self.compare(bundle(BASE), bundle(BASE, dirs))
         self.assertEqual(r.returncode, 1)
         self.assertIn("plugins/zoek: nieuw", r.stdout)
+
+
+class Cluster(Base):
+    """Exit 0 must mean that the cluster gets the same thing (Argus M1 on PR 401)."""
+
+    def two_documents(self, first, second):
+        decoy = secret(bundle(BASE), metadata={"name": "afleider"})
+        self.put("old", bundle(BASE))
+        self.put("decoy", decoy)
+        self.put("real", bundle({**BASE, CODE: b"code = 2\n"}))
+        return self.run_script(self.old, self.commit(f"{first}\n---\n{second}"), "test")
+
+    def test_decoy_in_front(self):
+        self.refused(self.two_documents("decoy", "real"), "meer dan een YAML-document in de nieuwe bundel")
+
+    def test_second_document_behind(self):
+        self.refused(self.two_documents("old", "decoy"), "meer dan een YAML-document")
+        self.put("new", bundle(BASE))
+        for n, text in enumerate(("new\n---\nreal", "new\n--- {kind: Secret}", "new\n...\nreal", "new\r---\rreal",
+                                  "# c\n---\nnew\n---\nreal", "---\n---\nnew", "new\u2028---\u2028real", "new\n---")):
+            with self.subTest(n):
+                self.refused(self.run_script(self.old, self.commit(text), "test"), "meer dan een YAML-document")
+
+    def test_one_leading_marker_is_fine(self):
+        self.put("old", bundle(BASE))
+        self.put("new", bundle(BASE))
+        r = self.run_script(self.old, self.commit("---\nnew"), "test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_other_name_or_kind(self):
+        raw = bundle(BASE)
+        for label, more in (("name", {"metadata": {"name": LURE}}), ("no metadata", {"metadata": None}),
+                            ("kind", {"kind": "ConfigMap"})):
+            for side in ("oude", "nieuwe"):
+                with self.subTest(label, side=side):
+                    bad = secret(raw, **more)
+                    r = self.compare(*((bad, raw) if side == "oude" else (raw, bad)))
+                    self.refused(r, f"de {side} bundel is niet het verwachte Secret")
+                    self.assertNotIn(LURE, r.stderr)
+
+    def test_metadata_or_type_differs(self):
+        raw = bundle(BASE)
+        name = "family-ai-hermes-profiel-bundle"
+        for more in ({"type": LURE}, {"metadata": {"name": name, "namespace": LURE}},
+                     {"metadata": {"name": name, "annotations": {"a": LURE}}}, {"immutable": True}, {"apiVersion": LURE}):
+            with self.subTest(more=more):
+                r = self.compare(raw, secret(raw, **more))
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("metadata of type van het Secret: anders\n", r.stdout)
+                self.assertIn("profiel-test: VERSCHIL", r.stdout)
+                self.assertNotIn(LURE, r.stdout + r.stderr)
+
+
+class Exits(Base):
+    def test_help_is_never_success(self):
+        for args in (("--help",), ("-h",), (self.old, self.new, "test", "--help")):
+            with self.subTest(args=args):
+                r = self.run_script(*args)
+                self.assertEqual((r.returncode, r.stderr), (2, ""))
+                self.assertIn("openbare repo of in een pull request", " ".join(r.stdout.split()))
+
+    def test_interrupt(self):
+        self.put("old", bundle(BASE))
+        r = self.run_script(self.old, self.commit("interrupt"), "test")
+        self.refused(r, "FOUT: afgebroken")
+
+    def test_unexpected_error_only_gives_the_kind(self):
+        (self.t / "bin/sops").chmod(0o644)
+        self.env["PATH"] = f"{self.t / 'bin'}:/usr/bin:/bin"
+        if shutil.which("sops", path="/usr/bin:/bin"):
+            self.skipTest("a system sops would be found")
+        r = self.run_script(self.old, self.new, "test")
+        self.refused(r, "FOUT: onverwacht (PermissionError)")
+        self.assertNotIn(str(self.t), r.stderr)
+
+    def test_git_show_never_uses_textconv(self):
+        ns = {"__name__": "onder_test", "__file__": str(self.script)}
+        exec(compile(self.script.read_text(), str(self.script), "exec"), ns)
+        ns["git"] = lambda *args: args
+        self.assertIn("--no-textconv", ns["show"]("ref", "pad"))
 
 
 class Refuse(Base):
@@ -258,6 +343,19 @@ class Leaks(Base):
             for needle in (v.decode().strip(), sha(v)[:8], sha(v.strip())[:8], base64.b64encode(v).decode()[:12]):
                 self.assertNotIn(needle, r.stdout + r.stderr)
 
+    def test_private_names_outside_the_list_are_not_shown(self):
+        hidden = ("plugins/zoek/lokvogel.json", "plugins/lokvogel/instellingen.json", "plugins/zoek/lokvogel/x.txt")
+        files = {**BASE, **{n: b"x\n" for n in hidden}}
+        dirs = [entry("plugins/lokvogel", type=tarfile.DIRTYPE), entry("plugins/zoek", type=tarfile.DIRTYPE)]
+        for old, new, status in ((bundle(files, dirs), bundle(files, dirs), "gelijk"),
+                                 (bundle(BASE), bundle(files, dirs), "nieuw"), (bundle(files, dirs), bundle(BASE), "weg")):
+            r = self.compare(old, new)
+            self.assertNotIn("lokvogel", r.stdout + r.stderr)
+            for i in (1, 2, 3, 4):
+                self.assertIn(f"prive bestand {i}: {status}", r.stdout)
+            self.assertIn(f"{PRIVATE}: gelijk", r.stdout)
+            self.assertIn("plugins/zoek: ", r.stdout)
+
     def test_private_values_and_hashes_never_shown(self):
         for name in ("config.yaml", "SOUL.md", PRIVATE, "plugins/zoek/lijst.txt", "plugins/zoek/x.py.json"):
             with self.subTest(name):
@@ -268,7 +366,8 @@ class Leaks(Base):
                          (bundle(rest), bundle({**BASE, name: b}), "nieuw"), (bundle({**BASE, name: a}), bundle(rest), "weg"))
                 for old, new, status in pairs:
                     r = self.compare(old, new)
-                    self.assertIn(f"{name}: {status}", r.stdout)
+                    shown = "prive bestand 1" if name in ("plugins/zoek/lijst.txt", "plugins/zoek/x.py.json") else name
+                    self.assertIn(f"{shown}: {status}", r.stdout)
                     self.assertNotIn(LURE, r.stdout + r.stderr)
                     self.assert_clean(r, a, b)
                 bad = bundle({**BASE, name: a}, sums=b"0" * 64 + b"  config.yaml\n")

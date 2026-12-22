@@ -10,17 +10,20 @@ request can be compared without running anything from that pull request.
 `sops -d` runs through a pipe and the tarball is read in memory: nothing is written to disk and nothing is extracted.
 Refused, with the same rules as seed-once.sh or stricter: links and other special members, `..`, absolute paths,
 duplicate names, names outside config.yaml | SOUL.md | SHA256SUMS | plugins/**, .env and auth.json, a wrong bundle hash,
-and a SHA256SUMS that is wrong or does not cover exactly the files present.
+and a SHA256SUMS that is wrong or does not cover exactly the files present. A committed file with more than one YAML
+document is refused before decryption (sops only reads the first, the cluster gets them all), and each side must be
+`kind: Secret` with the bundle's name. The rest of the Secret (apiVersion, metadata, type) is compared too.
 
 Output per file: name, gelijk/anders/nieuw/weg, and whether mode and owner are equal. This repo is public and private
 files are guessable from a hash, so a hash (8 characters) is shown only for plugins/**/*.py and plugin.yaml; every other
-file, config.yaml and SOUL.md included, only gets gelijk or anders. Errors are fixed sentences: no sops output, no
-content, no paths.
+file, config.yaml and SOUL.md included, only gets gelijk or anders. A private file whose name is not on a fixed list is
+shown as "prive bestand N". Output with hashes does not belong in the public repo or in a pull request. Errors are fixed
+sentences: no sops output, no content, no paths.
 
 --bron: a directory with plugins/ in it (a delivery's profiel-<n>/, or hack/family-ai). Every code file in the new
 bundle must be byte for byte equal to the one there, and every code file there (tests aside) must be in the bundle.
 
-Exit 0: equal. 1: a difference (between the bundles, or with --bron). 2: error, nothing compared.
+Exit 0: equal. 1: a difference (between the bundles, or with --bron). 2: error or --help, nothing compared.
 """
 import argparse
 import base64
@@ -40,6 +43,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SELF = 'hack/family-ai/vergelijk-bundel.py'
 PROFILES = ('1', '2', '3', '4', 'test', 'test-kind')
 SUMS = 'SHA256SUMS'
+SECRET = 'family-ai-hermes-profiel-bundle'
+TOP_PRIVATE = {'config.yaml', 'SOUL.md'}
+PLUGIN_PRIVATE = {'instellingen.json', 'teksten.json', 'config.json', 'collectie.yaml'}
+# every line break YAML knows, and the document markers at the start of a line
+BREAK = re.compile('\r\n|[\r\n\x85\u2028\u2029]')
+MARK = re.compile(r'(?:---|\.\.\.)(?:[ \t]|\Z)')
 KEYS = {'bundle.tar.gz', 'bundle.tar.gz.sha256'}
 MAX_TAR = 64 * 1024 * 1024
 COMMIT = re.compile(r'[0-9a-f]{7,40}\Z')
@@ -77,6 +86,23 @@ def check_place():
     need(git('symbolic-ref', '--short', 'HEAD') == b'main\n', 'de hoofdcheckout staat niet op main')
     need(show('refs/remotes/origin/main', SELF) == Path(__file__).resolve().read_bytes(),
          'dit script is niet gelijk aan de versie op origin/main')
+
+
+def check_one_document(enc, which):
+    """sops reads only the first YAML document, kubectl kustomize applies them all. Strict on purpose: the only
+    marker allowed is a bare '---' before any content."""
+    try:
+        text = enc.decode('utf-8')
+    except UnicodeDecodeError:
+        text = None
+    need(text is not None and '\0' not in text and '\ufeff' not in text, f'de {which} bundel is geen gewone UTF-8-tekst')
+    started = False
+    for line in BREAK.split(text):
+        if MARK.match(line):
+            need(not started and line.rstrip(' \t') == '---', f'meer dan een YAML-document in de {which} bundel')
+            started = True
+        elif line.strip() and not line.lstrip().startswith('#'):
+            started = True
 
 
 def decrypt(enc, which):
@@ -142,6 +168,7 @@ def load(commit, profile, which):
          f'de {which} commit bestaat niet (geef een hash van 7 tot 40 tekens)')
     enc = show(commit, f'kubernetes/main/apps/family-ai/hermes/profiel-{profile}/bundle.sops.yaml')
     need(enc is not None, f'geen bundel voor dit profiel in de {which} commit')
+    check_one_document(enc, which)
     try:
         doc = json.loads(decrypt(enc, which))
         # stringData would win over data in the cluster, so it may not be there at all
@@ -149,13 +176,16 @@ def load(commit, profile, which):
         raw, outer = (base64.b64decode(doc['data'][k], validate=True) for k in sorted(KEYS))
     except (ValueError, KeyError, TypeError):
         raise Fout(f'de {which} bundel heeft niet de verwachte vorm') from None
+    meta = doc.get('metadata')
+    need(doc.get('kind') == 'Secret' and isinstance(meta, dict) and meta.get('name') == SECRET,
+         f'de {which} bundel is niet het verwachte Secret (soort of naam klopt niet)')
     need(outer.split()[:1] == [hashlib.sha256(raw).hexdigest().encode()], f'de bundelhash klopt niet ({which} bundel)')
     try:
         files = read_tar(raw)
         check_sums(files)
     except Fout as e:
         raise Fout(f'{which} bundel: {e}') from None
-    return files
+    return files, {k: v for k, v in doc.items() if k != 'data'}
 
 
 def short(data):
@@ -190,8 +220,25 @@ def source_code_names(base):
     return names
 
 
+def labels(names):
+    """{name: what may be printed}. Code names are public; a private name only when it is on the fixed list."""
+    plugins = {n.rsplit('/', 1)[0] for n in names if CODE.match(n)}
+    dirs = {'/'.join(d.split('/')[:i + 1]) for d in plugins for i in range(d.count('/') + 1)}
+    out, hidden = {}, 0
+    for name in sorted(names):
+        parent, _, leaf = name.rpartition('/')
+        if (CODE.match(name) or name in (SUMS, 'plugins') or name in TOP_PRIVATE or name in dirs
+                or (leaf in PLUGIN_PRIVATE and parent in plugins)):
+            out[name] = name
+        else:
+            hidden += 1
+            out[name] = f'prive bestand {hidden}'
+    return out
+
+
 def compare(old, new, base):
     lines, count, rights, source_bad = [], dict.fromkeys(('gelijk', 'anders', 'nieuw', 'weg'), 0), 0, 0
+    label = labels(old.keys() | new.keys())
     for name in sorted(old.keys() | new.keys()):
         a, b = old.get(name), new.get(name)
         if name == SUMS:  # its content follows from the other files and holds hashes of private ones
@@ -201,7 +248,7 @@ def compare(old, new, base):
             continue
         status = 'nieuw' if a is None else 'weg' if b is None else 'gelijk' if a[0] == b[0] else 'anders'
         count[status] += 1
-        line = f'{name}: {status}'
+        line = f'{label[name]}: {status}'
         if a and b:
             rights += a[1] != b[1]
             line += f', rechten en eigenaar {"gelijk" if a[1] == b[1] else "anders"}'
@@ -224,12 +271,17 @@ def compare(old, new, base):
 
 
 class Parser(argparse.ArgumentParser):
+    def exit(self, status=0, message=None):  # only --help gets here: it compared nothing, so never 0
+        sys.exit(2)
+
     def error(self, message):  # the default text repeats the arguments
         raise Fout('gebruik: vergelijk-bundel.py <oude-commit> <nieuwe-commit> <1|2|3|4|test|test-kind> [--bron <map>]')
 
 
 def main(argv):
-    ap = Parser(allow_abbrev=False, description='Vergelijk een gezinschat-bundel tussen twee commits, in het geheugen.')
+    ap = Parser(allow_abbrev=False, description='Vergelijk een gezinschat-bundel tussen twee commits, in het geheugen.',
+                epilog='Let op: uitvoer met hashes hoort niet in de openbare repo of in een pull request. '
+                       'Exitcode 0 gelijk, 1 verschil, 2 fout of deze hulp.')
     ap.add_argument('oud')
     ap.add_argument('nieuw')
     ap.add_argument('profiel', choices=PROFILES)
@@ -240,7 +292,12 @@ def main(argv):
         base = Path(a.bron).resolve()
         need((base / 'plugins').is_dir(), 'de bronmap bestaat niet of heeft geen plugins/')
     check_place()
-    lines, differs = compare(load(a.oud, a.profiel, 'oude'), load(a.nieuw, a.profiel, 'nieuwe'), base)
+    old, old_head = load(a.oud, a.profiel, 'oude')
+    new, new_head = load(a.nieuw, a.profiel, 'nieuwe')
+    lines, differs = compare(old, new, base)
+    if old_head != new_head:
+        lines.append('metadata of type van het Secret: anders')
+        differs = True
     print('\n'.join(lines))
     print(f'profiel-{a.profiel}: {"VERSCHIL" if differs else "GELIJK"}')
     return 1 if differs else 0
@@ -251,6 +308,9 @@ if __name__ == '__main__':
         code = main(sys.argv[1:])
     except Fout as e:
         print(f'vergelijk-bundel: FOUT: {e}', file=sys.stderr)
+        code = 2
+    except KeyboardInterrupt:
+        print('vergelijk-bundel: FOUT: afgebroken', file=sys.stderr)
         code = 2
     except Exception as e:  # a traceback could quote content: only the kind of error
         print(f'vergelijk-bundel: FOUT: onverwacht ({type(e).__name__})', file=sys.stderr)
