@@ -21,7 +21,8 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                and each registered key is on one repo only (read-only SQL); any mismatch refuses.
   6 scans      over the commits new to the forge: client terms 0 (AGR-073, boolean only, fail closed; the v2 keyed term
                file ~/.config/pka-chase/v2/client-terms.sha256 via client_filter.load_terms, as the handoff prescan;
-               PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean.
+               PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
+               .gitleaksignore and .gitleaks.toml do not count: tsk-2026-12-22-142).
   7 probe      control-repo write probe: `git push --dry-run` with the key to the control repo (holds none of our
                keys) MUST be refused by Forgejo with "Public (Deploy) Key: <id>" equal to the registered id.
                Accepted = the key writes outside its repo = L7 revoke trigger.
@@ -46,6 +47,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -332,10 +334,21 @@ def scan_client_terms(text: str, filter_bin: str, terms_path: str) -> bool:
         raise Refused("client term fence did not load (fail closed)") from None
 
 
+def run_gitleaks(mode: str, args: list[str], **kw) -> subprocess.CompletedProcess:
+    """Every gitleaks call. The pusher writes what is scanned, so nothing of theirs can vouch for it: inline allow
+    comments are ignored, the config is our own (default rules; beats the environment and the source's
+    .gitleaks.toml) and the working directory and ignore path are an empty directory (no .gitleaksignore)."""
+    with tempfile.TemporaryDirectory() as empty:
+        config = os.path.join(empty, "default-rules.toml")
+        pathlib.Path(config).write_text("[extend]\nuseDefault = true\n")
+        return subprocess.run(["gitleaks", mode, "--no-banner", "--no-color", "--redact", "--exit-code", "1",
+                               "--ignore-gitleaks-allow", "--config", config, "--gitleaks-ignore-path", empty, *args],
+                              capture_output=True, text=True, timeout=600, cwd=empty, **kw)
+
+
 def scan_gitleaks_text(text: str) -> bool:
     """True when clean: gitleaks over a text on stdin (a merge commit's diff against its first parent)."""
-    r = subprocess.run(["gitleaks", "stdin", "--no-banner", "--no-color", "--redact", "--exit-code", "1", "--log-level", "error"],
-                       input=text, capture_output=True, text=True, timeout=600)
+    r = run_gitleaks("stdin", ["--log-level", "error"], input=text)
     if r.returncode == 1:
         return False
     if r.returncode != 0:
@@ -345,10 +358,10 @@ def scan_gitleaks_text(text: str) -> bool:
 
 def scan_gitleaks(gitdir, log_opts: str, expected_commits: int) -> bool:
     """True when clean. gitleaks 8.30 exits 0 with "0 commits scanned" when git log fails (measured 2026-11-27),
-    so the scanned count must equal the range size and any ERR line refuses (fail closed)."""
-    r = subprocess.run(["gitleaks", "git", "--no-banner", "--no-color", "--redact", "--log-level", "info",
-                        "--exit-code", "1", "--log-opts", log_opts, str(gitdir)],
-                       capture_output=True, text=True, timeout=600)
+    so the scanned count must equal the range size and any ERR line refuses (fail closed).
+    The source is the common git dir, not the work tree: gitleaks also reads .gitleaksignore from the source."""
+    common = git(gitdir, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    r = run_gitleaks("git", ["--log-level", "info", "--log-opts", log_opts, common])
     out = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)
     if r.returncode == 1:
         return False

@@ -8,6 +8,7 @@ Run: python3 -I hack/ops/forge-push/tests/test_forge_push.py
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -431,6 +432,93 @@ class GitleaksReal(unittest.TestCase):
     def test_count_mismatch_fails_closed(self):
         with self.assertRaisesRegex(fp.Refused, "fail closed"):
             fp.scan_gitleaks(self.repo, "HEAD~2..HEAD", 5)
+
+
+@unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+class GitleaksCannotBeSwitchedOff(unittest.TestCase):
+    """Real gitleaks: nothing the pusher writes (inline allow comment, ignore file, config file) hides a finding."""
+
+    # Made up and only put together here, so a scan of this repo itself finds nothing.
+    FAKE = "gh" + "p_" + hashlib.sha256(b"made up test value").hexdigest()[:36]
+    ALLOW = "gitleaks" + ":allow"
+    OFF_TOML = '[extend]\nuseDefault = true\n[[allowlists]]\ndescription = "off"\nregexes = [\'\'\'.*\'\'\']\n'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = pathlib.Path(self.tmp.name) / "repo"
+        sh(*G, "init", "-q", "-b", "main", str(self.repo))
+        self.base = self.commit("base.txt", "clean\n")
+
+    def commit(self, name, body):
+        (self.repo / name).write_text(body)
+        sh(*G, "add", "-f", name, cwd=self.repo)
+        sh(*G, "commit", "-q", "-m", "add " + name, cwd=self.repo)
+        return sh("git", "rev-parse", "HEAD", cwd=self.repo)
+
+    def leak(self, suffix=""):
+        return self.commit("app.env", 'token = "%s"%s\n' % (self.FAKE, suffix))
+
+    def assert_leak(self, commits, gitdir=None):
+        self.assertFalse(fp.scan_gitleaks(gitdir or self.repo, self.base + "..HEAD", commits))
+
+    def chdir(self, path):
+        old = os.getcwd()
+        os.chdir(path)
+        self.addCleanup(os.chdir, old)
+
+    def test_control_plain_leak_and_clean(self):
+        self.commit("ok.txt", "clean\n")
+        self.assertTrue(fp.scan_gitleaks(self.repo, self.base + "..HEAD", 1))
+        self.assertTrue(fp.scan_gitleaks_text("clean\n"))
+        self.leak()
+        self.assert_leak(2)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_inline_allow_range(self):
+        self.leak("  # " + self.ALLOW)
+        self.assert_leak(1)
+
+    def test_inline_allow_text(self):
+        self.assertFalse(fp.scan_gitleaks_text('+token = "%s"  # %s\n' % (self.FAKE, self.ALLOW)))
+
+    def test_pushed_ignore_file_range(self):
+        sha = self.leak()
+        self.commit(".gitleaksignore", "%s:app.env:github-pat:1\n" % sha)
+        self.assert_leak(2)
+
+    def test_pushed_config_range(self):
+        self.commit(".gitleaks.toml", self.OFF_TOML)
+        self.leak()
+        self.assert_leak(2)
+
+    def test_ignore_file_in_cwd_text(self):
+        (self.repo / ".gitleaksignore").write_text(":github-pat:1\n")
+        self.chdir(self.repo)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_config_in_cwd_text(self):
+        (self.repo / ".gitleaks.toml").write_text(self.OFF_TOML)
+        self.chdir(self.repo)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_config_from_environment(self):
+        cfg = pathlib.Path(self.tmp.name) / "off.toml"
+        cfg.write_text(self.OFF_TOML)
+        self.leak()
+        with mock.patch.dict(os.environ, {"GITLEAKS_CONFIG": str(cfg)}):
+            self.assert_leak(1)
+            self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_linked_worktree_and_relative_gitdir(self):
+        wt = pathlib.Path(self.tmp.name) / "wt"
+        sh(*G, "worktree", "add", "-q", "-b", "side", str(wt), cwd=self.repo)
+        (wt / "app.env").write_text('token = "%s"  # %s\n' % (self.FAKE, self.ALLOW))
+        (wt / ".gitleaks.toml").write_text(self.OFF_TOML)
+        sh(*G, "add", "-A", cwd=wt)
+        sh(*G, "commit", "-q", "-m", "side", cwd=wt)
+        self.chdir(self.tmp.name)
+        self.assertFalse(fp.scan_gitleaks("wt", self.base + "..side", 1))
 
 
 class ProbeTests(unittest.TestCase):
