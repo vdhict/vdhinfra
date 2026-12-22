@@ -1,6 +1,7 @@
 # Runbook: swap MinIO 2024-09-09 for Silo 2026-12-16 on the same datadir
 
-Card tsk-2026-12-20-121 (vault). Drafted 2026-12-21 by Heph. Status: plan, nothing executed. Production
+Card tsk-2026-12-20-121 (vault). Drafted 2026-12-21 by Heph. Status: plan, nothing executed on production; the
+in-place swap below is withdrawn since 2026-12-22 (see the next section). Production
 (`storage/minio`, NFS PV `minio-nfs`, `/volume1/minio`, uid 1032 gid 100) is not touched by this PR.
 
 ## What the proofs showed (measured on throwaway data in `minio-canary`, CephFS)
@@ -27,6 +28,33 @@ https://silo.pigsty.io/compatibility/server/index.md, https://silo.pigsty.io/com
 **Conclusion: treat a plain image revert after Silo has run as unproven.** The proof that closes this is job
 `fullscale-back1` (old MinIO reads everything Silo wrote). The guaranteed way back is the pre-swap snapshot: it loses
 whatever was written after the swap, so the window is kept short (see Swap).
+
+## Way back without data loss: Silo on its own volume (preferred, replaces the in-place swap)
+
+Measured 2026-12-22: the in-place swap has no way back. The 60 GiB run passed seed1 and silo1, and back1 FAILED:
+old MinIO could not read data written by Silo (`decodeXLHeaders: Unknown xl meta version 3`). So do not mount the
+MinIO datadir in Silo. Run Silo next to MinIO on its own volume and move data over S3 only.
+
+Proven the same night with `hack/minio-silo/return-path-test.sh` (throwaway namespace, emptyDir, about 1.2 GiB):
+copy MinIO to Silo equal; IAM export and import, user works and stays scoped; new, changed (also same size) and
+deleted objects plus a restic backup with forget and prune on Silo; `mc mirror --preserve --overwrite --remove`
+back; old MinIO then holds exactly the same objects, SSE-S3 flag intact, `restic check --read-data`, restore and a
+new backup pass.
+
+1. Prepare: a new NAS shared folder for Silo (not inside `/volume1/minio`), own PV, own Deployment and Service,
+   same root credentials and KMS key. MinIO and its share stay as they are.
+2. Copy while production runs: create the buckets with the same encryption, versioning, lifecycle and policies;
+   `mc admin cluster iam export` and `import`; `mc mirror --preserve` per bucket. Repeat until the delta is small.
+3. Cut over: freeze the writers (no endpoints behind the `minio` Service), last `mc mirror --overwrite --remove`,
+   compare counts and sizes (`mc diff`), point the Service at Silo. Keep MinIO at 0 replicas, volume untouched.
+4. First week: hourly `mc mirror --preserve --overwrite` from Silo to old MinIO (MinIO up, behind its own Service),
+   so that a broken Silo costs at most one hour. Without it the old volume only has the state of the cutover.
+5. Way back: freeze the writers, `mc mirror --preserve --overwrite --remove` Silo to MinIO, compare, point the
+   Service back. Take a NAS snapshot of `minio` first.
+
+Not proven yet: NFS with uid 1032, duration on 60 GB over NFS (estimate from the 66 MiB/s of the trial: about 16
+minutes, derived), buckets with versioning (an object copy keeps current versions only; check `mc version info` per
+bucket first), bucket settings export, and barman over the copy path.
 
 ## Before (all must be true)
 
