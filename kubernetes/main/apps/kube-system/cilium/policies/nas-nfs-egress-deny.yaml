@@ -5,10 +5,8 @@
 # Semantics, same as printer-subnet-egress-deny.yaml (read the notes there):
 #   * enableDefaultDeny false: selected pods keep all their other egress.
 #   * Deny wins over any allow, so the exception is carved out of the endpointSelector.
-#   * hostNetwork pods and node processes are never selected; NFS volumes therefore keep working.
+#   * NFS volumes are mounted from the node and are not affected.
 #   * Single ports only, never a range that ends at 65535 (inc-2026-10-05-002).
-#
-# Step 1 (this state): only the throwaway namespace net-canary. Step 2 widens the selector to every namespace.
 #
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
 apiVersion: cilium.io/v2
@@ -16,18 +14,18 @@ kind: CiliumClusterwideNetworkPolicy
 metadata:
   name: nas-nfs-egress-deny
 specs:
-  - description: "Deny pod egress to the NFS ports of the NAS, canary namespace (tsk-2026-12-21-137)"
+  # 1. Every namespace except observability (rule 2) and mypka (its own egress boundary already covers the NAS, and its
+  #    port ranges overlap these ports, see inc-2026-10-05-002). NotIn also matches endpoints without a namespace label.
+  - description: "Deny pod egress to the NFS ports of the NAS, all namespaces but observability and mypka (tsk-2026-12-21-137)"
     endpointSelector:
-      matchLabels:
-        k8s:io.kubernetes.pod.namespace: net-canary
       matchExpressions:
-        - key: k8s:app.kubernetes.io/name
+        - key: k8s:io.kubernetes.pod.namespace
           operator: NotIn
-          values: ["net-canary-exempt"]
+          values: ["observability", "mypka"]
     enableDefaultDeny:
       egress: false
       ingress: false
-    egressDeny:
+    egressDeny: &nfs
       - toCIDRSet:
           - cidr: 172.16.2.246/32
         toPorts:
@@ -35,3 +33,17 @@ specs:
               - {port: "111", protocol: ANY}
               - {port: "892", protocol: ANY}
               - {port: "2049", protocol: ANY}
+  # 2. observability: every pod but the blackbox exporter, which probes 2049 to see that the NAS answers
+  #    (apps/observability/blackbox-exporter/app/probe.yaml).
+  - description: "Deny pod egress to the NFS ports of the NAS, observability pods other than blackbox-exporter (tsk-2026-12-21-137)"
+    endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+      matchExpressions:
+        - key: k8s:app.kubernetes.io/name
+          operator: NotIn
+          values: ["blackbox-exporter"]
+    enableDefaultDeny:
+      egress: false
+      ingress: false
+    egressDeny: *nfs
