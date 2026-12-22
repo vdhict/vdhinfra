@@ -170,6 +170,32 @@
         "main"
       ],
       "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/mailcontrole",
+      "key_file": "~/.ssh/forge-mailcontrole-push",
+      "title": "vdhmini01 mailcontrole push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 149,
+      "deploy_key_id": 141,
+      "fingerprint": "SHA256:bJqGnEWKMUohIpsJWBPiuPDumuDxqhxnAr3Aqn9tn6Y",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
+    },
+    {
+      "repo": "VDHICT/mail-afspraken",
+      "key_file": "~/.ssh/forge-mail-afspraken-push",
+      "title": "vdhmini01 mail-afspraken push (chg-2026-12-21-010)",
+      "status": "active",
+      "public_key_id": 150,
+      "deploy_key_id": 142,
+      "fingerprint": "SHA256:zRDA2P68XflCVgovTTLuuXVIdPF/HpyatMyNL/7aUvc",
+      "allow_branches": [
+        "main"
+      ],
+      "readback": "push-key"
     }
   ],
   "wire_held": [
