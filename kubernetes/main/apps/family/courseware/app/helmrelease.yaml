@@ -162,7 +162,7 @@ spec:
             image:
               repository: docker.io/nginxinc/nginx-unprivileged
               # Stable 1.30 line (the content repo's Dockerfile choice).
-              tag: 1.30.5-alpine3.24@sha256:15c994d10d6d78658721c3bcafff14cb281fba2a4bdf9d5ba92c416a472516e3
+              tag: 1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
             # Skip /docker-entrypoint.sh: its scripts try to edit conf.d,
             # which is a read-only mount here.
             command: ["nginx", "-g", "daemon off;"]
