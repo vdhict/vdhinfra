@@ -76,6 +76,9 @@ rules:
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters, backups, scheduledbackups]
     verbs: [get, list, watch]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get, list, watch]
   # Rook-Ceph
   - apiGroups: [ceph.rook.io]
     resources: [cephclusters, cephblockpools, cephfilesystems, cephobjectstores]

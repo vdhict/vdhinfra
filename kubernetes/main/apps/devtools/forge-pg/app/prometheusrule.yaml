@@ -5,7 +5,7 @@
 # modes loud:
 #   - CNPGRetentionNotPruning: oldest recovery point older than the policy in
 #     force + 2d. Thresholds are per job and must track retentionPolicy:
-#     forge-pg = no-prune guard 120d (cluster.yaml), postgres16 = 7d.
+#     forge-pg = no-prune guard 120d (objectstore.yaml), postgres16 = 7d.
 #     When the owner sets forge-pg's real retention, set its threshold to
 #     <policy> + 2 in the same commit.
 #   - CNPGRetentionGuardExpiring: the forge-pg guard starts deleting at ~120d;
@@ -27,9 +27,9 @@ spec:
       rules:
         - alert: CNPGRetentionNotPruning
           expr: |-
-            (time() - max by (namespace, job) (cnpg_collector_first_recoverability_point{job="devtools/forge-pg"} > 0)) > (120 + 2) * 86400
+            (time() - max by (namespace, job) (barman_cloud_cloudnative_pg_io_first_recoverability_point{job="devtools/forge-pg"} > 0)) > (120 + 2) * 86400
             or
-            (time() - max by (namespace, job) (cnpg_collector_first_recoverability_point{job="database/postgres16"} > 0)) > (7 + 2) * 86400
+            (time() - max by (namespace, job) (barman_cloud_cloudnative_pg_io_first_recoverability_point{job="database/postgres16"} > 0)) > (7 + 2) * 86400
           for: 6h
           labels:
             severity: warning
@@ -38,10 +38,10 @@ spec:
             description: "Check the instance log for 'Error invoking barman-cloud-backup-delete' (chg-2026-11-28-106)."
         - alert: CNPGRetentionGuardExpiring
           expr: |-
-            (time() - max by (namespace, job) (cnpg_collector_first_recoverability_point{job="devtools/forge-pg"} > 0)) > 110 * 86400
+            (time() - max by (namespace, job) (barman_cloud_cloudnative_pg_io_first_recoverability_point{job="devtools/forge-pg"} > 0)) > 110 * 86400
           for: 1h
           labels:
             severity: warning
           annotations:
             summary: "forge-pg: no-prune guard (120d) starts deleting recovery points in ~10 days; owner retention decision due"
-            description: "A1 (chg-2026-11-28-106): if the owner has not decided, raise retentionPolicy in devtools/forge-pg/app/cluster.yaml (e.g. 180d) and this threshold with it; never let the guard lapse."
+            description: "A1 (chg-2026-11-28-106): if the owner has not decided, raise spec.retentionPolicy in devtools/forge-pg/app/objectstore.yaml (e.g. 180d) and this threshold with it; never let the guard lapse."

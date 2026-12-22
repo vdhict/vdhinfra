@@ -10,6 +10,7 @@ spec:
     labels:
       app.kubernetes.io/name: *app
   dependsOn:
+    - name: barman-cloud
     - name: cloudnative-pg
     - name: external-secrets-stores
     - name: rook-ceph-cluster

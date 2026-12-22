@@ -1,0 +1,74 @@
+---
+# Object store of forge-pg for the barman-cloud plugin (tsk-2026-12-21-960). Same bucket path and same scoped Secret
+# as the in-tree config it replaces; the server name stays the cluster name, so old backups stay visible.
+# NO-PRUNE GUARD 120d (chg-2026-11-28-106, Argus A4): the plugin ships barman 3.20, whose retention delete can
+# succeed where 3.14 failed. The first prune happens here, not in cluster.yaml. Keep the alert thresholds in step.
+# Carried over from the in-tree backup block (cluster.yaml):
+# ─────────────────────────────────────────────────────────────────────
+# ⚠ DO NOT CHANGE destinationPath TO s3://cnpg-backups/... ⚠
+#
+# storage/minio-offsite-mirror runs `for bucket in cnpg-backups volsync`
+# and rclone-syncs each one to Azure Blob nightly at 04:30. Anything
+# under cnpg-backups therefore leaves the house.
+#
+# This database holds Forgejo's issues, pull requests, review comments,
+# user emails, SSH public keys and the names/topology of CLIENT
+# repositories. chg-2026-09-15-003 explicitly does NOT cover off-site
+# copying of client repos; the default is NO. `forge-backups` is not in
+# that loop, so this data stays on-prem.
+#
+# KNOWN GAP, accepted deliberately and not silently: barman compresses
+# with gzip and does NOT encrypt. CNPG only offers server-side
+# encryption (encryption: AES256 == S3 SSE-S3) and our MinIO has no KMS
+# configured, so that option is unavailable here. The backups sit
+# gzip-only on the Synology NFS volume. postgres16 has the identical
+# gap today. Closing it needs MinIO KES/KMS, which is a separate change.
+#
+# SECOND CONSEQUENCE: honouring "no off-site" means the forge has NO
+# off-site backup at all. A house fire takes Ceph, the Synology and the
+# forge together. Sander accepted this on 2026-09-23, interim, until he
+# decides on off-site backups in general: ops/accepted_risks.yaml ar-002,
+# docs/adr/0004-forge-no-offsite-backup-interim.md.
+#
+# CREDENTIAL: forge-pg-backup-secret is the scoped MinIO user `forge-pg`
+# (bucket forge-backups only), not root. See secrets.yaml for why.
+# ─────────────────────────────────────────────────────────────────────
+# NO-PRUNE GUARD, chg-2026-11-28-106 (Argus A1-A6). Retention has deleted
+# nothing since 2026-09-23 (barman 3.14 DeleteObjects -> MissingContentMD5
+# on our MinIO). 14d would delete ~56 backups the moment anything brings
+# barman >= 3.16 (plugin migration or a forge-pg image bump). At 120d the
+# first backup can only become obsolete on 2027-01-22 (03:10 run).
+# The owner decides the real retention and the first prune of the backlog.
+# A1: expiry of this guard is NEVER the default action. If there is no
+# owner answer by the CNPGRetentionGuardExpiring alert (110d, ~2027-01-11),
+# Atlas RAISES the guard (e.g. 180d; reversible, deletes nothing) instead
+# of letting it run out. Keep the same value in ObjectStore.spec
+# .retentionPolicy if the barman-cloud plugin migration lands (A4).
+# Alerts: ./prometheusrule.yaml (thresholds track this value).
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: forge-pg
+spec:
+  retentionPolicy: "120d"
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 768Mi}
+  configuration:
+    destinationPath: s3://forge-backups/forge-pg
+    endpointURL: http://minio.storage.svc.cluster.local:9000
+    s3Credentials:
+      accessKeyId:
+        name: forge-pg-backup-secret
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: forge-pg-backup-secret
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: gzip
+      maxParallel: 4
+    data:
+      compression: gzip
+      immediateCheckpoint: false
+      jobs: 2
