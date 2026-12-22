@@ -31,11 +31,11 @@ spec:
     - apiVersion: volsync.backube/v1alpha1
       kind: ReplicationDestination
       current: >-
-        has(data.status) && has(data.status.lastManualSync) &&
-        data.status.lastManualSync == data.spec.trigger.manual
+        has(status.lastManualSync) && status.lastManualSync == spec.trigger.manual
       failed: >-
-        has(data.status) && has(data.status.latestMoverStatus) &&
-        data.status.latestMoverStatus.result == 'Failed'
+        has(status.latestMoverStatus) && status.latestMoverStatus.result == 'Failed'
+      inProgress: >-
+        !has(status.lastManualSync) || status.lastManualSync != spec.trigger.manual
 ---
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 # Stage 2: the check Job on the restored volume. Result = Job restore-proef-1: exit 0 (Complete) or
