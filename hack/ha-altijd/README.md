@@ -314,6 +314,13 @@ valid that long, but only for the lock in its own name. After a change of the cl
 key must be on the NAS first; the server reads the directory at every check, more than one `*.pem` is fine.
 Slim is no pod, so it keeps a fixed token (one new secret). With pod tokens on, a fixed token for main is refused.
 
+Argus L1 to L6 on PR 402 (22-12): nested JSON is refused (400 or no credential), the key directory and keys must be
+writable by their owner only (this user or root; the parent directory is not checked), at most 4 openssl checks run at
+once (measure on the NAS), a token with more than 25 h between `iat` and `exp` is refused, and the component matches
+`ha-twin` too (same account name; start that server with `--pod-namespace ha-twin`). L6 is accepted for now: the
+server does not judge whether a lock has expired before another pod takes it (it has no clock for the wait); only our
+own code holds a credential, and the wait stays in `lease.py`.
+
 Order: Argus verdict; NAS side (`python3 nas_cas.py --help`, needs the `openssl` program; the first free record is
 written with slim's token); `./ha-altijd/install.yaml` into the home-automation kustomization; the component on the
 twin, then on main (this restarts Home Assistant: a named stop on user impact); last the flag. The component gives

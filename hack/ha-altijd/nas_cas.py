@@ -203,28 +203,43 @@ class PodTokens:
     """
 
     SKEW_S = 60
+    MAX_LIFE_S = 25 * 3600   # the component asks for 24 h; a longer token is not one of ours
+    SLOTS = 4                # openssl checks at the same time: the claims are read before the signature (L3)
 
     def __init__(self, keys_dir: str, issuer: str, audience: str, namespace: str, account: str, clock=time.time):
         self._dir, self._iss, self._aud, self._ns, self._sa, self._clock = keys_dir, issuer, audience, namespace, account, clock
         if not all((issuer, audience, namespace, account)):
             raise ValueError("issuer, audience, namespace and service account are all required")
+        self._slots = threading.BoundedSemaphore(self.SLOTS)
         if not self._keys():
             raise ValueError("no public key (*.pem) in " + keys_dir)
         subprocess.run(["openssl", "version"], check=True, capture_output=True, timeout=5)
 
     def _keys(self):
-        return sorted(os.path.join(self._dir, n) for n in os.listdir(self._dir) if n.endswith(".pem"))
+        """Whoever can write a key here can make tokens: refuse when the directory or a key is not ours alone."""
+        keys = sorted(os.path.join(self._dir, n) for n in os.listdir(self._dir) if n.endswith(".pem"))
+        for p in [self._dir] + keys:
+            st = os.stat(p)
+            if st.st_mode & 0o022 or st.st_uid not in (0, os.geteuid()):
+                raise PermissionError("writable by others, or owned by another user: " + p)
+        return keys
 
     def _signed(self, alg: str, signed: bytes, sig: bytes) -> bool:
         if alg == "ES256":
             sig = _der_sig(sig)
         elif alg != "RS256":   # none, HS256 and the rest: never
             return False
-        with tempfile.NamedTemporaryFile(prefix="cas-sig-") as f:
-            f.write(sig)
-            f.flush()
-            return any(subprocess.run(["openssl", "dgst", "-sha256", "-verify", k, "-signature", f.name], input=signed,
-                                      capture_output=True, timeout=5).returncode == 0 for k in self._keys())
+        if not self._slots.acquire(timeout=5):
+            return False
+        try:
+            with tempfile.NamedTemporaryFile(prefix="cas-sig-") as f:
+                f.write(sig)
+                f.flush()
+                return any(subprocess.run(["openssl", "dgst", "-sha256", "-verify", k, "-signature", f.name],
+                                          input=signed, capture_output=True, timeout=5).returncode == 0
+                           for k in self._keys())
+        finally:
+            self._slots.release()
 
     def uid(self, token: str) -> Optional[str]:
         """The pod UID, or None for anything that is not a good token of our pod."""
@@ -238,11 +253,12 @@ class PodTokens:
             uid = k8s["pod"]["uid"]
             good = (c["iss"] == self._iss and self._aud in aud and k8s["namespace"] == self._ns
                     and k8s["serviceaccount"]["name"] == self._sa and isinstance(uid, str) and _UID.fullmatch(uid)
-                    and now < _int(c["exp"]) + self.SKEW_S and _int(c.get("nbf", 0)) - self.SKEW_S <= now)
+                    and now < _int(c["exp"]) + self.SKEW_S and _int(c.get("nbf", 0)) - self.SKEW_S <= now
+                    and _int(c["exp"]) - _int(c["iat"]) <= self.MAX_LIFE_S)
             if good and self._signed(json.loads(_b64(head)).get("alg"), (head + "." + body).encode(), _b64(sig)):
                 return uid
-        except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
-            pass
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError, subprocess.SubprocessError):
+            pass   # RecursionError: deeply nested JSON (L1, Python 3.9 and 3.11)
         return None
 
 
@@ -302,7 +318,7 @@ class CasCore:
             self._seq, self._rec = seq, rec
         except FileNotFoundError:
             self._seq, self._rec = 0, None
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError):
             self._seq, self._rec = -1, None   # unreadable: refuse, never a free lock
 
     def _replace(self, name: str, text: str):
@@ -488,7 +504,7 @@ def make_handler(core: CasCore, tokens: Dict[str, str], pods: Optional[PodTokens
                                instance)
             except Refused as e:
                 return self._send(e.status, {"error": e.why})
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
                 return self._send(400, {"error": "bad request"})
             self._send(200, {"seq": seq}, _etag(seq))
 
@@ -694,7 +710,7 @@ class CasStore(Store):
             return self._t(method, headers, body)
         except StoreError:
             raise
-        except (OSError, http.client.HTTPException, ValueError) as e:
+        except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
             raise StoreError("no answer from the NAS: %s" % type(e).__name__)
 
 
