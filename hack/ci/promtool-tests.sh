@@ -27,6 +27,7 @@ immich-db-dump|$apps/photos/immich/app/prometheusrule.yaml|strip
 ha-twin-promotion|$apps/ha-twin/reseed/app/prometheusrule.yaml|strip
 music-assistant-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 mypka-wires-heartbeat|$apps/observability/mypka-wires-alerts/app/prometheusrule.yaml|strip
+renovate-postmerge|$apps/renovate/postmerge-check/app/prometheusrule.yaml|strip
 teamregie-flows|$apps/observability/teamregie-flows/app/prometheusrule.yaml|keep
 ups-monitoring|$apps/observability/nut-exporter/app/prometheusrule.yaml|strip
 volsync-backup-age|$apps/storage/volsync/app/prometheusrule.yaml|strip

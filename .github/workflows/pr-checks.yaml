@@ -134,6 +134,7 @@ jobs:
           set -euo pipefail
           python3 hack/ops/renovate/tests/test_renovate_policy.py
           python3 hack/ops/renovate/tests/test_postmerge_check.py
+          python3 hack/ops/renovate/tests/test_prometheus_ingress.py
       - name: NAS share plan and family sync job (offline tests)
         run: |
           set -euo pipefail

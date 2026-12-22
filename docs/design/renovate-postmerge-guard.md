@@ -6,9 +6,10 @@ PRs (last packageRule in `.renovaterc.json5`).
 | Part | State |
 |---|---|
 | The check (requirements 1 and 2): which apps did a Renovate merge touch, are they Ready at that commit, workloads, home canary | On: CronJob `renovate/renovate-postmerge-check`, 02:00 and 05:00, Renovate merges of the last 30h |
-| Alert on a failed check | Through `KubeJobFailed` (warning, team card). No alert of its own |
+| Alert on a failed check | `KubeJobFailed` (warning, team card) |
+| Alert on no successful run for 36h, never one, missing or suspended | `prometheusrule.yaml` of the check |
 | Within 15 minutes of each merge (requirement 1) | Not built: it runs on a schedule, so a daytime merge waits until the night |
-| Revert, re-check and alert (requirement 3) | Not built. Needs a write token in the cluster: a new right, so a new Argus read |
+| Revert, re-check and alert (requirement 3) | Will not be built (Argus, 2026-12-22): no write token in the cluster. A failure is reported and the day shift reverts |
 | VolSync snapshot before a minor bump of a stateful app (requirement 4) | Not built |
 | Change-log line per action (requirement 6) | Not built |
 
@@ -36,7 +37,7 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
   A new chart tag changes the OCIRepository and not the HelmRelease, so the chart digests are compared too.
 - **Stable:** everything has to stay good for 3 minutes, then the canary is asked: Home Assistant scrape up, Zigbee
   devices publishing, Flux source Ready.
-- **Not proven by it:** a CronJob or Job that has not run yet (an app with only CronJobs gives `not_measured`);
+- **Not proven by it:** a CronJob version that has not run yet (see below), and a one-off Job;
   operator-run databases beyond their Kustomization's own health checks; an app that is up but broken inside, because
   there is no HTTP probe per app yet. A suspended app is listed as skipped.
   Also not proven (Argus review, 2026-12-21):
@@ -55,7 +56,9 @@ postmerge_check.py --pr <number>                   # the check, 15 minutes at mo
   Without a known start the verdict is `not_measured`.
 - **Settle** below 180 seconds is refused (`not_measured`): the two canary queries look back 3 minutes.
 
-A CronJob-only app (vikunja-sync, renovate itself) gives `not_measured` and so a card: its new version has not run.
+A CronJob-only app is judged on its newest finished Job. A version that has not run yet is listed as `skipped` when
+the previous run succeeded (a later failure raises `KubeJobFailed`), else `not_measured`. Images are compared, so a
+changed script or config with the same image counts as run.
 
 Release age: home-automation waits 2 days (AGR-126). Renovate can only enforce that where the registry gives a release
 date; ghcr.io gives none, so for images from there, Home Assistant included, the age is **not** enforced
@@ -72,6 +75,9 @@ misses:
 - an irreversible schema migration.
 
 ## Requirements (from Argus C4)
+
+History: the revert parts below (requirement 3 and its token, the revert bullet, the revert proof under Widening) are
+not built and will not be (Argus, 2026-12-22): a failed check is reported and the day shift reverts by hand.
 
 1. After every merge of a `renovate/` PR, check automatically within N minutes (N = 15).
 2. The check covers:

@@ -398,6 +398,34 @@ class WholeRepo(unittest.TestCase):
         self.assertEqual([n for n, g in graph.items() if g["ours"] and not g["files"]], [])
 
 
+class CronJobOnly(unittest.TestCase):
+    CRON = {"metadata": {"name": "c", "namespace": "n"},
+            "spec": {"jobTemplate": {"spec": {"template": {"spec": {"containers": [{"image": "x:2"}]}}}}}}
+
+    @staticmethod
+    def job(image, result, at="2026-01-02T00:00:00Z", owner="c"):
+        return {"metadata": {"namespace": "n", "creationTimestamp": at,
+                             "ownerReferences": [{"kind": "CronJob", "name": owner}]},
+                "spec": {"template": {"spec": {"containers": [{"image": image}]}}},
+                "status": {"conditions": [{"type": result, "status": "True"}]}}
+
+    def state(self, *jobs):
+        return pmc.cronjob_state(self.CRON, list(jobs))[0]
+
+    def test_judged_on_the_newest_finished_job(self):
+        old = self.job("x:1", "Complete", "2026-01-01T00:00:00Z")
+        self.assertEqual(self.state(old, self.job("x:2", "Complete")), pmc.OK)
+        self.assertEqual(self.state(old, self.job("x:2", "Failed")), pmc.FAILED)
+
+    def test_new_version_not_run_yet(self):
+        self.assertEqual(self.state(self.job("x:1", "Complete")), pmc.SKIPPED)
+        self.assertEqual(self.state(self.job("x:1", "Failed")), pmc.UNKNOWN)
+
+    def test_nothing_to_read_is_not_measured(self):
+        self.assertEqual(self.state(), pmc.UNKNOWN)
+        self.assertEqual(self.state(self.job("x:2", "Complete", owner="other")), pmc.UNKNOWN)
+
+
 class ConfigMapFiles(Fixture):
     def test_a_script_naming_the_flux_api_is_not_parsed_as_yaml(self):
         head = self.commit({f"{APPS}/home/b/app/files/run.sh": "# kustomize.toolkit.fluxcd.io/v1\n  x: [\n"})

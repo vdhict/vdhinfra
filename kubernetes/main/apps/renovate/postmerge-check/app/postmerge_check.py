@@ -13,8 +13,8 @@ Given a merge commit (or a merged PR) this answers one question: does everything
 Verdict and exit code: ok = 0, not_ok = 1 (measured, and wrong), not_measured = 2. Not measured is never ok.
 It changes nothing: `kubectl get` and `git fetch` only. No revert, no merge, no alert.
 
-Limits: a CronJob or Job is not proven (it has not run yet); an app whose only workload is a CronJob gives
-not_measured. Databases run by an operator count only through their Kustomization's own wait/health checks. A
+Limits: an app whose only workload is a CronJob is judged on its newest finished Job; a version that has not run
+yet is listed as skipped (previous run succeeded) or gives not_measured. Images are compared, not scripts or config. Databases run by an operator count only through their Kustomization's own wait/health checks. A
 suspended Kustomization or HelmRelease does not apply the change, so it is listed as skipped.
 
 Usage: postmerge_check.py (--sha SHA | --pr N) [--since SHA | --since-hours H] [--renovate-only] [--repo DIR] [--timeout 900] [--settle 180] [--interval 30]
@@ -50,7 +50,7 @@ RENOVATE_SUBJECT = re.compile(r"^(fix|chore|feat|ci|build)\((container|helm|mise
 GITHUB_REPO = "vdhict/vdhinfra"
 KINDS = ("kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io,"
          "ocirepositories.source.toolkit.fluxcd.io,gitrepositories.source.toolkit.fluxcd.io,"
-         "deployments.apps,statefulsets.apps,daemonsets.apps,cronjobs.batch")
+         "deployments.apps,statefulsets.apps,daemonsets.apps,cronjobs.batch,jobs.batch")
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet")
 PATH_KEYS = ("resources", "components", "bases", "crds", "patches", "patchesStrategicMerge", "patchesJson6902",
              "configMapGenerator", "secretGenerator", "replacements", "configurations", "transformers", "generators",
@@ -303,6 +303,38 @@ def workload_state(obj):
     return (OK if have >= want else PENDING), f"{have}/{want} updated and available"
 
 
+def images(pod_spec):
+    return sorted(c.get("image", "") for k in ("initContainers", "containers") for c in pod_spec.get(k) or [])
+
+
+def cronjob_state(cronjob, jobs):
+    """A CronJob-only app is judged on its newest finished Job, as far as that Job says something about this version."""
+    if cronjob is None:
+        return PENDING, "not in the cluster"
+    spec, meta = cronjob.get("spec") or {}, cronjob["metadata"]
+    if spec.get("suspend"):
+        return SKIPPED, "suspended, the change is not applied"
+    finished = []
+    for job in jobs:
+        owned = job["metadata"].get("namespace") == meta.get("namespace") and any(
+            o.get("kind") == "CronJob" and o.get("name") == meta["name"]
+            for o in job["metadata"].get("ownerReferences") or [])
+        done = [c for c in (job.get("status") or {}).get("conditions") or []
+                if c.get("type") in ("Complete", "Failed") and c.get("status") == "True"]
+        if owned and done:
+            finished.append((job["metadata"].get("creationTimestamp", ""), done[0]["type"] == "Complete", job))
+    if not finished:
+        return UNKNOWN, "no finished Job to read"
+    _, good, job = max(finished, key=lambda f: f[0])
+    want = images(((spec.get("jobTemplate") or {}).get("spec") or {}).get("template", {}).get("spec") or {})
+    current = images((job["spec"].get("template") or {}).get("spec") or {}) == want
+    if current:
+        return (OK, "last Job with this version succeeded") if good else (FAILED, "last Job with this version failed")
+    if good:  # reported, not judged: the new version has not had its turn; if it fails there, KubeJobFailed tells
+        return SKIPPED, "new version has not run yet, the last run of the previous one succeeded"
+    return UNKNOWN, "new version has not run yet and the previous run failed"
+
+
 def evaluate(items, names, gone, graph, contains, gone_ns=None):
     """One look at the cluster: {object: (state, why)} for everything the merge touched."""
     by = {}
@@ -333,7 +365,9 @@ def evaluate(items, names, gone, graph, contains, gone_ns=None):
         for key in sorted(k for k in parts if k[0] in WORKLOADS):
             out["/".join(key)] = workload_state(by[key]) if key in by else (PENDING, "not in the cluster")
         if parts and all(k[0] == "CronJob" for k in parts):
-            out[f"CronJob of {name}"] = (UNKNOWN, "only CronJobs, the new version has not run yet")
+            jobs = [o for o in items if o["kind"] == "Job"]
+            for key in sorted(parts):
+                out["/".join(key)] = cronjob_state(by.get(key), jobs)
     return out
 
 
@@ -473,6 +507,9 @@ def check(sha, repo, timeout, settle, interval, prom, loki, get_items=kube_items
         verdict, reason = "not_measured", f"{len(loose)} changed file(s) that no Flux Kustomization renders"
     if verdict == "ok" and not names and not gone:
         reason = "nothing that Flux renders changed; canary ok"
+    skipped = sum(s == SKIPPED for s, _ in states.values())
+    if verdict == "ok" and skipped:
+        reason = f"{reason}; {skipped} not proven, see skipped"
     return {"verdict": verdict, "reason": reason, "kustomizations": len(names) + len(gone), "not_rendered": loose,
             "skipped": sorted(k for k, (s, _) in states.items() if s == SKIPPED),
             "objects": {k: {"state": s, "why": w} for k, (s, w) in states.items()}}

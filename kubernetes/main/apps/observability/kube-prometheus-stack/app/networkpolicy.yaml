@@ -68,11 +68,12 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: observability
             app.kubernetes.io/name: z2m-watchdog
+            k8s:io.cilium.k8s.policy.serviceaccount: z2m-watchdog
         # Home Assistant canary of the Renovate post-merge check (tsk-2026-11-20-933)
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: renovate
             app.kubernetes.io/name: renovate-postmerge-check
-            k8s:io.cilium.k8s.policy.serviceaccount: z2m-watchdog
+            k8s:io.cilium.k8s.policy.serviceaccount: renovate-postmerge-check
       toPorts:
         - ports: [{port: "9090", protocol: TCP}]
     - fromEndpoints:
