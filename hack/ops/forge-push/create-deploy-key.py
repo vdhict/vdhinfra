@@ -84,10 +84,13 @@ def main(argv):
     if lock:
         rc = fml.cmd_lock([repo])
     subprocess.run([sys.executable, str(OPS), "change", "event", chg, "executed", "--actor", "k8s-engineer",
-                    "--payload-json", json.dumps({"repo": repo, "main_lock": "ok" if rc == 0 else "FAILED"})], check=False)
+                    "--payload-json", json.dumps({"repo": repo, "main_lock": ("ok" if rc == 0 else "FAILED") if lock else "skipped"})], check=False)
     if rc != 0:
         print("KEY CREATED BUT MAIN LOCK FAILED for %s: fix with forge_main_lock.py lock %s" % (repo, repo))
         return rc
+    if sync and not lock:
+        print("pr-identity-sync NOT run: main was not locked (--no-lock), the step would skip this repo anyway")
+        return 0
     return run_sync(chg) if sync else 0
 
 if __name__ == "__main__":

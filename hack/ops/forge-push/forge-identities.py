@@ -326,9 +326,8 @@ def enable_pulls_on(tok, repos, journal=None):
             journal.note("journal.log", "pull requests on %s" % r)
         code, _ = api(tok, "PATCH", "/repos/" + r, {"has_pull_requests": True})
         need(code, (200,), "enable pull requests on %s" % r)
-    left = pulls_off(tok, repos)
-    if left:
-        sys.exit("READBACK: pull requests still off on %s" % left)
+        if pulls_off(tok, [r]):
+            sys.exit("READBACK: pull requests still off on %s, stopping before any further repo" % r)
 
 
 def pr_sync(ex, chg="tsk-2026-12-22-102"):
@@ -340,7 +339,7 @@ def pr_sync(ex, chg="tsk-2026-12-22-102"):
     for r in plan["skip_main"]:
         print("SKIP no main protection: %s (no exact `main` rule with push whitelist-only that excludes pka-forge-pr; nothing granted)" % r)
     with fat.temp_token(chg + "-pulls-read", "read:repository", log=print) as rtok:
-        off = pulls_off(rtok, repos)
+        off = pulls_off(rtok, [r for r in repos if r.lower() not in plan["skip_main"]])
     plan["pulls"] = off
     print("pull requests off (would enable) +%d %s" % (len(off), off))
     if not ex:

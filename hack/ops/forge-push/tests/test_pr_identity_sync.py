@@ -62,7 +62,11 @@ class T(unittest.TestCase):
             p = mock.patch.object(fi, "pulls_off", return_value=[])
             p.start()
             self.addCleanup(p.stop)
-            p2 = mock.patch.object(fi.fat, "temp_token", side_effect=lambda *a, **k: fake_token(*a, **k)) if False else None
+        # baseline isolation: no test may mint a real token or call the forge pod (tests patch their own on top)
+        for name, new in (("temp_token", fake_token), ("pod_api", mock.Mock(side_effect=AssertionError("real forge call")))):
+            pp = mock.patch.object(fi.fat, name, new)
+            pp.start()
+            self.addCleanup(pp.stop)
 
     def test_all_covered_is_empty(self):
         rules = {r.lower(): ("1", "[1,7]") for r in REPOS}
