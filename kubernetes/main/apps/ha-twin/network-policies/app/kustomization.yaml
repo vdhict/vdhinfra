@@ -20,3 +20,4 @@ resources:
   - ./ha-twin-export.yaml
   - ./ha-twin-seed-fetch.yaml
   - ./ha-twin-reseed.yaml
+  - ./ha-twin-pqc-proxy.yaml
