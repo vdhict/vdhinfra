@@ -1344,7 +1344,7 @@ CF_TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
 CF_EXPECTED_TUNNEL = "cursus-gast"
 CF_POD_SELECTOR = "app.kubernetes.io/name=cloudflared"
 CF_EXPIRY_HIGH_DAYS, CF_EXPIRY_MEDIUM_DAYS = 30, 60
-# Account reads the token must NOT have (each must answer 401/403).
+# Account reads the token must NOT have: 401/403, or a 200 that holds nothing at all.
 CF_DENIED_PROBES = ("access/apps", "workers/scripts", "members")
 
 
@@ -1434,6 +1434,17 @@ def _cf_origin(value, egress: str) -> str:
     if o.version == 4:
         return "same" if o == e else "foreign"
     return "same" if o in ipaddress.ip_network(f"{e}/56", strict=False) else "foreign"
+
+
+def _cf_readable(path: str, token: str) -> tuple[int, int | None]:
+    """(status, NUMBER of results) of one account read, never a name or content. None = not countable."""
+    status, body = _cf_get(path, token)
+    result = body.get("result")
+    if status != 200 or body.get("success") is not True or not (result is None or isinstance(result, list)):
+        return status, None
+    info = body.get("result_info")
+    total = info.get("total_count") if isinstance(info, dict) else None
+    return status, max(len(result or []), total if isinstance(total, int) else 0)
 
 
 def _cf_finding(key: str, severity: str, title: str, evidence: str, remediation: str) -> dict:
@@ -1590,16 +1601,20 @@ def _cf_check(out: list[dict]) -> None:
 
     # What else can the token read? GET only. Zones answer 200 with an empty list without a zone permission.
     s_zone, zones = _cf_list("/zones", token)
-    probes = {p: _cf_get(f"/accounts/{ids[0]}/{p}", token)[0] for p in CF_DENIED_PROBES}
+    reads = {p: _cf_readable(f"/accounts/{ids[0]}/{p}", token) for p in CF_DENIED_PROBES}
+    probes = {p: status for p, (status, _) in reads.items()}
     # Tunnel run token: Cloudflare documents this GET for Tunnel Write only. Asked for a tunnel that does not exist,
     # so no secret can ever cross the line; status only.
     probes["tunnel-token"] = _cf_get(f"/accounts/{ids[0]}/cfd_tunnel/{CF_NO_TUNNEL}/token", token, body=False)[0]
-    wide = sorted(p for p, s in probes.items() if s == 200)
+    # A 200 with zero results read nothing (Cloudflare can answer that without the permission). Anything else counts.
+    wide = sorted(p for p, s in probes.items() if s == 200 and (p not in reads or reads[p][1] != 0))
     unknown = sorted(p for p, s in probes.items() if s not in (200, 401, 403))
-    codes = f"zones status={s_zone} count={len(zones)} " + " ".join(f"{p}={s}" for p, s in probes.items())
+    codes = f"zones status={s_zone} count={len(zones)} " + " ".join(
+        f"{p}={s}" + (f" count={'unknown' if reads[p][1] is None else reads[p][1]}" if p in reads and s == 200 else "")
+        for p, s in probes.items())
     if zones or wide:
         out.append(_cf_finding("too-wide", "high", "Cloudflare tunnel-read token can read more than tunnels", codes,
-                               "replace it with a token that has only Account Cloudflare Tunnel Read"))
+                               "limit the token permissions in Cloudflare to Account, Cloudflare Tunnel, Read"))
     elif unknown or s_zone not in (200, 401, 403):
         out.append(_cf_not_run("scope-unmeasured", "Cloudflare token scope not fully measured", codes,
                                "rerun; check the Cloudflare API"))
