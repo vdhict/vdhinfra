@@ -26,4 +26,15 @@ patches:
         template:
           metadata:
             annotations:
-              family-ai/logscrub-rev: "v023-1"
+              family-ai/logscrub-rev: "v023-2"
+          spec:
+            containers:
+              # v0.23.6 rewrites PYTHONPATH when it starts the gateway (pm/environments.py activate_dependencies), so the
+              # PYTHONPATH mount of base/ never loads there (measured 22-12: gateway environment without it, turn lines in
+              # agent.log). Python imports sitecustomize from the venv's site-packages at start; mount the same file there.
+              - name: app
+                volumeMounts:
+                  - name: logscrub
+                    mountPath: /opt/hermes/.venv/lib/python3.14/site-packages/sitecustomize.py
+                    subPath: sitecustomize.py
+                    readOnly: true
