@@ -1337,6 +1337,8 @@ def post_summary_to_ha(chg: str, findings_by_sev: dict, repo_url_base: str) -> N
 # tunnel id or name, a domain or an IP address. Targets deliberately do not
 # match ar-018, so an accepted risk can never silence a rogue connector.
 CF_CHECK = "cloudflare_tunnels"
+CF_NO_TUNNEL = "00000000-0000-0000-0000-000000000000"
+CF_PREVIOUS_MIN_AGE = dt.timedelta(hours=12)
 CF_API = "https://api.cloudflare.com/client/v4"
 CF_TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
 CF_EXPECTED_TUNNEL = "cursus-gast"
@@ -1377,14 +1379,15 @@ def _cf_list(path: str, token: str) -> tuple[int, list]:
         if status != 200 or body.get("success") is not True or not isinstance(body.get("result") or [], list):
             return (status if status != 200 else -1), items
         rows = body.get("result") or []
-        if rows == previous:   # an endpoint that ignores ?page= answers the same page again
-            return 200, items
+        info = body.get("result_info") or {}
+        total = info.get("total_count")
+        # An empty page, or the same page again (an endpoint that ignores ?page=), ends the list.
+        # Fewer rows than promised is incomplete, never silently cut off.
+        if not rows or rows == previous:
+            return (-1 if isinstance(total, int) and len(items) < total else 200), items
         previous = rows
         items.extend(rows)
-        info = body.get("result_info") or {}
-        if not rows:
-            return 200, items
-        if isinstance(info.get("total_count"), int):
+        if isinstance(total, int):
             if len(items) >= info["total_count"]:
                 return 200, items
         elif len(rows) < (info.get("per_page") or 50):
@@ -1447,8 +1450,10 @@ def _cf_not_run(key: str, title: str, evidence: str, remediation: str) -> dict:
 
 
 def _cf_previous_fids(workdir: Path) -> set:
-    """Finding ids of this check in the last recorded posture scan (ops/changes.jsonl of the clone)."""
+    """Finding ids of this check in the last recorded posture scan of at least 12 hours old (ops/changes.jsonl of
+    the clone): a second run on the same day says nothing about "again"."""
     fids: set = set()
+    before = dt.datetime.now(dt.timezone.utc) - CF_PREVIOUS_MIN_AGE
     try:
         with (workdir / "ops" / "changes.jsonl").open(encoding="utf-8") as fh:
             for line in fh:
@@ -1458,9 +1463,10 @@ def _cf_previous_fids(workdir: Path) -> set:
                     evt = json.loads(line)
                     p = evt["payload"]
                     if evt["actor"] == "security-engineer" and evt["event"] == "validated" \
-                            and CF_CHECK in p["findings_by_check"]:
+                            and CF_CHECK in p["findings_by_check"] \
+                            and dt.datetime.fromisoformat(evt["ts"].replace("Z", "+00:00")) <= before:
                         fids = {f["fid"] for f in p["findings"] if f["check"] == CF_CHECK}
-                except (ValueError, KeyError, TypeError):
+                except (ValueError, KeyError, TypeError, AttributeError):
                     continue
     except (OSError, UnicodeError) as e:
         log(f"argus: cloudflare previous record unreadable ({type(e).__name__})")
@@ -1521,7 +1527,6 @@ def _cf_check(out: list[dict]) -> None:
     pods, egress = _cf_pod_count(), _cf_egress_ip()
     tunnels = connectors = expected = other_live = other_idle = 0
     read_failed: list[int] = []
-    probe_tunnel = ""
     for acc in ids:
         status, items = _cf_list(f"/accounts/{acc}/cfd_tunnel?is_deleted=false", token)
         if status != 200:
@@ -1530,8 +1535,6 @@ def _cf_check(out: list[dict]) -> None:
         for t in items:
             tunnels += 1
             path = f"/accounts/{acc}/cfd_tunnel/{urllib.parse.quote(str(t.get('id')), safe='')}"
-            if not probe_tunnel or t.get("name") == CF_EXPECTED_TUNNEL:
-                probe_tunnel = path
             s_con, clients = _cf_list(path + "/connections", token)
             if s_con != 200:
                 read_failed.append(s_con)
@@ -1586,8 +1589,9 @@ def _cf_check(out: list[dict]) -> None:
     # What else can the token read? GET only. Zones answer 200 with an empty list without a zone permission.
     s_zone, zones = _cf_list("/zones", token)
     probes = {p: _cf_get(f"/accounts/{ids[0]}/{p}", token)[0] for p in CF_DENIED_PROBES}
-    # Tunnel run token: Cloudflare documents this GET for Tunnel Write only. Status only, the body is never read.
-    probes["tunnel-token"] = _cf_get(probe_tunnel + "/token", token, body=False)[0] if probe_tunnel else -1
+    # Tunnel run token: Cloudflare documents this GET for Tunnel Write only. Asked for a tunnel that does not exist,
+    # so no secret can ever cross the line; status only.
+    probes["tunnel-token"] = _cf_get(f"/accounts/{ids[0]}/cfd_tunnel/{CF_NO_TUNNEL}/token", token, body=False)[0]
     wide = sorted(p for p, s in probes.items() if s == 200)
     unknown = sorted(p for p, s in probes.items() if s not in (200, 401, 403))
     codes = f"zones status={s_zone} count={len(zones)} " + " ".join(f"{p}={s}" for p, s in probes.items())

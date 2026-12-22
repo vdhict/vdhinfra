@@ -150,7 +150,7 @@ class Tunnels(unittest.TestCase):
         self.assertEqual(seen, ["GET"])
 
 
-def previous_run(findings):
+def previous_run(findings, hours=24):
     """A work dir whose ops log holds the record of one earlier scan with these findings."""
     wd = Path(tempfile.mkdtemp(dir=_DATA.name))
     (wd / "ops").mkdir()
@@ -158,6 +158,7 @@ def previous_run(findings):
         f["check"] = "cloudflare_tunnels"
     (wd / "ops/changes.jsonl").write_text(json.dumps(
         {"actor": "security-engineer", "event": "validated",
+         "ts": (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"),
          "payload": scan.validated_payload(findings, ["cloudflare_tunnels"])}) + "\n")
     return wd
 
@@ -218,6 +219,38 @@ class ArgusFindings(unittest.TestCase):
             fh.write((previous_run(self.last) / "ops/changes.jsonl").read_text())
         self.assertEqual(self.go(Api(), token="", workdir=wd)["no-token"], "medium")
 
+    # R1
+    def test_only_a_run_of_12_hours_or_older_escalates(self):
+        self.go(Api(), token="")
+        first = self.last
+        self.assertEqual(self.go(Api(), token="", workdir=previous_run(first, hours=11))["no-token"], "medium")
+        self.assertEqual(self.go(Api(), token="", workdir=previous_run(first, hours=12))["no-token"], "high")
+        wd = previous_run(first, hours=24)          # a recent manual run does not hide yesterday's
+        with (wd / "ops/changes.jsonl").open("a") as fh:
+            fh.write((previous_run(first, hours=1) / "ops/changes.jsonl").read_text())
+        self.assertEqual(self.go(Api(), token="", workdir=wd)["no-token"], "high")
+
+    # R3
+    def test_short_or_repeated_page_below_total_count_is_incomplete(self):
+        for later in ([], [{"id": "x"}]):
+            def api(path, token, **kw):
+                page = int(path.split("page=")[1].split("&")[0])
+                rows = [{"id": "x"}] if page == 1 else later
+                return 200, {"success": True, "result": rows, "result_info": {"per_page": 1, "total_count": 3}}
+
+            with self.subTest(later=later), mock.patch.object(scan, "_cf_get", side_effect=api):
+                self.assertEqual(scan._cf_list("/x", TOKEN)[0], -1)
+        a = Api()
+        real = a.__call__
+
+        def short(path, token, **kw):
+            if path.split("?")[0].endswith("/cfd_tunnel"):
+                rows = a.tunnels if "page=1&" in path else []
+                return 200, {"success": True, "result": rows, "result_info": {"per_page": 50, "total_count": 2}}
+            return real(path, token)
+
+        self.assertEqual(self.go(short)["read-failed"], "high")
+
     # A3
     def test_pages_without_total_pages(self):
         for with_total in (True, False):
@@ -277,7 +310,9 @@ class ArgusFindings(unittest.TestCase):
             return real(path, token)
 
         self.assertEqual(self.go(api), {"summary": "info"})
-        self.assertIn((f"/accounts/{ACC}/cfd_tunnel/t1/token", False), seen)
+        nil = "00000000-0000-0000-0000-000000000000"
+        self.assertEqual([x for x in seen if x[0].endswith("/token")],
+                         [(f"/accounts/{ACC}/cfd_tunnel/{nil}/token", False)])
 
     # A5
     def test_findings_stay_inside_the_first_50(self):
