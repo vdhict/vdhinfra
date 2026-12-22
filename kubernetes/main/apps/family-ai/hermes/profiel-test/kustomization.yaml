@@ -8,6 +8,9 @@
 # never by ../kustomization.yaml. ./bundle.sops.yaml = SOUL from Mack's bin/test-prompts (sha256 88fae54b, B1 exit 0),
 # profiel-1 config.yaml + generic plugins, kennis -> vakkennis-test only, webeerlijk names = made-up test names
 # (ev chg-2026-11-28-114/01). Rebuild: hack/family-ai/build-bundle.sh test <delivery>.
+# tsk-2026-12-22-914: ./bundle.sops.yaml is the full render of the source, no per-file patches: family-ai-cluster 2689ca4,
+#   bin/render-bundle --testprofielen --modus live --webzoek profiel-test --extern-plugins hack/family-ai/plugins, then
+#   hack/family-ai/build-bundle.sh test <render>. gz sha fef75652. Rollback: git revert -> ab6d530f.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 nameSuffix: "-test"
