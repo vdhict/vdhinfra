@@ -20,8 +20,11 @@ role ("main/<instance>" for main) or FREE, and a release must keep the role it t
 come from a mode-600 file (name, one JSON object role -> token), never from the command line. TLS: give
 certfile and keyfile; without them the endpoint is for a trusted network only (README, V6).
 
-Not here: the instance in the record is the caller's own word; deriving it from the pod identity (UID) is
-the work of step 4/5 (README V6). One server process only: a flock on the data directory refuses a second.
+The instance in "main/<instance>" is the pod UID (pod_uid(), from the downward API) and the server only
+accepts that shape (strict_instance, on by default in serve()). It is still the caller's word: proving it
+with a credential per pod stays open (README V6). The mark lives on another volume than the record:
+serve() refuses a mark_dir on the same device (same_volume_ok=True only for tests). One server process
+only: a flock on the data directory refuses a second.
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ import http.client
 import json
 import os
 import socketserver
+import re
 import ssl
 import threading
 import urllib.parse
@@ -72,6 +76,28 @@ def _role(owner: str) -> str:
     return owner.split("/", 1)[0]
 
 
+_UID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+POD_UID_FILE = "/etc/podinfo/uid"
+
+
+def pod_uid(env=None, uid_file: str = POD_UID_FILE) -> str:
+    """The pod UID, from the downward API file or POD_UID. Never a hostname or a guess: no UID, no instance."""
+    env = os.environ if env is None else env
+    raw = None
+    try:
+        with open(uid_file) as f:
+            raw = f.read(100).strip()
+    except OSError:
+        raw = (env.get("POD_UID") or "").strip()
+    if not _UID.match(raw or ""):
+        raise ValueError("no valid pod UID (downward API file or POD_UID)")
+    return raw
+
+
+def _device(path: str) -> int:
+    return os.stat(path).st_dev
+
+
 class Refused(Exception):
     def __init__(self, status: int, why: str):
         super().__init__(why)
@@ -85,7 +111,8 @@ class CasCore:
     replaced through a temp file with fsync of the file and of the directory.
     """
 
-    def __init__(self, directory: Optional[str] = None, mark_dir: Optional[str] = None):
+    def __init__(self, directory: Optional[str] = None, mark_dir: Optional[str] = None, strict_instance: bool = False):
+        self.strict_instance = strict_instance
         self.dir = directory
         self.mark_dir = mark_dir or directory   # better on another volume: a restore of one must not take both back
         self._mu = threading.Lock()
@@ -186,6 +213,8 @@ class CasCore:
                 raise Refused(403, "release of somebody else's lock")
         elif _role(new.owner) != role:
             raise Refused(403, "owner does not match the token")
+        if self.strict_instance and new.owner != FREE and role == MAIN and not _UID.match(new.owner[len(MAIN) + 1:]):
+            raise Refused(403, "main must name its pod UID as instance")
         old = self._rec
         # only the exact shapes lease.py writes (acquire, renew, release), and the operator's free first record
         if old is None:
@@ -215,6 +244,12 @@ def make_handler(core: CasCore, tokens: Dict[str, str]):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         timeout = 10
+
+        def setup(self):   # the TLS handshake runs here, in the request thread, with a timeout (not in accept)
+            if isinstance(self.request, ssl.SSLSocket):
+                self.request.settimeout(self.timeout)
+                self.request.do_handshake()
+            super().setup()
 
         def log_message(self, *a):   # no log of tokens or bodies
             pass
@@ -289,20 +324,33 @@ def load_tokens(path: str) -> Dict[str, str]:
 
 class _Server(ThreadingHTTPServer):
     request_queue_size = 128   # the stock 5 resets connections when guards and the watcher arrive together
+
+    def handle_error(self, request, client_address):   # a failed handshake or a dropped client: no traceback spam
+        pass
+
     def server_bind(self):   # the stock one does a reverse DNS lookup that can take 30 s on a NAS
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[0], self.server_address[1]
 
 
-def serve(directory: str, tokens: Dict[str, str], mark_dir: Optional[str] = None, host="127.0.0.1", port=0, certfile=None, keyfile=None):
+def serve(directory: str, tokens: Dict[str, str], mark_dir: Optional[str] = None, host="127.0.0.1", port=0,
+          certfile=None, keyfile=None, strict_instance: bool = True, same_volume_ok: bool = False):
     _distinct(tokens)
-    core = CasCore(directory, mark_dir)
+    if not same_volume_ok:
+        if not mark_dir:
+            raise ValueError("mark_dir is required: the mark belongs on another volume than the record")
+        os.makedirs(directory, exist_ok=True)
+        os.makedirs(mark_dir, exist_ok=True)
+        if _device(directory) == _device(mark_dir):
+            raise ValueError("mark_dir is on the same volume as the record: a restore would take both back")
+    core = CasCore(directory, mark_dir, strict_instance)
     srv = _Server((host, port), make_handler(core, tokens))
     srv.daemon_threads, srv.block_on_close = True, False
     if certfile:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(certfile, keyfile)
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     srv.core = core
     return srv
 

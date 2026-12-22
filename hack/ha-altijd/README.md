@@ -159,12 +159,12 @@ node freezes has the same window; the simulator does not model a frozen node.
   (main, slim) from a mode-600 file; a token may only write its own role's owner, and not release the other's
   lock. One server per directory (flock). Tests: `test_nas_cas.py` (real HTTP on localhost) and
   `test_the_same_sequences_through_the_nas_adapter` in the simulator. Not covered, still open for step 4:
-  deploy on the real NAS and test it there, TLS (the server takes certfile and keyfile, not exercised here),
+  deploy on the real NAS and test it there (the team has no write path to the NAS from the Mini: SSH is nologin, the DSM API login as atlas-ops works but an unattended run may not use it, measured 22-12), TLS is now tested (self-signed certificate over real HTTPS, wrong CA refused, plain HTTP refused, a silent connection does not block the accept loop, TLS 1.2 minimum; the certificate and its renewal on the NAS stay open),
   a freshly started client has no memory of the seq (only the server's mark protects it; a restore that
   takes the lock file and the mark back together is not noticed by a new client), the instance in the owner
-  is the caller's own word (V6, from the pod UID), and the first free record is written once by the
+  is now the pod UID (`pod_uid()`, downward API file or POD_UID, no hostname fallback; the server refuses a main owner that is not a UID) but still the caller's word until each pod has its own credential (V6), and the first free record is written once by the
   operator (an empty NAS is not a free lock; when both files are gone a new server starts empty, which
-  `Lease.free()` counts as free after 120 s: keep the mark on another volume, `mark_dir`). Codex review of
+  `Lease.free()` counts as free after 120 s: `serve()` now refuses a `mark_dir` on the same device as the record or none at all; the real NAS needs two volumes there, which is a check to make on the NAS). Codex review of
   22-12 (code review, not a verdict on security): taken over, the server accepts only the steps `Lease` makes
   (renew or release with beat + 1, take with fence + 1, else 409), refuses record and mark of different
   versions, refuses two roles with one token, and the client checks ETag against body and that a write is
