@@ -408,6 +408,12 @@ class Steps(Base):
         finally:
             os.chmod(mark, 0o600)
         self.assertEqual(self.raw("GET", token=TOK[SLIM])[0], 200)
+
+    def test_mark_that_is_a_directory_is_503(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 1, 0, 90)))
+        mark = os.path.join(self.dir, "data", "mark")
         os.unlink(mark)
         os.mkdir(mark)   # a directory where the mark should be: IsADirectoryError
         try:
