@@ -460,5 +460,15 @@ class OwnNamespace(Fixture):
         self.assertEqual(states["Kustomization/a"][0], pmc.SKIPPED)
 
 
+class InCluster(unittest.TestCase):
+    def test_kubectl_call_has_no_override_that_drops_the_in_cluster_config(self):
+        done = subprocess.CompletedProcess([], 0, stdout=b'{"items": []}')
+        with mock.patch.object(pmc.subprocess, "run", return_value=done) as run:
+            self.assertEqual(pmc.kube_items(), [])
+        cmd = run.call_args.args[0]
+        self.assertEqual([a for a in cmd if a.startswith(("--request-timeout", "--server", "--kubeconfig"))], [])
+        self.assertTrue(run.call_args.kwargs.get("timeout"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -374,7 +374,9 @@ def evaluate(items, names, gone, graph, contains, gone_ns=None):
 # ------------------------------------------------------------------ reading the outside world
 
 def kube_items():
-    cmd = ["kubectl", "get", KINDS, "-A", "-o", "json", "--request-timeout=30s"]
+    # No --request-timeout: with any such override kubectl drops the in-cluster config and calls localhost:8080
+    # (measured in the pod, 2026-12-22). The subprocess timeout below bounds the call.
+    cmd = ["kubectl", "get", KINDS, "-A", "-o", "json"]
     try:
         run = subprocess.run(cmd, capture_output=True, timeout=90)
         if run.returncode:
