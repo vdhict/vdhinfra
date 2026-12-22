@@ -617,13 +617,14 @@ class MarkVolume(unittest.TestCase):
             nas_cas.serve(os.path.join(self.dir, "d"), TOK, insecure_ok=True)
 
     def test_mark_on_another_device_is_accepted(self):
-        real = nas_cas._device
+        real, src = nas_cas._device, nas_cas._source
         nas_cas._device = lambda p: 1 if p.endswith("/d") else 2
+        nas_cas._source = lambda p: "/dev/mapper/vol1" if p.endswith("/d") else "/dev/mapper/vol2"
         try:
             srv = nas_cas.serve(os.path.join(self.dir, "d"), TOK, os.path.join(self.dir, "m"), strict_instance=False,
                                 insecure_ok=True)
         finally:
-            nas_cas._device = real
+            nas_cas._device, nas_cas._source = real, src
         srv.core._flock.close()
         srv.server_close()
 
