@@ -119,6 +119,8 @@ jobs:
       - run: python3 hack/ci/test_dr_restore.py
       - run: python3 hack/ci/test_dispatcharr_groups.py
       - run: python3 hack/ops/test_flux_deploy_lag.py
+      - name: Flow baseline records the Studio as studio, not world
+        run: hack/ci/test_hubble_studio.sh
       - name: etcd defrag check and runbook snapshot block (offline)
         run: hack/etcd-defrag/test.sh
       - name: Strict post-build substitution (as Flux does it)

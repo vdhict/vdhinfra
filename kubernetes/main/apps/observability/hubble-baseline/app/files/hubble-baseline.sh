@@ -16,6 +16,8 @@ iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 MASK="source.namespace,source.workloads,source.labels,destination.namespace,destination.workloads,destination.labels,l4,verdict,traffic_direction,is_reply,node_name,Type"
 JQ='
 def ep($s): if (($s.namespace // "") != "") then [$s.namespace, (($s.workloads // []) | map(.name) | sort | join(",") | if . == "" then "-" else . end)]
+  # The Studio is not the internet: without this it reads as "world" and the cloud guard fires on a local turn.
+  elif (($s.labels // []) | index("cidr:172.16.2.200/32")) then ["reserved", "studio"]
   else ["reserved", (($s.labels // []) | map(select(startswith("reserved:")) | sub("reserved:"; "")) | sort | join(",") | if . == "" then "unknown" else . end)] end;
 def l4: (.l4 // {}) as $x | if $x.TCP then ["TCP", ($x.TCP.destination_port // 0)] elif $x.UDP then ["UDP", ($x.UDP.destination_port // 0)]
   elif $x.SCTP then ["SCTP", ($x.SCTP.destination_port // 0)] elif $x.ICMPv4 then ["ICMPv4", 0] elif $x.ICMPv6 then ["ICMPv6", 0] else ["other", 0] end;
