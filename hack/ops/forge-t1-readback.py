@@ -9,7 +9,7 @@ T3: after the Forgejo pod (re)started, a green run of the T3 repo (print3d-mini,
 rc 0 clean (heartbeat written), 1 drift, 2 cannot read, 3 T3 due. Nothing secret is printed.
 Usage: forge-t1-readback.py [--baseline PATH] [--write-baseline] [--heartbeat PATH]
 """
-import argparse, calendar, json, os, re, sys, time
+import argparse, calendar, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,28 +43,74 @@ def fetch(fat):
     return sorted(rules, key=lambda r: (r["repo"], r["kind"], r["rule"]))
 
 
-def _glob(pat):
-    """Forgejo branch rule glob: ** matches anything, * matches within one path segment."""
-    out, i = "", 0
+def _tokens(pat):
+    """Pattern tokens, gobwas/glob style with separator '/': ** any run, * run without '/', ? one char but '/'.
+    Character classes, braces and escapes are not translated: ValueError (reported as drift, never guessed)."""
+    out, i = [], 0
     while i < len(pat):
         if pat.startswith("**", i):
-            out += ".*"; i += 2
+            if not out or out[-1] != ("dstar",):
+                out.append(("dstar",))
+            i += 2
         elif pat[i] == "*":
-            out += "[^/]*"; i += 1
+            if not out or out[-1] not in (("star",), ("dstar",)):
+                out.append(("star",))
+            i += 1
+        elif pat[i] == "?":
+            out.append(("any1",)); i += 1
+        elif pat[i] in "[{\\":
+            raise ValueError("unsupported glob syntax %r" % pat[i])
         else:
-            out += re.escape(pat[i]); i += 1
-    return re.compile("^" + out + "$")
+            out.append(("lit", pat[i])); i += 1
+    return out
+
+
+def _match(tokens, text):
+    """Linear-time matcher: set of token positions, O(len(text) * len(tokens)), no backtracking."""
+    def close(states):
+        todo = list(states)
+        while todo:
+            t = todo.pop()
+            if t < len(tokens) and tokens[t][0] in ("star", "dstar") and t + 1 not in states:
+                states.add(t + 1); todo.append(t + 1)
+        return states
+    cur = close({0})
+    for ch in text:
+        nxt = set()
+        for t in cur:
+            if t >= len(tokens):
+                continue
+            k = tokens[t]
+            if k[0] == "lit" and k[1] == ch or k[0] == "any1" and ch != "/":
+                nxt.add(t + 1)
+            elif k[0] == "dstar" or k[0] == "star" and ch != "/":
+                nxt.add(t)
+        cur = close(nxt)
+        if not cur:
+            return False
+    return len(tokens) in cur
+
+
+def schema_force_columns(fat):
+    """Force-push-like columns on protected_branch. Forgejo v15.0.9 has none; any that appear mean the model changed: DRIFT."""
+    out = fat.sql("select column_name from information_schema.columns where table_schema=current_schema() and "
+                  "table_name=%s and column_name ilike %s order by 1" % (fat.lit("protected_branch"), fat.lit("%force%")))
+    return [c for c in out.splitlines() if c.strip()]
 
 
 def coverage(rules, repos):
-    """Sorted 'repo:branch' of default branches under no branch rule. Force-push is refused on every protected branch, so an
-    uncovered default branch is where a force-push could succeed."""
-    pats = {}
+    """Sorted 'repo:branch' of default branches under no branch rule (force-push is refused on every protected branch), plus
+    'repo:rule (unsupported pattern)' for a rule whose glob cannot be translated: drift with a clear reason."""
+    pats, bad = {}, []
     for r in rules:
         if r["kind"] == "branch":
-            pats.setdefault(r["repo"], []).append(_glob(r["rule"]))
-    return sorted("%s:%s" % (repo.lower(), br) for repo, br in repos
-                  if not any(p.match(br) for p in pats.get(repo.lower(), [])))
+            try:
+                pats.setdefault(r["repo"].lower(), []).append(_tokens(r["rule"]))
+            except ValueError:
+                bad.append("%s:%s (unsupported pattern)" % (r["repo"].lower(), r["rule"]))
+    gaps = ["%s:%s" % (repo.lower(), br) for repo, br in repos
+            if not any(_match(t, br) for t in pats.get(repo.lower(), []))]
+    return sorted(gaps + bad)
 
 
 def default_branches(fat):
@@ -131,6 +177,14 @@ def main(argv):
     for line in d:
         print("  " + line)
     rc = 1 if d else 0
+    try:
+        cols = schema_force_columns(fat)
+        if cols:
+            print("  SCHEMA force-push columns appeared on protected_branch: %s (readback must learn them)" % ", ".join(cols))
+            rc = 1
+    except Exception as e:  # noqa: BLE001
+        print("SCHEMA UNREADABLE: %s" % type(e).__name__)
+        rc = rc or 2
     try:
         gaps = coverage(live, default_branches(fat))
         print("COVERAGE: force-push is refused on every protected branch (Forgejo 15.0.9); default branches under no rule: %d%s"
