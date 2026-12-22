@@ -21,7 +21,8 @@ Films and series (VOD_CATEGORIES, main account only): 0.35.0 queues a VOD
 import after every live refresh and deletes whatever a partial answer leaves
 out. So VOD is switched off during the live refresh and, when both counts of
 films and series are good, imported after it with its own backup, read-back and
-restore. A night with a bad VOD count leaves the films as they are and counts
+restore. VOD is left off after the import, so no other refresh (manual, or the
+bootstrap's) imports it unchecked; what was imported stays visible. A night with a bad VOD count leaves the films as they are and counts
 toward its own three.
 
 Per subscription (M3U account): every active Xtream account is counted, judged,
@@ -189,18 +190,21 @@ def vod_run(acc, pattern, count):
     nobody_watching(login(), {"active": active_connections(provider_get(acc, None))})
     try:
         after = vod_import(acc_id, pattern)
-        bad = any(after[k] < (1 - MAX_DROP) * before[k] for k in before)
+        # nothing at all after counting films at the provider is a failed import, also on the first night
+        bad = any(not after[k] or after[k] < (1 - MAX_DROP) * before[k] for k in before)
         log("vod.readback", movies=after["movies"], series=after["series"],
             movies_before=before["movies"], series_before=before["series"], loss=bad)
     except Exception as err:  # noqa: BLE001 - an import that did not finish is judged as a loss
         log("vod.failed", error=type(err).__name__)
         bad = True
     if not bad:
+        set_vod(login(), acc_id, False)
         return 0
     whole = False
     try:
         restore(login(), name)
         whole = vod_totals(login()) == before
+        set_vod(login(), acc_id, False)
     except Exception as err:  # noqa: BLE001
         log("restore.failed", error=type(err).__name__)
     log("vod.loss", restored=whole, expected=count["movies"])

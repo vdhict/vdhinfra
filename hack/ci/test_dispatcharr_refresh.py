@@ -278,7 +278,7 @@ class Night(unittest.TestCase):
 
     def test_vod_is_imported_after_the_live_list(self):
         self.assertEqual(self.night("^NL"), 0)
-        self.assertEqual((self.server.vod, self.server.vod_on), ({"movies": 100, "series": 40}, True))
+        self.assertEqual((self.server.vod, self.server.vod_on), ({"movies": 100, "series": 40}, False))
         self.assertEqual((self.state()["movies"], self.state()["series"]), (100, 40))
 
     def test_half_a_vod_list_leaves_the_films_alone(self):
@@ -296,7 +296,11 @@ class Night(unittest.TestCase):
         self.server.vod_on = False
         self.server.vod_keep = [0.3]
         self.assertEqual(self.night("^NL"), 1)
-        self.assertEqual(self.server.vod, {"movies": 100, "series": 40})
+        self.assertEqual((self.server.vod, self.server.vod_on), ({"movies": 100, "series": 40}, False))
+
+    def test_an_import_that_brings_nothing_is_reported(self):
+        self.server.vod_keep = [0.0]
+        self.assertEqual(self.night("^NL"), 1)
 
     def test_each_subscription_is_judged_on_its_own(self):
         self.server = Dispatcharr(self.provider, accounts=2)
