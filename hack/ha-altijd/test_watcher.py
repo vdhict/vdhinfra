@@ -7,8 +7,8 @@ from dataclasses import replace
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from watcher import (NODES, Action, Answer, P, Probes, State, Watcher,  # noqa: E402
-                     main_may_ask_for_lease, proof_main_off)
+from watcher import (MAIN_BOOT_S, NODES, Action, Answer, P, Probes, Rules, State, Watcher,  # noqa: E402
+                     main_may_ask_for_lease, main_starting_probe, proof_main_off)
 
 NIGHT, FOUR = datetime(2027, 1, 10, 1, 0), datetime(2027, 1, 10, 4, 0)
 OK = Probes(main_port=P.UP, main_heartbeat=P.UP, router=P.UP, hue=P.UP, nas=P.UP, maintenance=P.DOWN,
@@ -257,6 +257,31 @@ class MainStart(unittest.TestCase):
 
     def test_restarted_watcher_stops_a_running_slim(self):
         self.assertEqual(acts(Watcher().tick(0, NIGHT, replace(OK, slim=P.UP))), [Action.STOP_SLIM])
+
+
+class MainStartingProbe(unittest.TestCase):
+    """Argus 21-12 (c): the main_starting window is boot + wait_s + takeover_wait_s, and the age comes
+    from the creation time of the pod (the API's creationTimestamp), never from when the watcher first saw it."""
+
+    def window(self):
+        r = Rules().lease
+        return MAIN_BOOT_S + r.wait_s() + r.takeover_wait_s()
+
+    def test_window_is_boot_plus_lock_wait_plus_takeover_wait(self):
+        w = self.window()
+        self.assertEqual(w, 60 + 120 + 85)
+        self.assertIs(main_starting_probe(1000, 1000 + w - 1, running=True, ready=False), P.UP)
+        self.assertIs(main_starting_probe(1000, 1000 + w, running=True, ready=False), P.DOWN)
+
+    def test_age_is_from_the_creation_time_not_from_first_sight(self):
+        """A watcher that restarts at pod age 200 s must not start a fresh window: the age is the pod's."""
+        self.assertIs(main_starting_probe(0, 200, running=True, ready=False), P.UP)
+        self.assertIs(main_starting_probe(0, 300, running=True, ready=False), P.DOWN)
+
+    def test_unknown_without_creation_time_and_down_when_not_waiting(self):
+        self.assertIs(main_starting_probe(None, 50, running=True, ready=False), P.UNKNOWN)
+        self.assertIs(main_starting_probe(0, 50, running=True, ready=True), P.DOWN)
+        self.assertIs(main_starting_probe(0, 50, running=False, ready=False), P.DOWN)
 
 
 if __name__ == "__main__":

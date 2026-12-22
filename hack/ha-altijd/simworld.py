@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from lease import FREE, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
-from watcher import (NODES, Action, Answer, P, Probes, Rules, State, Watcher,
+from watcher import (NODES, main_starting_probe, Action, Answer, P, Probes, Rules, State, Watcher,
                      main_may_ask_for_lease)
 
 DT = 10
@@ -61,12 +61,12 @@ class World:
         self.wall_offset, self.clock_jumps, self.kill_s, self.phase = wall_offset, clock_jumps, kill_s, phase
         self.main_clock, self.vm_clock = 5000.0, 90000.0   # monotonic clocks have no common zero
         self.record = Record(FREE, 7, 0, 90)
-        self.lost_reply = self.cut_main_nas = False
+        self.lost_reply = self.cut_main_nas = self.cut_slim_nas = False
         self.rules = Rules()
         self.guard = MainGuard(instance="pod1")
         self.main_store = NasStore(self, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
         self.slim_lease = Lease(SLIM)
-        self.slim_store = NasStore(self, lambda: self.nas and self.vm_lan())
+        self.slim_store = NasStore(self, lambda: self.nas and self.vm_lan() and not self.cut_slim_nas)
         self.main_dying = self.slim_dying = None  # seconds left until really off
         self.slim_addr = False
         self.wake_t, self.wake_overlap, self.nobody_s = None, [], 0
@@ -272,8 +272,9 @@ class World:
             "ceph": b(self.ceph()) if api else P.UNKNOWN,
             "slim": b(self.slim),
             "lease": b(not self.with_lease or self.slim_lease.valid(self.vm_clock)),
-            "main_starting": (b(self.pod is not None and self.pod_lan() and not self.port_open()
-                                and self.pod_age < BOOT_S + LeaseRules().wait_s() + DT)
+            "main_starting": (main_starting_probe(self.t - self.pod_age, self.t, slack=DT,
+                                                  running=self.pod is not None and self.pod_lan(),
+                                                  ready=self.port_open())
                               if api else P.UNKNOWN),
         }
         if self.with_lease:   # the watcher reads the lock with its own NAS view

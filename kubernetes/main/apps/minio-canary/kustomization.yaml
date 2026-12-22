@@ -9,4 +9,3 @@ resources:
   - ./canary/disk-check.yaml
   - ./canary/restic.yaml
   - ./canary/barman.yaml
-  - ./fullscale/fullscale.yaml

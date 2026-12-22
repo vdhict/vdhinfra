@@ -75,6 +75,16 @@ def runs(conclusion):
 
 
 class T(unittest.TestCase):
+    def test_job_deadline_leaves_room_for_a_cold_image_pull(self):
+        # tsk-2026-12-21-901: a 2m6s pull was killed by a 120 s deadline.
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                            "kubernetes/main/apps/observability/flux-alerts/app/cronjob.yaml")
+        with open(path) as f:
+            text = f.read()
+        deadline = int(text.split("activeDeadlineSeconds: ")[1].split()[0])
+        self.assertGreaterEqual(deadline, 300)
+        self.assertLess(deadline, 600)  # schedule is every 10 min, concurrencyPolicy Forbid
+
     def test_in_sync(self):
         self.assertEqual(fdl.judge("identical", [], None, "success", NOW), [])
 

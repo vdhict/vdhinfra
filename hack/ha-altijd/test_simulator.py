@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import simworld  # noqa: E402
 from lease import Lease, LeaseRules, MainGuard, Record  # noqa: E402
 from simworld import DT, World  # noqa: E402
-from watcher import Action, State, Watcher  # noqa: E402
+from watcher import Action, P, State, Watcher  # noqa: E402
 
 SEEDS = range(20261221, 20261221 + 150)
 HOURS = 6
@@ -51,10 +51,27 @@ GAP_FAULTS = {
     "nas answer lost": ({"lost_reply": True}, {"lost_reply": False}),
     "flux sets main to 1": ({"replicas": 1}, {}),
 }
+# Argus V2, the triple fault: the first pod (the twin) still reaches the NAS while the watcher and the
+# new main pod do not. The watcher cannot read the lock, so by AGR-142 it promises. Not part of EVERY:
+# it is a known, named residual risk (README), measured on its own below.
+TRIPLE = {**FAULTS, **GAP_FAULTS,
+          "second main pod": ({"twin_back": True}, {"twin_back": False}),
+          "nas gone for watcher and main, not for the first pod": (
+              {"cut_slim_nas": True, "cut_main_nas": True}, {"cut_slim_nas": False, "cut_main_nas": False})}
 FREEZE = {"vm frozen": ({"vm_frozen": True}, {"vm_frozen": False})}
 EVERY = {**FAULTS, **GAP_FAULTS, **FREEZE}
 PROBE_NAMES = ["main_port", "main_heartbeat", "router", "hue", "nas", "maintenance", "cluster_api",
-               "main_scaled_0", "ceph", "slim", "nodes", "lease"]
+               "main_scaled_0", "ceph", "slim", "nodes", "lease", "lease_rec_read", "main_starting"]
+
+
+def _longest_run(ts):
+    """Longest run of consecutive ticks (DT apart) in a list of overlap times, in seconds."""
+    run = longest = 0
+    prev = None
+    for t in ts:
+        run = run + DT if prev is not None and t - prev <= DT else DT
+        longest, prev = max(longest, run), t
+    return longest
 
 
 def play(seed, faults, hours=HOURS, **world):
@@ -142,6 +159,20 @@ class Failures(unittest.TestCase):
         w.run(70)
         self.assertTrue(w.port_open(), "open about 400 s after the node was lost")
         self.assertEqual(w.count(Action.START_SLIM), 0)
+
+    def test_main_starting_covers_the_lock_wait_and_the_takeover_wait(self):
+        """Argus V5: a new main pod waits out the lost pod's lock (wait_s) and then the promise TTL
+        plus margin (takeover_wait_s) before it opens its port. The probe main_starting must be UP
+        for that whole time, or the watcher counts the waiting pod as dead and takes over."""
+        w = self.world()
+        w.node_on[w.pod] = False
+        gaps = []
+        for _ in range(60):
+            w.run(10)
+            if w.pod is not None and w.pod_lan() and not w.port_open() and w.pod_age < 60 + 120 + 85:
+                if w.probes().main_starting is not P.UP:
+                    gaps.append((w.t, w.pod_age))
+        self.assertEqual(gaps, [])
 
     def test_node_cut_off_with_main_running_is_no_proof(self):
         w = self.world()
@@ -518,6 +549,60 @@ class RandomSequences(unittest.TestCase):
         for s in (1000058, 1000150, 1000199, 1000218, 1000348, 1000390, 1000421, 1000517,
                   1000880, 1001521, 1001763, 1002497, 1004433, 1004774, 1005192, 1005313, 1005428):
             self.assertEqual(play(s, faults)[0].promise_overlap, [], s)
+
+    def test_triple_fault_is_played_and_measured(self):
+        """Argus V2: the triple fault is played now (it was not: the second pod always had the NAS and
+        lease_rec_read was never made unknown). Measured 21-12: 1 of 6000 sequences from 1000000 has two
+        active (1004462, one step of 10 s, measured 22-12) and 42 of 6000 a promise_overlap. That is the named residual risk of the
+        README (owner Hestia, closed by the NAS adapter of step 4). The 150 regular seeds stay clean."""
+        self.assertEqual([s for s in SEEDS if play(s, TRIPLE)[0].overlap], [])
+
+    @unittest.expectedFailure
+    def test_triple_fault_seed_1004462_keeps_the_invariant(self):
+        """Argus (f): the invariant is 'never two active'. Seed 1004462 breaks it (README, V2): the first
+        pod sees the NAS, the watcher and the new pod do not. Expected to fail until the NAS adapter
+        closes it; when it passes, expectedFailure reports an unexpected success: drop the decorator and
+        update the README gate for step 4."""
+        self.assertEqual(play(1004462, TRIPLE)[0].overlap, [])
+
+    def test_triple_fault_seed_1004462_gets_no_worse(self):
+        """Codex review of PR 275: the expectedFailure above also hides a longer overlap or an
+        unrelated error. This bound is not expected to fail: seed 1004462 has two active for one step
+        (10 s, measured 22-12) and no more. A longer or earlier overlap fails the build."""
+        w = play(1004462, TRIPLE)[0]
+        self.assertLessEqual(len(w.overlap), 1, w.overlap)
+        self.assertLessEqual(_longest_run(w.overlap), DT)
+
+    def test_promise_overlap_lasts_at_most_75_s(self):
+        """Argus V1 (b): promise_overlap is two HAs at once. Bound 75 s (README V1). Measured 21-12 over
+        6000 sequences from 1000000 with the regular second-pod faults: 3 seeds, longest run 30 s. The
+        three seeds are pinned so the test really sees an overlap. The triple fault is NOT bounded
+        here: measured longest run 1020 s over its 42 seeds (README), part of the gate for step 4."""
+        faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
+        seen = 0
+        measured = {1002540: 30, 1003590: 20, 1005558: 10}   # longest run per seed, 22-12
+        for s, ceiling in measured.items():
+            w = play(s, faults)[0]
+            longest = _longest_run(w.promise_overlap)
+            seen += bool(w.promise_overlap)
+            self.assertLessEqual(longest, 75, s)
+            self.assertLessEqual(longest, ceiling, f"{s}: overlap grew past its measured length")
+        self.assertEqual(seen, 3, "the pinned seeds no longer show promise_overlap: update the README")
+
+    def test_watcher_restart_during_a_nas_outage_stops_main_about_140_s(self):
+        """Argus V4 (d): a restarted watcher remembers no promise (restore: promised to '?'), so main's
+        next question gets no for wait_s. Measured 21-12: main's port closed 140 s (120 s wait plus
+        ticks), the same for outage ages 200 s to 7200 s and any phase of the promise. No overlap."""
+        for before in (200, 1000, 7200):
+            for phase in (0, 20, 45, 70):
+                w = World().run(300).set(nas=False).run(before + phase)
+                self.assertTrue(w.port_open())
+                w.w = Watcher.restore(w.w.snapshot(), w.rules)
+                start = w.nobody_s
+                w.run(400)
+                self.assertEqual(w.nobody_s - start, 140, (before, phase))
+                self.assertTrue(w.active)
+                self.assertEqual(w.overlap + w.promise_overlap, [])
 
     def test_every_fault_together(self):
         bad, starts = [], 0
