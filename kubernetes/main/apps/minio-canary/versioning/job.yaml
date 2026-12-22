@@ -1,0 +1,78 @@
+---
+# Positive control for proof point 6: throwaway MinIO (same image as production) as sidecar, the same
+# versioning-check.sh, throwaway credentials. Read the termination message of container `check`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: versioning-canary
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: versioning-canary
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: scripts
+          projected:
+            defaultMode: 0555
+            sources:
+              - configMap: {name: minio-versioning-check-script}
+              - configMap: {name: versioning-canary-script}
+        - name: mc
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp-server
+          emptyDir: {sizeLimit: 64Mi}
+      initContainers:
+        - name: minio
+          restartPolicy: Always
+          # renovate: datasource=docker depName=quay.io/minio/minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: MINIO_UPDATE, value: "off"}
+            - {name: MINIO_ROOT_USER, value: canaryroot}
+            - {name: MINIO_ROOT_PASSWORD, value: canary-throwaway-password-0001}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp-server, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+      containers:
+        - name: check
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/scripts/canary.sh"]
+          env:
+            - {name: HOME, value: /mc}
+            - {name: TMPDIR, value: /mc}
+            - {name: MINIO_ENDPOINT, value: "http://127.0.0.1:9000"}
+            - {name: MINIO_ROOT_USER, value: canaryroot}
+            - {name: MINIO_ROOT_PASSWORD, value: canary-throwaway-password-0001}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: mc, mountPath: /mc}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
