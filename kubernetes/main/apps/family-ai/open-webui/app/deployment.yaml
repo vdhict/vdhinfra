@@ -183,7 +183,7 @@ spec:
             - {name: ENABLE_CODE_EXECUTION, value: "true"}
             # tsk-2026-12-22-123: true makes every Python run use the Web Worker (which has the CSP from the route). false runs it
             # in a srcdoc iframe that no header can bind: it reaches the house network. Never set false while code running is on.
-            - {name: ENABLE_PYODIDE_FILE_PERSISTENCE, value: "false"}
+            - {name: ENABLE_PYODIDE_FILE_PERSISTENCE, value: "true"}
             # Argus R2: the 30-day retention job deletes chats, not uploaded
             # files; with uploads off nothing outlives the retention window.
             - {name: USER_PERMISSIONS_CHAT_FILE_UPLOAD, value: "false"}
