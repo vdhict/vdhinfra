@@ -14,7 +14,14 @@ set -euo pipefail
 
 root="${1:-.}"
 catalog_sha="a156431e79b70bc42c4a280a90abc1d5f1045e69" # datreeio/CRDs-catalog main, 2026-12-02
-work="${WORK_DIR:-$(mktemp -d)}"
+if [[ -n "${WORK_DIR:-}" ]]; then
+  work="${WORK_DIR}"
+else
+  # Our own temp copy goes away again, also when a check fails (tsk-2026-12-21-130).
+  # A template is needed: macOS mktemp without one ignores TMPDIR.
+  work="$(mktemp -d "${TMPDIR:-/tmp}/kubeconform.XXXXXX")"
+  trap 'rm -rf "${work}"' EXIT
+fi
 mkdir -p "${work}" "${work}/cache"
 
 cp -R "${root}/kubernetes" "${work}/"
