@@ -13,7 +13,9 @@
      in ~/.local/libexec/cluster-wires-pin-state/) writes ~/mypka-handoff/state/cluster-wires-pin.json for myPKA:
      read-only kubectl get (existing kubeconfig) + git blame on origin/main. Its failure never changes the job's rc.
      inc-2026-12-18-002: kubectl via ssh mini-host (Local Network Privacy), --context admin@vdhinfra, pka-alert
-     wire cluster-wires-pin after 2 consecutive failures (silent at night by pka-alert). -->
+     wire cluster-wires-pin after 2 consecutive failures (silent at night by pka-alert).
+     tsk-2026-12-21-118 (2026-12-22): OPS_DATA_DIR (data checkout, outside the ops-log worktree) and OPS_READ_COPY
+     (read copy for the readers, outside git, mode 700) are set; both unset = old behaviour. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>net.vdhict.opslog-spool-drain</string>
@@ -29,6 +31,8 @@ fi
 exit $rc</string>
   </array>
   <key>EnvironmentVariables</key><dict>
+    <key>OPS_DATA_DIR</key><string>/Users/sheijden/.local/state/opslog-data/ops</string>
+    <key>OPS_READ_COPY</key><string>/Users/sheijden/.local/state/ops-read/ops</string>
     <key>PATH</key><string>/opt/homebrew/bin:/Users/sheijden/.local/share/mise/installs/gitleaks/latest:/Users/sheijden/.local/share/mise/shims:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StartInterval</key><integer>900</integer>
