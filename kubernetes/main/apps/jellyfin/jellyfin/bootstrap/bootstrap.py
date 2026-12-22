@@ -12,6 +12,9 @@ differs, so a re-run adds no duplicate tuner or listing provider.
   e. hardware acceleration: QSV (or HWACCEL=vaapi) on /dev/dri/renderD128
   f. (idempotency is part of every step)
   g. network: remote access off, RFC1918 LAN subnets
+  h. the guide task (Jellyfin reads the channel list and the guide again) daily
+     at GUIDE_REFRESH_AT, after Dispatcharr's nightly refresh of 04:15
+     (tsk-2026-10-25-008), so it never keeps serving channels that are gone
 
 LOGGING RULE: this script prints ONLY step names, HTTP status codes, counts
 and booleans. It never prints a URL, a username, a password, a token or a
@@ -350,6 +353,32 @@ def step_network(token):
         raise StepError("g.lan-still-allowed")
 
 
+def step_guide_time(token, at):
+    hour, minute = (int(part) for part in at.split(":"))
+    wanted = {"Type": "DailyTrigger", "TimeOfDayTicks": (hour * 3600 + minute * 60) * 10_000_000}
+
+    def task():
+        status, data = api("GET", "/ScheduledTasks", token=token)
+        rows = [t for t in (data if isinstance(data, list) else []) if t.get("Key") == "RefreshGuide"]
+        if status != 200 or len(rows) != 1:
+            log("h.guide-task", status=status, count=len(rows))
+            raise StepError("h.guide-task")
+        return rows[0]
+
+    def ok(row):
+        triggers = row.get("Triggers") or []
+        return len(triggers) == 1 and all(triggers[0].get(k) == v for k, v in wanted.items())
+
+    row = task()
+    if ok(row):
+        log("h.guide-time", action="unchanged")
+        return
+    status, _ = api("POST", f"/ScheduledTasks/{row['Id']}/Triggers", [wanted], token=token)
+    log("h.guide-time", action="updated", status=status)
+    if status not in (200, 204) or not ok(task()):
+        raise StepError("h.guide-time")
+
+
 def main():
     user = env("JELLYFIN_ADMIN_USER")
     password = env("JELLYFIN_ADMIN_PASS")
@@ -363,6 +392,7 @@ def main():
     step_listing(token, guide_url)
     step_encoding(token)
     step_network(token)
+    step_guide_time(token, os.environ.get("GUIDE_REFRESH_AT", "05:30"))
     log("done", ok=True, hwaccel=HWACCEL)
 
 
