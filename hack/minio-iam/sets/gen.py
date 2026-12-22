@@ -167,7 +167,9 @@ def render_set(name, ids):
         "resources:\n" + ("" if name in GITOPS_SETS else "  - ./externalsecret.yaml\n") + "  - ./job.yaml\n"
         f"configMapGenerator:\n  - name: {job}-scripts\n    files:\n"
         + "".join(f"      - {f}\n" for f in files)
-        + "generatorOptions:\n  disableNameSuffixHash: true\n")
+        + "generatorOptions:\n  disableNameSuffixHash: true\n"
+        # The scripts hold shell ${...}: Flux must not substitute them.
+        + ("  annotations:\n    kustomize.toolkit.fluxcd.io/substitute: disabled\n" if name in GITOPS_SETS else ""))
     # externalsecret
     es = [
         "---",

@@ -30,3 +30,5 @@ configMapGenerator:
       - ../../policies/family-ai-open-webui-rw.json
 generatorOptions:
   disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
