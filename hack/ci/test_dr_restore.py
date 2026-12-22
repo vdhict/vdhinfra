@@ -35,6 +35,7 @@ case "$*" in
   *"get replicationdestination "*"lastManualSync"*) yq '.spec.trigger.manual' "$LOG.ReplicationDestination" ;;
   *"get replicationdestination "*"latestMoverStatus"*) echo "${MOVER:-Selected restic snapshot with id: abc}" ;;
   *"get replicationdestination "*) echo restored ;;
+  *" logs "*) printf '%b' "${BACKUP_LOG-old\n20260407T160846\n}" ;;
   *"-f -"*)
     data=$(cat)
     kind=$(yq '.kind' <<< "$data")
@@ -335,6 +336,29 @@ class Restore(unittest.TestCase):
         self.assertEqual(container["command"], ["restic", "snapshots"])
         self.assertEqual(container["envFrom"][0]["secretRef"]["name"], "ntfy-volsync-secret")
         self.assertIn("delete pod/restic-list-test", self.calls)
+
+    def test_postgres_latest_backup(self):
+        # The helper starts a Pod with the MinIO Secret through envFrom and prints the ID it logs.
+        helper = DR / "latest-postgres-backup.sh"
+        self.assertEqual(self.script(helper, BACKUP_LOG="20260407T160846\n").strip(), "20260407T160846")
+        pod = self.manifest("Pod")
+        self.assertEqual(pod["metadata"]["namespace"], "storage")
+        self.assertEqual(pod["metadata"]["generateName"], "dr-list-bk-")
+        container = pod["spec"]["containers"][0]
+        self.assertEqual(container["envFrom"][0]["secretRef"]["name"], "minio-secret")
+        self.assertIn("mc --config-dir /tmp/mc ls local/cnpg-backups/postgres16/postgres16/base/", container["args"][0])
+        self.assertIn("delete pod/restic-list-test", self.calls)
+        # Not an ID: the helper refuses and still removes the Pod.
+        self.script(helper, fail=True, BACKUP_LOG="Error: no such bucket\n")
+        self.assertIn("delete pod/restic-list-test", self.calls)
+        self.assertEqual(yaml(self.script(helper, DR_DRY_RUN="1"))["kind"], "Pod")
+
+    def test_postgres_restore_uses_the_helper(self):
+        # 20-restore-postgres.sh found no backup before: a Job without the Secret and a selector with a wildcard.
+        text = (DR / "20-restore-postgres.sh").read_text()
+        self.assertIn("latest-postgres-backup.sh", text)
+        self.assertNotIn("job-name=dr-list-bk-*", text)
+        self.assertNotIn("create job", text)
 
 
 if __name__ == "__main__":
