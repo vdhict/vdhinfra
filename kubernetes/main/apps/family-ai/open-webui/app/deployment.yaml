@@ -179,8 +179,8 @@ spec:
             # no S does not exist and would silently do nothing)
             - {name: ENABLE_API_KEYS, value: "false"}
             - {name: ENABLE_EVALUATION_ARENA_MODELS, value: "false"}
-            - {name: ENABLE_CODE_INTERPRETER, value: "false"}
-            - {name: ENABLE_CODE_EXECUTION, value: "false"}
+            - {name: ENABLE_CODE_INTERPRETER, value: "true"}
+            - {name: ENABLE_CODE_EXECUTION, value: "true"}
             # Argus R2: the 30-day retention job deletes chats, not uploaded
             # files; with uploads off nothing outlives the retention window.
             - {name: USER_PERMISSIONS_CHAT_FILE_UPLOAD, value: "false"}
