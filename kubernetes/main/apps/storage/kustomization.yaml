@@ -16,5 +16,3 @@ resources:
   - minio-offsite-mirror/install.yaml
   - snapshot-controller/install.yaml
   - volsync/install.yaml
-  # ONE-SHOT, runs as MinIO root (tsk-2026-12-20-121): remove this line once the result is read.
-  - minio-versioning-check/install.yaml
