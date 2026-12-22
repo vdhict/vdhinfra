@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/external-secrets.io/externalsecret_v1.json
+# Cloudflare API token with ONLY Account > Cloudflare Tunnel > Read, for the
+# posture scan's tunnel check (ar-018 C1). Its own Secret: only the scan job
+# gets it in its env (anything that may read Secrets in this namespace can
+# still read it). Probed every run: it must not read the tunnel run token
+# (that needs Tunnel Write). Other write permissions cannot be proven with
+# reads: check the token's permissions in Cloudflare when it is made.
+# 1Password item cloudflare-tunnel-read in vault home-infra (store
+# onepassword-mypka does not admit namespace observability, on purpose).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: cloudflare-tunnel-read
+  namespace: observability
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword-connect
+  target:
+    name: cloudflare-tunnel-read
+    creationPolicy: Owner
+  data:
+    - secretKey: CF_TUNNEL_READ_TOKEN
+      remoteRef:
+        key: cloudflare-tunnel-read
+        property: credential
