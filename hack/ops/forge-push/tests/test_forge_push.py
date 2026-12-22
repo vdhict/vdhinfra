@@ -16,6 +16,8 @@ import io
 import json
 import os
 import pathlib
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -418,6 +420,50 @@ class PushTests(PushBase):
             for p in self.push_both_ways({"app.env": ('token = "%s"\n' % fake).encode(codec)}):
                 self.assertEqual(p["checks"].get("gitleaks"), "LEAK", codec)
                 self.assertNotIn(fake, json.dumps(p) + self.out)
+
+    # M2: a filter that, like the real one, matches short terms as whole words (CamelCase split, case dropped)
+    def short_terms(self):
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace(
+            'return "ZORBACLIENT" in text', 'import re\n    words = re.findall("[a-z0-9]+", re.sub('
+            '"(?<=[a-z0-9])(?=[A-Z])", " ", text).lower())\n    return not {"qx", "zq", "vx7", "jqk", "zorbaclient"}'
+            '.isdisjoint(words)'))
+
+    def test_random_binary_bytes_do_not_hit_short_terms(self):
+        self.short_terms()
+        noise = random.Random(142).randbytes(100_000)
+        words = {w.lower() for w in re.findall(rb"[A-Za-z0-9]+", noise)}
+        self.assertTrue(words & {b"qx", b"zq"}, "the raw bytes must spell a short term, or this proves nothing")
+        first = self.commit_bytes({"photo.jpg": b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + noise}, beside=True)
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + first), 0, self.out)
+            # changed and removed: the old side of the diff is binary too
+            second = self.commit_bytes({"photo.jpg": noise[::-1] + b"\x00"})
+            self.assertEqual(self.push("main=" + second), 0, self.out)
+            (self.work / "photo.jpg").unlink()
+            third = self.commit_bytes({})
+            self.assertEqual(self.push("main=" + third), 0, self.out)
+
+    def test_short_term_in_binary_readable_stretch_or_text_refused(self):
+        self.short_terms()
+        noise = random.Random(7).randbytes(4000)
+        cases = {"meta.jpg": noise + b"\x00made by the zq company\x00" + noise,
+                 "wide.bin": noise + " zq made up".encode("utf-16-le") + noise,
+                 "wide.txt": "zq \u201cmade up\u201d\n".encode("utf-16-le"),
+                 "wider.txt": "zq \u201cmade up\u201d\n".encode("utf-32-le"),
+                 "cyrillic.txt": ("zq " + "\u043f\u0440\u0438\u0432\u0435\u0442 " * 5).encode("utf-16-be"),
+                 "plain.txt": b"zq\n"}
+        for name, data in cases.items():
+            for p in self.push_both_ways({name: data}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", name)
+
+    def test_text_turned_binary_keeps_its_added_and_removed_lines(self):
+        noise = random.Random(9).randbytes(2000)
+        self.commit_bytes({"f": noise})
+        self.assertEqual(self.push("main=" + self.commit_bytes({"f": b"made up zq line\n"})), 0, self.out)
+        self.short_terms()
+        sh(*G, "checkout", "-q", "-B", "next", "HEAD", cwd=self.work)
+        sha = self.commit_bytes({"f": noise})                          # the removed text line is still scanned
+        self.assertEqual(self.push("main=" + sha), 1, self.out)
 
     def packed(self):
         buf = io.BytesIO()

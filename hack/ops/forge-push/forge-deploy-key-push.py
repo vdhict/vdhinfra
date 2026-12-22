@@ -23,7 +23,8 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                file ~/.config/pka-chase/v2/client-terms.sha256 via client_filter.load_terms, as the handoff prescan;
                PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
                .gitleaksignore and .gitleaks.toml do not count, and diffs are read with --text so no attribute hides
-               content: tsk-2026-12-22-142). Both also read content without its NUL bytes (UTF-16). Packed content
+               content: tsk-2026-12-22-142). Both also read content without its NUL bytes (UTF-16). Of binary content the term
+               filter gets only the longer readable stretches. Packed content
                (zip and Office, pdf, gzip and the like, recognised by content) is refused with its path and kind;
                ordinary binary files such as images pass.
   7 probe      control-repo write probe: `git push --dry-run` with the key to the control repo (holds none of our
@@ -246,6 +247,75 @@ def packed_kind(data: bytes) -> str | None:
             return "pdf"
         return "pdf" if b"\x00" in data else None
     return None
+
+
+# tsk-2026-12-22-142 M2: raw binary bytes (images) spell short client terms by chance, so the term filter only gets the
+# readable stretches of binary content. gitleaks still reads all of it.
+_PRINT = rb"[\t\n\r\x20-\x7e]"
+_WIDE = rb"[\t\n\r\x20-\x7e\xa0-\xff]"
+READABLE = re.compile(rb"(?:%s|\xc3[\x80-\xbf]){12,}" % _PRINT)          # about one chance run per 250 kB of random bytes
+READABLE_WIDE = [re.compile(rb) for rb in (                              # UTF-16/32 text inside binary content
+    rb"(?:%s\x00){4,}" % _WIDE, rb"(?:\x00%s){4,}" % _WIDE, rb"(?:%s\x00\x00\x00){4,}" % _WIDE)]
+_CONTROL = bytes(set(range(32)) - set(b"\t\n\f\r")) + b"\x7f"
+
+
+def is_binary(data: bytes) -> bool:
+    """Binary means: NUL bytes and not UTF-16 or UTF-32 text. Text is always read in full. UTF-16 and UTF-32 are
+    recognised by a byte order mark, by NULs that are many and nearly all on one side of the byte pairs, by the zero
+    byte in every four, or by hardly any control bytes once the NULs are gone (compressed data has one in ten)."""
+    nuls = data.count(0)
+    if not nuls or data.startswith((b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")):
+        return False
+    if nuls >= 0.04 * len(data) and max(data[0::2].count(0), data[1::2].count(0)) >= 0.95 * nuls:
+        return False
+    if len(data) % 4 == 0 and any(not data[i::4].strip(b"\x00") for i in (0, 3)):
+        return False
+    bare = data.replace(b"\x00", b"")
+    return len(bare) - len(bare.translate(None, _CONTROL)) > 0.05 * len(bare)
+
+
+def readable(data: bytes) -> str:
+    """The longer readable stretches of binary content."""
+    found = READABLE.findall(data)
+    for pattern in READABLE_WIDE:
+        found += [x.replace(b"\x00", b"") for x in pattern.findall(data)]
+    return "\n".join(x.decode("utf-8", "latin1-fallback") for x in found)
+
+
+def term_diff(gitdir, *args) -> str:
+    """A full diff for the term filter, without the lines of a side that is binary (see readable)."""
+    def run(*cmd, stdin=None):
+        return subprocess.run(["git", "-C", str(gitdir), *cmd], input=stdin, capture_output=True, env=no_replace(),
+                              check=True, timeout=300).stdout
+
+    raw = run(args[0], "--no-color", "--full-index", *FULL_DIFF, *args[1:])
+    index = re.compile(rb"^index ([0-9a-f]{40,64})\.\.([0-9a-f]{40,64})", re.M)
+    shas = sorted({s for pair in index.findall(raw) for s in pair if s.strip(b"0")})
+    binary, out_, at = set(), run("cat-file", "--batch", stdin=b"".join(s + b"\n" for s in shas)) if shas else b"", 0
+    for sha in shas:
+        end = out_.index(b"\n", at)
+        head = out_[at:end].split()
+        at = end + 1
+        if len(head) == 3:                       # "<sha> missing" (a submodule commit) keeps its lines
+            data, at = out_[at:at + int(head[2])], at + int(head[2]) + 1
+            if head[1] == b"blob" and is_binary(data):
+                binary.add(sha)
+    kept, old, new, hunk = [], False, False, False
+    for line in raw.split(b"\n"):
+        if line.startswith(b"diff --git "):
+            old = new = hunk = False
+        elif line.startswith(b"@@"):
+            hunk = True
+            if old or new:
+                line = b"@@"                     # the rest of this line quotes the old file
+        elif hunk:
+            side = line[:1]
+            if (side == b"-" and old) or (side == b"+" and new) or (side == b" " and (old or new)):
+                continue
+        elif m := index.match(line):
+            old, new = m[1] in binary, m[2] in binary
+        kept.append(line)
+    return b"\n".join(kept).decode("utf-8", "latin1-fallback")
 
 
 def new_blobs(gitdir, rng: list[str]) -> list[tuple[str, bytes]]:
@@ -528,12 +598,15 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
         # `git log -p` shows no diff for a merge commit, so a conflict resolution would pass both scans unseen:
         # scan each merge against its first parent too (chg-2026-12-20-032, fail closed).
         merge_diffs = [git(a.gitdir, "diff", "--no-color", *FULL_DIFF, m + "^1", m).stdout for m in merges]
-        text = branch + "\n" + git(a.gitdir, "log", "-p", "--no-color", *FULL_DIFF,
-                                   "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout + "\n".join(merge_diffs)
+        messages = git(a.gitdir, "log", "--no-color", "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout
+        text = "\n".join([branch, messages, term_diff(a.gitdir, "log", "-p", "--format=", *rng),
+                          *(term_diff(a.gitdir, "diff", m + "^1", m) for m in merges)])
         # UTF-16 and other content with NUL bytes is unreadable to both scans as it stands: read it without them too.
         blobs = new_blobs(a.gitdir, rng)
         no_nul = "\n".join(d.replace(b"\x00", b"").decode("utf-8", "latin1-fallback") for _, d in blobs if b"\x00" in d)
-        text = "\n".join([text, *(path for path, _ in blobs), no_nul])
+        for_terms = (readable(d) if is_binary(d) else d.replace(b"\x00", b"").decode("utf-8", "latin1-fallback")
+                     for _, d in blobs if b"\x00" in d)
+        text = "\n".join([text, *(path for path, _ in blobs), *for_terms])
         if not scan_client_terms(text, a.client_filter_bin, a.client_terms):
             c["client_terms"] = "HIT"
             raise Refused("client term filter hit (AGR-073; boolean only, nothing pushed)")
