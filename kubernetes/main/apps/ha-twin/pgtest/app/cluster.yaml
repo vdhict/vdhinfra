@@ -1,0 +1,27 @@
+---
+# Disposable single-instance Postgres, same image pin and default password_encryption as postgres16 (cluster.yaml).
+# No backup, no replicas, no managed roles. CNPG generates the superuser Secret `pgtest-superuser` in ha-twin itself
+# (Argus 10:39 (b): no 1Password item, nothing from item `home-assistant`).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pgtest
+  labels:
+    app.kubernetes.io/name: pgtest
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.6-3
+  enableSuperuserAccess: true
+  inheritedMetadata:
+    labels:
+      app.kubernetes.io/name: pgtest
+  storage:
+    size: 1Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  bootstrap:
+    initdb:
+      database: pgtest
+      owner: pgtest

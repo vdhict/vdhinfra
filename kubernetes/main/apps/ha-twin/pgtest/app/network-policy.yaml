@@ -1,0 +1,64 @@
+---
+# ha-twin has default-deny. Argus 10:39 (a): ingress on pgtest only from the probe pod (5432); the existing ha-twin pod
+# gets nothing. Two additions the default-deny makes unavoidable for ANY CNPG pod, flagged for Argus: (1) the CNPG
+# operator pod (namespace database) reaches 8000 (status) and 5432, plus kubelet probes from the host identity on 8000;
+# (2) the instance manager reaches the kube-apiserver entity. Nothing leaves the namespace otherwise.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pgtest
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: pgtest
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: pgtest-probe
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: database
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - {port: "8000", protocol: TCP}
+            - {port: "5432", protocol: TCP}
+    - fromEntities:
+        - host
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+  egress:
+    - toEntities:
+        - kube-apiserver
+---
+# The probe Job pod: DNS for *.ha-twin.svc.cluster.local and pgtest 5432, nothing else. No ingress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pgtest-probe
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: pgtest-probe
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "*.ha-twin.svc.cluster.local"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: pgtest
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
