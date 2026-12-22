@@ -254,6 +254,7 @@ class PodTokens:
             good = (c["iss"] == self._iss and self._aud in aud and k8s["namespace"] == self._ns
                     and k8s["serviceaccount"]["name"] == self._sa and isinstance(uid, str) and _UID.fullmatch(uid)
                     and now < _int(c["exp"]) + self.SKEW_S and _int(c.get("nbf", 0)) - self.SKEW_S <= now
+                    and _int(c["iat"]) - self.SKEW_S <= now   # else exp - iat bounds nothing (M3)
                     and _int(c["exp"]) - _int(c["iat"]) <= self.MAX_LIFE_S)
             if good and self._signed(json.loads(_b64(head)).get("alg"), (head + "." + body).encode(), _b64(sig)):
                 return uid

@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nas_cas  # noqa: E402
@@ -262,6 +263,12 @@ class LostOrRestored(Base):
         self.start()
         self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
 
+    def test_a_record_file_too_deep_to_parse_refuses(self):   # L1
+        self.seed()
+        with mock.patch.object(nas_cas.json, "load", side_effect=RecursionError):
+            status = self.raw("GET", token=TOK[MAIN])[0]
+        self.assertEqual(status, 503)
+
     def test_record_survives_a_restart(self):
         self.seed()
         self.stop()
@@ -499,6 +506,12 @@ class FailsClosed(Base):
         self.start()   # a new port: the old client keeps knocking on the closed one
         with self.assertRaises(StoreError):
             s.swap(None, Record(MAIN + "/a", 1, 0, 90))
+
+    def test_an_answer_too_deep_to_parse_is_store_error(self):   # L1
+        def deep(method, headers, body):
+            raise RecursionError
+        with self.assertRaises(StoreError):
+            nas_cas.CasStore(deep).read()
 
     def test_wrong_token_is_store_error_for_the_client(self):
         s = nas_cas.CasStore(plain("http://127.0.0.1:%d" % self.port, "z" * 24))
@@ -881,6 +894,52 @@ class PodCredential(unittest.TestCase):
         self.assertIsNotNone(self.pods.uid(self.token(exp=self.NOW + 25 * 3600)))
         self.assertIsNone(self.pods.uid(self.token(exp=self.NOW + 25 * 3600 + 1)))
         self.assertIsNone(self.pods.uid(self.token(iat=None)))
+
+    def test_a_token_from_the_future_is_refused(self):   # M3: exp minus iat alone accepts iat years ahead
+        ahead = 10 * 365 * 86400
+        self.assertIsNone(self.pods.uid(self.token(iat=self.NOW + ahead, exp=self.NOW + ahead + 3600)))
+        self.assertIsNotNone(self.pods.uid(self.token(iat=self.NOW + 60, exp=self.NOW + 3660)))
+        self.assertIsNone(self.pods.uid(self.token(iat=self.NOW + 61, exp=self.NOW + 3661)))
+
+    def test_not_more_than_four_signature_checks_at_the_same_time(self):   # L3
+        tok, real = self.token(), subprocess.run
+        mu, go, running, peak = threading.Lock(), threading.Event(), [0], [0]
+
+        def held(*a, **kw):
+            with mu:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            try:
+                go.wait(3)
+                return real(*a, **kw)
+            finally:
+                with mu:
+                    running[0] -= 1
+        with mock.patch.object(nas_cas.subprocess, "run", held):
+            threads = [threading.Thread(target=self.pods.uid, args=(tok,)) for _ in range(12)]
+            for t in threads:
+                t.start()
+            time.sleep(0.5)   # all twelve have had the time to get to openssl
+            go.set()
+            for t in threads:
+                t.join(10)
+        self.assertEqual(peak[0], 4)
+
+    def test_keys_of_another_user_are_refused(self):   # L4
+        tok = self.token()
+        self.assertEqual(self.pods.uid(tok), UID_A)
+        other = os.stat(self.keys).st_uid + 1
+        real = os.stat
+
+        def owned_by_other(path, *a, **kw):
+            st = real(path, *a, **kw)
+            if not str(path).startswith(self.keys):
+                return st
+            return os.stat_result(tuple(st)[:4] + (other,) + tuple(st)[5:10])
+        with mock.patch.object(nas_cas.os, "stat", owned_by_other):
+            with self.assertRaises(PermissionError):
+                nas_cas.PodTokens(self.keys, self.ISS, "a", "b", "c")
+            self.assertIsNone(self.pods.uid(tok), "changed while running")
 
     def test_keys_others_can_write_are_refused(self):
         keys = os.path.join(self.dir, "pubkeys")
