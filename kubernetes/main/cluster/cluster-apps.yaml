@@ -78,3 +78,42 @@ spec:
         # secrets. Kustomizations without the label (all of ours) match the
         # set-based selector exactly as before.
         labelSelector: vdhinfra.io/tenant notin (mypka)
+    # tsk-2026-12-21-135: Cilium gets one try and then one rollback, not the two retries above (each up to the 15 min
+    # timeout). A patch on the HelmRelease in git cannot do this: the default patch above is applied after it. This
+    # entry replaces the whole spec.patches list of the cilium Kustomization, so it repeats the defaults.
+    # Remove it after the upgrade nights (runbook §7).
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: _
+        spec:
+          patches:
+            - patch: |-
+                apiVersion: helm.toolkit.fluxcd.io/v2
+                kind: HelmRelease
+                metadata:
+                  name: _
+                spec:
+                  install:
+                    crds: CreateReplace
+                    strategy:
+                      name: RetryOnFailure
+                  rollback:
+                    cleanupOnFail: true
+                    recreate: true
+                  upgrade:
+                    cleanupOnFail: true
+                    crds: CreateReplace
+                    strategy:
+                      name: RemediateOnFailure
+                    remediation:
+                      remediateLastFailure: true
+                      retries: 0
+              target:
+                group: helm.toolkit.fluxcd.io
+                kind: HelmRelease
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        name: cilium

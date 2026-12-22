@@ -14,6 +14,7 @@
 |---|---|---|---|
 | B1 | L2 lease alerts accept the old and the new lease name (§3, C1). Built separately, branch `heph/135-l2-lease-names`; the PR is the source for the form | Promtool tests green for old, new and **both at once**; merged; live on 1.19 without a false alert | Heph |
 | B2 | Read-only verdict script for the Cilium night: `hack/ops/cilium-night-verdict.py`. It measures and says GO, STOP or TERUG (go back); it changes nothing. The writes below are typed by the session | `vooraf --proef` and `terug --proef` green on today's cluster, with the version of the script that is used in the night. What it covers and what stays hand work: §4.3.1 | Heph |
+| B10 | The one-try entry for Cilium in `cluster-apps.yaml` (§3) is on main, with an Argus verdict | `kubectl -n kube-system get hr cilium -o jsonpath='{.spec.upgrade.remediation.retries}'` prints `0` | Heph |
 | B3 | Pod sweep that fails on 0 pairs (same branch as B1), and the `pqc-probe` DaemonSet back in `pqc-test`: `kubectl apply -f hack/ops/pqc-cilium-probe.yaml`, by day | `pqc-cilium-check.sh sweep` says `pairs=30 ok=30` | Heph |
 | B4 | `track-f-step.sh --dry-run F4 --from v1.35.12 --to v1.36.8` on the Mini, in the attended session (it calls `talosctl`; the unattended run may not) | Exit 0; one WARN on talenv is expected | Heph |
 | B5 | Cilium pre-flight, "Required" in the upgrade guide [S1]: §4.0 | `All CCNPs and CNPs valid!` from the 1.20.6 validator, image on six nodes, pre-flight removed | Heph, daytime |
@@ -68,9 +69,12 @@ Support: Cilium 1.20 is tested with Kubernetes 1.33 to 1.36 [S2]. Talos 1.14 sup
 | C14 | Mutual auth, Cluster Mesh, BGP, Azure, ENI, certgen in cronJob mode | No | Not used |
 | C15 | Metrics removed or with new labels | No | No rule or dashboard of ours uses them |
 
-Our own setting, not a Cilium change: `helmrelease.yaml:18-21` has `retries: 3`. A failed upgrade would be rolled back and tried again up to
-three times, each up to 15 minutes. That is not wanted at night. The step commits set `retries: 0` and `remediateLastFailure: true` (one
-try, then one automatic rollback [S7]); restore `retries: 3` afterwards.
+Our own setting, not a Cilium change: a default patch in `kubernetes/main/cluster/cluster-apps.yaml` gives every HelmRelease
+`upgrade.remediation: {retries: 2}`, and it is applied after git's own HelmRelease, so `retries` in `helmrelease.yaml` (and in P1) has no
+effect (measured 22-12: git said 3, the live object said 2). A failed upgrade would be tried again twice, each up to 15 minutes. That is not
+wanted at night. A second entry in `cluster-apps.yaml`, for the `cilium` Kustomization only, sets `retries: 0` with
+`remediateLastFailure: true` (one try, then one automatic rollback [S7]). It is merged by day, before the night; it changes no chart and no
+value, so no agent restarts (derived). After both nights the entry goes out again (daytime), together with the list of §7.
 
 ### Kubernetes 1.35 to 1.36 [S4]
 
@@ -114,6 +118,11 @@ kubectl delete -f preflight.yaml
 Stop at the third line if it prints any name: the file then holds an object of the live Cilium, and the delete at the end would remove it.
 Take that object out of the file first. (Not yet rendered: `helm` was closed to the session that wrote this.) A policy that is not valid: fix it
 before the night, else the night moves.
+
+Run by day on 22-12 (measured): all CCNPs and CNPs valid for the 1.20.6 validator, pre-flight on six nodes, removed again; `kubectl get`
+printed nothing before the create. Render with our values, 1.19.12 against 1.20.6: no object added or removed; the operator ClusterRole
+gains `serviceaccounts` get, list, watch cluster-wide and more rights on Cilium's own kinds (Argus to weigh in the P2 verdict). Run it again
+only when a policy changed since.
 
 ### 4.1 Step PRs
 
@@ -165,7 +174,7 @@ no P2 after 02:40, and at 03:05 the session decides, also when `na` is still run
 
 | Time | Step | Measure | Stop when |
 |---|---|---|---|
-| 01:30 | Tell the team "no merges" on the card; night lock on. P1 on today's main, CI green, Argus GO on its head | `atlas-night-lock.sh` lock present; GO line for that head | No GO or no Argus on hand: no night |
+| 01:30 | Tell the team "no merges" on the card; night lock on; `kubectl apply -f hack/ops/pqc-cilium-probe.yaml`; live `retries` of the cilium HelmRelease is 0 (B10). P1 on today's main, CI green, Argus GO on its head | `atlas-night-lock.sh` lock present; GO line for that head | No GO or no Argus on hand: no night |
 | 02:00 | Pre-check, also the baseline for later | Six nodes Ready; agents 6 of 6; loopback rule `127.0.0.0/8` on all six (tsk-2026-12-21-505); Ceph clean; Flux Ready; home canary green; sweep 30 of 30; §4.3 item 8 as written; no critical alert | Red, or not green by 02:15: no night |
 | 02:10 | `track-f-step.sh snapshot pre-cilium` | Exit 0 (readback and `.age` ok) | Red: no night |
 | 02:15 | Merge P1 (1.19.12) | HelmRelease `UpgradeSucceeded`; 6 of 6 agents updated and Ready on 1.19.12 | An agent in CrashLoop, two agents not Ready at once, or Helm red: §4.4 row 2 |
@@ -209,6 +218,15 @@ kubectl -n kube-system exec <cilium pod on the same node> -c cilium-agent -- hub
 ```
 
 A failure counts only when Hubble shows "Policy denied" for it; a device that is off also fails. A block that opens is **red**: §4.4 row 3.
+
+Rehearsed on 22-12 (measured): all five rows as in the table, each refusal with "Policy denied by denylist" in Hubble. For rows 4 and 5 no
+throwaway pod was made in `mypka`; an existing pod without the `print3d` label served (`teamregie`, container `web`, no `nc` there):
+
+```bash
+kubectl -n mypka exec <teamregie pod> -c web -- python3 -c 'import socket; print(socket.getaddrinfo("kubernetes.default.svc.cluster.local",443)[0][4]); socket.create_connection(("172.16.2.237",8123),3)'
+```
+
+Good answer: the address is printed, then `TimeoutError`.
 
 Limit of the trial of 22-12: a bare test cluster without network policies, Gateway, Flux, Ceph, CNPG or Home Assistant. It proves the
 agent roll and the way back, nothing about items 4, 6, 7 and 8.
@@ -359,7 +377,7 @@ kubectl -n devtenant-build create job vap-proof --image=busybox:1.37 --dry-run=c
   | kubectl create --as=system:serviceaccount:devtenant:vap-proof --as-group=system:masters --dry-run=server -f -
 ```
 
-Run in bash. A rule that lets the bad object through, or refuses the good one: red, §5.3 (forward: fix the rule in git).
+Run in bash. All six cases behaved as in the table on 22-12, on 1.35.12 (measured). A rule that lets the bad object through, or refuses the good one: red, §5.3 (forward: fix the rule in git).
 
 ## 6. Who does what
 
