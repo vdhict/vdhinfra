@@ -66,13 +66,14 @@ risks:
       system:masters (measured 2026-12-05), so myPKA can read Secret cursus-gast/cloudflared-tunnel and run a rogue
       connector for tunnel cursus-gast. Bounded: every request still passes the Access app (email-only policy + MFA)
       at the edge, so a rogue connector can serve other content to invited users but cannot widen who gets in. The
-      daily posture scan checks the Access block on every ingress rule (check_cursus_gast_access). A connector-count
-      check is NOT live yet. Renewed by Argus 2026-12-05 (ops/evidence/accepted-risks-review-20261205T062541Z.md).
-      C1: add to the daily posture scan a check that the Cloudflare tunnel connection count equals the cloudflared
-      pod count with cluster origin, by 2026-12-19; otherwise this entry lapses on that date. Closes when myPKA has
-      its own uid on the Mini (ar-003) or the tunnel is decommissioned; at the latest on review_by.
-      Argus 2026-12-18: C1 still not on main (no connector check in ops_security_scan.py) and the edge count cannot be read
-      without a Tunnel:Read token; unless the check lands, this entry lapses on 2026-12-19.
+      daily posture scan checks the Access block on every ingress rule (check_cursus_gast_access). Renewed by Argus
+      2026-12-05 (ops/evidence/accepted-risks-review-20261205T062541Z.md).
+      C1 (connector check in the daily posture scan) is live since PR vdhinfra#378 (chg-2026-12-22-034). Measured
+      2026-12-22 20:42 Europe/Amsterdam, canary job of argus-posture-scan: token=active, expires=2027-12-22,
+      accounts=1, tunnels=1, connectors=2, pods=2, no origin finding, zones count=0, access/apps 200 count=0,
+      workers/scripts 200 count=0, members 403, tunnel-token 401. Limit: rights on a kind of which the account has no
+      object cannot be seen with read probes (Argus review of PR 378, L1). The risk itself stays open. Closes when
+      myPKA has its own uid on the Mini (ar-003) or the tunnel is decommissioned; at the latest on review_by.
   - id: ar-019
     adr: "ops change chg-2026-10-12-004 (Themis qa_passed on desk v9 c3614a7, condition 70197); owner decision relayed by Larry 2026-10-29 (handoff e8fbefa4); ADR to follow with the Passkey release ADR"
     finding_title: "^(CVE-2026-70197|DOTNET-RUNTIME-BEHIND)$"
