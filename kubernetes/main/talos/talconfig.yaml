@@ -141,6 +141,7 @@ nodes:
     # LAB VLAN 60: address-less enp89s0.60 + IPv6 off (chg-2026-10-05-012)
     patches:
       - "@./patches/node/lab-vlan60.yaml"
+      - "@./patches/node/thread-node03.yaml"
 
 # Global patches (applied to all nodes)
 patches:

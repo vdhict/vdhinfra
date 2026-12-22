@@ -1,0 +1,8 @@
+# tsk-2026-12-02-126: node03 carries the Thread radio. A Thread border router has to forward IPv6 between wpan0 and
+# the LAN; without it a phone on the LAN cannot reach a Thread device and Matter commissioning fails.
+# accept_ra=2 keeps router advertisements processed on the LAN link while forwarding is on. No reboot needed
+# (apply with --mode=no-reboot). Rollback: remove this patch, apply again, and set all.forwarding back to 0.
+machine:
+  sysctls:
+    net.ipv6.conf.all.forwarding: "1"
+    net.ipv6.conf.enp89s0.accept_ra: "2"
