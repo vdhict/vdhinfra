@@ -1,0 +1,35 @@
+---
+# The two addresses that move, built like production: a ClusterIP Service (`minio`) and a LoadBalancer Service
+# (`minio-lb`), both selecting ONLY the s3-front pod label.
+apiVersion: v1
+kind: Service
+metadata:
+  name: switch-front
+spec:
+  selector:
+    storage.vdhict.nl/s3-front: "true"
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
+---
+# LAN address for as long as the proof runs. Outside the cluster only the Mini gets in (loadBalancerSourceRanges):
+# the credentials are public in this repo.
+apiVersion: v1
+kind: Service
+metadata:
+  name: switch-front-lb
+  annotations:
+    lbipam.cilium.io/ips: 172.16.2.250
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges: ["172.16.2.201/32", "172.16.3.200/32"]
+  selector:
+    storage.vdhict.nl/s3-front: "true"
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: switch-writer
+spec:
+  selector:
+    app.kubernetes.io/name: switch-writer
+  ports: [{name: http, port: 8080, targetPort: 8080}]

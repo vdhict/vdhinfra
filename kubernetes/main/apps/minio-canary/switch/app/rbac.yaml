@@ -1,0 +1,37 @@
+---
+# Only what the driver needs, only in this throwaway namespace: change these two Deployments, look at pods and
+# EndpointSlices. No Secrets, no exec, no create or delete.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: switch-driver
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: switch-driver
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [switch-minio, switch-silo]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: switch-driver
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: switch-driver
+subjects:
+  - kind: ServiceAccount
+    name: switch-driver
+    namespace: minio-canary

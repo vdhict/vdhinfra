@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: minio-canary
+resources:
+  - ./job.yaml
+configMapGenerator:
+  - name: return-path-scripts
+    files:
+      - ./lib.sh
+      - ./seed.sh
+      - ./forward.sh
+      - ./back.sh
+      - ./restic-lib.sh
+      - ./restic-a.sh
+      - ./restic-b.sh
+      - ./restic-back.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
