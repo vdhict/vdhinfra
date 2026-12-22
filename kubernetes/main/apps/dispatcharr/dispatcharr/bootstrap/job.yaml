@@ -37,7 +37,7 @@ spec:
           command: ["python3", "-I", "-B", "/scripts/bootstrap.py"]
           env:
             - name: RUN_GENERATION
-              value: "4"
+              value: "5"
             # Live groups to load (step 7, tsk-2026-10-25-008): "regex" or "start=regex" per line, ".*" = all.
             # No "$" in it: Flux post-build substitution reads this file.
             - name: CHANNEL_GROUPS
@@ -65,6 +65,11 @@ spec:
             #   CLUSTER_CIDR    Jellyfin, this Job (cluster-settings)
             - name: NETWORK_CIDRS
               value: "172.16.2.0/23,192.168.4.0/24,${CLUSTER_CIDR}"
+            # Automatic refresh of the channel list is off (tsk-2026-10-25-008): a half answer of the
+            # provider deletes channels and Dispatcharr 0.35.0 has no guard. The guide keeps refreshing.
+            # Review from 2027-01-04; way back: revert, or set "24".
+            - name: PROVIDER_REFRESH_HOURS
+              value: "0"
             - name: PROVIDER_MAX_STREAMS
               value: "1"
             - name: DISPATCHARR_ADMIN_USER

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Step 7 of the Dispatcharr bootstrap (tsk-2026-10-25-008), against a fake API. Stdlib only."""
+"""Dispatcharr bootstrap, step 7 and the list refresh (tsk-2026-10-25-008), against a fake API. Stdlib only."""
+import contextlib
 import importlib.util
+import io
+import os
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "kubernetes/main/apps/dispatcharr/dispatcharr/bootstrap/bootstrap.py"
@@ -69,6 +73,35 @@ class Groups(unittest.TestCase):
         with self.assertRaises(boot.StepError):
             self.run_step(fake, "^XX")
         self.assertEqual(fake.writes, [])
+
+
+class ProviderRefresh(unittest.TestCase):
+    ENV = {"PROVIDER_SERVER_URL": "http://provider.test", "PROVIDER_USERNAME": "u",
+           "PROVIDER_PASSWORD": "p", "PROVIDER_MAX_STREAMS": "1"}
+
+    def intervals(self, extra):
+        sent = {}
+
+        def upsert(token, path, name, desired, keys, step):
+            sent[path] = (desired["refresh_interval"], "refresh_interval" in keys)
+            return 2
+
+        def api(*args, **kwargs):
+            return 200, {"account_type": "XC", "max_streams": 1, "profiles": [{"is_default": True, "max_streams": 1}]}
+
+        with mock.patch.dict(os.environ, {**self.ENV, **extra}, clear=True), \
+                mock.patch.object(boot, "upsert", upsert), mock.patch.object(boot, "api", api), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(boot.step_provider("t"))
+        return sent
+
+    def test_list_refresh_can_be_switched_off_while_the_guide_keeps_refreshing(self):
+        sent = self.intervals({"PROVIDER_REFRESH_HOURS": "0"})
+        self.assertEqual(sent["/api/m3u/accounts/"], (0, True))
+        self.assertEqual(sent["/api/epg/sources/"], (24, True))
+
+    def test_default_stays_daily(self):
+        self.assertEqual(self.intervals({})["/api/m3u/accounts/"], (24, True))
 
 
 if __name__ == "__main__":

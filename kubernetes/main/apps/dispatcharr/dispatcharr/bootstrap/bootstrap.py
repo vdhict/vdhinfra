@@ -261,7 +261,9 @@ def step_provider(token):
         "password": password,
         "max_streams": max_streams,
         "is_active": True,
-        "refresh_interval": 24,
+        # Hours between automatic list refreshes, 0 = off. A partial answer of
+        # the provider makes auto sync delete the other channels (seen 22-12).
+        "refresh_interval": int(os.environ.get("PROVIDER_REFRESH_HOURS", "").strip() or 24),
     }
     # password is returned to admins (M3UAccountSerializer.to_representation),
     # so the comparison sees a changed password too.
