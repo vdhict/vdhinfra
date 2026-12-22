@@ -39,7 +39,7 @@ class Cluster:
         self.old_lease, self.new_lease = set(SERVICES), set()
         self.critical, self.probe_down, self.flux_bad, self.refuse, self.dead = [], False, False, (), False
         self.ceph, self.denied, self.rule, self.policy_ok, self.reach = 0, 0.2, 'x lease_dotted x', True, 6
-        self.policies = 1
+        self.policies, self.suspended = 1, False
         self.xfrm = {'state_protocol': 1.0, 'no_state': 0.0}
 
     # time
@@ -101,7 +101,7 @@ class Cluster:
                              ('coredns', '1.12.0'))]}
         if kind == 'hr':
             good = self.reasons[0] == 'UpgradeSucceeded'
-            return {'status': {'conditions': [cond(status=str(good), reason=self.reasons[0]),
+            return {'spec': {'suspend': self.suspended}, 'status': {'conditions': [cond(status=str(good), reason=self.reasons[0]),
                                               cond('Released', str(good), self.reasons[1])],
                                'history': [{'chartVersion': self.deployed, 'status': 'deployed'}]}}
         if kind == 'ocirepository':
@@ -179,6 +179,7 @@ class Case(unittest.TestCase):
 class Before(Case):
     def test_green_is_go(self):
         self.run_it(Cluster(), 'vooraf', '1.19.12', 'GO', 'merge the step PR to 1.19.12')
+        self.assertIn('after the hand checks listed above are green too', self.log[-1])
 
     def test_every_red_measurement_stops(self):
         changes = {
@@ -203,6 +204,12 @@ class Before(Case):
                 change(c)
                 self.run_it(c, 'vooraf', '1.19.12', 'STOP', text.replace('node not', 'node node1 not'))
                 self.assertIsNone(self.night(c).load('vooraf', '1.19.12'))
+
+    def test_suspended_release_is_red(self):
+        c = Cluster()
+        c.suspended = True
+        self.run_it(c, 'vooraf', '1.19.12', 'STOP', 'HelmRelease cilium is suspended')
+        self.assertIsNone(self.night(c).load('vooraf', '1.19.12'))
 
     def test_waits_for_a_flux_wave(self):
         c = Cluster()
@@ -252,6 +259,7 @@ class After(Case):
         self.run_it(c, 'vooraf', '1.20.6', 'GO')
         c.upgrade('1.20.6')
         self.run_it(c, 'na', '1.20.6', 'GO', 'green for 10 minutes')
+        self.assertIn('after the hand checks listed above are green too', self.log[-1])
 
     def test_no_baseline(self):
         self.run_it(Cluster(), 'na', '1.19.12', 'STOP', 'no baseline')

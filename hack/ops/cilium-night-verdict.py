@@ -12,7 +12,9 @@ every write himself: merging the step PRs, and the way back of section 4.4. Wher
   --nacht YYYY-MM-DD: another night than 2026-12-29. --state DIR: where baseline and results are kept.
 
 Last line: `UITSLAG: <GO|STOP|TERUG> <reason>`. Exit 0 GO, 10 STOP, 20 TERUG; anything else means STOP.
-  GO     vooraf: merge the step PR now. na: the step is good; run vooraf for the next one.
+  GO     vooraf: merge the step PR now, after the hand checks listed above are green too (the NOT MEASURED list that is
+         printed above the UITSLAG). na: the step is good, after the hand checks listed above are green too; run vooraf
+         for the next one.
   STOP   merge nothing more. Nothing to undo, or a person has to look.
   TERUG  go back now, by section 4.4 of the runbook. Helm busy or red: let its own rollback finish first. Helm green: roll
          back by hand. After the revert PR and `flux resume`, run `terug`.
@@ -153,10 +155,12 @@ class Reader:
         return out
 
     def release(self):
-        status = self.ask(['get', 'hr', 'cilium', '-n', 'kube-system', '-o', 'json'])['status']
+        hr = self.ask(['get', 'hr', 'cilium', '-n', 'kube-system', '-o', 'json'])
+        status = hr['status']
         last = (status.get('history') or [{}])[0]
         return {'ready': ready({'status': status}), 'chart': last.get('chartVersion'), 'state': last.get('status'),
-                'reasons': [c.get('reason') for c in status.get('conditions') or []]}
+                'reasons': [c.get('reason') for c in status.get('conditions') or []],
+                'suspended': bool((hr.get('spec') or {}).get('suspend'))}
 
     def chart(self):
         status = self.ask(['get', 'ocirepository', 'cilium', '-n', 'kube-system', '-o', 'json'])['status']
@@ -260,6 +264,7 @@ def judge(facts, unread, version, base=None):
           if n != 'hubble-ui' and d['version'] != version])
     look('release', lambda r: [] if r['ready'] and r['chart'] == version and r['state'] == 'deployed' else
          [f"HelmRelease cilium: chart {r['chart']} {r['state']}, ready {r['ready']}"])
+    look('release', lambda r: ['HelmRelease cilium is suspended'] if r['suspended'] else [])
     look('chart', lambda c: [] if c == version else [f'chart source holds {c or "nothing"}, want {version}'])
     look('flux', lambda bad: [f'{len(bad)} Flux objects not Ready: ' + ', '.join(bad[:4])] if bad else [])
     look('policies', lambda p: [f"{len(p['bad'])} Cilium policies not Valid: " + ', '.join(p['bad'][:4])] if p['bad'] else [])
@@ -367,7 +372,8 @@ class Night:
             why = self.closed(version)  # the reading itself takes time
             if not red and not why:
                 self.store('vooraf', version, {'facts': facts})
-                return GO, f'merge the step PR to {version} now, then run: na --to {version}'
+                return GO, (f'merge the step PR to {version} now, after the hand checks listed above are green too; '
+                            f'then run: na --to {version}')
             if why or self.now() - start >= PRE_LIMIT:
                 return STOP, 'not green in time, nothing was changed: ' + '; '.join(red[:6] or [why])
             self.sleep(POLL)
@@ -421,7 +427,8 @@ class Night:
                 rolled = now
             green = None if red else green or now
             if green is not None and now - green >= quiet:
-                return GO, f'{version} runs on all nodes and everything was green for {quiet // 60} minutes'
+                return GO, (f'{version} runs on all nodes and everything was green for {quiet // 60} minutes; '
+                            'the step is good after the hand checks listed above are green too')
             detail = '; '.join(red[:6]) or 'green, but not long enough'
             if red and not undo and not self.trial and not late and self.past_decision():
                 return BACK, f'still red at {DECIDE}, the last moment to decide: {detail}'
