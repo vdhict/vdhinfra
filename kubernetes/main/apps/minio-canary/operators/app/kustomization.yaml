@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: minio-canary
+resources:
+  - ./servers.yaml
+  - ./cluster.yaml
+  - ./volumes.yaml
+  - ./egress.yaml
+  - ./rbac.yaml
+  - ./job.yaml
+configMapGenerator:
+  - name: operator-drill-scripts
+    files: [./driver.py, ./s3.py]
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+# Throwaway values, public on purpose: the same canary credentials as ../../canary/canary.yaml. They protect nothing
+# and no server here holds anything but invented data.
+secretGenerator:
+  - name: drill-s3
+    literals:
+      - AWS_ACCESS_KEY_ID=canaryroot
+      - AWS_SECRET_ACCESS_KEY=canary-throwaway-password-0001
+      - RESTIC_PASSWORD=operator-drill-throwaway-0001
+      - RESTIC_REPOSITORY=s3:http://drill-front:9000/volsync/drill
+    options:
+      disableNameSuffixHash: true
+  - name: drill-pg-super
+    type: kubernetes.io/basic-auth
+    literals:
+      - username=postgres
+      - password=operator-drill-throwaway-0001
+    options:
+      disableNameSuffixHash: true

@@ -39,7 +39,7 @@ Open, with the smallest honest proof for each:
 | 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
 | 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
 | 7 | Job `mirror-alarm-1` (`mirror-alarm/`), see "Alarm on the standby copy" | `minio-canary`, one PodMonitor and rule, one route in Alertmanager | built, not run yet |
-| 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: a throwaway CNPG cluster and a VolSync ReplicationSource in `minio-canary` | `minio-canary` | operator part not built |
+| 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: Job `operator-drill-1` (`operators/`), see "Operator part of the drill" | `minio-canary` | operator part built, not run yet |
 
 Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
 the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
@@ -235,6 +235,35 @@ Verbatim (point 3 names a script that is now the Job `return-path-1`):
 6. versioning en object lock op alle 9 buckets;
 7. mc mirror --watch na een herstart met alarm bij stilstand;
 8. oefening van "If Silo dies".
+
+### Operator part of the drill (gate point 8)
+
+Job `operator-drill-1` (`minio-canary/operators/`): Silo in front of old MinIO, a throwaway CNPG cluster `drill-pg`
+(in-tree barmanObjectStore, like production) and a VolSync ReplicationSource, both pointing at the front Service.
+Backup and restic round on Silo, standby copy, then WAL that the copy lacks, Silo scaled to 0. Controls: archiving
+fails and queues, a VolSync round does not complete. Then step 3 (retentionPolicy off), label to old MinIO: the queue
+drains and the waiting VolSync round completes by themselves, a new Backup succeeds, a new cluster recovers from old
+MinIO (6000 rows, md5 equal) and a ReplicationDestination restores 12 files (sha256 equal). Expected 10 to 20
+minutes, deadline 45.
+
+Not shown: step 1 (off-site mirror) and steps 4 to 7 (data part), three instances, production size, NFS and uid 1032,
+the move by a git commit and Flux, the barman-cloud plugin.
+
+Reading it: `pka-gate-kube get pod -n minio-canary -o json`, pod `operator-drill-1-*`, termination message of
+`driver`: `DRILL=PASS step=5-restore`, or `DRILL=FAIL` with the step. A pod without a result is no PASS.
+
+Cleaning up, also after FAIL: take `./operators/install.yaml` out of `minio-canary/kustomization.yaml`. Flux prunes
+everything it made; what the driver created (Backups, restored cluster, ReplicationSource and Destination) has the
+cluster `drill-pg` as owner and goes with it. Check: `get cluster,backup,replicationsource,pvc -n minio-canary` shows
+nothing with `drill` in its name. Never re-run on top of a left-over: remove first, wait, add again.
+
+Alerts: nothing pushes. No PodMonitor, so no CNPG rule sees this cluster; no critical rule matches. Warnings go to
+the silent `cards` receiver (amtool on the config in git): `KubeJobFailed` when the Job fails, and always
+`VolsyncBackupStale` for `minio-canary/drill-files` about 6 hours after its last round, because VolSync keeps the
+series of a deleted source until it restarts; after that restart `VolsyncSourceGone` for up to a day. Both cards are
+expected: close them. Run it between 04:00 and 16:00 so the first one does not start at night. One exception to watch:
+a Flux Kustomization that stays not ready for 20 minutes (`FluxResourceStuck`) does post to ntfy, so check after the
+merge that `minio-canary-operators` is Ready.
 
 ## Before
 
