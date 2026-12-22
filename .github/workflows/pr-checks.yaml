@@ -117,6 +117,7 @@ jobs:
         run: python3 hack/ci/test_flux_substitute_check.py
       - *install-yq
       - run: python3 hack/ci/test_dr_restore.py
+      - run: python3 hack/ops/test_flux_deploy_lag.py
       - name: Strict post-build substitution (as Flux does it)
         run: python3 hack/ci/flux-substitute-check.py .
       - name: Admission rules (NFS allow list equals git, token guard; expressions evaluated)
