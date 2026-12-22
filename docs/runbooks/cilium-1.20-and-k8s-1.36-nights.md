@@ -74,7 +74,7 @@ Our own setting, not a Cilium change: a default patch in `kubernetes/main/cluste
 effect (measured 22-12: git said 3, the live object said 2). A failed upgrade would be tried again twice, each up to 15 minutes. That is not
 wanted at night. A second entry in `cluster-apps.yaml`, for the `cilium` Kustomization only, sets `retries: 0` with
 `remediateLastFailure: true` (one try, then one automatic rollback [S7]). It is merged by day, before the night; it changes no chart and no
-value, so no agent restarts (derived).
+value, so no agent restarts (derived). After both nights the entry goes out again (daytime), together with the list of §7.
 
 ### Kubernetes 1.35 to 1.36 [S4]
 
@@ -389,8 +389,7 @@ Run in bash. All six cases behaved as in the table on 22-12, on 1.35.12 (measure
 
 ## 7. After both nights (daytime)
 
-`networks.yaml:2` to `cilium.io/v2`; the `cilium` entry out of `cluster-apps.yaml`; `kubectl delete -f
-hack/ops/pqc-cilium-probe.yaml` (the whole file, also the namespace); the kubectl 1.33.4 image; comments that name "Cilium v1.19";
+`networks.yaml:2` to `cilium.io/v2`; `retries: 3` back; probe DaemonSet of B3 away; the kubectl 1.33.4 image; comments that name "Cilium v1.19";
 Renovate lanes for Kubernetes and Cilium. Kubernetes 1.37 waits for Cilium 1.21, CNPG 1.31 and Flux 2.10.
 
 ## Sources (read 22-12-2026)
