@@ -1,0 +1,12 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+resources:
+  - ./job.yaml
+  - ./network-policy.yaml
+configMapGenerator:
+  - name: postgres16-rolcheck-code
+    files:
+      - ./files/rolcheck.sh
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
