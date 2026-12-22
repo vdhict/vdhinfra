@@ -48,10 +48,24 @@ def _etag(seq: int) -> str:
     return '"%d"' % seq
 
 
+def _int(v, low: int = 0) -> int:
+    """A JSON integer, strictly: not 1.9, not "1", not true."""
+    if type(v) is not int or v < low:
+        raise ValueError("not an integer")
+    return v
+
+
 def _record_from(d) -> Optional[Record]:
     if d is None:
         return None
-    return Record(str(d["owner"]), int(d["fence"]), int(d["beat"]), float(d["ttl_s"]), str(d.get("prev", "")))
+    if not isinstance(d, dict):
+        raise ValueError("record is not an object")
+    owner, prev, ttl = d["owner"], d.get("prev", ""), d["ttl_s"]
+    if not isinstance(owner, str) or not isinstance(prev, str):
+        raise ValueError("owner and prev are strings")
+    if type(ttl) not in (int, float) or not 0 < ttl < 1e9:
+        raise ValueError("ttl_s is a positive number")
+    return Record(owner, _int(d["fence"]), _int(d["beat"]), float(ttl), prev)
 
 
 def _role(owner: str) -> str:
@@ -105,7 +119,10 @@ class CasCore:
         try:
             with open(self._path("lock.json")) as f:
                 d = json.load(f)
-            self._seq, self._rec = int(d["seq"]), _record_from(d["record"])
+            seq, rec = _int(d["seq"]), _record_from(d["record"])
+            if (seq == 0) != (rec is None):   # a record exists from the first write on, and only then
+                raise ValueError("seq and record disagree")
+            self._seq, self._rec = seq, rec
         except FileNotFoundError:
             self._seq, self._rec = 0, None
         except (ValueError, KeyError, TypeError):
@@ -128,7 +145,8 @@ class CasCore:
     def _sound(self):
         if self.dir:   # the files may have been replaced behind our back: look again
             self._load()
-            self._mark = max(self._mark, self._read_mark())
+            if self._read_mark() != self._mark:   # a mark that moved while we run is never believed
+                raise Refused(503, "mark changed behind the server's back: refusing until an operator looks")
         if self._seq < 0 or (self.dir and self._seq != self._mark):   # older, newer (mark lost) or damaged
             raise Refused(503, "record lost, damaged or not the version of its mark: refusing until an operator looks")
 
@@ -167,11 +185,16 @@ class CasCore:
         elif _role(new.owner) != role:
             raise Refused(403, "owner does not match the token")
         old = self._rec
+        # only the exact shapes lease.py writes (acquire, renew, release), and the operator's free first record
         if old is None:
-            return
-        renew = new.fence == old.fence and new.beat == old.beat + 1 and (new.owner == old.owner or new.owner == FREE)
-        take = new.fence == old.fence + 1 and new.beat == 0
-        if not (renew or take):   # only what Lease does: renew or release (beat + 1), or take (fence + 1)
+            ok = new.fence >= 1 and new.beat == 0 and new.prev == ""
+        elif new.owner == FREE:   # release: by the holder, same fence, beat + 1, prev names the holder
+            ok = (old.owner != FREE and new.fence == old.fence and new.beat == old.beat + 1 and new.prev == old.owner)
+        elif new.owner == old.owner and new.fence == old.fence:   # renew
+            ok = old.owner != FREE and new.beat == old.beat + 1 and new.prev == ""
+        else:   # take, from a free, an expired or an own earlier record
+            ok = new.fence == old.fence + 1 and new.beat == 0 and new.prev == ""
+        if not ok:
             raise Refused(409, "not a step the lock makes")
 
 
@@ -307,7 +330,9 @@ class CasStore(Store):
         if status != 200:
             raise StoreError("NAS answered %d" % status)
         try:
-            seq, rec = int(body["seq"]), _record_from(body["record"])
+            seq, rec = _int(body["seq"]), _record_from(body["record"])
+            if (seq == 0) != (rec is None):
+                raise ValueError("seq and record disagree")
         except (KeyError, TypeError, ValueError):
             raise StoreError("NAS answer not understood")
         self._check(seq, rec)
@@ -327,7 +352,7 @@ class CasStore(Store):
             return False
         if status == 200:
             try:
-                seq = int(body["seq"])
+                seq = _int(body["seq"])
             except (KeyError, TypeError, ValueError):
                 raise StoreError("NAS answer not understood")
             if seq != read_seq + 1 or hdr.get("ETag", hdr.get("Etag")) != _etag(seq):

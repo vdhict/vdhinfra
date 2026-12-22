@@ -312,15 +312,80 @@ class Steps(Base):
             nas_cas.serve(os.path.join(self.dir, "d3"), {MAIN: "q" * 24, SLIM: "q" * 24})
 
     def test_client_distrusts_an_ack_that_is_not_the_next_version(self):
-        for ack in ({"seq": 1}, {"seq": 9}):   # unchanged, jumped
+        for ack in ({"seq": 0}, {"seq": 9}):   # unchanged, jumped
             st = nas_cas.CasStore(lambda m, h, b, ack=ack: (200, {"ETag": '"%d"' % ack["seq"]}, ack) if m == "PUT"
-                                  else (200, {"ETag": '"1"'}, {"seq": 1, "record": None}))
+                                  else (200, {"ETag": '"0"'}, {"seq": 0, "record": None}))
             st.read()
             with self.assertRaises(StoreError):
                 st.swap(None, Record(MAIN + "/a", 1, 0, 90))
-        st = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"2"'}, {"seq": 1, "record": None}))   # header and body disagree
+        st = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"2"'}, {"seq": 0, "record": None}))   # header and body disagree
         with self.assertRaises(StoreError):
             st.read()
+
+    # review of 22-12 07:32 (third round): one test per point
+
+    def test_h1_mark_wiped_or_set_back_while_the_server_runs_refuses(self):
+        s = self.store()
+        s.read()
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        self.assertTrue(s.swap(s.read(), Record(MAIN + "/a", 1, 1, 90)))
+        mark = os.path.join(self.dir, "data", "mark")
+        os.unlink(mark)   # no restart: the old max() would have hidden it behind the memory
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+        with open(mark, "w") as f:
+            f.write("1")   # set back
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+        with open(mark, "w") as f:
+            f.write("2")   # restored by the operator
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 200)
+
+    def test_h2_null_record_is_only_valid_at_seq_0(self):
+        s = self.store()
+        s.read()
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        self.stop()
+        data = os.path.join(self.dir, "data")
+        with open(os.path.join(data, "lock.json"), "w") as f:
+            json.dump({"seq": 1, "record": None}, f)   # mark is 1: it used to pass as an empty lock
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+        c = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"1"'}, {"seq": 1, "record": None}))
+        with self.assertRaises(StoreError):   # the client refuses the same answer
+            c.read()
+
+    def test_h3_exact_shapes_only(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(FREE, 5, 0, 90)))
+        for new in (Record(FREE, 5, 1, 90, SLIM),        # free to free
+                    Record(FREE, 6, 0, 90),              # take that produces free
+                    Record(SLIM, 5, 1, 90)):             # renew of a free record
+            s.read()
+            with self.assertRaises(StoreError, msg=str(new)):
+                s.swap(s._last[0], new)
+        self.assertTrue(s.swap(s.read(), Record(SLIM, 6, 0, 90)))
+        for new in (Record(FREE, 6, 1, 90, MAIN + "/x"),  # release with the wrong prev
+                    Record(FREE, 6, 1, 90),               # release without prev
+                    Record(SLIM, 6, 1, 90, SLIM),         # renew with a prev
+                    Record(SLIM, 7, 0, 90, SLIM)):        # take with a prev
+            s.read()
+            with self.assertRaises(StoreError, msg=str(new)):
+                s.swap(s._last[0], new)
+        self.assertTrue(s.swap(s.read(), Record(FREE, 6, 1, 90, SLIM)))
+
+    def test_m_seq_and_fields_are_strict_integers(self):
+        self.seed_free()
+        for bad in (1.9, "1", True, -1):
+            self.assertEqual(self.raw("PUT", {"If-Match": '"1"'},
+                                      {"owner": SLIM, "fence": bad, "beat": 0, "ttl_s": 90}, TOK[SLIM])[0], 400, bad)
+        self.stop()
+        with open(os.path.join(self.dir, "data", "lock.json"), "w") as f:
+            f.write('{"seq": 1.9, "record": {"owner": "slim", "fence": 7, "beat": 0, "ttl_s": 90}}')
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)   # seq 1.9 was cut to 1 and passed
+        c = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"1"'}, {"seq": 1.9, "record": None}))
+        with self.assertRaises(StoreError):
+            c.read()
 
 
 class FailsClosed(Base):
