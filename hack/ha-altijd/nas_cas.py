@@ -71,13 +71,16 @@ class CasCore:
     replaced through a temp file with fsync of the file and of the directory.
     """
 
-    def __init__(self, directory: Optional[str] = None):
+    def __init__(self, directory: Optional[str] = None, mark_dir: Optional[str] = None):
         self.dir = directory
+        self.mark_dir = mark_dir or directory   # better on another volume: a restore of one must not take both back
         self._mu = threading.Lock()
         self._seq, self._rec, self._mark = 0, None, 0
         self._flock = None
         if directory:
             os.makedirs(directory, exist_ok=True)
+            if mark_dir:
+                os.makedirs(mark_dir, exist_ok=True)
             self._flock = open(os.path.join(directory, ".flock"), "w")
             try:
                 fcntl.flock(self._flock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -93,7 +96,7 @@ class CasCore:
 
     def _read_mark(self) -> int:
         try:
-            with open(self._path("mark")) as f:
+            with open(os.path.join(self.mark_dir, "mark")) as f:
                 return int(f.read().strip() or 0)
         except FileNotFoundError:
             return 0
@@ -109,13 +112,14 @@ class CasCore:
             self._seq, self._rec = -1, None   # unreadable: refuse, never a free lock
 
     def _replace(self, name: str, text: str):
-        tmp = self._path(name + ".tmp")
+        d = self.mark_dir if name == "mark" else self.dir
+        tmp = os.path.join(d, name + ".tmp")
         with open(tmp, "w") as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, self._path(name))
-        fd = os.open(self.dir, os.O_RDONLY)
+        os.replace(tmp, os.path.join(d, name))
+        fd = os.open(d, os.O_RDONLY)
         try:
             os.fsync(fd)
         finally:
@@ -125,8 +129,8 @@ class CasCore:
         if self.dir:   # the files may have been replaced behind our back: look again
             self._load()
             self._mark = max(self._mark, self._read_mark())
-        if self._seq < 0 or self._seq < self._mark:
-            raise Refused(503, "record lost, damaged or older than the mark: refusing until an operator looks")
+        if self._seq < 0 or (self.dir and self._seq != self._mark):   # older, newer (mark lost) or damaged
+            raise Refused(503, "record lost, damaged or not the version of its mark: refusing until an operator looks")
 
     # the two operations
     def get(self) -> Tuple[int, Optional[Record]]:
@@ -162,8 +166,13 @@ class CasCore:
                 raise Refused(403, "release of somebody else's lock")
         elif _role(new.owner) != role:
             raise Refused(403, "owner does not match the token")
-        if new.fence < (self._rec.fence if self._rec else 0):
-            raise Refused(409, "fence goes down")
+        old = self._rec
+        if old is None:
+            return
+        renew = new.fence == old.fence and new.beat == old.beat + 1 and (new.owner == old.owner or new.owner == FREE)
+        take = new.fence == old.fence + 1 and new.beat == 0
+        if not (renew or take):   # only what Lease does: renew or release (beat + 1), or take (fence + 1)
+            raise Refused(409, "not a step the lock makes")
 
 
 def make_handler(core: CasCore, tokens: Dict[str, str]):
@@ -233,6 +242,11 @@ def make_handler(core: CasCore, tokens: Dict[str, str]):
     return H
 
 
+def _distinct(tokens):
+    if len(set(tokens.values())) != len(tokens):
+        raise ValueError("two roles share a token")
+
+
 def load_tokens(path: str) -> Dict[str, str]:
     """Role -> token from a file that only its owner may read."""
     if os.stat(path).st_mode & 0o077:
@@ -241,6 +255,7 @@ def load_tokens(path: str) -> Dict[str, str]:
         tokens = json.load(f)
     if not tokens or not all(r in (MAIN, SLIM) and isinstance(t, str) and len(t) >= 16 for r, t in tokens.items()):
         raise ValueError("token file: role main/slim -> token of 16 characters or more")
+    _distinct(tokens)
     return tokens
 
 
@@ -250,8 +265,9 @@ class _Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[0], self.server_address[1]
 
 
-def serve(directory: str, tokens: Dict[str, str], host="127.0.0.1", port=0, certfile=None, keyfile=None):
-    core = CasCore(directory)
+def serve(directory: str, tokens: Dict[str, str], mark_dir: Optional[str] = None, host="127.0.0.1", port=0, certfile=None, keyfile=None):
+    _distinct(tokens)
+    core = CasCore(directory, mark_dir)
     srv = _Server((host, port), make_handler(core, tokens))
     srv.daemon_threads, srv.block_on_close = True, False
     if certfile:
@@ -276,7 +292,7 @@ class CasStore(Store):
         self._t = transport
         self._high = 0
         self._last: Tuple[Optional[Record], Optional[str]] = (None, None)   # record and ETag of the last read
-        self._have_read = False
+        self._have_read, self._seq = False, 0
 
     def _check(self, seq: int, rec):
         if seq < self._high:
@@ -294,23 +310,28 @@ class CasStore(Store):
         except (KeyError, TypeError, ValueError):
             raise StoreError("NAS answer not understood")
         self._check(seq, rec)
-        self._last, self._have_read = (rec, _etag(seq)), True
+        if hdr.get("ETag", hdr.get("Etag")) != _etag(seq):
+            raise StoreError("ETag and body disagree")
+        self._last, self._have_read, self._seq = (rec, _etag(seq)), True, seq
         return rec
 
     def swap(self, old: Optional[Record], new: Record) -> bool:
         rec, etag = self._last
         if not self._have_read or rec != old:
             return False   # not the version this client looked at: nothing to compare against
-        self._have_read = False   # a version is used once
+        self._have_read, read_seq = False, self._seq   # a version is used once
         precond = {"If-None-Match": "*"} if old is None else {"If-Match": etag}
         status, hdr, body = self._call("PUT", precond, asdict(new))
         if status == 412:
             return False
         if status == 200:
             try:
-                self._high = max(self._high, int(body["seq"]))
+                seq = int(body["seq"])
             except (KeyError, TypeError, ValueError):
                 raise StoreError("NAS answer not understood")
+            if seq != read_seq + 1 or hdr.get("ETag", hdr.get("Etag")) != _etag(seq):
+                raise StoreError("NAS acknowledged a write that is not the next version")   # outcome unknown
+            self._high = max(self._high, seq)
             return True
         raise StoreError("NAS answered %d" % status)   # 401, 403, 428, 503...: not a success, not a refusal of the swap
 

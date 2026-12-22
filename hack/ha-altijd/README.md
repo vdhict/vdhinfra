@@ -163,7 +163,16 @@ node freezes has the same window; the simulator does not model a frozen node.
   a freshly started client has no memory of the seq (only the server's mark protects it; a restore that
   takes the lock file and the mark back together is not noticed by a new client), the instance in the owner
   is the caller's own word (V6, from the pod UID), and the first free record is written once by the
-  operator (an empty NAS is not a free lock). The older conditions, kept for the real NAS:
+  operator (an empty NAS is not a free lock; when both files are gone a new server starts empty, which
+  `Lease.free()` counts as free after 120 s: keep the mark on another volume, `mark_dir`). Codex review of
+  22-12 (code review, not a verdict on security): taken over, the server accepts only the steps `Lease` makes
+  (renew or release with beat + 1, take with fence + 1, else 409), refuses record and mark of different
+  versions, refuses two roles with one token, and the client checks ETag against body and that a write is
+  acknowledged as exactly the next seq. Decided against, with the reason: an integrity or auth failure is a
+  `StoreError` like a dead NAS and so reaches the watcher's promise route; that route keeps slim off, which is
+  what AGR-142 needs, and a separate "refused" state would stop main for a broken NAS. The server does not
+  judge whether a take is allowed (it has no clock of its own for the wait); that stays in `lease.py`.
+  Seed 1004462 stays as it was (gate for step 4). The older conditions, kept for the real NAS:
   - The NAS can lose a record or put an old one back. Write with fsync, keep the lock file outside snapshot
     restore, and let only the two guards write it.
   - Real compare-and-swap does not exist on an SMB or NFS share. So a small CAS endpoint with If-Match on a

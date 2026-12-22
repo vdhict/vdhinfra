@@ -193,7 +193,7 @@ class LostOrRestored(Base):
         s = self.seed()
         data = os.path.join(self.dir, "data")
         shutil.copy(os.path.join(data, "lock.json"), os.path.join(self.dir, "old"))   # seq 3
-        self.assertTrue(s.swap(s.read(), Record(MAIN + "/a", 1, 9, 90)))   # seq 4
+        self.assertTrue(s.swap(s.read(), Record(MAIN + "/a", 1, 3, 90)))   # seq 4
         self.stop()
         os.replace(os.path.join(self.dir, "old"), os.path.join(data, "lock.json"))
         with open(os.path.join(data, "mark"), "w") as f:
@@ -253,6 +253,74 @@ class LostOrRestored(Base):
     def test_second_server_on_the_same_directory_is_refused(self):
         with self.assertRaises(RuntimeError):
             nas_cas.serve(os.path.join(self.dir, "data"), TOK)
+
+
+class Steps(Base):
+    """Review of 22-12: the server only accepts the steps Lease makes: renew or release (beat + 1), take (fence + 1)."""
+
+    def test_only_lease_steps(self):
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 5, 0, 90)))
+        for new in (Record(SLIM, 5, 0, 90),            # no step
+                    Record(SLIM, 5, 7, 90),            # beat jumps
+                    Record(SLIM, 4, 1, 90),            # fence down
+                    Record(SLIM, 9, 0, 90),            # fence jumps
+                    Record(SLIM, 6, 1, 90)):           # take with a beat
+            s.read()
+            with self.assertRaises(StoreError, msg=str(new)):
+                s.swap(s._last[0], new)
+        for new in (Record(SLIM, 5, 1, 90), Record(FREE, 5, 2, 90, SLIM), Record(SLIM, 6, 0, 90)):
+            self.assertTrue(s.swap(s.read(), new), new)
+
+    def test_main_cannot_renew_a_slim_record_as_main(self):
+        s, m = self.store(SLIM), self.store(MAIN)
+        s.read()
+        self.assertTrue(s.swap(None, Record(SLIM, 5, 0, 90)))
+        m.read()
+        with self.assertRaises(StoreError):
+            m.swap(m._last[0], Record(MAIN + "/a", 5, 1, 90))   # same fence: not a take
+
+    def test_mark_lost_with_the_record_present_refuses(self):
+        s = self.store()
+        s.read()
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        self.stop()
+        os.unlink(os.path.join(self.dir, "data", "mark"))
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+
+    def test_mark_on_another_volume(self):
+        self.stop()
+        srv = nas_cas.serve(os.path.join(self.dir, "d2"), TOK, os.path.join(self.dir, "m2"))
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        t.start()
+        try:
+            st = nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % srv.server_address[1], TOK[MAIN]))
+            st.read()
+            self.assertTrue(st.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+            self.assertTrue(os.path.exists(os.path.join(self.dir, "m2", "mark")))
+            self.assertFalse(os.path.exists(os.path.join(self.dir, "d2", "mark")))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            srv.core._flock.close()
+        self.start()   # tearDown stops it
+
+    def test_two_roles_with_one_token_are_refused(self):
+        with self.assertRaises(ValueError):
+            nas_cas.serve(os.path.join(self.dir, "d3"), {MAIN: "q" * 24, SLIM: "q" * 24})
+
+    def test_client_distrusts_an_ack_that_is_not_the_next_version(self):
+        for ack in ({"seq": 1}, {"seq": 9}):   # unchanged, jumped
+            st = nas_cas.CasStore(lambda m, h, b, ack=ack: (200, {"ETag": '"%d"' % ack["seq"]}, ack) if m == "PUT"
+                                  else (200, {"ETag": '"1"'}, {"seq": 1, "record": None}))
+            st.read()
+            with self.assertRaises(StoreError):
+                st.swap(None, Record(MAIN + "/a", 1, 0, 90))
+        st = nas_cas.CasStore(lambda m, h, b: (200, {"ETag": '"2"'}, {"seq": 1, "record": None}))   # header and body disagree
+        with self.assertRaises(StoreError):
+            st.read()
 
 
 class FailsClosed(Base):
