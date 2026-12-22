@@ -64,6 +64,7 @@ def main(argv):
     subprocess.run([sys.executable, str(OPS), "change", "event", chg, "executed", "--actor", "k8s-engineer",
                     "--payload-json", json.dumps({"repo": repo, "deploy_key_id": e["deploy_key_id"], "public_key_id": e["public_key_id"],
                                               "fingerprint": fp, "mode": "write", "key_file": e["key_file"]})], check=False)
+    print("FOLLOW-UP (new repo needs the forge-pr identity too): python3 %s pr-identity-sync [--chg=<id>] (dry run), then --execute" % (HERE / "forge-identities.py"))
     print("CREATED %s deploy_key_id=%s public_key_id=%s fingerprint=%s" % (repo, e["deploy_key_id"], e["public_key_id"], fp))
     if not lock:
         return 0
