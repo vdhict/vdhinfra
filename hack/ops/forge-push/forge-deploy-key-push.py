@@ -22,7 +22,8 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
   6 scans      over the commits new to the forge: client terms 0 (AGR-073, boolean only, fail closed; the v2 keyed term
                file ~/.config/pka-chase/v2/client-terms.sha256 via client_filter.load_terms, as the handoff prescan;
                PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
-               .gitleaksignore and .gitleaks.toml do not count: tsk-2026-12-22-142).
+               .gitleaksignore and .gitleaks.toml do not count, and diffs are read with --text so no attribute hides
+               content: tsk-2026-12-22-142).
   7 probe      control-repo write probe: `git push --dry-run` with the key to the control repo (holds none of our
                keys) MUST be refused by Forgejo with "Public (Deploy) Key: <id>" equal to the registered id.
                Accepted = the key writes outside its repo = L7 revoke trigger.
@@ -37,6 +38,7 @@ Exit 0 = pushed (or dry run passed) and read back, 1 = refused or failed.
 from __future__ import annotations
 
 import argparse
+import codecs
 import datetime as dt
 import importlib.util
 import json
@@ -200,9 +202,18 @@ class Forge:
         return out[0] if out else None
 
 
+# tsk-2026-12-22-142: for every diff that is scanned. A `-diff` or textconv attribute would otherwise replace the
+# content with "Binary files differ" or a converter's output, for the term filter and for gitleaks' own git log.
+FULL_DIFF = ["--text", "--no-textconv", "--no-ext-diff"]
+
+
+# Bytes that are not UTF-8 (FULL_DIFF shows binary files too) read as latin-1: no crash, accented letters survive.
+codecs.register_error("latin1-fallback", lambda e: (e.object[e.start:e.end].decode("latin-1"), e.end))
+
+
 def git(gitdir, *args, env=None, check=True, timeout=300):
-    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, env=env, check=check,
-                          timeout=timeout)
+    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="latin1-fallback", env=env, check=check, timeout=timeout)
 
 
 def load_registry(path=REGISTRY) -> dict:
@@ -361,7 +372,7 @@ def scan_gitleaks(gitdir, log_opts: str, expected_commits: int) -> bool:
     so the scanned count must equal the range size and any ERR line refuses (fail closed).
     The source is the common git dir, not the work tree: gitleaks also reads .gitleaksignore from the source."""
     common = git(gitdir, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
-    r = run_gitleaks("git", ["--log-level", "info", "--log-opts", log_opts, common])
+    r = run_gitleaks("git", ["--log-level", "info", "--log-opts", " ".join([*FULL_DIFF, log_opts]), common])
     out = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)
     if r.returncode == 1:
         return False
@@ -460,8 +471,8 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
         merges = git(a.gitdir, "rev-list", "--merges", *rng).stdout.split()
         # `git log -p` shows no diff for a merge commit, so a conflict resolution would pass both scans unseen:
         # scan each merge against its first parent too (chg-2026-12-20-032, fail closed).
-        merge_diffs = [git(a.gitdir, "diff", "--no-color", "--no-ext-diff", m + "^1", m).stdout for m in merges]
-        text = branch + "\n" + git(a.gitdir, "log", "-p", "--no-color", "--no-ext-diff",
+        merge_diffs = [git(a.gitdir, "diff", "--no-color", *FULL_DIFF, m + "^1", m).stdout for m in merges]
+        text = branch + "\n" + git(a.gitdir, "log", "-p", "--no-color", *FULL_DIFF,
                                    "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout + "\n".join(merge_diffs)
         if not scan_client_terms(text, a.client_filter_bin, a.client_terms):
             c["client_terms"] = "HIT"

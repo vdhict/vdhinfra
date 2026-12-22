@@ -332,6 +332,52 @@ class PushTests(PushBase):
         self.assertEqual(rc, 1)
         self.assertIn("fail closed", self.lines()[0]["payload"]["reason"])
 
+    # tsk-2026-12-22-142: attributes must not turn content into "Binary files differ" for either scan
+    def merge_resolution(self, resolution):
+        """A merge whose resolution of a `-diff` file exists in the merge commit only."""
+        self.commit(".gitattributes", "\n*.dat -diff")
+        self.commit("r.dat", " base")
+        sh(*G, "checkout", "-q", "-b", "topic", cwd=self.work)
+        self.commit("r.dat", " topic")
+        sh(*G, "checkout", "-q", "main", cwd=self.work)
+        self.commit("r.dat", " main")
+        subprocess.run([*G, "merge", "-q", "--no-ff", "topic"], cwd=self.work, capture_output=True, check=False)
+        (self.work / "r.dat").write_text(resolution + "\n")
+        sh(*G, "add", "r.dat", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "merge topic", cwd=self.work)
+        return sh("git", "rev-parse", "HEAD", cwd=self.work)
+
+    def assert_client_hit(self, sha):
+        self.assertEqual(self.push("main=" + sha), 1, self.out)
+        self.assertEqual(self.lines()[0]["payload"]["checks"].get("client_terms"), "HIT")
+        self.assertEqual(self.remote_main(), self.a)
+
+    def test_client_term_in_no_diff_file_refused(self):
+        self.commit(".gitattributes", "\n*.dat -diff")
+        self.assert_client_hit(self.commit("h.dat", " ZORBACLIENT"))
+
+    def test_client_term_behind_textconv_refused(self):
+        sh("git", "config", "diff.hide.textconv", "true", cwd=self.work)
+        self.commit(".gitattributes", "\n*.dat diff=hide")
+        self.assert_client_hit(self.commit("h.dat", " ZORBACLIENT"))
+
+    def test_client_term_in_no_diff_merge_resolution_refused(self):
+        self.assert_client_hit(self.merge_resolution("ZORBA" + "CLIENT"))
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_in_no_diff_merge_resolution_refused(self):
+        fake = "gh" + "p_" + hashlib.sha256(b"made up merge value").hexdigest()[:36]
+        self.assertEqual(self.push("main=" + self.merge_resolution('token = "%s"' % fake)), 1, self.out)
+        self.assertIn("merge commit", self.lines()[0]["payload"]["reason"])
+        self.assertEqual(self.remote_main(), self.a)
+
+    def test_non_utf8_binary_content_still_pushes(self):
+        (self.work / "blob.bin").write_bytes(b"\x00\xff\xfe\x80 made up bytes\n")
+        sh(*G, "add", "blob.bin", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "add blob", cwd=self.work)
+        sha = sh("git", "rev-parse", "HEAD", cwd=self.work)
+        self.assertEqual(self.push("main=" + sha), 0, self.out)
+
     # tsk-2026-12-20-114: the default route must not write into the clone the script runs from
     def test_l4_default_route_uses_opslog_not_clone(self):
         clone_ops = self.t / "clone" / "ops"
@@ -491,6 +537,35 @@ class GitleaksCannotBeSwitchedOff(unittest.TestCase):
         self.commit(".gitleaks.toml", self.OFF_TOML)
         self.leak()
         self.assert_leak(2)
+
+    def attributes(self, line):
+        """gitleaks reads from the git dir, so the attributes that reach it live there (info/attributes, or a
+        committed file in a bare clone with attr.tree)."""
+        (self.repo / ".git" / "info").mkdir(exist_ok=True)
+        (self.repo / ".git" / "info" / "attributes").write_text(line + "\n")
+
+    def leak_beside_text(self):
+        """A readable file in the same commit keeps the commit counted, so the count check cannot save us."""
+        (self.repo / "ok.txt").write_text("clean\n")
+        sh(*G, "add", "ok.txt", cwd=self.repo)
+        self.leak()
+
+    def test_no_diff_attribute_range(self):
+        self.attributes("app.env -diff")
+        self.leak_beside_text()
+        self.assert_leak(1)
+
+    def test_committed_no_diff_attribute_via_attr_tree_range(self):
+        sh("git", "config", "attr.tree", "HEAD", cwd=self.repo)
+        self.commit(".gitattributes", "app.env -diff\n")
+        self.leak_beside_text()
+        self.assert_leak(2)
+
+    def test_textconv_range(self):
+        sh("git", "config", "diff.hide.textconv", "true", cwd=self.repo)
+        self.attributes("app.env diff=hide")
+        self.leak_beside_text()
+        self.assert_leak(1)
 
     def test_ignore_file_in_cwd_text(self):
         (self.repo / ".gitleaksignore").write_text(":github-pat:1\n")
