@@ -19,9 +19,16 @@ Made Excel and PowerPoint files, and made files of anyone outside GROEPEN, are o
 agreement does not name them.
 
 Output: one JSON line with COUNTS. Never an id, file name, user or path; an error prints its class only.
+BESTANDEN_PROFIEL has no default: empty or unknown refuses. "test" looks at the test profile only; "alle" looks at every
+profile group and is for dry runs only. A real run accepts "test" and nothing else (Argus, PR 403, condition 1), and an
+owner who is also in another profile group is left alone.
+If the database cannot be opened read-only (the app holds no connection, so -wal and -shm are gone; Argus L1) the job
+tries again a few times and then fails with its own fixed message. It never opens with immutable=1.
+
 Env: BESTANDEN_DAGEN (default 30; a real run refuses less), BESTANDEN_DROOG (dry run unless exactly "false"),
-     BESTANDEN_MAX (default 200; a real run with more candidates refuses), DATA_DIR.
-Exit: 0 ok, 1 a file could not be removed, 2 refused, 3 unexpected error. The dry run opens the database read-only.
+     BESTANDEN_MAX (default 200; a real run with more candidates refuses), BESTANDEN_PROFIEL, BESTANDEN_POGINGEN (5),
+     BESTANDEN_WACHT (seconds between attempts, 60), DATA_DIR.
+Exit: 0 ok, 1 a file could not be removed, 2 refused, 3 unexpected error, 4 the database could not be opened. The dry run opens the database read-only.
 Deletion is logical for the row (SQLite free pages) and VolSync keeps snapshots about a week, as for the chats.
 """
 import json
@@ -36,6 +43,8 @@ from pathlib import Path
 
 GROEPEN = ("owui-profiel-1", "owui-profiel-2", "owui-profiel-3", "owui-profiel-test", "owui-profiel-test-kind")
 VERPLICHT = {"owui-profiel-1", "owui-profiel-2", "owui-profiel-3"}
+TESTGROEP = "owui-profiel-test"   # the only group a real run may touch
+NIET_OPEN = ("unable to open database file", "attempt to write a readonly database")
 OOXML = "application/vnd.openxmlformats-officedocument."
 AFGESPROKEN = {".docx": OOXML + "wordprocessingml.document", ".pdf": "application/pdf"}
 NIET_AFGESPROKEN = {".xlsx": OOXML + "spreadsheetml.sheet", ".pptx": OOXML + "presentationml.presentation"}
@@ -45,6 +54,10 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 class Geweigerd(Exception):
     """The reason is a fixed text of this file, never data."""
+
+
+class NietTeOpenen(Exception):
+    """The database could not be opened read-only, also after the retries."""
 
 
 def _json(tekst):
@@ -99,13 +112,21 @@ def verwezen(con, ids):
     return gevonden
 
 
-def kies(con, uploads, dagen, nu):
+def kies(con, uploads, dagen, nu, profiel):
     """(candidate rows, counts). Reads only."""
     con.row_factory = sqlite3.Row
     groepen = {r["id"]: r["name"] for r in con.execute('SELECT id, name FROM "group"') if r["name"] in GROEPEN}
-    if not VERPLICHT <= set(groepen.values()):
+    nodig = VERPLICHT if profiel == "alle" else VERPLICHT | {TESTGROEP}
+    if not nodig <= set(groepen.values()):
         raise Geweigerd("een profielgroep ontbreekt")
-    eigenaren = {r["user_id"] for r in con.execute("SELECT group_id, user_id FROM group_member") if r["group_id"] in groepen}
+    leden = [(groepen[r["group_id"]], r["user_id"])
+             for r in con.execute("SELECT group_id, user_id FROM group_member") if r["group_id"] in groepen]
+    eigenaren = {u for _, u in leden}
+    if profiel == "test":
+        anderen = {r["user_id"] for r in con.execute(
+            'SELECT m.user_id FROM group_member m JOIN "group" g ON g.id = m.group_id '
+            "WHERE g.name LIKE 'owui-profiel-%' AND g.name <> ?", (TESTGROEP,))}
+        eigenaren = {u for g, u in leden if g == TESTGROEP} - anderen
     if not eigenaren:
         raise Geweigerd("de profielgroepen hebben geen leden")
     t = dict.fromkeys(("bestanden", "gemaakt", "te_jong", "buiten_afspraak_soort", "buiten_afspraak_eigenaar",
@@ -149,21 +170,43 @@ def wis_rijen(ids):
     return asyncio.run(alles())
 
 
+def lees(db, uploads, dagen, nu, profiel, pogingen, wacht, slaap=time.sleep):
+    """kies() on one read-only snapshot, tried again while the database cannot be opened."""
+    for poging in range(1, pogingen + 1):
+        con = None
+        try:
+            con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=30)
+            con.execute("BEGIN")   # one snapshot: owners, files and references belong together
+            return kies(con, uploads, dagen, nu, profiel)
+        except sqlite3.OperationalError as e:
+            if not any(tekst in str(e) for tekst in NIET_OPEN):
+                raise
+            if poging == pogingen:
+                raise NietTeOpenen from None
+            slaap(wacht)
+        finally:
+            if con is not None:
+                con.close()
+
+
 def draai(env, nu=None, wis=wis_rijen):
     dagen, hoogstens = int(env.get("BESTANDEN_DAGEN", str(TERMIJN))), int(env.get("BESTANDEN_MAX", "200"))
     droog = env.get("BESTANDEN_DROOG", "true") != "false"
     if dagen < 1 or (dagen < TERMIJN and not droog):
         raise Geweigerd("een echte run met minder dan 30 dagen mag niet")
+    profiel = env.get("BESTANDEN_PROFIEL", "")
+    if profiel not in ("test", "alle"):
+        raise Geweigerd("BESTANDEN_PROFIEL ontbreekt of is onbekend")
+    if not droog and profiel != "test":
+        raise Geweigerd("een echte run mag alleen op het testprofiel")
+    pogingen, wacht = int(env.get("BESTANDEN_POGINGEN", "5")), float(env.get("BESTANDEN_WACHT", "60"))
+    if pogingen < 1:
+        raise Geweigerd("BESTANDEN_POGINGEN moet minstens 1 zijn")
     data = Path(env["DATA_DIR"])
     db, uploads = data / "webui.db", data / "uploads"
     if not db.is_file() or not uploads.is_dir():
         raise Geweigerd("de database of de map met bestanden ontbreekt")
-    con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=30)
-    try:
-        con.execute("BEGIN")   # one snapshot: owners, files and references belong together
-        over, t = kies(con, uploads, dagen, nu if nu is not None else time.time())
-    finally:
-        con.close()
+    over, t = lees(db, uploads, dagen, nu if nu is not None else time.time(), profiel, pogingen, wacht)
     if not droog and len(over) > hoogstens:
         raise Geweigerd("meer kandidaten dan BESTANDEN_MAX")
     mislukt = verwijderd = 0
@@ -177,7 +220,7 @@ def draai(env, nu=None, wis=wis_rijen):
                 pass
         verwijderd = len(wis(klaar))
         mislukt = len(over) - verwijderd
-    return (1 if mislukt else 0), {"dagen": dagen, "droog": droog, **t, "verwijderd": verwijderd, "mislukt": mislukt}
+    return (1 if mislukt else 0), {"dagen": dagen, "droog": droog, "profiel": profiel, **t, "verwijderd": verwijderd, "mislukt": mislukt}
 
 
 def main(env=os.environ, nu=None, wis=wis_rijen):
@@ -186,6 +229,8 @@ def main(env=os.environ, nu=None, wis=wis_rijen):
         rc, uit = draai(env, nu, wis)
     except Geweigerd as e:
         rc, uit = 2, {"geweigerd": str(e)}
+    except NietTeOpenen:
+        rc, uit = 4, {"niet_geopend": "de app houdt de database nu niet open, de volgende run probeert het opnieuw"}
     except Exception as e:   # the class only: a message can hold ids or names
         rc, uit = 3, {"fout": type(e).__name__}
     print(json.dumps({"job": "bestanden-opruimen", **uit}), flush=True)

@@ -3,10 +3,10 @@
 # buttons made are removed after 30 days, only when no conversation points to
 # them any more (Sander, 2026-11-28). Uploads are never selected.
 #
-# DELIVERED OFF: suspend: true, dry run, and the data volume is mounted
-# read-only, so this version cannot delete anything. Going live is a separate
-# reviewed change: suspend: false for the counted dry runs, and only then
-# readOnly: false on the data mount plus BESTANDEN_DROOG "false".
+# COUNTING ONLY: dry run, and the data volume is mounted read-only, so this
+# version cannot delete anything. Going live is a separate reviewed change:
+# readOnly: false on the data mount, BESTANDEN_DROOG "false" and
+# BESTANDEN_PROFIEL "test" (the script refuses a real run on anything else).
 #
 # Same keyless route as chat-retention.yaml: same image and digest, same PVC,
 # same node, no token, no network (network-policies/bestanden-opruimen.yaml).
@@ -18,7 +18,7 @@ kind: CronJob
 metadata:
   name: open-webui-bestanden-opruimen
 spec:
-  suspend: true
+  suspend: false                  # dry run: counts only
   schedule: "40 4 * * *"          # after chat retention (04:10) and VolSync (:20)
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
@@ -60,6 +60,7 @@ spec:
                 - {name: PYTHONPATH, value: /app/backend}
                 - {name: BESTANDEN_DAGEN, value: "30"}
                 - {name: BESTANDEN_DROOG, value: "true"}
+                - {name: BESTANDEN_PROFIEL, value: "alle"}   # "alle" is dry run only
                 - {name: DATA_DIR, value: /app/backend/data}
                 - {name: DATABASE_SQLITE_PRAGMA_BUSY_TIMEOUT, value: "30000"}
                 - {name: ENABLE_DB_MIGRATIONS, value: "false"}
