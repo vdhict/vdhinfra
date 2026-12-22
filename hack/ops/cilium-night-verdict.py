@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Verdict for the Cilium night (tsk-2026-12-21-135; docs/runbooks/cilium-1.20-and-k8s-1.36-nights.md, section 4).
 
-Reads only. The steps are pull requests that the team merges; undoing one is a revert pull request. This script never
-merges, never writes to the cluster, and reads it only through pka-gate-kube (get, prom, alerts).
+Reads only, through pka-gate-kube (get, prom, alerts). Heph runs it in the attended laptop session of that night and types
+every write himself: merging the step PRs, and the way back of section 4.4. Where the runbook is stricter, it wins.
 
   cilium-night-verdict.py vooraf --to 1.19.12   may the step PR be merged?      GO or STOP; a GO stores the baseline
   cilium-night-verdict.py na     --to 1.19.12   right after the merge: watch    GO, STOP or TERUG
-  cilium-night-verdict.py terug  --to 1.19.12   after the revert PR: watch      STOP (night over; says healthy or not)
+  cilium-night-verdict.py terug  --to 1.19.12   after revert PR and resume      STOP (night over; says healthy or not)
   The same three with --to 1.20.6.
   --proef: daytime rehearsal, no clock and no order check; its result never counts for the night.
   --nacht YYYY-MM-DD: another night than 2026-12-29. --state DIR: where baseline and results are kept.
@@ -14,7 +14,8 @@ merges, never writes to the cluster, and reads it only through pka-gate-kube (ge
 Last line: `UITSLAG: <GO|STOP|TERUG> <reason>`. Exit 0 GO, 10 STOP, 20 TERUG; anything else means STOP.
   GO     vooraf: merge the step PR now. na: the step is good; run vooraf for the next one.
   STOP   merge nothing more. Nothing to undo, or a person has to look.
-  TERUG  merge the revert PR of this step now, then run `terug`.
+  TERUG  go back now, by section 4.4 of the runbook. Helm busy or red: let its own rollback finish first. Helm green: roll
+         back by hand. After the revert PR and `flux resume`, run `terug`.
 `na` can take up to 40 minutes: run it in the background and wait for the UITSLAG line.
 """
 import argparse
@@ -32,8 +33,8 @@ NIGHT = '2026-12-29'
 NODES = 6
 # before: version that must run before the step. last: latest local time to start. quiet: seconds all green in a row.
 STEPS = {
-    '1.19.12': {'before': '1.19.8', 'last': '02:20', 'quiet': 300, 'previous': None},
-    '1.20.6': {'before': '1.19.12', 'last': '02:50', 'quiet': 600, 'previous': '1.19.12'},
+    '1.19.12': {'before': '1.19.8', 'last': '02:15', 'quiet': 300, 'previous': None},
+    '1.20.6': {'before': '1.19.12', 'last': '02:40', 'quiet': 600, 'previous': '1.19.12'},
 }
 FIRST = '02:00'
 POLL = 15
@@ -41,7 +42,7 @@ PRE_LIMIT = 600       # a Flux wave may be running; wait this long for all green
 PICKUP_LIMIT = 600    # merge, deploy branch, Flux: until the new chart is fetched
 ROLL_LIMIT = 900      # from the fetched chart to six new agents
 SETTLE_LIMIT = 300    # on top of the quiet period
-DECIDE = '03:15'      # local; red at or after this time means back now: the postgres16 backup runs at 03:30
+DECIDE = '03:05'      # local; still red then means back now: the postgres16 backup runs at 03:30
 BLIND_LIMIT = 300     # no answer from the API at all, after a step
 BASELINE_MAX_AGE = 3600
 FRESH = 120           # seconds; a lease is renewed every few seconds, measured age under 30
@@ -57,6 +58,8 @@ NOT_MEASURED = (
     'loopback rule 127.0.0.0/8 on every node, tsk-2026-12-21-505 (needs exec: ip route get 127.0.0.1 mark 0xb00)',
     'cilium-dbg status and encrypt status (needs exec); read instead: IPsec keys and error counters from Prometheus',
     'etcd snapshot before the first step (needs talosctl)',
+    'blocks still block, section 4.3 item 8 (needs exec and a throwaway pod)',
+    'DNS from a pod with a toFQDNs policy, and the home canary',
     'ARP answer per address on the LAN; read instead: one renewed lease per LoadBalancer service, and the probes',
     'restart of one agent at the end (is a write)',
     'retries: 0 in the HelmRelease (the gate hides its spec): check the diff of the step PR',
@@ -165,10 +168,11 @@ class Reader:
                       if not (i.get('spec') or {}).get('suspend') and not ready(i))
 
     def policies(self):
-        return sorted(f"{p['metadata'].get('namespace', '')}/{p['metadata']['name']}"
-                      for p in self.items('cnp,ccnp', '-A')
-                      if not any(c['type'] == 'Valid' and c['status'] == 'True'
-                                 for c in (p.get('status') or {}).get('conditions') or []))
+        found = self.items('cnp,ccnp', '-A')
+        return {'count': len(found), 'bad': sorted(
+            f"{p['metadata'].get('namespace', '')}/{p['metadata']['name']}" for p in found
+            if not any(c['type'] == 'Valid' and c['status'] == 'True'
+                       for c in (p.get('status') or {}).get('conditions') or []))}
 
     def health(self):
         rows = self.prom('min by (node, type) (cilium_node_health_connectivity_status{status="reachable"})')
@@ -258,7 +262,7 @@ def judge(facts, unread, version, base=None):
          [f"HelmRelease cilium: chart {r['chart']} {r['state']}, ready {r['ready']}"])
     look('chart', lambda c: [] if c == version else [f'chart source holds {c or "nothing"}, want {version}'])
     look('flux', lambda bad: [f'{len(bad)} Flux objects not Ready: ' + ', '.join(bad[:4])] if bad else [])
-    look('policies', lambda bad: [f'{len(bad)} Cilium policies not Valid: ' + ', '.join(bad[:4])] if bad else [])
+    look('policies', lambda p: [f"{len(p['bad'])} Cilium policies not Valid: " + ', '.join(p['bad'][:4])] if p['bad'] else [])
     look('health', lambda h: ([f'cilium health reported by {len(h)} of {2 * NODES} views'] if len(h) != 2 * NODES else [])
          + [f'{k}: reaches {v:.0f} of {NODES}' for k, v in h.items() if v < NODES])
     look('keys', lambda k: [] if len(k) == NODES and all(v >= 1 for v in k.values()) else
@@ -270,6 +274,8 @@ def judge(facts, unread, version, base=None):
     look('leases', lambda all_: [f'{svc}: {"two leases renewed" if n["old"] else "no renewed lease"}'
                                  for svc, n in all_.items() if n['old'] == n['new']])
     if base:
+        look('policies', lambda p: [] if p['count'] == base['policies']['count'] else
+             [f"{p['count']} Cilium policies, before {base['policies']['count']}"])
         look('leases', lambda all_: [f'{svc}: no longer a LoadBalancer service with an address'
                                      for svc in base['leases'] if svc not in all_])
         look('probes', lambda p: [f'probe down or gone: {k}' for k, v in base['probes'].items() if v and not p.get(k)])
@@ -308,6 +314,9 @@ class Night:
 
     def local(self):
         return datetime.datetime.fromtimestamp(self.now(), ZoneInfo('Europe/Amsterdam'))
+
+    def past_decision(self):
+        return f'{self.local():%Y-%m-%d %H:%M}' >= f'{self.night} {DECIDE}'
 
     def file(self, kind, version):
         return self.state / f"{self.night}{'-proef' if self.trial else ''}-{kind}-{version}.json"
@@ -386,6 +395,7 @@ class Night:
 
     def watch(self, version, base, quiet, undo=False):
         start, fetched, rolled, green, blind, thin = self.now(), None, None, None, None, 0
+        late = self.past_decision()  # the extra verdict at the end of the night gets its normal time
         while True:
             facts, unread, red = self.look(version, base)
             now = self.now()
@@ -413,7 +423,7 @@ class Night:
             if green is not None and now - green >= quiet:
                 return GO, f'{version} runs on all nodes and everything was green for {quiet // 60} minutes'
             detail = '; '.join(red[:6]) or 'green, but not long enough'
-            if red and not undo and not self.trial and f'{self.local():%Y-%m-%d %H:%M}' >= f'{self.night} {DECIDE}':
+            if red and not undo and not self.trial and not late and self.past_decision():
                 return BACK, f'still red at {DECIDE}, the last moment to decide: {detail}'
             if fetched is None and now - start >= PICKUP_LIMIT:
                 return BACK, (f'Flux did not pick the step up in {PICKUP_LIMIT // 60} minutes, '

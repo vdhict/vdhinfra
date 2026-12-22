@@ -39,6 +39,7 @@ class Cluster:
         self.old_lease, self.new_lease = set(SERVICES), set()
         self.critical, self.probe_down, self.flux_bad, self.refuse, self.dead = [], False, False, (), False
         self.ceph, self.denied, self.rule, self.policy_ok, self.reach = 0, 0.2, 'x lease_dotted x', True, 6
+        self.policies = 1
         self.xfrm = {'state_protocol': 1.0, 'no_state': 0.0}
 
     # time
@@ -113,7 +114,7 @@ class Cluster:
                  'status': None}]}
         if kind == 'cnp,ccnp':
             return {'items': [{'metadata': {'namespace': 'n', 'name': 'p'},
-                               'status': {'conditions': [cond('Valid', str(self.policy_ok))]}}]}
+                               'status': {'conditions': [cond('Valid', str(self.policy_ok))]}}] * self.policies}
         raise AssertionError(f'reading the gate does not have: {args}')
 
     def reading(self, args):
@@ -210,26 +211,28 @@ class Before(Case):
         self.run_it(c, 'vooraf', '1.19.12', 'GO')
 
     def test_clock(self):
-        for clock, day in (('01:59', '2026-12-29'), ('02:21', '2026-12-29'), ('14:00', '2026-12-29'), ('02:05', '2026-12-28')):
+        for clock, day in (('01:59', '2026-12-29'), ('02:16', '2026-12-29'), ('14:00', '2026-12-29'), ('02:05', '2026-12-28')):
             with self.subTest(clock=clock, day=day):
                 c = Cluster(clock=clock, day=day)
                 self.run_it(c, 'vooraf', '1.19.12', 'STOP')
                 self.assertEqual(c.calls, [])
 
     def test_window_closes_while_waiting(self):
-        c = Cluster(clock='02:18')
+        c = Cluster(clock='02:13')
         c.flux_bad = True
         c.after(180, lambda: setattr(c, 'flux_bad', False))
         self.run_it(c, 'vooraf', '1.19.12', 'STOP', 'outside')
 
-    def test_second_step_needs_go_of_the_first_and_an_hour_left(self):
+    def test_second_step_needs_go_of_the_first_and_the_clock(self):
         c = Cluster('1.19.12', clock='02:30')
         self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'no GO')
         self.night(c).store('na', '1.19.12', {'verdict': 'TERUG'})
         self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'no GO')
         self.night(c).store('na', '1.19.12', {'verdict': 'GO'})
         self.run_it(c, 'vooraf', '1.20.6', 'GO')
-        c.now = at('02:51')
+        c.now = at('02:40')
+        self.run_it(c, 'vooraf', '1.20.6', 'GO')
+        c.now = at('02:41')
         self.run_it(c, 'vooraf', '1.20.6', 'STOP', 'outside')
 
     def test_refusal_and_silence_are_never_green(self):
@@ -300,6 +303,7 @@ class After(Case):
             'two leases renewed': lambda c: c.old_lease.update(SERVICES),
             'probe down or gone': lambda c: setattr(c, 'probe_down', True),
             'new critical alert: X': lambda c: c.critical.append('X'),
+            '2 Cilium policies, before 1': lambda c: setattr(c, 'policies', 2),
             'policy drops': lambda c: setattr(c, 'denied', 5),
             'Ceph health 1, before 0': lambda c: setattr(c, 'ceph', 1),
             'restarted 1 times': lambda c: c.restarts.add('node4'),
@@ -329,12 +333,20 @@ class After(Case):
 
     def test_last_moment(self):
         c = self.ready_for('1.20.6')
-        c.now = at('02:55')
+        c.now = at('02:52')
         c.upgrade('1.20.6')
-        c.after(1100, lambda: setattr(c, 'reach', 5))
         c.after(400, lambda: c.critical.append('X'))
-        self.run_it(c, 'na', '1.20.6', 'TERUG')
-        self.assertLessEqual(c.now, at('03:16'))
+        self.run_it(c, 'na', '1.20.6', 'TERUG', 'still red at 03:05')
+        self.assertLessEqual(c.now, at('03:06'))
+
+    def test_extra_verdict_after_the_last_moment(self):
+        c = self.ready_for('1.20.6')
+        c.fetch('1.20.6')
+        c.roll('1.20.6')
+        c.now = at('03:10')
+        c.critical.append('X')
+        c.after(60, lambda: c.critical.clear())
+        self.run_it(c, 'na', '1.20.6', 'GO')
 
     def test_refusal_after_the_step_is_for_a_person(self):
         c = self.ready_for('1.19.12')
