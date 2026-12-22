@@ -80,8 +80,8 @@ spec:
         labelSelector: vdhinfra.io/tenant notin (mypka)
     # tsk-2026-12-21-135: Cilium gets one try and then one rollback, not the two retries above (each up to the 15 min
     # timeout). A patch on the HelmRelease in git cannot do this: the default patch above is applied after it. This
-    # entry replaces the whole spec.patches list of the cilium Kustomization, so it repeats the defaults. No
-    # rollback.recreate: the agents roll one by one. Remove it after the upgrade nights (runbook §7).
+    # entry replaces the whole spec.patches list of the cilium Kustomization, so it repeats the defaults.
+    # Remove it after the upgrade nights (runbook §7).
     - patch: |-
         apiVersion: kustomize.toolkit.fluxcd.io/v1
         kind: Kustomization
@@ -101,7 +101,7 @@ spec:
                       name: RetryOnFailure
                   rollback:
                     cleanupOnFail: true
-                    recreate: false
+                    recreate: true
                   upgrade:
                     cleanupOnFail: true
                     crds: CreateReplace
