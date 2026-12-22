@@ -1,0 +1,31 @@
+---
+# tsk-2026-12-20-508 trap A (Argus GO with conditions 2026-12-22 10:39): disposable CNPG cluster `pgtest` in ha-twin that
+# proves the role-rename mechanics only (no Home Assistant, no production value, no 1Password item).
+# Rollback: git revert; Flux prunes everything (cluster, its PVC, Secrets, Job, CNPs).
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app ha-twin-pgtest
+  namespace: flux-system
+spec:
+  targetNamespace: ha-twin
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: ha-twin
+  dependsOn:
+    # default-deny exists before any pgtest pod does; the CNPG operator and CRDs exist.
+    - name: ha-twin-network-policies
+    - name: cloudnative-pg
+    - name: rook-ceph-cluster
+  path: ./kubernetes/main/apps/ha-twin/pgtest/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  # The probe Job fails on purpose when an assertion fails; that must not turn this Kustomization red.
+  wait: false
+  interval: 12h
+  retryInterval: 1m
+  timeout: 10m
