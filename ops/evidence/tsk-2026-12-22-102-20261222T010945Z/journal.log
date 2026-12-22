@@ -1,0 +1,27 @@
+reversal written: rollback-team 7 vdhict/docx-render
+team add vdhict/docx-render
+reversal written: rollback-rule 134 12
+rule 134 (vdhict/docx-render) whitelist add uid
+rule 134 whitelist [10,1] -> [10,1,12]
+reversal written: rollback-token vdhict/docx-render
+token restriction add vdhict/docx-render
+reversal written: rollback-team 7 vdhict/local-bench
+team add vdhict/local-bench
+reversal written: rollback-rule 171 12
+rule 171 (vdhict/local-bench) whitelist add uid
+rule 171 whitelist [10,1] -> [10,1,12]
+reversal written: rollback-token vdhict/local-bench
+token restriction add vdhict/local-bench
+reversal written: rollback-rule 133 12
+rule 133 (vdhict/passkey-point-construction-kit) whitelist add uid
+rule 133 whitelist [10,1] -> [10,1,12]
+reversal written: rollback-team 7 vdhict/passkey-point-dotnet
+team add vdhict/passkey-point-dotnet
+reversal written: rollback-rule 58 12
+rule 58 (vdhict/passkey-point-dotnet) whitelist add uid
+rule 58 whitelist [3] -> [3,12]
+reversal written: rollback-token vdhict/passkey-point-dotnet
+token restriction add vdhict/passkey-point-dotnet
+reversal written: rollback-rule 132 12
+rule 132 (vdhict/pka-approve) whitelist add uid
+rule 132 whitelist [10,1] -> [10,1,12]

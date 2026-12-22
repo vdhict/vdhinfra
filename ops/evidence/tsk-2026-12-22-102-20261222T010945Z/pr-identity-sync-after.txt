@@ -1,0 +1,1 @@
+remaining diff: team pr-write +0 []; `**` whitelist +0 []; token restriction +0 []; no `**` rule (skipped) []; malformed `**` whitelist []; SKIP no main protection []
