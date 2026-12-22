@@ -228,3 +228,19 @@ risks:
     accepted_at: 2026-12-20
     review_by: 2027-03-20
     rationale: "hostNetwork pods (measured by Argus 2026-12-20: home-automation 3, kube-system 22, rook-ceph 24, observability 6) cannot be selected by a CiliumNetworkPolicy and bypass IPsec; Cilium host firewall is off, so node level is the uncovered layer. Accepted as deferral: Ceph traffic is encrypted by msgr2, HA, ESPHome and music-assistant need LAN reach, nodes sit in the client VLAN. Bound: segmentation steps S1 to S5 cover only non-hostNetwork pods. Closes when the host-firewall design (card from tsk-2026-10-05-017, Talos ingress firewall first candidate) is built or rejected; re-review by review_by. A new hostNetwork workload outside these four namespaces is NOT covered."
+  - id: ar-027
+    adr: "tsk-2026-12-21-960 (Argus verdict 2026-12-22 on vdhinfra#271 a9cc8cf1a95a, finding M1)"
+    finding_title: "^.*(plugin-barman-cloud|barman.cloud).*([Ss]ecrets).*$"
+    target: "^(database|devtools|photos)/.*plugin-barman-cloud.*$"
+    accepted_by: team
+    accepted_at: 2026-12-22
+    review_by: 2027-03-22
+    rationale: "The barman-cloud plugin can get, list, watch, create and delete all Secrets in database, devtools and photos, not only the backup Secrets (resourceNames cannot limit list or watch). Narrower than the chart, which binds cluster-wide; rbac.create is false and three RoleBindings replace it. Bound: WATCH_NAMESPACE and the RoleBindings stay in step; only the CNPG operator reaches the plugin on 9090. A fourth namespace or a wider rule is NOT covered. Compare on every chart upgrade."
+  - id: ar-028
+    adr: "tsk-2026-12-21-960 (Argus verdict 2026-12-22 on vdhinfra#271 a9cc8cf1a95a, finding M2)"
+    finding_title: "^.*(plugin-barman-cloud|barman.cloud).*([Rr]ole[Bb]indings?|[Rr]oles).*$"
+    target: "^(database|devtools|photos)/.*plugin-barman-cloud.*$"
+    accepted_by: team
+    accepted_at: 2026-12-22
+    review_by: 2027-03-22
+    rationale: "The plugin may create and patch Roles and RoleBindings in database, devtools and photos, as the chart's ClusterRole does. Kubernetes escalation prevention limits what it can grant to rights it holds itself. Not covered outside these three namespaces or with bind or escalate verbs. Compare with the chart on every upgrade."
