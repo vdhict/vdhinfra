@@ -9547,3 +9547,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-025","event":"executed","payload":{"summary":"profiel-3 cloud text, commit fd505562, rollback git revert fd505562; pod 1/1, pins valid, health 200"},"ts":"2026-12-22T12:30:31Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-025","event":"validated","payload":{"summary":"profiel-3 cloud text, commit fd505562, rollback git revert fd505562; pod 1/1, pins valid, health 200"},"ts":"2026-12-22T12:30:35Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-025","event":"closed","payload":{"summary":"profiel-3 cloud text, commit fd505562, rollback git revert fd505562; pod 1/1, pins valid, health 200"},"ts":"2026-12-22T12:30:40Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2026-12-22T12:26:52Z"}
