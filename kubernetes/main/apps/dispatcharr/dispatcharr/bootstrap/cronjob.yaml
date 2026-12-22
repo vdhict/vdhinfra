@@ -22,7 +22,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 10800
+      activeDeadlineSeconds: 14400
       template:
         metadata:
           labels:
@@ -47,6 +47,10 @@ spec:
                   value: ""
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
+                # films and series: Dutch and English categories only; "" switches VOD work off.
+                # No "$" in it: Flux post-build substitution reads this file.
+                - name: VOD_CATEGORIES
+                  value: '^(NL|EN|UK|US) ?[|]'
                 - name: DISPATCHARR_URL
                   value: http://dispatcharr.dispatcharr.svc.cluster.local:9191
                 - name: DISPATCHARR_ADMIN_USER
@@ -60,8 +64,8 @@ spec:
                 readOnlyRootFilesystem: true
                 capabilities: {drop: ["ALL"]}
               resources:
-                requests: {cpu: 10m, memory: 128Mi}
-                limits: {memory: 512Mi}
+                requests: {cpu: 10m, memory: 256Mi}
+                limits: {memory: 1Gi}
               volumeMounts:
                 - {name: scripts, mountPath: /scripts, readOnly: true}
                 - {name: tmp, mountPath: /tmp}

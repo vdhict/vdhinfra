@@ -17,6 +17,14 @@ A skipped night exits 0; the third skip in a row and any loss exit 1, which the
 existing KubeJobFailed rule turns into a silent card and a line in the morning
 summary.
 
+Films and series (VOD_CATEGORIES, main account only): 0.35.0 queues a VOD
+import after every live refresh and deletes whatever a partial answer leaves
+out. So VOD is switched off during the live refresh and, when both counts of
+films and series are good, imported after it with its own backup, read-back and
+restore. VOD is left off after the import, so no other refresh (manual, or the
+bootstrap's) imports it unchecked; what was imported stays visible. A night with a bad VOD count leaves the films as they are and counts
+toward its own three.
+
 Per subscription (M3U account): every active Xtream account is counted, judged,
 skipped and refreshed on its own, with its own last good state, so a partial
 list of one does not touch another. The account's address and login come from
@@ -27,6 +35,7 @@ LOGGING RULE: as bootstrap.py, step names, status codes, counts and booleans onl
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -71,6 +80,135 @@ def provider_get(acc, action):
     except Exception as err:  # noqa: BLE001 - class name only (messages can hold the URL)
         log("count.provider-error", error=type(err).__name__)
         raise Skip("provider-unreachable") from None
+
+
+def vod_pattern(acc):
+    spec = os.environ.get("VOD_CATEGORIES", "").strip()
+    return re.compile(spec) if spec and acc.get("name") == boot.ACCOUNT_NAME else None
+
+
+def vod_count(acc, pattern):
+    """Films and series in the chosen categories; None when a list could not be read."""
+    out = {}
+    try:
+        for key, categories, items in (("movies", "get_vod_categories", "get_vod_streams"),
+                                       ("series", "get_series_categories", "get_series")):
+            names = provider_get(acc, categories)
+            rows = provider_get(acc, items)
+            if not isinstance(names, list) or not isinstance(rows, list):
+                return None
+            chosen = {str(c.get("category_id")) for c in names if pattern.search(str(c.get("category_name", "")))}
+            out[key] = sum(1 for r in rows if str(r.get("category_id")) in chosen)
+    except Skip:
+        return None
+    return out
+
+
+def vod_good(first, second, state):
+    """Both counts read, alike, something to import, and no large drop since the last good night."""
+    if not first or not second:
+        return False
+    for key in ("movies", "series"):
+        base = state.get(key) or 0
+        if not second[key] or second[key] < (1 - MAX_DROP) * base:
+            return False
+        if abs(second[key] - first[key]) > AGREE * max(first[key], 1):
+            return False
+    return True
+
+
+def set_vod(token, acc_id, on):
+    body = {"enable_vod": on}
+    if on:
+        body.update(auto_enable_new_groups_vod=False, auto_enable_new_groups_series=False)
+    status, _ = boot.api("PATCH", f"/api/m3u/accounts/{acc_id}/", body, token=token, timeout=120)
+    log("vod.switch", status=status, on=on)
+    if status != 200:
+        raise boot.StepError("vod.switch")
+
+
+def vod_totals(token):
+    return {key: int(get(token, f"/api/vod/{key}/?page=1&page_size=1", "vod.totals")["count"])
+            for key in ("movies", "series")}
+
+
+def vod_wait():
+    """Dispatcharr reports no end of a VOD import: wait until both totals stand still."""
+    time.sleep(seconds("VOD_SETTLE", 300))
+    deadline = time.time() + seconds("VOD_TIMEOUT", 900)
+    last, same = None, 0
+    while time.time() < deadline:
+        now = vod_totals(login())
+        same = same + 1 if now == last else 0
+        if same >= 6:
+            return now
+        last = now
+        time.sleep(seconds("POLL_SECONDS", 10))
+    raise boot.StepError("vod.wait")
+
+
+def vod_select(token, acc_id, pattern):
+    """Enable exactly the chosen categories. True when something changed."""
+    changes, total = [], 0
+    for category in boot.as_list(get(token, "/api/vod/categories/?page_size=5000", "vod.categories")):
+        for rel in category.get("m3u_accounts") or []:
+            if rel.get("m3u_account") != acc_id:
+                continue
+            on = bool(pattern.search(category.get("name", "")))
+            total += on
+            if bool(rel.get("enabled")) != on:
+                changes.append({"id": category["id"], "enabled": on,
+                                "custom_properties": rel.get("custom_properties") or {}})
+    log("vod.categories", chosen=total, changes=len(changes))
+    if changes:
+        status, _ = boot.api("PATCH", f"/api/m3u/accounts/{acc_id}/group-settings/",
+                             {"category_settings": changes}, token=token, timeout=180)
+        if status != 200:
+            raise boot.StepError("vod.categories")
+    return bool(changes)
+
+
+def vod_import(acc_id, pattern):
+    """Switching VOD on starts an import. A new category appears first and is chosen for a second one."""
+    set_vod(login(), acc_id, False)
+    set_vod(login(), acc_id, True)
+    totals = vod_wait()
+    if vod_select(login(), acc_id, pattern):
+        status, _ = boot.api("POST", f"/api/m3u/accounts/{acc_id}/refresh-vod/", {}, token=login())
+        log("vod.refresh", status=status)
+        if status != 202:
+            raise boot.StepError("vod.refresh")
+        totals = vod_wait()
+    return totals
+
+
+def vod_run(acc, pattern, count):
+    """Films and series, after a good live refresh. Returns 1 after a loss, else 0."""
+    acc_id = acc["id"]
+    name = backup(login())
+    before = vod_totals(login())
+    nobody_watching(login(), {"active": active_connections(provider_get(acc, None))})
+    try:
+        after = vod_import(acc_id, pattern)
+        # nothing at all after counting films at the provider is a failed import, also on the first night
+        bad = any(not after[k] or after[k] < (1 - MAX_DROP) * before[k] for k in before)
+        log("vod.readback", movies=after["movies"], series=after["series"],
+            movies_before=before["movies"], series_before=before["series"], loss=bad)
+    except Exception as err:  # noqa: BLE001 - an import that did not finish is judged as a loss
+        log("vod.failed", error=type(err).__name__)
+        bad = True
+    if not bad:
+        set_vod(login(), acc_id, False)
+        return 0
+    whole = False
+    try:
+        restore(login(), name)
+        whole = vod_totals(login()) == before
+        set_vod(login(), acc_id, False)
+    except Exception as err:  # noqa: BLE001
+        log("restore.failed", error=type(err).__name__)
+    log("vod.loss", restored=whole, expected=count["movies"])
+    return 1
 
 
 def active_connections(info):
@@ -328,12 +466,20 @@ def run(token, acc, spec, state):
     if not have:
         raise Skip("no-channels")
     first = checked_count(token, acc, rules, state, have, "first")
+    pattern = vod_pattern(acc)
+    vod_first = vod_count(acc, pattern) if pattern else None
     time.sleep(seconds("SECOND_COUNT_WAIT", 300))
     token = login()
     second = checked_count(token, acc, rules, state, have, "second")
     for key in ("total", "wanted"):
         if abs(second[key] - first[key]) > AGREE * max(first[key], 1):
             raise Skip("counts-differ")
+    vod_second = vod_count(acc, pattern) if pattern else None
+    vod_ok = bool(pattern) and vod_good(vod_first, vod_second, state)
+    if pattern:
+        counted = vod_second or {}
+        log("vod.count", movies=counted.get("movies"), series=counted.get("series"),
+            base_movies=state.get("movies"), base_series=state.get("series"), ok=vod_ok)
 
     before = channels(token, acc_id)
     pin_numbers(token, before)
@@ -343,6 +489,8 @@ def run(token, acc, spec, state):
     if acc.get("name") == boot.ACCOUNT_NAME:  # the group choice belongs to the bootstrap's account
         apply_groups(token, spec)
 
+    if pattern:
+        set_vod(login(), acc_id, False)  # a live refresh would import VOD unchecked
     # From here on nothing is a "skipped night": whatever cannot be verified counts as a loss.
     try:
         ok = refresh(login(), acc_id)
@@ -360,7 +508,20 @@ def run(token, acc, spec, state):
             return 1, second
         if ok is None:
             return 1, None  # it may still delete: somebody has to look
-        return 0, second
+        if not pattern:
+            return 0, second
+        if not vod_ok:
+            state["vod_skips"] = int(state.get("vod_skips", 0)) + 1
+            log("vod.skipped", skips=state["vod_skips"])
+            return (1 if state["vod_skips"] >= SKIP_ALERT else 0), second
+        try:
+            code = vod_run(acc, pattern, vod_second)
+        except Exception as err:  # noqa: BLE001 - nothing was imported yet (backup, totals or viewer check)
+            state["vod_skips"] = int(state.get("vod_skips", 0)) + 1
+            log("vod.skipped", error=type(err).__name__, skips=state["vod_skips"])
+            return (1 if state["vod_skips"] >= SKIP_ALERT else 0), second
+        state["vod_skips"] = 0
+        return code, second if code else dict(second, **vod_second)
 
     return repair(acc, rules, state, before, name), None
 
@@ -384,6 +545,8 @@ def repair(acc, rules, state, before, name):
     whole = restored(acc_id, before, name)
     try:
         again = checked_count(login(), acc, rules, state, len(before), "retry")
+        if vod_pattern(acc):
+            set_vod(login(), acc_id, False)  # the copy may have switched it on again
         refresh(login(), acc_id)
         bad, after = read_back(before, again["wanted"], acc_id)
         if not bad:
@@ -442,7 +605,7 @@ def main():
         else:
             entry["skips"] = 0
             if count:
-                entry.update(total=count["total"], wanted=count["wanted"])
+                entry.update({k: v for k, v in count.items() if k != "active"})
         token = login()
         state = state_read(token)  # read again: a restore puts the stored state back
         state[str(acc["id"])] = entry

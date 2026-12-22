@@ -28,6 +28,8 @@ class Provider:
         self.keep = []  # keep-factor per list call, the last one stays
         self.active = 0
         self.down = False
+        self.vod = {"movies": 100, "series": 40}
+        self.vod_factor = 1.0
 
     def get(self, acc, action):
         if self.down:
@@ -36,6 +38,11 @@ class Provider:
             return {"user_info": {"auth": 1, "active_cons": str(self.active)}}
         if action == "get_live_categories":
             return [{"category_id": str(g), "category_name": n} for g, n in GROUPS.items()]
+        if action in ("get_vod_categories", "get_series_categories"):
+            return [{"category_id": "1", "category_name": "NL | films"}, {"category_id": "2", "category_name": "DE | filme"}]
+        if action in ("get_vod_streams", "get_series"):
+            n = int(self.vod["movies" if action == "get_vod_streams" else "series"] * self.vod_factor)
+            return [{"category_id": "1"}] * n + [{"category_id": "2"}] * 7
         factor = (self.keep.pop(0) if len(self.keep) > 1 else self.keep[0]) if self.keep else 1.0
         rows = list(self.items.items())[: int(len(self.items) * factor)]
         return [{"stream_id": i, "category_id": str(g)} for i, g in rows]
@@ -50,6 +57,7 @@ class Dispatcharr:
                              "is_active": True, "status": "success", "updated_at": 0, "last_message": ""}
                          for i in range(1, accounts + 1)}
         self.refreshed, self.restores, self.viewers = [], 0, 0
+        self.vod, self.vod_on, self.imports, self.vod_keep = {"movies": 0, "series": 0}, False, 0, []
         for acc in self.accounts:
             self.sync(acc)
 
@@ -83,6 +91,17 @@ class Dispatcharr:
         if path == "/proxy/stats/":
             return 200, {"live": {"count": self.viewers}, "vod": {"total_connections": 0},
                          "catchup": {"total_connections": 0}}
+        if path.startswith("/api/vod/categories/"):
+            return 200, []
+        if path.startswith("/api/vod/"):
+            return 200, {"count": self.vod[path.split("/")[3]]}
+        if method == "PATCH" and path.startswith("/api/m3u/accounts/"):
+            if body["enable_vod"] and not self.vod_on:  # switching on imports, as 0.35.0 does
+                keep = self.vod_keep.pop(0) if self.vod_keep else 1.0
+                self.vod = {k: int(n * keep) for k, n in self.provider.vod.items()}
+                self.imports += 1
+            self.vod_on = body["enable_vod"]
+            return 200, {}
         if path == "/api/m3u/accounts/":
             return 200, list(self.accounts.values())
         if path.startswith("/api/m3u/accounts/"):
@@ -103,14 +122,17 @@ class Dispatcharr:
             return 200, {}
         if path == "/api/backups/create/":
             name = f"dispatcharr-backup-{len(self.backups)}.zip"
-            self.backups[name] = copy.deepcopy(self.rows)
+            self.backups[name] = copy.deepcopy((self.rows, self.vod, self.vod_on))
             return 202, {"task_id": name}
         if path == "/api/backups/":
             return 200, [{"name": n} for n in self.backups]
         if path.startswith("/api/backups/status/"):
             return 200, {"state": "completed", "result": {"filename": path.split("/")[4]}}
+        if path.endswith("/delete/"):
+            del self.backups[path.split("/")[3]]
+            return 204, None
         if path.endswith("/restore/"):
-            self.rows = copy.deepcopy(self.backups[path.split("/")[3]])
+            self.rows, self.vod, self.vod_on = copy.deepcopy(self.backups[path.split("/")[3]])
             self.restores += 1
             return 202, {"task_id": "r", "task_token": "t"}
         if path.startswith("/api/m3u/refresh/"):
@@ -127,8 +149,9 @@ class Night(unittest.TestCase):
         self.provider = Provider()
         self.server = Dispatcharr(self.provider)
 
-    def night(self):
-        env = {"DISPATCHARR_ADMIN_USER": "a", "DISPATCHARR_ADMIN_PASS": "b", "CHANNEL_GROUPS": RULES,
+    def night(self, vod=""):
+        env = {"VOD_CATEGORIES": vod, "VOD_SETTLE": "0",
+               "DISPATCHARR_ADMIN_USER": "a", "DISPATCHARR_ADMIN_PASS": "b", "CHANNEL_GROUPS": RULES,
                "SECOND_COUNT_WAIT": "0", "POLL_SECONDS": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(job, "provider_get", self.provider.get), \
@@ -252,6 +275,32 @@ class Night(unittest.TestCase):
         self.assertEqual(self.night(), 1)
         self.assertGreaterEqual(self.server.restores, 1)
         self.assertEqual(self.server.numbers(), before)
+
+    def test_vod_is_imported_after_the_live_list(self):
+        self.assertEqual(self.night("^NL"), 0)
+        self.assertEqual((self.server.vod, self.server.vod_on), ({"movies": 100, "series": 40}, False))
+        self.assertEqual((self.state()["movies"], self.state()["series"]), (100, 40))
+
+    def test_half_a_vod_list_leaves_the_films_alone(self):
+        self.night("^NL")
+        imports = self.server.imports
+        self.provider.vod_factor = 0.5
+        self.assertEqual([self.night("^NL"), self.night("^NL"), self.night("^NL")], [0, 0, 1])
+        self.assertEqual(self.server.imports, imports)
+        self.assertEqual(self.server.vod["movies"], 100)
+        self.assertEqual(self.server.refreshed, [1, 1, 1, 1])  # the live list still is refreshed
+        self.assertFalse(self.server.vod_on)  # and cannot import VOD by itself
+
+    def test_a_vod_import_that_loses_is_undone(self):
+        self.night("^NL")
+        self.server.vod_on = False
+        self.server.vod_keep = [0.3]
+        self.assertEqual(self.night("^NL"), 1)
+        self.assertEqual((self.server.vod, self.server.vod_on), ({"movies": 100, "series": 40}, False))
+
+    def test_an_import_that_brings_nothing_is_reported(self):
+        self.server.vod_keep = [0.0]
+        self.assertEqual(self.night("^NL"), 1)
 
     def test_each_subscription_is_judged_on_its_own(self):
         self.server = Dispatcharr(self.provider, accounts=2)
