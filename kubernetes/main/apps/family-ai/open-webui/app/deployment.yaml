@@ -184,6 +184,11 @@ spec:
             # tsk-2026-12-22-123: true makes every Python run use the Web Worker (which has the CSP from the route). false runs it
             # in a srcdoc iframe that no header can bind: it reaches the house network. Never set false while code running is on.
             - {name: ENABLE_PYODIDE_FILE_PERSISTENCE, value: "true"}
+            # tsk-2026-12-22-524: HTML previews of answers (srcdoc iframe) get no network. Meta tag, so it cannot stop the frame
+            # navigating itself away; the frame-src in the page header below does that (srcdoc frames inherit it).
+            - name: IFRAME_CSP
+              value: "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
+            - {name: CONTENT_SECURITY_POLICY, value: "frame-src 'self' blob: data:"}
             # Argus R2: the 30-day retention job deletes chats, not uploaded
             # files; with uploads off nothing outlives the retention window.
             - {name: USER_PERMISSIONS_CHAT_FILE_UPLOAD, value: "false"}
