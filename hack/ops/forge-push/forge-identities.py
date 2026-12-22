@@ -478,6 +478,14 @@ def evidence_root():
     return pathlib.Path(os.environ.get("FORGE_EVIDENCE_DIR") or (pathlib.Path.home() / ".local" / "state" / "pka-forge-evidence"))
 
 
+def merge_state_strict(rule, what):
+    """merge_state, but a rule that lacks a merge field fails closed (no defaulting of a missing value). None lists mean empty."""
+    absent = [k for k in MERGE_FIELDS if rule is None or k not in rule]
+    if absent:
+        sys.exit("FAILED: %s lacks field(s) %s, failing closed" % (what, ",".join(absent)))
+    return merge_state(rule)
+
+
 def merge_state(rule):
     """The three merge-whitelist fields of a branch-protection rule, None lists normalised to []."""
     return {"enable_merge_whitelist": bool(rule.get("enable_merge_whitelist")),
@@ -495,7 +503,7 @@ def plan_merge_lock(repo, rule):
         return "skip", "no main rule (a lock never creates one)"
     absent = [k for k in MERGE_FIELDS if k not in rule]
     if absent:
-        return "skip", "rule has no %s field(s): the pre-state cannot be snapshotted, so no rollback is possible" % ",".join(absent)
+        return "invalid", "rule has no %s field(s): the pre-state cannot be snapshotted, so no rollback is possible" % ",".join(absent)
     if PR_USER in (rule.get("push_whitelist_usernames") or []) or "pr-write" in (rule.get("push_whitelist_teams") or []):
         return "skip", "main push whitelist contains %s or team pr-write, fix that first" % PR_USER
     if merge_state(rule) == MERGE_LOCKED:
@@ -521,6 +529,8 @@ def read_main_rules_sql():
     Dry-run twin of read_main_rule_api: no token."""
     uid = fat.sql("select id from \"user\" where lower_name=%s" % fat.lit(PR_USER))
     tid = fat.sql("select t.id from team t join \"user\" o on o.id=t.org_id where t.lower_name=$$pr-write$$ and o.lower_name=$$vdhict$$")
+    if not uid or not tid:
+        sys.exit("pr-identity has not run: no user or no team pr-write")
     name = lambda ids, special, label: [label if str(i) == special else "id:%s" % i for i in ids]
     out = {}
     for parts in split_rows(fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.whitelist_user_i_ds, pb.whitelist_team_i_ds, pb.enable_merge_whitelist, "
@@ -569,6 +579,9 @@ def merge_lock(ex, repos=None, chg="tsk-2026-12-22-103"):
             plans.append((r, None, action))
         print("merge-lock: %d to lock, %d already locked, %d skipped" % (sum(p[2] == "lock" for p in plans), sum(p[2] == "noop" for p in plans), sum(p[2] == "skip" for p in plans)))
         print("dry run: nothing changed")
+        bad = [p[0] for p in plans if p[2] == "invalid"]
+        if bad:
+            sys.exit("FAILED: rule without merge fields on %s" % bad)
         return plans
     with fat.temp_token(chg + "-merge-lock", MERGE_ADMIN_SCOPES, log=print) as tok:
         plans = []
@@ -577,6 +590,9 @@ def merge_lock(ex, repos=None, chg="tsk-2026-12-22-103"):
             action, why = plan_merge_lock(r, rule)
             print("%s: %s (%s)" % (r, action.upper(), why))
             plans.append((r, rule, action))
+        bad = [p[0] for p in plans if p[2] == "invalid"]
+        if bad:
+            sys.exit("FAILED: rule without merge fields on %s, nothing written" % bad)
         todo = [p for p in plans if p[2] == "lock"]
         print("merge-lock: %d to lock, %d already locked, %d skipped" % (len(todo), sum(p[2] == "noop" for p in plans), sum(p[2] == "skip" for p in plans)))
         if not ex:
@@ -600,7 +616,7 @@ def merge_lock(ex, repos=None, chg="tsk-2026-12-22-103"):
             code, _ = api(tok, "PATCH", "/repos/%s/branch_protections/main" % r, dict(MERGE_LOCKED))
             need(code, (200,), "merge lock on %s" % r)
             back = read_main_rule_api(tok, r)
-            if back is None or merge_state(back) != MERGE_LOCKED:
+            if back is None or merge_state_strict(back, "readback of main rule of %s" % r) != MERGE_LOCKED:
                 sys.exit("READBACK: merge lock not in place on %s; roll back with: %s" % (r, rb))
             for k in ("push_whitelist_usernames", "push_whitelist_teams", "push_whitelist_deploy_keys", "enable_push", "enable_push_whitelist", "required_approvals"):
                 if back.get(k) != rule.get(k):
@@ -617,7 +633,7 @@ def rollback_merge_lock(repo, snapshot):
         code, _ = api(tok, "PATCH", "/repos/%s/branch_protections/main" % repo, snap["restore"])
         need(code, (200,), "restore merge whitelist on %s" % repo)
         back = read_main_rule_api(tok, repo)
-        if back is None or merge_state(back) != snap["restore"]:
+        if back is None or merge_state_strict(back, "readback of main rule of %s" % repo) != snap["restore"]:
             sys.exit("READBACK: merge whitelist of %s not restored" % repo)
     print("merge whitelist restored on", repo)
 

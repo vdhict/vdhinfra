@@ -102,11 +102,26 @@ class T(unittest.TestCase):
         self.assertEqual((r["push_whitelist_usernames"], r["push_whitelist_teams"]), ([fi.PR_USER], ["pr-write"]))
         self.assertEqual(fi.plan_merge_lock("v/a", r)[0], "skip")
 
+    def test_dry_run_invalid_rule_is_fatal_and_missing_ids_fail_closed(self):
+        with mock.patch.object(fi, "read_main_rules_sql", return_value={"v/a": {"push_whitelist_usernames": []}}), \
+             contextlib.redirect_stdout(open(os.devnull, "w")):
+            with self.assertRaises(SystemExit):
+                fi.merge_lock(False, ["V/a"])
+        with mock.patch.object(fi.fat, "sql", return_value=""):
+            with self.assertRaises(SystemExit):
+                fi.read_main_rules_sql()
+
+    def test_readback_missing_fields_fails_closed(self):
+        with self.assertRaises(SystemExit):
+            fi.merge_state_strict({"enable_merge_whitelist": True}, "x")
+        self.assertEqual(fi.merge_state_strict(dict(OPEN), "x"), fi.merge_state(OPEN))
+
     def test_rule_without_merge_fields_is_skipped_not_snapshotted(self):
         bare = {k: v for k, v in OPEN.items() if k not in fi.MERGE_FIELDS}
-        self.assertEqual(fi.plan_merge_lock("r", bare)[0], "skip")
-        f = Forge({"V/a": bare})
-        self.run_ml(f, True, ["V/a"])
+        self.assertEqual(fi.plan_merge_lock("r", bare)[0], "invalid")
+        f = Forge({"V/a": dict(OPEN), "V/b": bare})
+        with self.assertRaises(SystemExit):  # fatal for the whole run, before any write, so create-deploy-key stops too
+            self.run_ml(f, True, ["V/a", "V/b"])
         self.assertEqual([c for c in f.calls if c[0] == "PATCH"], [])
         self.assertEqual(list(self.tmp.iterdir()), [])
 
