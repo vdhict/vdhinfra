@@ -6,7 +6,7 @@ m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 R = {"repo": "vdhict/x", "kind": "branch", "rule": "**", "can_push": "true", "whitelist": "true", "deploy_keys": "false",
      "admins": "true", "merge_whitelist": "false", "push_users": ["admforgejo", "sheijden"], "push_teams": [], "merge_users": [],
-     "force_push_source": "push-whitelist", "force_push": "true", "force_push_users": ["admforgejo", "sheijden"],
+     "force_push_source": "push-right-proxy", "force_push": "true", "force_push_users": ["admforgejo", "sheijden"],
      "force_push_teams": [], "force_push_deploy_keys": "false"}
 
 
@@ -44,7 +44,7 @@ class ForcePushTests(unittest.TestCase):
         class F:
             def lit(self, v): return "'%s'" % v
             def sql(self, q):
-                if "information_schema" in q: return "1" if has_col else "0"
+                if "information_schema" in q: return "4" if has_col else "0"
                 if "from \"user\"" in q: return "1|sheijden"
                 if "protected_branch" in q:
                     return "a/b|main|true|true|false|true|false|[1]|[]|[]" + ("|true|true|[1]|[]" if has_col else "")
@@ -53,7 +53,7 @@ class ForcePushTests(unittest.TestCase):
 
     def test_fetch_derives_force_push_from_push_right(self):
         r = self._fetch(False)[0]
-        self.assertEqual((r["force_push_source"], r["force_push_users"], r["force_push"]), ("push-whitelist", ["sheijden"], "true"))
+        self.assertEqual((r["force_push_source"], r["force_push_users"], r["force_push"]), ("push-right-proxy", ["sheijden"], "true"))
 
     def test_fetch_reads_columns_when_present(self):
         r = self._fetch(True)[0]

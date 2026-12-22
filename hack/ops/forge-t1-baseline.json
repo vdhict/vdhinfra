@@ -5,7 +5,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo"
@@ -27,7 +27,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo"
@@ -49,7 +49,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo"
@@ -71,7 +71,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo"
@@ -93,7 +93,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -111,7 +111,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo"
@@ -133,7 +133,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -160,7 +160,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -184,7 +184,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -208,7 +208,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -232,7 +232,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -256,7 +256,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -280,7 +280,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -306,7 +306,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -328,7 +328,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -346,7 +346,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -368,7 +368,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -390,7 +390,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -421,7 +421,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -443,7 +443,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -474,7 +474,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -498,7 +498,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -524,7 +524,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -551,7 +551,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -577,7 +577,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -595,7 +595,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -619,7 +619,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -643,7 +643,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -667,7 +667,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -693,7 +693,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -720,7 +720,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -744,7 +744,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -768,7 +768,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -794,7 +794,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -812,7 +812,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -836,7 +836,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -860,7 +860,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -884,7 +884,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -910,7 +910,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -937,7 +937,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -963,7 +963,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -981,7 +981,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1005,7 +1005,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1038,7 +1038,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "mypka-bot",
@@ -1062,7 +1062,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -1089,7 +1089,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1115,7 +1115,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -1133,7 +1133,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1157,7 +1157,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1181,7 +1181,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1205,7 +1205,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1231,7 +1231,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -1262,7 +1262,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1288,7 +1288,7 @@
   "deploy_keys": "true",
   "force_push": "true",
   "force_push_deploy_keys": "true",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [],
   "kind": "branch",
@@ -1315,7 +1315,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1339,7 +1339,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1363,7 +1363,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1389,7 +1389,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "sheijden"
@@ -1420,7 +1420,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1444,7 +1444,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1468,7 +1468,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1492,7 +1492,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1516,7 +1516,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1540,7 +1540,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1564,7 +1564,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
@@ -1588,7 +1588,7 @@
   "deploy_keys": "false",
   "force_push": "true",
   "force_push_deploy_keys": "false",
-  "force_push_source": "push-whitelist",
+  "force_push_source": "push-right-proxy",
   "force_push_teams": [],
   "force_push_users": [
    "admforgejo",
