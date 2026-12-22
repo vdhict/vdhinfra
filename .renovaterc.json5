@@ -481,6 +481,21 @@
       automerge: false,
     },
     {
+      // Argus, tsk-2026-11-20-933: there is no automatic revert, so what carries remote access, off-site copies,
+      // alerting, power protection or the car never automerges.
+      description: "Never automerge without a revert: headscale, tailscale, cloudflared, rclone, ntfy, nut-upsd, tesla-http-proxy",
+      matchPackageNames: [
+        "/headscale/",
+        "/tailscale/",
+        "/cloudflared/",
+        "/rclone/",
+        "/(^|\\/)ntfy$/",
+        "/nut-upsd/",
+        "/tesla/",
+      ],
+      automerge: false,
+    },
+    {
       // tsk-2026-11-20-933: Talos, Kubernetes, Cilium, Rook, CNPG and Home Assistant never automerge. These two rules
       // stay LAST (by path and by package: match* inside one rule is AND).
       description: "Never automerge: Talos, Kubernetes, Cilium, Rook, CNPG, Home Assistant (paths)",

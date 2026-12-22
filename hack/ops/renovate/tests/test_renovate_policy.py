@@ -94,6 +94,18 @@ class AutomergeBoundary(unittest.TestCase):
         for p in ("talos", "kube", "kubernetes", "cilium", "rook", "cloudnative-pg", "home-?assistant"):
             self.assertIn(f'"/{p}/"', names)
 
+    def test_components_without_a_revert_are_excluded(self):
+        hits = [b for b in self.r if "Never automerge without a revert" in b]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("automerge: false", hits[0])
+        self.assertEqual(hits[0].count("match"), 1)
+        line = hits[0].split("matchPackageNames: [", 1)[1].split("],", 1)[0]
+        pats = [x.replace("\\\\", "\\")[1:-1] for x in re.findall(r'"([^"]+)"', line)]
+        for name in ("docker.io/headscale/headscale", "docker.io/tailscale/tailscale", "docker.io/cloudflare/cloudflared",
+                     "rclone/rclone", "docker.io/binwiederhier/ntfy", "docker.io/instantlinux/nut-upsd",
+                     "docker.io/tesla/vehicle-command"):
+            self.assertTrue(any(re.search(x, name) for x in pats), name)
+
     def test_caps_stay_low(self):
         c = code(RC.read_text())
         for line in ("prHourlyLimit: 2,", "prConcurrentLimit: 10,", "branchConcurrentLimit: 10,"):
