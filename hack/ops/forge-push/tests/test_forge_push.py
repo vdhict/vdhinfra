@@ -7,7 +7,9 @@ Run: python3 -I hack/ops/forge-push/tests/test_forge_push.py
 """
 from __future__ import annotations
 
+import bz2
 import contextlib
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -19,6 +21,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+import zlib
 from types import SimpleNamespace
 from unittest import mock
 
@@ -378,6 +382,103 @@ class PushTests(PushBase):
         sha = sh("git", "rev-parse", "HEAD", cwd=self.work)
         self.assertEqual(self.push("main=" + sha), 0, self.out)
 
+    # tsk-2026-12-22-142 M1: content the scans cannot read as it stands, alone in a commit and beside a text file
+    def commit_bytes(self, files, beside=False):
+        for name, data in files.items():
+            (self.work / name).write_bytes(data)
+        if beside:
+            (self.work / "readable.txt").write_text("made up text\n")
+        sh(*G, "add", "-A", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "add files", cwd=self.work)
+        return sh("git", "rev-parse", "HEAD", cwd=self.work)
+
+    def push_both_ways(self, files):
+        """Yields the one change-log payload for the files alone, then beside a readable file (never pushed)."""
+        for beside in (False, True):
+            with self.subTest(beside_text=beside):
+                sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+                sha = self.commit_bytes(files, beside)
+                self.assertEqual(self.push("main=" + sha), 1, self.out)
+                self.assertEqual(self.remote_main(), self.a)
+                yield self.lines()[-1]["payload"]
+
+    def test_client_term_in_utf16_refused(self):
+        for codec in ("utf-16", "utf-16-be", "utf-32"):
+            for p in self.push_both_ways({"notes.txt": "one\ntwo ZORBACLIENT\n".encode(codec)}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", codec)
+                self.assertNotIn("ZORBA", json.dumps(p) + self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_in_utf16_refused(self):
+        fp.scan_gitleaks = self.orig[3]
+        fake = "gh" + "p_" + hashlib.sha256(b"made up utf-16 value").hexdigest()[:36]
+        for codec in ("utf-16", "utf-16-be"):
+            for p in self.push_both_ways({"app.env": ('token = "%s"\n' % fake).encode(codec)}):
+                self.assertEqual(p["checks"].get("gitleaks"), "LEAK", codec)
+                self.assertNotIn(fake, json.dumps(p) + self.out)
+
+    def packed(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", "<w:t>ZORBACLIENT</w:t>" * 20)
+        pdf = b"%PDF-1.7\n1 0 obj <</Filter/FlateDecode>> stream\n" + zlib.compress(b"ZORBACLIENT") + b"\nendstream"
+        return {"zip": buf.getvalue(), "pdf": pdf, "gzip": gzip.compress(b"ZORBACLIENT\n")}
+
+    def test_packed_content_refused_by_content_naming_path_and_kind(self):
+        z = self.packed()
+        cases = [("letter.docx", z["zip"], "zip"), ("letter.pdf", z["pdf"], "pdf"), ("dump.gz", z["gzip"], "gzip"),
+                 ("photo.png", z["zip"], "zip"), ("notes.txt", z["pdf"], "pdf"), ("noextension", z["gzip"], "gzip"),
+                 ("prefixed.bin", b"\x89PNG\r\n\x1a\n made up \x00" + z["zip"], "zip"),
+                 ("late.bin", b"\x00\xff junk\n" + z["pdf"], "pdf"),
+                 ("old.xls", bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 20, "ole"),
+                 ("a.7z", b"7z\xbc\xaf\x27\x1c\x00\x04", "7z"), ("a.xz", b"\xfd7zXZ\x00\x00", "xz"),
+                 ("a.zst", b"\x28\xb5\x2f\xfd\x00", "zstd"), ("a.bz2", bz2.compress(b"made up"), "bzip2"),
+                 ("a.rar", b"Rar!\x1a\x07\x01\x00", "rar")]
+        for name, data, kind in cases:
+            for p in self.push_both_ways({name: data}):
+                self.assertTrue(p["reason"].endswith(": %s (%s)" % (name, kind)), p["reason"])
+                self.assertIn("packed content", p["reason"])
+
+    def test_packed_content_removed_later_in_the_range_refused(self):
+        self.commit_bytes({"letter.docx": self.packed()["zip"]})
+        (self.work / "letter.docx").unlink()
+        self.assertEqual(self.push("main=" + self.commit_bytes({})), 1, self.out)
+        self.assertIn("letter.docx (zip)", self.lines()[0]["payload"]["reason"])
+
+    def test_packed_content_only_in_a_merge_refused(self):
+        sh(*G, "merge", "-q", "--no-ff", "--no-commit", "side", cwd=self.work)
+        self.assertEqual(self.push("main=" + self.commit_bytes({"m.docx": self.packed()["zip"]})), 1, self.out)
+        self.assertIn("m.docx (zip)", self.lines()[0]["payload"]["reason"])
+
+    def test_client_term_in_packed_file_name_stays_boolean(self):
+        name = "\u00e9 ZORBACLIENT.docx"
+        for p in self.push_both_ways({name: self.packed()["zip"]}):
+            self.assertEqual(p["checks"].get("client_terms"), "HIT")
+            self.assertNotIn("ZORBA", json.dumps(p) + self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_ordinary_binary_and_text_about_pdf_still_push(self):
+        fp.scan_gitleaks = self.orig[3]
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + zlib.compress(bytes(range(256)) * 8)
+        sha = self.commit_bytes({"photo.png": png, "wide.txt": "made up, caf\u00e9\n".encode("utf-16"),
+                                 "empty": b"", "check.py": b'MAGIC = b"%PDF-", b"PK\\x05\\x06"\n'})
+        self.assertEqual(self.push("main=" + sha), 0, self.out)
+        self.assertEqual(self.remote_main(), sha)
+
+    # L2: a local replace ref must not let the scans read another commit than the one that is pushed
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_replace_ref_does_not_hide_the_pushed_commit(self):
+        fp.scan_gitleaks = self.orig[3]
+        fake = "gh" + "p_" + hashlib.sha256(b"made up replace value").hexdigest()[:36]
+        for body, check in ((" ZORBACLIENT", "client_terms"), (' token = "%s"' % fake, "gitleaks")):
+            with self.subTest(check=check):
+                sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+                bad = self.commit("d", body)
+                sh(*G, "replace", bad, self.b, cwd=self.work)
+                self.assertEqual(self.push("main=" + bad), 1, self.out)
+                self.assertIn(self.lines()[-1]["payload"]["checks"].get(check), ("HIT", "LEAK"))
+                self.assertEqual(self.remote_main(), self.a)
+
     # tsk-2026-12-20-114: the default route must not write into the clone the script runs from
     def test_l4_default_route_uses_opslog_not_clone(self):
         clone_ops = self.t / "clone" / "ops"
@@ -520,6 +621,14 @@ class GitleaksCannotBeSwitchedOff(unittest.TestCase):
         self.leak()
         self.assert_leak(2)
         self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    # L3: exit 0 without a word about what was scanned is not a clean scan
+    def test_silent_stdin_scan_fails_closed(self):
+        for err in ("", "INF scanned ~0 bytes (0) in 1ms"):
+            quiet = subprocess.CompletedProcess([], 0, "", err)
+            with mock.patch.object(fp, "run_gitleaks", return_value=quiet):
+                with self.assertRaisesRegex(fp.Refused, "fail closed"):
+                    fp.scan_gitleaks_text("clean\n")
 
     def test_inline_allow_range(self):
         self.leak("  # " + self.ALLOW)
