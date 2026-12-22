@@ -548,10 +548,15 @@ def tailscaled_start():
 
 def restarted_since(prev, start):
     """True when the process that wrote the baseline is not the one running now. A baseline from before the start
-    time was stored has only its own timestamp: a process started in that second or later is a restart."""
+    time was stored has only its own timestamp: a process started in that second or later is a restart. With neither
+    readable the process cannot be told apart, so that is a restart too."""
     if prev.get("proc_start"):
         return start != prev["proc_start"]
-    return bool(prev.get("at")) and start.split()[0] >= prev["at"]
+    try:
+        at = datetime.datetime.strptime(prev.get("at") or "", STAMP)
+    except ValueError:
+        return True
+    return start.split()[0] >= at.strftime(STAMP)
 
 
 def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=False):
@@ -563,8 +568,8 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=F
     increase since then. restarted (the start time changed) or a counter below its stored value means there is no
     increase to judge: new classic handshakes since the restart are still FAIL, anything else is RESTART, never PASS
     (the old process's handshakes are lost, and the new counters may have caught up with the stored ones). This run's
-    counters become the new baseline. The first run has no baseline and judges what it can: classic seen with no
-    baseline is ERROR (cannot be dated), never a pass."""
+    counters become the new baseline. The first run has no baseline, so nothing to compare with: always ERROR (classic
+    handshakes of before cannot be dated or seen), never a pass."""
     if rc != 0:
         return ERROR, "not measurable: tailscale debug metrics failed (rc=%s)" % rc
     c = parse_wg_counters(text)
@@ -575,12 +580,9 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=F
     if prev is CUMULATIVE:
         d = dict(c)
     elif prev is None:
-        d = dict(c)
-        if sum(c[n] for n in WG_CLASSIC) > 0:
-            return ERROR, ("not measurable: first run, no baseline; classic handshakes already counted (hybrid=%d "
-                           "classic=%d), baseline stored, next run judges the increase" % (
-                               sum(c[n] for n in WG_HYBRID), sum(c[n] for n in WG_CLASSIC)))
-        note = " (first run, since tailscaled start)"
+        return ERROR, ("not measurable: first run, no baseline (since tailscaled start: hybrid=%d classic=%d), "
+                       "baseline stored, next run judges the increase" % (
+                           sum(c[n] for n in WG_HYBRID), sum(c[n] for n in WG_CLASSIC)))
     elif restarted or any(c[n] < prev.get(n, 0) for n in WG_ALL):
         restarted = True
         d = dict(c)
@@ -591,7 +593,7 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=F
     hyb = sum(d[n] for n in WG_HYBRID)
     cla = sum(d[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)
-    if restarted and prev is not CUMULATIVE and prev is not None:
+    if restarted and prev is not CUMULATIVE:
         if cla > 0 and not (allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]):
             return FAIL, "classic: %s%s" % (counts, note)
         return RESTART, "no increase to judge: %s%s, new baseline stored, next run judges the increase" % (counts, note)
@@ -605,7 +607,7 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=F
     if hyb > 0:
         return PASS, "hybrid: %s%s" % (counts, note)
     return ERROR, "not measurable: no handshake counted %s (%s)" % (
-        "yet" if prev is CUMULATIVE or prev is None else "since the last run", counts)
+        "yet" if prev is CUMULATIVE else "since the last run", counts)
 
 
 def probe_tailnet(allow=None, prev=CUMULATIVE):
