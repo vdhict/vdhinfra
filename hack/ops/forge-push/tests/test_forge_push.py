@@ -7,17 +7,24 @@ Run: python3 -I hack/ops/forge-push/tests/test_forge_push.py
 """
 from __future__ import annotations
 
+import bz2
 import contextlib
+import gzip
+import hashlib
 import importlib.util
 import io
 import json
 import os
 import pathlib
+import random
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+import zlib
 from types import SimpleNamespace
 from unittest import mock
 
@@ -331,6 +338,205 @@ class PushTests(PushBase):
         self.assertEqual(rc, 1)
         self.assertIn("fail closed", self.lines()[0]["payload"]["reason"])
 
+    # tsk-2026-12-22-142: attributes must not turn content into "Binary files differ" for either scan
+    def merge_resolution(self, resolution):
+        """A merge whose resolution of a `-diff` file exists in the merge commit only."""
+        self.commit(".gitattributes", "\n*.dat -diff")
+        self.commit("r.dat", " base")
+        sh(*G, "checkout", "-q", "-b", "topic", cwd=self.work)
+        self.commit("r.dat", " topic")
+        sh(*G, "checkout", "-q", "main", cwd=self.work)
+        self.commit("r.dat", " main")
+        subprocess.run([*G, "merge", "-q", "--no-ff", "topic"], cwd=self.work, capture_output=True, check=False)
+        (self.work / "r.dat").write_text(resolution + "\n")
+        sh(*G, "add", "r.dat", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "merge topic", cwd=self.work)
+        return sh("git", "rev-parse", "HEAD", cwd=self.work)
+
+    def assert_client_hit(self, sha):
+        self.assertEqual(self.push("main=" + sha), 1, self.out)
+        self.assertEqual(self.lines()[0]["payload"]["checks"].get("client_terms"), "HIT")
+        self.assertEqual(self.remote_main(), self.a)
+
+    def test_client_term_in_no_diff_file_refused(self):
+        self.commit(".gitattributes", "\n*.dat -diff")
+        self.assert_client_hit(self.commit("h.dat", " ZORBACLIENT"))
+
+    def test_client_term_behind_textconv_refused(self):
+        sh("git", "config", "diff.hide.textconv", "true", cwd=self.work)
+        self.commit(".gitattributes", "\n*.dat diff=hide")
+        self.assert_client_hit(self.commit("h.dat", " ZORBACLIENT"))
+
+    def test_client_term_in_no_diff_merge_resolution_refused(self):
+        self.assert_client_hit(self.merge_resolution("ZORBA" + "CLIENT"))
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_in_no_diff_merge_resolution_refused(self):
+        fake = "gh" + "p_" + hashlib.sha256(b"made up merge value").hexdigest()[:36]
+        self.assertEqual(self.push("main=" + self.merge_resolution('token = "%s"' % fake)), 1, self.out)
+        self.assertIn("merge commit", self.lines()[0]["payload"]["reason"])
+        self.assertEqual(self.remote_main(), self.a)
+
+    def test_non_utf8_binary_content_still_pushes(self):
+        (self.work / "blob.bin").write_bytes(b"\x00\xff\xfe\x80 made up bytes\n")
+        sh(*G, "add", "blob.bin", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "add blob", cwd=self.work)
+        sha = sh("git", "rev-parse", "HEAD", cwd=self.work)
+        # the real gitleaks reads such content in test_ordinary_binary_and_text_about_pdf_still_push
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + sha), 0, self.out)
+
+    # tsk-2026-12-22-142 M1: content the scans cannot read as it stands, alone in a commit and beside a text file
+    def commit_bytes(self, files, beside=False):
+        for name, data in files.items():
+            (self.work / name).write_bytes(data)
+        if beside:
+            (self.work / "readable.txt").write_text("made up text\n")
+        sh(*G, "add", "-A", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "add files", cwd=self.work)
+        return sh("git", "rev-parse", "HEAD", cwd=self.work)
+
+    def push_both_ways(self, files):
+        """Yields the one change-log payload for the files alone, then beside a readable file (never pushed)."""
+        for beside in (False, True):
+            with self.subTest(beside_text=beside):
+                sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+                sha = self.commit_bytes(files, beside)
+                self.assertEqual(self.push("main=" + sha), 1, self.out)
+                self.assertEqual(self.remote_main(), self.a)
+                yield self.lines()[-1]["payload"]
+
+    def test_client_term_in_utf16_refused(self):
+        for codec in ("utf-16", "utf-16-be", "utf-32"):
+            for p in self.push_both_ways({"notes.txt": "one\ntwo ZORBACLIENT\n".encode(codec)}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", codec)
+                self.assertNotIn("ZORBA", json.dumps(p) + self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_in_utf16_refused(self):
+        fp.scan_gitleaks = self.orig[3]
+        fake = "gh" + "p_" + hashlib.sha256(b"made up utf-16 value").hexdigest()[:36]
+        for codec in ("utf-16", "utf-16-be"):
+            for p in self.push_both_ways({"app.env": ('token = "%s"\n' % fake).encode(codec)}):
+                self.assertEqual(p["checks"].get("gitleaks"), "LEAK", codec)
+                self.assertNotIn(fake, json.dumps(p) + self.out)
+
+    # M2: a filter that, like the real one, matches short terms as whole words (CamelCase split, case dropped)
+    def short_terms(self):
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace(
+            'return "ZORBACLIENT" in text', 'import re\n    words = re.findall("[a-z0-9]+", re.sub('
+            '"(?<=[a-z0-9])(?=[A-Z])", " ", text).lower())\n    return not {"qx", "zq", "vx7", "jqk", "zorbaclient"}'
+            '.isdisjoint(words)'))
+
+    def test_random_binary_bytes_do_not_hit_short_terms(self):
+        self.short_terms()
+        noise = random.Random(142).randbytes(100_000)
+        words = {w.lower() for w in re.findall(rb"[A-Za-z0-9]+", noise)}
+        self.assertTrue(words & {b"qx", b"zq"}, "the raw bytes must spell a short term, or this proves nothing")
+        first = self.commit_bytes({"photo.jpg": b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + noise}, beside=True)
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + first), 0, self.out)
+            # changed and removed: the old side of the diff is binary too
+            second = self.commit_bytes({"photo.jpg": noise[::-1] + b"\x00"})
+            self.assertEqual(self.push("main=" + second), 0, self.out)
+            (self.work / "photo.jpg").unlink()
+            third = self.commit_bytes({})
+            self.assertEqual(self.push("main=" + third), 0, self.out)
+
+    def test_short_term_in_binary_readable_stretch_or_text_refused(self):
+        self.short_terms()
+        noise = random.Random(7).randbytes(4000)
+        cases = {"meta.jpg": noise + b"\x00made by the zq company\x00" + noise,
+                 "wide.bin": noise + " zq made up".encode("utf-16-le") + noise,
+                 "wide.txt": "zq \u201cmade up\u201d\n".encode("utf-16-le"),
+                 "wider.txt": "zq \u201cmade up\u201d\n".encode("utf-32-le"),
+                 "cyrillic.txt": ("zq " + "\u043f\u0440\u0438\u0432\u0435\u0442 " * 5).encode("utf-16-be"),
+                 "plain.txt": b"zq\n"}
+        for name, data in cases.items():
+            for p in self.push_both_ways({name: data}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", name)
+
+    def test_text_turned_binary_keeps_its_added_and_removed_lines(self):
+        noise = random.Random(9).randbytes(2000)
+        self.commit_bytes({"f": noise})
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            self.assertEqual(self.push("main=" + self.commit_bytes({"f": b"made up zq line\n"})), 0, self.out)
+            self.short_terms()
+            sh(*G, "checkout", "-q", "-B", "next", "HEAD", cwd=self.work)
+            sha = self.commit_bytes({"f": noise})                      # the removed text line is still scanned
+            self.assertEqual(self.push("main=" + sha), 1, self.out)
+
+    def test_short_term_in_colour_code_log_with_late_nul_refused(self):
+        self.short_terms()
+        log = b"\x1b[0m\x1b[31m zq \x1b[0m\n" * 600 + b"\x00"     # text for git (NUL past 8000), binary for is_binary
+        self.assertGreater(log.index(b"\x00"), 8000)
+        self.assertTrue(fp.is_binary(log))
+        with mock.patch.object(fp, "scan_gitleaks_text", return_value=True):
+            for p in self.push_both_ways({"run.log": log}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT")
+
+    def packed(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", "<w:t>ZORBACLIENT</w:t>" * 20)
+        pdf = b"%PDF-1.7\n1 0 obj <</Filter/FlateDecode>> stream\n" + zlib.compress(b"ZORBACLIENT") + b"\nendstream"
+        return {"zip": buf.getvalue(), "pdf": pdf, "gzip": gzip.compress(b"ZORBACLIENT\n")}
+
+    def test_packed_content_refused_by_content_naming_path_and_kind(self):
+        z = self.packed()
+        cases = [("letter.docx", z["zip"], "zip"), ("letter.pdf", z["pdf"], "pdf"), ("dump.gz", z["gzip"], "gzip"),
+                 ("photo.png", z["zip"], "zip"), ("notes.txt", z["pdf"], "pdf"), ("noextension", z["gzip"], "gzip"),
+                 ("prefixed.bin", b"\x89PNG\r\n\x1a\n made up \x00" + z["zip"], "zip"),
+                 ("late.bin", b"\x00\xff junk\n" + z["pdf"], "pdf"),
+                 ("old.xls", bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 20, "ole"),
+                 ("a.7z", b"7z\xbc\xaf\x27\x1c\x00\x04", "7z"), ("a.xz", b"\xfd7zXZ\x00\x00", "xz"),
+                 ("a.zst", b"\x28\xb5\x2f\xfd\x00", "zstd"), ("a.bz2", bz2.compress(b"made up"), "bzip2"),
+                 ("a.rar", b"Rar!\x1a\x07\x01\x00", "rar")]
+        for name, data, kind in cases:
+            for p in self.push_both_ways({name: data}):
+                self.assertTrue(p["reason"].endswith(": %s (%s)" % (name, kind)), p["reason"])
+                self.assertIn("packed content", p["reason"])
+
+    def test_packed_content_removed_later_in_the_range_refused(self):
+        self.commit_bytes({"letter.docx": self.packed()["zip"]})
+        (self.work / "letter.docx").unlink()
+        self.assertEqual(self.push("main=" + self.commit_bytes({})), 1, self.out)
+        self.assertIn("letter.docx (zip)", self.lines()[0]["payload"]["reason"])
+
+    def test_packed_content_only_in_a_merge_refused(self):
+        sh(*G, "merge", "-q", "--no-ff", "--no-commit", "side", cwd=self.work)
+        self.assertEqual(self.push("main=" + self.commit_bytes({"m.docx": self.packed()["zip"]})), 1, self.out)
+        self.assertIn("m.docx (zip)", self.lines()[0]["payload"]["reason"])
+
+    def test_client_term_in_packed_file_name_stays_boolean(self):
+        name = "\u00e9 ZORBACLIENT.docx"
+        for p in self.push_both_ways({name: self.packed()["zip"]}):
+            self.assertEqual(p["checks"].get("client_terms"), "HIT")
+            self.assertNotIn("ZORBA", json.dumps(p) + self.out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_ordinary_binary_and_text_about_pdf_still_push(self):
+        fp.scan_gitleaks = self.orig[3]
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + zlib.compress(bytes(range(256)) * 8)
+        sha = self.commit_bytes({"photo.png": png, "wide.txt": "made up, caf\u00e9\n".encode("utf-16"),
+                                 "empty": b"", "check.py": b'MAGIC = b"%PDF-", b"PK\\x05\\x06"\n'})
+        self.assertEqual(self.push("main=" + sha), 0, self.out)
+        self.assertEqual(self.remote_main(), sha)
+
+    # L2: a local replace ref must not let the scans read another commit than the one that is pushed
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_replace_ref_does_not_hide_the_pushed_commit(self):
+        fp.scan_gitleaks = self.orig[3]
+        fake = "gh" + "p_" + hashlib.sha256(b"made up replace value").hexdigest()[:36]
+        for body, check in ((" ZORBACLIENT", "client_terms"), (' token = "%s"' % fake, "gitleaks")):
+            with self.subTest(check=check):
+                sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+                bad = self.commit("d", body)
+                sh(*G, "replace", bad, self.b, cwd=self.work)
+                self.assertEqual(self.push("main=" + bad), 1, self.out)
+                self.assertIn(self.lines()[-1]["payload"]["checks"].get(check), ("HIT", "LEAK"))
+                self.assertEqual(self.remote_main(), self.a)
+
     # tsk-2026-12-20-114: the default route must not write into the clone the script runs from
     def test_l4_default_route_uses_opslog_not_clone(self):
         clone_ops = self.t / "clone" / "ops"
@@ -431,6 +637,130 @@ class GitleaksReal(unittest.TestCase):
     def test_count_mismatch_fails_closed(self):
         with self.assertRaisesRegex(fp.Refused, "fail closed"):
             fp.scan_gitleaks(self.repo, "HEAD~2..HEAD", 5)
+
+
+@unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+class GitleaksCannotBeSwitchedOff(unittest.TestCase):
+    """Real gitleaks: nothing the pusher writes (inline allow comment, ignore file, config file) hides a finding."""
+
+    # Made up and only put together here, so a scan of this repo itself finds nothing.
+    FAKE = "gh" + "p_" + hashlib.sha256(b"made up test value").hexdigest()[:36]
+    ALLOW = "gitleaks" + ":allow"
+    OFF_TOML = '[extend]\nuseDefault = true\n[[allowlists]]\ndescription = "off"\nregexes = [\'\'\'.*\'\'\']\n'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = pathlib.Path(self.tmp.name) / "repo"
+        sh(*G, "init", "-q", "-b", "main", str(self.repo))
+        self.base = self.commit("base.txt", "clean\n")
+
+    def commit(self, name, body):
+        (self.repo / name).write_text(body)
+        sh(*G, "add", "-f", name, cwd=self.repo)
+        sh(*G, "commit", "-q", "-m", "add " + name, cwd=self.repo)
+        return sh("git", "rev-parse", "HEAD", cwd=self.repo)
+
+    def leak(self, suffix=""):
+        return self.commit("app.env", 'token = "%s"%s\n' % (self.FAKE, suffix))
+
+    def assert_leak(self, commits, gitdir=None):
+        self.assertFalse(fp.scan_gitleaks(gitdir or self.repo, self.base + "..HEAD", commits))
+
+    def chdir(self, path):
+        old = os.getcwd()
+        os.chdir(path)
+        self.addCleanup(os.chdir, old)
+
+    def test_control_plain_leak_and_clean(self):
+        self.commit("ok.txt", "clean\n")
+        self.assertTrue(fp.scan_gitleaks(self.repo, self.base + "..HEAD", 1))
+        self.assertTrue(fp.scan_gitleaks_text("clean\n"))
+        self.leak()
+        self.assert_leak(2)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    # L3: exit 0 without a word about what was scanned is not a clean scan
+    def test_silent_stdin_scan_fails_closed(self):
+        for err in ("", "INF scanned ~0 bytes (0) in 1ms"):
+            quiet = subprocess.CompletedProcess([], 0, "", err)
+            with mock.patch.object(fp, "run_gitleaks", return_value=quiet):
+                with self.assertRaisesRegex(fp.Refused, "fail closed"):
+                    fp.scan_gitleaks_text("clean\n")
+
+    def test_inline_allow_range(self):
+        self.leak("  # " + self.ALLOW)
+        self.assert_leak(1)
+
+    def test_inline_allow_text(self):
+        self.assertFalse(fp.scan_gitleaks_text('+token = "%s"  # %s\n' % (self.FAKE, self.ALLOW)))
+
+    def test_pushed_ignore_file_range(self):
+        sha = self.leak()
+        self.commit(".gitleaksignore", "%s:app.env:github-pat:1\n" % sha)
+        self.assert_leak(2)
+
+    def test_pushed_config_range(self):
+        self.commit(".gitleaks.toml", self.OFF_TOML)
+        self.leak()
+        self.assert_leak(2)
+
+    def attributes(self, line):
+        """gitleaks reads from the git dir, so the attributes that reach it live there (info/attributes, or a
+        committed file in a bare clone with attr.tree)."""
+        (self.repo / ".git" / "info").mkdir(exist_ok=True)
+        (self.repo / ".git" / "info" / "attributes").write_text(line + "\n")
+
+    def leak_beside_text(self):
+        """A readable file in the same commit keeps the commit counted, so the count check cannot save us."""
+        (self.repo / "ok.txt").write_text("clean\n")
+        sh(*G, "add", "ok.txt", cwd=self.repo)
+        self.leak()
+
+    def test_no_diff_attribute_range(self):
+        self.attributes("app.env -diff")
+        self.leak_beside_text()
+        self.assert_leak(1)
+
+    def test_committed_no_diff_attribute_via_attr_tree_range(self):
+        sh("git", "config", "attr.tree", "HEAD", cwd=self.repo)
+        self.commit(".gitattributes", "app.env -diff\n")
+        self.leak_beside_text()
+        self.assert_leak(2)
+
+    def test_textconv_range(self):
+        sh("git", "config", "diff.hide.textconv", "true", cwd=self.repo)
+        self.attributes("app.env diff=hide")
+        self.leak_beside_text()
+        self.assert_leak(1)
+
+    def test_ignore_file_in_cwd_text(self):
+        (self.repo / ".gitleaksignore").write_text(":github-pat:1\n")
+        self.chdir(self.repo)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_config_in_cwd_text(self):
+        (self.repo / ".gitleaks.toml").write_text(self.OFF_TOML)
+        self.chdir(self.repo)
+        self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_config_from_environment(self):
+        cfg = pathlib.Path(self.tmp.name) / "off.toml"
+        cfg.write_text(self.OFF_TOML)
+        self.leak()
+        with mock.patch.dict(os.environ, {"GITLEAKS_CONFIG": str(cfg)}):
+            self.assert_leak(1)
+            self.assertFalse(fp.scan_gitleaks_text('token = "%s"\n' % self.FAKE))
+
+    def test_linked_worktree_and_relative_gitdir(self):
+        wt = pathlib.Path(self.tmp.name) / "wt"
+        sh(*G, "worktree", "add", "-q", "-b", "side", str(wt), cwd=self.repo)
+        (wt / "app.env").write_text('token = "%s"  # %s\n' % (self.FAKE, self.ALLOW))
+        (wt / ".gitleaks.toml").write_text(self.OFF_TOML)
+        sh(*G, "add", "-A", cwd=wt)
+        sh(*G, "commit", "-q", "-m", "side", cwd=wt)
+        self.chdir(self.tmp.name)
+        self.assertFalse(fp.scan_gitleaks("wt", self.base + "..side", 1))
 
 
 class ProbeTests(unittest.TestCase):

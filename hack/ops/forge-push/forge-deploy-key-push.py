@@ -21,7 +21,12 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                and each registered key is on one repo only (read-only SQL); any mismatch refuses.
   6 scans      over the commits new to the forge: client terms 0 (AGR-073, boolean only, fail closed; the v2 keyed term
                file ~/.config/pka-chase/v2/client-terms.sha256 via client_filter.load_terms, as the handoff prescan;
-               PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean.
+               PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
+               .gitleaksignore and .gitleaks.toml do not count, and diffs are read with --text so no attribute hides
+               content: tsk-2026-12-22-142). Both also read content without its NUL bytes (UTF-16). Of binary content the term
+               filter gets only the longer readable stretches, plus git's own text diff (without --text). Packed content
+               (zip and Office, pdf, gzip and the like, recognised by content) is refused with its path and kind;
+               ordinary binary files such as images pass.
   7 probe      control-repo write probe: `git push --dry-run` with the key to the control repo (holds none of our
                keys) MUST be refused by Forgejo with "Public (Deploy) Key: <id>" equal to the registered id.
                Accepted = the key writes outside its repo = L7 revoke trigger.
@@ -36,6 +41,7 @@ Exit 0 = pushed (or dry run passed) and read back, 1 = refused or failed.
 from __future__ import annotations
 
 import argparse
+import codecs
 import datetime as dt
 import importlib.util
 import json
@@ -46,6 +52,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -198,9 +205,138 @@ class Forge:
         return out[0] if out else None
 
 
+# tsk-2026-12-22-142: for every diff that is scanned. A `-diff` or textconv attribute would otherwise replace the
+# content with "Binary files differ" or a converter's output, for the term filter and for gitleaks' own git log.
+FULL_DIFF = ["--text", "--no-textconv", "--no-ext-diff"]
+
+
+# Bytes that are not UTF-8 (FULL_DIFF shows binary files too) read as latin-1: no crash, accented letters survive.
+codecs.register_error("latin1-fallback", lambda e: (e.object[e.start:e.end].decode("latin-1"), e.end))
+
+
+def no_replace(env=None) -> dict:
+    """A push sends the real objects, so nothing here may read a local `git replace` stand-in instead."""
+    return dict(os.environ if env is None else env, GIT_NO_REPLACE_OBJECTS="1")
+
+
 def git(gitdir, *args, env=None, check=True, timeout=300):
-    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, env=env, check=check,
-                          timeout=timeout)
+    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="latin1-fallback", env=no_replace(env), check=check, timeout=timeout)
+
+
+# Content that hides its text from both scans, by its first bytes (never by its name).
+PACKED = [(re.compile(rb), kind) for rb, kind in (
+    (rb"PK\x03\x04|PK\x07\x08", "zip"), (rb"\x1f\x8b", "gzip"), (rb"BZh[1-9](1AY&SY|\x17rE8P\x90)", "bzip2"),
+    (rb"\xfd7zXZ\x00", "xz"), (rb"7z\xbc\xaf\x27\x1c", "7z"), (rb"\x28\xb5\x2f\xfd", "zstd"), (rb"Rar!\x1a\x07", "rar"),
+    (rb"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "ole"),   # old Office, and Office files with a password
+    (rb"(\xef\xbb\xbf)?\s*%PDF-", "pdf"))]
+
+
+def packed_kind(data: bytes) -> str | None:
+    """The kind of packed content, or None. Zip and pdf readers accept other bytes in front, so those two are also
+    recognised further on; a text file that only mentions %PDF- is not a pdf."""
+    for magic, kind in PACKED:
+        if magic.match(data):
+            return kind
+    if b"PK\x05\x06" in data:                                  # end record: every zip has one
+        return "zip"
+    if b"%PDF-" in data[:1024]:
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            return "pdf"
+        return "pdf" if b"\x00" in data else None
+    return None
+
+
+# tsk-2026-12-22-142 M2: raw binary bytes (images) spell short client terms by chance, so the term filter only gets the
+# readable stretches of binary content. gitleaks still reads all of it.
+_PRINT = rb"[\t\n\r\x20-\x7e]"
+_WIDE = rb"[\t\n\r\x20-\x7e\xa0-\xff]"
+READABLE = re.compile(rb"(?:%s|\xc3[\x80-\xbf]){12,}" % _PRINT)          # about one chance run per 250 kB of random bytes
+READABLE_WIDE = [re.compile(rb) for rb in (                              # UTF-16/32 text inside binary content
+    rb"(?:%s\x00){4,}" % _WIDE, rb"(?:\x00%s){4,}" % _WIDE, rb"(?:%s\x00\x00\x00){4,}" % _WIDE)]
+_CONTROL = bytes(set(range(32)) - set(b"\t\n\f\r")) + b"\x7f"
+
+
+def is_binary(data: bytes) -> bool:
+    """Binary means: NUL bytes and not UTF-16 or UTF-32 text. Text is always read in full. UTF-16 and UTF-32 are
+    recognised by a byte order mark, by NULs that are many and nearly all on one side of the byte pairs, by the zero
+    byte in every four, or by hardly any control bytes once the NULs are gone (compressed data has one in ten)."""
+    nuls = data.count(0)
+    if not nuls or data.startswith((b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")):
+        return False
+    if nuls >= 0.04 * len(data) and max(data[0::2].count(0), data[1::2].count(0)) >= 0.95 * nuls:
+        return False
+    if len(data) % 4 == 0 and any(not data[i::4].strip(b"\x00") for i in (0, 3)):
+        return False
+    bare = data.replace(b"\x00", b"")
+    return len(bare) - len(bare.translate(None, _CONTROL)) > 0.05 * len(bare)
+
+
+def readable(data: bytes) -> str:
+    """The longer readable stretches of binary content."""
+    found = READABLE.findall(data)
+    for pattern in READABLE_WIDE:
+        found += [x.replace(b"\x00", b"") for x in pattern.findall(data)]
+    return "\n".join(x.decode("utf-8", "latin1-fallback") for x in found)
+
+
+def term_diff(gitdir, *args) -> str:
+    """A full diff for the term filter, without the lines of a side that is binary (see readable)."""
+    def run(*cmd, stdin=None):
+        return subprocess.run(["git", "-C", str(gitdir), *cmd], input=stdin, capture_output=True, env=no_replace(),
+                              check=True, timeout=300).stdout
+
+    raw = run(args[0], "--no-color", "--full-index", *FULL_DIFF, *args[1:])
+    index = re.compile(rb"^index ([0-9a-f]{40,64})\.\.([0-9a-f]{40,64})", re.M)
+    shas = sorted({s for pair in index.findall(raw) for s in pair if s.strip(b"0")})
+    binary, out_, at = set(), run("cat-file", "--batch", stdin=b"".join(s + b"\n" for s in shas)) if shas else b"", 0
+    for sha in shas:
+        end = out_.index(b"\n", at)
+        head = out_[at:end].split()
+        at = end + 1
+        if len(head) == 3:                       # "<sha> missing" (a submodule commit) keeps its lines
+            data, at = out_[at:at + int(head[2])], at + int(head[2]) + 1
+            if head[1] == b"blob" and is_binary(data):
+                binary.add(sha)
+    kept, old, new, hunk = [], False, False, False
+    for line in raw.split(b"\n"):
+        if line.startswith(b"diff --git "):
+            old = new = hunk = False
+        elif line.startswith(b"@@"):
+            hunk = True
+            if old or new:
+                line = b"@@"                     # the rest of this line quotes the old file
+        elif hunk:
+            side = line[:1]
+            if (side == b"-" and old) or (side == b"+" and new) or (side == b" " and (old or new)):
+                continue
+        elif m := index.match(line):
+            old, new = m[1] in binary, m[2] in binary
+        kept.append(line)
+    return b"\n".join(kept).decode("utf-8", "latin1-fallback")
+
+
+def new_blobs(gitdir, rng: list[str]) -> list[tuple[str, bytes]]:
+    """(path, content) of every file version the push would add to the forge, merges included."""
+    listed = git(gitdir, "rev-list", "--objects", "--no-object-names", "--filter=object:type=blob",
+                 "--filter-provided-objects", *rng).stdout.split()
+    if not listed:
+        return []
+    names = dict(ln.split(" ", 1) for ln in git(gitdir, "rev-list", "--objects", *rng).stdout.split("\n") if " " in ln)
+    raw = subprocess.run(["git", "-C", str(gitdir), "cat-file", "--batch"], input="\n".join(listed).encode() + b"\n",
+                         capture_output=True, env=no_replace(), check=True, timeout=300).stdout
+    out, at = [], 0
+    for sha in listed:
+        end = raw.index(b"\n", at)
+        head = raw[at:end].decode().split()
+        if len(head) != 3 or head[:2] != [sha, "blob"]:
+            raise Refused("object %s could not be read (fail closed)" % sha[:12])
+        at = end + 1 + int(head[2])
+        out.append((names.get(sha, sha), raw[end + 1:at]))
+        at += 1
+    return out
 
 
 def load_registry(path=REGISTRY) -> dict:
@@ -332,23 +468,37 @@ def scan_client_terms(text: str, filter_bin: str, terms_path: str) -> bool:
         raise Refused("client term fence did not load (fail closed)") from None
 
 
+def run_gitleaks(mode: str, args: list[str], **kw) -> subprocess.CompletedProcess:
+    """Every gitleaks call. The pusher writes what is scanned, so nothing of theirs can vouch for it: inline allow
+    comments are ignored, the config is our own (default rules; beats the environment and the source's
+    .gitleaks.toml) and the working directory and ignore path are an empty directory (no .gitleaksignore)."""
+    with tempfile.TemporaryDirectory() as empty:
+        config = os.path.join(empty, "default-rules.toml")
+        pathlib.Path(config).write_text("[extend]\nuseDefault = true\n")
+        return subprocess.run(["gitleaks", mode, "--no-banner", "--no-color", "--redact", "--exit-code", "1",
+                               "--ignore-gitleaks-allow", "--config", config, "--gitleaks-ignore-path", empty, *args],
+                              capture_output=True, text=True, timeout=600, cwd=empty, env=no_replace(), **kw)
+
+
 def scan_gitleaks_text(text: str) -> bool:
-    """True when clean: gitleaks over a text on stdin (a merge commit's diff against its first parent)."""
-    r = subprocess.run(["gitleaks", "stdin", "--no-banner", "--no-color", "--redact", "--exit-code", "1", "--log-level", "error"],
-                       input=text, capture_output=True, text=True, timeout=600)
+    """True when clean: gitleaks over a text on stdin (a merge commit's diff, or content without its NUL bytes).
+    Exit 0 counts only when gitleaks also says that it scanned bytes (fail closed)."""
+    r = run_gitleaks("stdin", ["--log-level", "info"], input=text)
     if r.returncode == 1:
         return False
     if r.returncode != 0:
         raise Refused("gitleaks stdin errored (exit %d; fail closed)" % r.returncode)
+    if not re.search(r"scanned ~[1-9]\d* bytes", re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)):
+        raise Refused("gitleaks stdin did not say it scanned anything (fail closed)")
     return True
 
 
 def scan_gitleaks(gitdir, log_opts: str, expected_commits: int) -> bool:
     """True when clean. gitleaks 8.30 exits 0 with "0 commits scanned" when git log fails (measured 2026-11-27),
-    so the scanned count must equal the range size and any ERR line refuses (fail closed)."""
-    r = subprocess.run(["gitleaks", "git", "--no-banner", "--no-color", "--redact", "--log-level", "info",
-                        "--exit-code", "1", "--log-opts", log_opts, str(gitdir)],
-                       capture_output=True, text=True, timeout=600)
+    so the scanned count must equal the range size and any ERR line refuses (fail closed).
+    The source is the common git dir, not the work tree: gitleaks also reads .gitleaksignore from the source."""
+    common = git(gitdir, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    r = run_gitleaks("git", ["--log-level", "info", "--log-opts", " ".join([*FULL_DIFF, log_opts]), common])
     out = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)
     if r.returncode == 1:
         return False
@@ -447,13 +597,31 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
         merges = git(a.gitdir, "rev-list", "--merges", *rng).stdout.split()
         # `git log -p` shows no diff for a merge commit, so a conflict resolution would pass both scans unseen:
         # scan each merge against its first parent too (chg-2026-12-20-032, fail closed).
-        merge_diffs = [git(a.gitdir, "diff", "--no-color", "--no-ext-diff", m + "^1", m).stdout for m in merges]
-        text = branch + "\n" + git(a.gitdir, "log", "-p", "--no-color", "--no-ext-diff",
-                                   "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout + "\n".join(merge_diffs)
+        merge_diffs = [git(a.gitdir, "diff", "--no-color", *FULL_DIFF, m + "^1", m).stdout for m in merges]
+        messages = git(a.gitdir, "log", "--no-color", "--format=%H%n%an <%ae>%n%cn <%ce>%n%B", *rng).stdout
+        # Also the diffs as main reads them (no --text): git and is_binary disagree on what is binary (a log with
+        # colour codes and a late NUL), so this scan never sees less than git's own text diff.
+        as_git = [git(a.gitdir, "log", "-p", "--format=", "--no-color", "--no-ext-diff", *rng).stdout,
+                  *(git(a.gitdir, "diff", "--no-color", "--no-ext-diff", m + "^1", m).stdout for m in merges)]
+        text = "\n".join([branch, messages, term_diff(a.gitdir, "log", "-p", "--format=", *rng),
+                          *(term_diff(a.gitdir, "diff", m + "^1", m) for m in merges), *as_git])
+        # UTF-16 and other content with NUL bytes is unreadable to both scans as it stands: read it without them too.
+        blobs = new_blobs(a.gitdir, rng)
+        no_nul = "\n".join(d.replace(b"\x00", b"").decode("utf-8", "latin1-fallback") for _, d in blobs if b"\x00" in d)
+        for_terms = (readable(d) if is_binary(d) else d.replace(b"\x00", b"").decode("utf-8", "latin1-fallback")
+                     for _, d in blobs if b"\x00" in d)
+        text = "\n".join([text, *(path for path, _ in blobs), *for_terms])
         if not scan_client_terms(text, a.client_filter_bin, a.client_terms):
             c["client_terms"] = "HIT"
             raise Refused("client term filter hit (AGR-073; boolean only, nothing pushed)")
         c["client_terms"] = "clean"
+        # After the term filter, so a path printed here has passed it.
+        packed = [(path, kind) for path, data in blobs if (kind := packed_kind(data))]
+        if packed:
+            c["packed"] = "FOUND (%d)" % len(packed)
+            raise Refused("packed content that the scans cannot read (nothing pushed): "
+                          + ", ".join("%s (%s)" % x for x in packed[:10]))
+        c["packed"] = "none"
         plain = len(commits) - len(merges)  # gitleaks counts only commits that carry a diff
         if plain and not scan_gitleaks(a.gitdir, " ".join(rng), plain):
             c["gitleaks"] = "LEAK"
@@ -462,6 +630,9 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
             if md.strip() and not scan_gitleaks_text(md):
                 c["gitleaks"] = "LEAK"
                 raise Refused("gitleaks found a leak in a merge commit's own changes (nothing pushed)")
+        if no_nul.strip() and not scan_gitleaks_text(no_nul):
+            c["gitleaks"] = "LEAK"
+            raise Refused("gitleaks found a leak in content with NUL bytes, such as UTF-16 (nothing pushed)")
         c["gitleaks"] = "clean" + (" (%d merge diffs vs first parent)" % len(merges) if merges else "")
         c["control_probe"] = control_probe(forge, reg, a.gitdir, sha, entry["public_key_id"])
         refspec = "%s:refs/heads/%s" % (sha, branch)
