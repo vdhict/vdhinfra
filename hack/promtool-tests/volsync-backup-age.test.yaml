@@ -1,0 +1,141 @@
+---
+# promtool unit tests for PrometheusRule volsync-backup-age (tsk-2026-12-16-104).
+# Not deployed. Series step 5m. Run: hack/ci/promtool-tests.sh .
+rule_files:
+  - rules.yaml
+evaluation_interval: 5m
+
+tests:
+  # T1 hourly backups: nothing.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '0x144'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11'
+    alert_rule_test:
+      - eval_time: 8h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 12h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 12h
+        alertname: VolsyncSourceGone
+        exp_alerts: []
+  # T2 backups stop after 3h (manual trigger: out_of_sync stays 0): alert after about 6h more, not before.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '0x144'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '1x11 2x11 3x11 3x108'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 10h
+        alertname: VolsyncBackupStale
+        exp_alerts:
+          - exp_labels: {severity: warning, obj_namespace: ns, obj_name: app}
+  # T3 paused or failing from the start, never a completion: alert.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: VolsyncBackupStale
+        exp_alerts:
+          - exp_labels: {severity: warning, obj_namespace: ns, obj_name: app}
+  # T4 new source, first backup after 1h, then hourly: nothing.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '0x96'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '_x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+  # T5 controller restart at 6h (new pod label, counter starts again): nothing.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '0x71 stale'
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="b"}'
+        values: '_x72 0x72'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '1x11 2x11 3x11 4x11 5x11 6x11 stale'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="b"}'
+        values: '_x84 1x11 2x11 3x11 4x11 5x11'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 9h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 11h
+        alertname: VolsyncBackupStale
+        exp_alerts: []
+      - eval_time: 9h
+        alertname: VolsyncSourceGone
+        exp_alerts: []
+  # T6 source disappears after 3h: alert after an hour.
+  - interval: 5m
+    input_series:
+      - series: 'volsync_volume_out_of_sync{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '0x36 stale'
+      - series: 'volsync_sync_duration_seconds_count{obj_namespace="ns",obj_name="app",role="source",pod="a"}'
+        values: '1x11 2x11 3x11 stale'
+    alert_rule_test:
+      - eval_time: 3h30m
+        alertname: VolsyncSourceGone
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: VolsyncSourceGone
+        exp_alerts:
+          - exp_labels: {severity: warning, obj_namespace: ns, obj_name: app}
+  # T7 VolSync scraped: nothing.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '1x24'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: VolsyncDown
+        exp_alerts: []
+  # T8 VolSync gone after 1h (scaled to 0 or removed, no target left): alert.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '1x12 stale'
+    alert_rule_test:
+      - eval_time: 1h15m
+        alertname: VolsyncDown
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: VolsyncDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+  # T9 target there but down: alert.
+  - interval: 5m
+    input_series:
+      - series: 'up{job="volsync-metrics",namespace="storage"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: VolsyncDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
