@@ -25,6 +25,7 @@ cilium-l2-rules|$apps/observability/cilium-l2-rules/app/prometheusrule.yaml|stri
 cronjob-failure-team|$apps/observability/cronjob-failure-team/app/prometheusrule.yaml|strip
 esphome-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 immich-db-dump|$apps/photos/immich/app/prometheusrule.yaml|strip
+ha-altijd|$apps/home-automation/ha-altijd/app/prometheusrule.yaml|strip
 ha-twin-promotion|$apps/ha-twin/reseed/app/prometheusrule.yaml|strip
 music-assistant-pqc-proxy|$apps/observability/blackbox-exporter/app/prometheusrule.yaml|strip
 mypka-wires-heartbeat|$apps/observability/mypka-wires-alerts/app/prometheusrule.yaml|strip

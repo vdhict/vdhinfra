@@ -240,12 +240,16 @@ CAS_FLAG = "HA_ALTIJD_NAS_CAS"
 
 
 def open_store(env, fallback: Optional[Store] = None) -> Optional[Store]:
-    """The store the guard uses. The NAS adapter (nas_cas.py) only when HA_ALTIJD_NAS_CAS=1 and
-    HA_ALTIJD_NAS_URL plus HA_ALTIJD_NAS_TOKEN_FILE are set; otherwise `fallback`. Off by default: nothing
-    reaches the NAS until step 4 turns the flag on. The token is read from a file, never from the environment."""
+    """The store the guard uses. The NAS adapter (nas_cas.py) only when HA_ALTIJD_NAS_CAS=1; then
+    HA_ALTIJD_NAS_URL (https), HA_ALTIJD_NAS_CA and HA_ALTIJD_NAS_TOKEN_FILE are all required, otherwise
+    `fallback`. Off by default: nothing reaches the NAS until step 4 turns the flag on. The token comes from a
+    file, never from the environment, and is read at every call: the kubelet renews a pod token in place."""
     if env.get(CAS_FLAG) != "1":
         return fallback
     import nas_cas   # only when asked, so the guard has no network code in its default path
-    with open(env["HA_ALTIJD_NAS_TOKEN_FILE"]) as f:
-        token = f.read().strip()
-    return nas_cas.CasStore(nas_cas.http_transport(env["HA_ALTIJD_NAS_URL"], token, cafile=env.get("HA_ALTIJD_NAS_CA")))
+    path, ca = env["HA_ALTIJD_NAS_TOKEN_FILE"], env["HA_ALTIJD_NAS_CA"]
+
+    def token():
+        with open(path) as f:
+            return f.read().strip()
+    return nas_cas.CasStore(nas_cas.http_transport(env["HA_ALTIJD_NAS_URL"], token, cafile=ca))

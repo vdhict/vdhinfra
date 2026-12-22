@@ -1,0 +1,20 @@
+---
+# Counts only, no login: failed handshakes, refused credentials, end date of the certificate in use.
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: ha-altijd-cas
+spec:
+  jobName: ha-altijd-cas
+  scheme: HTTPS
+  metricsPath: /metrics
+  scrapeInterval: 60s
+  scrapeTimeout: 10s
+  staticConfigs:
+    - targets: ["172.16.2.246:9443"]
+  tlsConfig:
+    ca:
+      secret:
+        name: ha-altijd-cas-tls
+        key: ca.crt
