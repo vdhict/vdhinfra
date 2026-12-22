@@ -67,6 +67,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 
 ERROR = "ERROR"
 PASS, FAIL, UNCLASSIFIED, BLIND = "PASS", "FAIL", "UNCLASSIFIED", "BLIND"
+RESTART = "RESTART"  # tailnet: tailscaled restarted, so there is no increase to judge (a deviation, never a pass)
 
 
 # ---------------------------------------------------------------- process helper (patched in tests)
@@ -520,14 +521,48 @@ CUMULATIVE = object()  # judge_tailnet(prev=CUMULATIVE): judge the counters sinc
 WG_ALL = WG_HYBRID + WG_CLASSIC
 
 
-def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE):
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def tailscaled_start():
+    """Start time (UTC, STAMP) of the one running tailscaled, or None when that cannot be established. Its own
+    tailscaled children (same name) are not counted; two independent daemons are ambiguous."""
+    rc, out = checked_cmd(["/usr/bin/env", "LC_ALL=C", "TZ=UTC", "/bin/ps", "-axo", "pid=,ppid=,lstart=,comm="], 15,
+                          merge_stderr=False)
+    if rc != 0:
+        return None
+    procs = {}
+    for line in out.splitlines():
+        parts = line.split(None, 7)
+        if len(parts) == 8 and os.path.basename(parts[7].strip()) == "tailscaled":
+            procs[parts[0]] = (parts[1], " ".join(parts[2:7]))
+    roots = [started for ppid, started in procs.values() if ppid not in procs]
+    if len(roots) != 1:
+        return None
+    try:
+        return datetime.datetime.strptime(roots[0], "%a %b %d %H:%M:%S %Y").strftime(STAMP)
+    except ValueError:
+        return None
+
+
+def restarted_since(prev, start):
+    """True when the process that wrote the baseline is not the one running now. A baseline from before the start
+    time was stored has only its own timestamp: a process started after it is a restart."""
+    if prev.get("proc_start"):
+        return start != prev["proc_start"]
+    return bool(prev.get("at")) and start > prev["at"]
+
+
+def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=False):
     """(verdict, observed). Hybrid only when every counter is present, no classic handshake was counted and at least
     one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass.
 
     prev is the counter dict stored by the previous run, or None on the first run (no baseline). The counters count
     since tailscaled started, so an old classic handshake would stay forever: with a baseline the verdict is on the
-    increase since then. A counter below its stored value means tailscaled restarted: the new counters are then the
-    increase since that restart. The first run has no baseline and judges what it can: classic seen with no
+    increase since then. restarted (the start time changed) or a counter below its stored value means there is no
+    increase to judge: new classic handshakes since the restart are still FAIL, anything else is RESTART, never PASS
+    (the old process's handshakes are lost, and the new counters may have caught up with the stored ones). This run's
+    counters become the new baseline. The first run has no baseline and judges what it can: classic seen with no
     baseline is ERROR (cannot be dated), never a pass."""
     if rc != 0:
         return ERROR, "not measurable: tailscale debug metrics failed (rc=%s)" % rc
@@ -545,7 +580,8 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE):
                            "classic=%d), baseline stored, next run judges the increase" % (
                                sum(c[n] for n in WG_HYBRID), sum(c[n] for n in WG_CLASSIC)))
         note = " (first run, since tailscaled start)"
-    elif any(c[n] < prev.get(n, 0) for n in WG_ALL):
+    elif restarted or any(c[n] < prev.get(n, 0) for n in WG_ALL):
+        restarted = True
         d = dict(c)
         note = " (tailscaled restarted since the last run, counted since the restart)"
     else:
@@ -554,6 +590,10 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE):
     hyb = sum(d[n] for n in WG_HYBRID)
     cla = sum(d[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)
+    if restarted and prev is not CUMULATIVE and prev is not None:
+        if cla > 0 and not (allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]):
+            return FAIL, "classic: %s%s" % (counts, note)
+        return RESTART, "no increase to judge: %s%s, new baseline stored, next run judges the increase" % (counts, note)
     if cla > 0:
         # Named, time-boxed exception for one known-old client. The counters are per daemon, not per peer, so the
         # exception cannot prove the classic handshakes are that peer's: it is stated in the observed text.
@@ -572,23 +612,32 @@ def probe_tailnet(allow=None, prev=CUMULATIVE):
     exe = tailscale_bin()
     if exe is None:
         return dict(base, observed="not measurable: tailscale binary not found", verdict=ERROR)
+    # Read the start time on both sides of the counters, so both belong to the same process.
+    start = tailscaled_start()
     rc, out = checked_cmd([exe, "debug", "metrics"], 15)
-    v, o = judge_tailnet(rc, out, allow, prev=prev)
+    if start is None or tailscaled_start() != start:
+        return dict(base, observed="not measurable: tailscaled start time unreadable or changed during the "
+                                   "measurement, baseline kept", verdict=ERROR)
+    restarted = isinstance(prev, dict) and restarted_since(prev, start)
+    v, o = judge_tailnet(rc, out, allow, prev=prev, restarted=restarted)
     r = dict(base, observed=o, verdict=v)
     if rc == 0:
         c = parse_wg_counters(out)
         if all(n in c for n in WG_ALL):
             r["counters"] = {n: c[n] for n in WG_ALL}
+            r["proc_start"] = start
     return r
 
 
 def tailnet_baseline(state):
-    """Stored counters from a loaded state dict, or None when absent or malformed (then: first run)."""
+    """Stored counters from a loaded state dict, plus "at" and "proc_start" when stored as text; None when the counters
+    are absent or malformed (then: first run)."""
     t = (state or {}).get("tailnet")
     c = t.get("counters") if isinstance(t, dict) else None
     if (isinstance(c, dict) and all(isinstance(c.get(n), int) and not isinstance(c.get(n), bool) and c[n] >= 0
                                     for n in WG_ALL)):
-        return {n: c[n] for n in WG_ALL}
+        marks = {k: t[k] for k in ("at", "proc_start") if isinstance(t.get(k), str)}
+        return dict({n: c[n] for n in WG_ALL}, **marks)
     return None
 
 
@@ -676,7 +725,7 @@ def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None, tailnet_p
     for r in out["results"]:
         if r["verdict"] == PASS:
             passed.add(r["name"])
-        elif r["verdict"] in (FAIL, ERROR) and not r["observed"].endswith("(tooling)"):
+        elif r["verdict"] in (FAIL, ERROR, RESTART) and not r["observed"].endswith("(tooling)"):
             out["deviations"].append((r["name"], "%s %s: %s" % (r["name"], r["hostport"], r["observed"]),
                                       r["expect"] != "unclassified"))
     return out
@@ -742,7 +791,7 @@ def execute(a, now_utc):
     def with_tailnet(st):
         # Keep the baseline moving only with a fully measured counter set; otherwise keep the old one.
         if counters:
-            st["tailnet"] = {"counters": counters, "at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            st["tailnet"] = {"counters": counters, "at": now_utc.strftime(STAMP), "proc_start": proc_start}
         elif tailnet_old:
             st["tailnet"] = tailnet_old
         return st
@@ -755,7 +804,8 @@ def execute(a, now_utc):
         except (OSError, ValueError):
             prev = None
     res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow, tailnet_prev=prev)
-    counters = next((r.get("counters") for r in res["results"] if r.get("kind") == "tailnet"), None)
+    tn = next((r for r in res["results"] if r.get("kind") == "tailnet"), {})
+    counters, proc_start = tn.get("counters"), tn.get("proc_start")
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     devs = res["deviations"]
