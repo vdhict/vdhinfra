@@ -19,6 +19,10 @@ spec:
     substitute:
       APP: home-assistant
       VOLSYNC_CLAIM: home-assistant-config
+      VOLSYNC_S3_STORE: minio-keys
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_AK_FIELD: VS_HOME_ASSISTANT_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_HOME_ASSISTANT_SECRET_KEY
   sourceRef:
     kind: GitRepository
     name: flux-system
