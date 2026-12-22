@@ -2,10 +2,12 @@
 Needs kustomize and PyYAML. The CEL expressions are only evaluated when the `celpy` module (cel-python) is installed;
 otherwise those tests are skipped and the CEL has NOT been evaluated (the other tests check structure and the allow list).
 Run: python3 -m unittest hack/ci/test_nfs_guard.py"""
+import importlib.util
 import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -162,6 +164,65 @@ class Cel(unittest.TestCase):
         ]:
             with self.subTest(obj=obj):
                 self.assertEqual(verdict(self.storage, obj), ok)
+
+
+# hack/ops/nfs-guard-count.py, the script that counts the hits before the rule may refuse anything
+spec = importlib.util.spec_from_file_location('count', Path(__file__).resolve().parents[1] / 'ops/nfs-guard-count.py')
+count = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(count)
+
+
+def series(instance, values, action='audit'):
+    return {'metric': {'instance': instance, 'policy': 'nfs-guard-workloads', 'enforcement_action': action},
+            'values': [[t, str(v)] for t, v in values]}
+
+
+KEY = ('a', 'nfs-guard-workloads', 'audit')
+
+
+class Hits(unittest.TestCase):
+    def test_old_value_is_not_a_hit_a_step_up_is(self):
+        self.assertEqual(count.hits([series('a', [(50, 18), (150, 18)])], [], 100)[KEY], 0)
+        self.assertEqual(count.hits([series('a', [(50, 18), (150, 20)])], [], 100)[KEY], 2)
+
+    def test_new_series_counts_from_its_first_value(self):
+        self.assertEqual(count.hits([series('a', [(150, 3), (450, 4)])], [], 100)[KEY], 4)
+
+    def test_restart_counts_the_new_value_in_full(self):
+        starts = [series('a', [(50, 10), (450, 400)])]
+        self.assertEqual(count.hits([series('a', [(50, 2), (450, 5)])], starts, 100)[KEY], 5)
+        self.assertEqual(count.hits([series('a', [(50, 7), (450, 1)])], [], 100)[KEY], 1)
+
+
+class Verdict(unittest.TestCase):
+    def run_main(self, hit_series, up_samples):
+        window = 6000
+        up = [{'metric': {'instance': i}, 'value': [0, str(n)]} for i, n in up_samples.items()]
+
+        def prom(kind, query, *a):
+            if kind == 'query':
+                return up
+            return hit_series if 'action="audit"' in query else []
+        with mock.patch.object(count, 'prom', prom), mock.patch.object(count.time, 'time', lambda: 10000):
+            return count.main(['--since', str(10000 - window)])
+
+    def test_exit_codes(self):
+        full = {'a': 100, 'b': 100, 'c': 100}
+        self.assertEqual(self.run_main([], full), 0)
+        self.assertEqual(self.run_main([series('a', [(5000, 1)])], full), 1)
+        self.assertEqual(self.run_main([], {'a': 100, 'b': 100}), 2)          # a server missing
+        self.assertEqual(self.run_main([], dict(full, c=50)), 2)              # half the window
+
+    def test_no_prometheus_is_never_zero_hits(self):
+        def boom(*a):
+            raise RuntimeError('refused')
+        with mock.patch.object(count, 'prom', boom):
+            self.assertEqual(count.main(['--since', '1']), 2)
+
+    def test_no_baseline_is_an_error(self):
+        self.assertEqual(count.main(['--since', '0']), 2)
+        self.assertLess(count.BASELINE, 2000000000)
+
 
 
 if __name__ == '__main__':
