@@ -9444,3 +9444,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-007","event":"requested","payload":{"reason":"only forgejo had a backup-age alert; Argus GO; rollback = git revert","requested_by":"larry","summary":"alert per VolSync source on backup age, plus VolSync down, PR 290 (tsk-2026-12-16-104)"},"resource":"storage.volsync-backup-alerts","risk":"low","ts":"2026-12-22T01:51:03Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-007","event":"validated","payload":{"check":"3 rules loaded health ok, 0 active","commit":"7d714b32"},"ts":"2026-12-22T01:57:17Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-22-007","event":"closed","payload":{},"ts":"2026-12-22T01:57:22Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 8% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 8% free"},"ts":"2026-12-22T01:55:24Z"}
