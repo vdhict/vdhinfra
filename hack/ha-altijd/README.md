@@ -316,7 +316,7 @@ Slim is no pod, so it keeps a fixed token (one new secret). With pod tokens on, 
 
 Argus L1 to L6 on PR 402 (22-12): nested JSON is refused (400 or no credential), the key directory and keys must be
 writable by their owner only (this user or root; the parent directory is not checked), at most 4 openssl checks run at
-once (measure on the NAS), a token with more than 25 h between `iat` and `exp` is refused, and the component matches
+once (measure on the NAS), a token with more than 25 h between `iat` and `exp`, or with an `iat` more than 60 s ahead, is refused, and the component matches
 `ha-twin` too (same account name; start that server with `--pod-namespace ha-twin`). L6 is accepted for now: the
 server does not judge whether a lock has expired before another pod takes it (it has no clock for the wait); only our
 own code holds a credential, and the wait stays in `lease.py`.
