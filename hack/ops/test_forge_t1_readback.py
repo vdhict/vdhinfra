@@ -5,7 +5,9 @@ spec = importlib.util.spec_from_file_location("t1rb", os.path.join(HERE, "forge-
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 R = {"repo": "vdhict/x", "kind": "branch", "rule": "**", "can_push": "true", "whitelist": "true", "deploy_keys": "false",
-     "admins": "true", "merge_whitelist": "false", "push_users": ["admforgejo", "sheijden"], "push_teams": [], "merge_users": []}
+     "admins": "true", "merge_whitelist": "false", "push_users": ["admforgejo", "sheijden"], "push_teams": [], "merge_users": [],
+     "force_push_source": "push-right-proxy", "force_push": "true", "force_push_users": ["admforgejo", "sheijden"],
+     "force_push_teams": [], "force_push_deploy_keys": "false"}
 
 
 class Fake:
@@ -28,6 +30,34 @@ class DiffTests(unittest.TestCase):
 
     def test_deploy_key_flag_flip_is_drift(self):
         self.assertTrue(m.diff([R], [dict(R, deploy_keys="true")]))
+
+
+class ForcePushTests(unittest.TestCase):
+    def test_force_push_right_change_is_drift(self):
+        for field, val in (("force_push", "false"), ("force_push_users", ["mypka-bot"]), ("force_push_teams", [3]),
+                           ("force_push_deploy_keys", "true"), ("force_push_source", "column")):
+            out = m.diff([R], [dict(R, **{field: val})])
+            self.assertEqual(len(out), 1, field)
+            self.assertIn(field, out[0])
+
+    def _fetch(self, has_col):
+        class F:
+            def lit(self, v): return "'%s'" % v
+            def sql(self, q):
+                if "information_schema" in q: return "4" if has_col else "0"
+                if "from \"user\"" in q: return "1|sheijden"
+                if "protected_branch" in q:
+                    return "a/b|main|true|true|false|true|false|[1]|[]|[]" + ("|true|true|[1]|[]" if has_col else "")
+                return ""
+        return m.fetch(F())
+
+    def test_fetch_derives_force_push_from_push_right(self):
+        r = self._fetch(False)[0]
+        self.assertEqual((r["force_push_source"], r["force_push_users"], r["force_push"]), ("push-right-proxy", ["sheijden"], "true"))
+
+    def test_fetch_reads_columns_when_present(self):
+        r = self._fetch(True)[0]
+        self.assertEqual((r["force_push_source"], r["force_push_allowlist"]), ("column", "true"))
 
 
 class RcTests(unittest.TestCase):
