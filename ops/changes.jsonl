@@ -9572,3 +9572,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-22T14:27:09Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-22T14:57:13Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-22T15:27:17Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-21-010","event":"executed","payload":{"deploy_key_id":145,"fingerprint":"SHA256:9BsoCA07hx+dGW3vS1EiLnO4jL6Qw4SEciGaYmMu/Ik","key_file":"~/.ssh/forge-alert-push","mode":"write","public_key_id":153,"repo":"VDHICT/alert"},"ts":"2026-12-22T16:06:28Z"}
