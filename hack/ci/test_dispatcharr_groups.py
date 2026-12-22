@@ -55,6 +55,11 @@ class Groups(unittest.TestCase):
                          [(2, True), (3, True)])
         self.assertEqual(writes[1][2], {"auto_enable_new_groups_live": True})
 
+    def test_first_matching_line_gives_the_channel_number(self):
+        writes = self.run_step(Fake(NAMES, NAMES), "1=^BE \\|\n500=^(NL|BE) \\|")
+        got = {c["channel_group"]: (c["enabled"], c["auto_sync_channel_start"]) for c in writes[0][2]["group_settings"]}
+        self.assertEqual(got, {1: (True, 500), 2: (True, 1), 3: (False, None)})
+
     def test_nothing_to_change_writes_nothing(self):
         self.assertEqual(self.run_step(Fake(NAMES, NAMES), ".*"), [])
         self.assertEqual(self.run_step(Fake(NAMES, NAMES), ""), [])

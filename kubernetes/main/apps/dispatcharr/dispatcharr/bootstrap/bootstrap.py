@@ -30,7 +30,9 @@ were read from the Dispatcharr v0.33.0 source, not guessed:
                  xc_password = VIEWER_PASSWORD: the Xtream login for TiViMate
                  (apps/accounts/xc_auth.py compares that property).
   7. groups      (tsk-2026-10-25-008) which live groups of the provider account
-                 are loaded: CHANNEL_GROUP_REGEX on the group name. ".*" = all.
+                 are loaded: CHANNEL_GROUPS, one rule per line, "regex" or
+                 "start=regex" on the group name, first match wins; start is the
+                 first channel number (the order on the TV). ".*" = all.
                  PATCH /api/m3u/accounts/{id}/group-settings/ (v0.35.0), then
                  POST /api/m3u/refresh/{id}/: the refresh removes the streams of
                  disabled groups and their auto-created channels.
@@ -364,13 +366,24 @@ def step_viewer(token):
         raise StepError("6.viewer-readback")
 
 
-def step_groups(token, pattern):
+def group_rules(spec):
+    rules = []
+    for line in (line.strip() for line in spec.splitlines()):
+        if not line:
+            continue
+        start, sep, pattern = line.partition("=")
+        number = int(start) if sep and start.isdigit() else None
+        rules.append((number, re.compile(pattern if number is not None else line)))
+    return rules
+
+
+def step_groups(token, spec):
     """Enable exactly the groups matching pattern. Every other property of a relation is sent back unchanged:
     the endpoint overwrites them all, and custom_properties holds the provider's category id (xc_id)."""
-    if not pattern:
+    rules = group_rules(spec)
+    if not rules:
         log("7.groups", skipped=True)
         return
-    wanted_re = re.compile(pattern)
     status, accounts = api("GET", "/api/m3u/accounts/", token=token)
     ids = [a["id"] for a in as_list(accounts) if a.get("name") == ACCOUNT_NAME]
     if status != 200 or len(ids) != 1:
@@ -381,21 +394,29 @@ def step_groups(token, pattern):
         raise StepError("7.groups-read")
     names = {g["id"]: g["name"] for g in as_list(groups)}
     relations = account.get("channel_groups") or []
-    matched = [r for r in relations if wanted_re.search(names.get(r["channel_group"], ""))]
-    if not matched:  # a typo must never empty the whole list
+    keep = {}  # group id -> first channel number, or None
+    for r in relations:
+        name = names.get(r["channel_group"], "")
+        rule = next((rule for rule in rules if rule[1].search(name)), None)
+        if rule:
+            keep[r["channel_group"]] = rule[0]
+    if not keep:  # a typo must never empty the whole list
         log("7.groups", matched=0, of=len(relations))
         raise StepError("7.groups-nothing-matches")
-    keep = {r["channel_group"] for r in matched}
     changes = []
     for r in relations:
         on = r["channel_group"] in keep
-        if bool(r.get("enabled")) == on and (not on or r.get("auto_channel_sync")):
+        start = keep.get(r["channel_group"])
+        if start is None:
+            start = r.get("auto_sync_channel_start")
+        if bool(r.get("enabled")) == on and (not on or (r.get("auto_channel_sync")
+                                                        and r.get("auto_sync_channel_start") == start)):
             continue
         changes.append({
             "channel_group": r["channel_group"],
             "enabled": on,
             "auto_channel_sync": on,
-            "auto_sync_channel_start": r.get("auto_sync_channel_start"),
+            "auto_sync_channel_start": start,
             "auto_sync_channel_end": r.get("auto_sync_channel_end"),
             "custom_properties": r.get("custom_properties") or {},
         })
@@ -436,7 +457,7 @@ def main():
     step_buffering(token)
     step_viewer(token)
     if configured:
-        step_groups(token, os.environ.get("CHANNEL_GROUP_REGEX", "").strip())
+        step_groups(token, os.environ.get("CHANNEL_GROUPS", "").strip())
     log("done", ok=True, provider_configured=configured)
 
 
