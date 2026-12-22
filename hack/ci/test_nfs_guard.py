@@ -54,12 +54,17 @@ def repo_inventory():
 
 
 class Structure(unittest.TestCase):
-    def test_audit_only(self):
-        for d in build():
-            if d['kind'] == 'ValidatingAdmissionPolicyBinding':
-                self.assertEqual(d['spec']['validationActions'], ['Audit', 'Warn'])
-            if d['kind'] == 'ValidatingAdmissionPolicy':
-                self.assertEqual(d['spec']['failurePolicy'], 'Ignore')
+    def test_enforced(self):
+        docs = build()
+        bindings = [d for d in docs if d['kind'] == 'ValidatingAdmissionPolicyBinding']
+        policies = [d for d in docs if d['kind'] == 'ValidatingAdmissionPolicy']
+        self.assertEqual(sorted(d['spec']['policyName'] for d in bindings),
+                         sorted(d['metadata']['name'] for d in policies))
+        self.assertEqual(len(policies), 2)
+        for d in bindings:
+            self.assertEqual(d['spec']['validationActions'], ['Deny'])
+        for d in policies:
+            self.assertEqual(d['spec']['failurePolicy'], 'Fail')
 
     def test_allow_list_equals_git_inventory(self):
         docs = {d['metadata']['name']: d for d in build() if d['kind'] == 'ValidatingAdmissionPolicy'}
