@@ -149,7 +149,21 @@ node freezes has the same window; the simulator does not model a frozen node.
 - A cut path between Mini and cluster: the Mini then sees every node DOWN. That is no proof that main is off;
   only the lock and main's self stop stand between the two HAs then.
 - The guard beside slim and around main must be something that fails closed (it dies, HA dies). Step 5.
-- The NAS adapter is not built; the tests use an in-memory store. Conditions for it:
+- The NAS adapter is built as code (`nas_cas.py`, 22-12), not deployed and behind a flag that is off
+  (`HA_ALTIJD_NAS_CAS=1`, `lease.open_store()`). What it does: one small server on the NAS owns the record
+  file; `GET /lock` gives the record and an ETag (the seq, the "volgnummer"); `PUT /lock` writes only with
+  `If-Match` (or `If-None-Match: *` for the first write), else 412 or 428. Check and write happen under one
+  lock, with fsync of the file and the directory, and the seq goes into a second file (the mark) before the
+  record. Fails closed: a record that is gone, damaged or older than the mark gives 503; the client remembers
+  the highest seq it saw and raises StoreError on a lower one or a vanished record. Bearer token per role
+  (main, slim) from a mode-600 file; a token may only write its own role's owner, and not release the other's
+  lock. One server per directory (flock). Tests: `test_nas_cas.py` (real HTTP on localhost) and
+  `test_the_same_sequences_through_the_nas_adapter` in the simulator. Not covered, still open for step 4:
+  deploy on the real NAS and test it there, TLS (the server takes certfile and keyfile, not exercised here),
+  a freshly started client has no memory of the seq (only the server's mark protects it; a restore that
+  takes the lock file and the mark back together is not noticed by a new client), the instance in the owner
+  is the caller's own word (V6, from the pod UID), and the first free record is written once by the
+  operator (an empty NAS is not a free lock). The older conditions, kept for the real NAS:
   - The NAS can lose a record or put an old one back. Write with fsync, keep the lock file outside snapshot
     restore, and let only the two guards write it.
   - Real compare-and-swap does not exist on an SMB or NFS share. So a small CAS endpoint with If-Match on a

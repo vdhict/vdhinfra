@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""The NAS adapter: a CAS endpoint with If-Match (Argus V6). Real HTTP on 127.0.0.1, real files, stdlib only."""
+import http.client
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nas_cas  # noqa: E402
+from lease import CAS_FLAG, FREE, MAIN, SLIM, Lease, MainGuard, Record, StoreError, open_store  # noqa: E402
+
+TOK = {MAIN: "m" * 24, SLIM: "s" * 24}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cas-test-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.start()
+
+    def start(self):
+        self.srv = nas_cas.serve(os.path.join(self.dir, "data"), TOK)
+        self.port = self.srv.server_address[1]
+        self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.srv.core._flock.close()
+
+    def tearDown(self):
+        self.stop()
+
+    def seed_free(self):
+        """The operator's one-time first write: a free record. An empty NAS is not a free lock."""
+        s = self.store(SLIM)
+        s.read()
+        self.assertTrue(s.swap(None, Record(FREE, 7, 0, 90)))
+
+    def store(self, role=MAIN):
+        return nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % self.port, TOK[role]))
+
+    def raw(self, method, headers=None, body=None, token=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        h = dict(headers or {})
+        if token:
+            h["Authorization"] = "Bearer " + token
+        c.request(method, "/lock", body=json.dumps(body) if body is not None else None, headers=h)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, r.getheader("ETag"), (json.loads(data) if data else None)
+
+
+class Cas(Base):
+    def test_concurrent_writers_exactly_one_wins(self):
+        """Many writers read the same version and write at once: one 200, all the others 412."""
+        n = 24
+        first = self.store()
+        self.assertIsNone(first.read())
+        self.assertTrue(first.swap(None, Record(MAIN + "/x", 8, 0, 90)))
+        stores = [self.store() for _ in range(n)]
+        for s in stores:
+            self.assertEqual(s.read().fence, 8)
+        gate, out = threading.Barrier(n), []
+
+        def go(i, s):
+            gate.wait()
+            out.append(s.swap(s._last[0], Record(MAIN + "/p%d" % i, 9, 0, 90)))
+
+        ts = [threading.Thread(target=go, args=(i, s)) for i, s in enumerate(stores)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(out.count(True), 1, out)
+        self.assertEqual(out.count(False), n - 1)
+        self.assertEqual(self.store().read().fence, 9)
+
+    def test_concurrent_first_write_exactly_one(self):
+        n, gate, out = 16, threading.Barrier(16), []
+        stores = [self.store() for _ in range(n)]
+        for s in stores:
+            s.read()
+
+        def go(i):
+            gate.wait()
+            out.append(stores[i].swap(None, Record(MAIN + "/p%d" % i, 1, 0, 90)))
+
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(n)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(out.count(True), 1, out)
+
+    def test_concurrent_leases_exactly_one_acquires(self):
+        """The real lease code over the real endpoint: 12 main instances ask at the same moment."""
+        self.seed_free()
+        n, gate, out = 12, threading.Barrier(12), []
+
+        def go(i):
+            st, lease = self.store(), Lease(MAIN + "/pod%d" % i)
+            gate.wait()
+            out.append(lease.acquire(0, st))
+
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(n)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(out.count(True), 1, out)
+
+    def test_stale_etag_gives_412(self):
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 200)
+        rec = {"owner": "main/a", "fence": 1, "beat": 0, "ttl_s": 90, "prev": ""}
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, rec, TOK[MAIN])[0], 200)
+        etag = self.raw("GET", token=TOK[MAIN])[1]
+        rec2 = dict(rec, beat=1)
+        self.assertEqual(self.raw("PUT", {"If-Match": etag}, rec2, TOK[MAIN])[0], 200)
+        self.assertEqual(self.raw("PUT", {"If-Match": etag}, dict(rec, beat=2), TOK[MAIN])[0], 412)   # the old one
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, rec, TOK[MAIN])[0], 412)   # not first any more
+        self.assertEqual(self.raw("PUT", {}, rec, TOK[MAIN])[0], 428)   # no precondition, no write
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[2]["record"]["beat"], 1)
+
+    def test_swap_for_another_version_than_the_one_read_is_refused_without_a_write(self):
+        a, b = self.store(), self.store()
+        a.read()
+        self.assertTrue(a.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        b.read()   # b sees fence 1
+        self.assertTrue(a.swap(a.read(), Record(MAIN + "/a", 1, 1, 90)))   # the record moves on
+        self.assertFalse(b.swap(b._last[0], Record(MAIN + "/b", 2, 0, 90)))   # 412
+        self.assertFalse(b.swap(Record(MAIN + "/zzz", 9, 9, 9), Record(MAIN + "/b", 2, 0, 90)))   # not what b read
+        self.assertEqual(self.store().read().beat, 1)
+
+    def test_a_version_is_used_once(self):
+        s = self.store()
+        s.read()
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        self.assertFalse(s.swap(None, Record(MAIN + "/a", 2, 0, 90)))   # without a new read: no
+
+
+class Authentication(Base):
+    def test_no_token_wrong_token_and_wrong_role(self):
+        rec = {"owner": "main/a", "fence": 1, "beat": 0, "ttl_s": 90, "prev": ""}
+        self.assertEqual(self.raw("GET")[0], 401)
+        self.assertEqual(self.raw("GET", token="x" * 24)[0], 401)
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, rec)[0], 401)
+        # the slim token may not write a main record, and the other way round
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, rec, TOK[SLIM])[0], 403)
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, dict(rec, owner="slim"), TOK[MAIN])[0], 403)
+        self.assertIsNone(self.raw("GET", token=TOK[MAIN])[2]["record"])   # nothing was written
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, dict(rec, owner="slim"), TOK[SLIM])[0], 200)
+
+    def test_nobody_releases_the_lock_of_the_other_role(self):
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"},
+                                  {"owner": "slim", "fence": 1, "beat": 0, "ttl_s": 90}, TOK[SLIM])[0], 200)
+        etag = self.raw("GET", token=TOK[MAIN])[1]
+        free = {"owner": FREE, "fence": 1, "beat": 1, "ttl_s": 90, "prev": "slim"}
+        self.assertEqual(self.raw("PUT", {"If-Match": etag}, free, TOK[MAIN])[0], 403)
+        self.assertEqual(self.raw("PUT", {"If-Match": etag}, free, TOK[SLIM])[0], 200)
+
+    def test_garbage_and_oversize_bodies(self):
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, {"owner": 1}, TOK[MAIN])[0], 400)
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"}, {"x": "y" * 9000}, TOK[MAIN])[0], 400)
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[2]["seq"], 0)
+
+    def test_token_file_must_be_private_and_long(self):
+        p = os.path.join(self.dir, "tok")
+        with open(p, "w") as f:
+            json.dump(TOK, f)
+        os.chmod(p, 0o644)
+        with self.assertRaises(PermissionError):
+            nas_cas.load_tokens(p)
+        os.chmod(p, 0o600)
+        self.assertEqual(nas_cas.load_tokens(p), TOK)
+        with open(p, "w") as f:
+            json.dump({"main": "short"}, f)
+        with self.assertRaises(ValueError):
+            nas_cas.load_tokens(p)
+
+
+class LostOrRestored(Base):
+    def seed(self, n=3):
+        s = self.store()
+        s.read()
+        self.assertTrue(s.swap(None, Record(MAIN + "/a", 1, 0, 90)))
+        for i in range(n - 1):
+            self.assertTrue(s.swap(s.read(), Record(MAIN + "/a", 1, i + 1, 90)))
+        return s
+
+    def test_client_notices_a_record_put_back(self):
+        """The NAS restores an older snapshot of the record (and its mark): the client has seen a higher seq."""
+        s = self.seed()
+        data = os.path.join(self.dir, "data")
+        shutil.copy(os.path.join(data, "lock.json"), os.path.join(self.dir, "old"))   # seq 3
+        self.assertTrue(s.swap(s.read(), Record(MAIN + "/a", 1, 9, 90)))   # seq 4
+        self.stop()
+        os.replace(os.path.join(self.dir, "old"), os.path.join(data, "lock.json"))
+        with open(os.path.join(data, "mark"), "w") as f:
+            f.write("3")   # a snapshot restore also took the mark back
+        self.start()
+        with self.assertRaises(StoreError):
+            s.read()
+        # a client that was started now knows nothing: it sees the old record as the truth (the limit, README)
+        self.assertEqual(self.store().read().beat, 2)
+
+    def test_server_refuses_when_the_record_is_older_than_its_mark(self):
+        self.seed()
+        self.stop()
+        data = os.path.join(self.dir, "data")
+        with open(os.path.join(data, "lock.json"), "w") as f:   # an older record, mark not restored
+            json.dump({"seq": 1, "record": {"owner": "main/a", "fence": 1, "beat": 0, "ttl_s": 90}}, f)
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+        with self.assertRaises(StoreError):
+            self.store().read()
+
+    def test_record_gone_is_not_a_free_lock(self):
+        s = self.seed()
+        self.stop()
+        os.unlink(os.path.join(self.dir, "data", "lock.json"))
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)   # the mark remembers
+        self.assertEqual(self.raw("PUT", {"If-None-Match": "*"},
+                                  {"owner": "main/b", "fence": 1, "beat": 0, "ttl_s": 90}, TOK[MAIN])[0], 503)
+        with self.assertRaises(StoreError):
+            s.read()
+
+    def test_record_gone_client_side_with_an_obedient_server(self):
+        """Even a server that answers 'empty' does not make a free lock for a client that saw a record."""
+        s = self.seed()
+        status = lambda *a: (200, {}, {"seq": 0, "record": None})   # noqa: E731
+        s._t = status
+        with self.assertRaises(StoreError):
+            s.read()
+
+    def test_damaged_file_refuses(self):
+        self.seed()
+        self.stop()
+        with open(os.path.join(self.dir, "data", "lock.json"), "w") as f:
+            f.write("{not json")
+        self.start()
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[0], 503)
+
+    def test_record_survives_a_restart(self):
+        self.seed()
+        self.stop()
+        self.start()
+        s = self.store()
+        self.assertEqual((s.read().owner, s.read().beat), ("main/a", 2))
+        self.assertEqual(self.raw("GET", token=TOK[MAIN])[2]["seq"], 3)
+
+    def test_second_server_on_the_same_directory_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            nas_cas.serve(os.path.join(self.dir, "data"), TOK)
+
+
+class FailsClosed(Base):
+    def test_no_answer_is_store_error_not_a_refusal(self):
+        s = self.store()
+        s.read()
+        self.stop()
+        with self.assertRaises(StoreError):
+            s.read()
+        self.start()   # a new port: the old client keeps knocking on the closed one
+        with self.assertRaises(StoreError):
+            s.swap(None, Record(MAIN + "/a", 1, 0, 90))
+
+    def test_wrong_token_is_store_error_for_the_client(self):
+        s = nas_cas.CasStore(nas_cas.http_transport("http://127.0.0.1:%d" % self.port, "z" * 24))
+        with self.assertRaises(StoreError):
+            s.read()
+
+    def test_answer_lost_after_the_write_is_store_error_and_the_record_shows_the_write(self):
+        real = nas_cas.http_transport("http://127.0.0.1:%d" % self.port, TOK[MAIN])
+
+        def lossy(method, headers, body):
+            out = real(method, headers, body)
+            if method == "PUT":
+                raise OSError("reply lost")
+            return out
+        s = nas_cas.CasStore(lossy)
+        s.read()
+        with self.assertRaises(StoreError):
+            s.swap(None, Record(MAIN + "/a", 1, 0, 90))
+        self.assertEqual(self.store().read().owner, "main/a")
+
+
+class WithTheLeaseCode(Base):
+    def test_main_and_slim_take_turns_over_http(self):
+        ms, ss = self.store(MAIN), self.store(SLIM)
+        guard, slim = MainGuard(instance="pod1"), Lease(SLIM)
+        self.seed_free()
+        self.assertTrue(slim.acquire(0, ss))
+        self.assertFalse(guard.lease.acquire(0, ms))   # slim holds it
+        self.assertTrue(slim.release(1, ss))
+        self.assertTrue(guard.lease.acquire(2, ms))
+        self.assertFalse(slim.acquire(3, ss))
+        self.assertTrue(guard.lease.renew(12, ms))
+
+    def test_flag_is_off_by_default_and_reads_the_token_from_a_file(self):
+        sentinel = object()
+        self.assertIs(open_store({}, sentinel), sentinel)
+        self.assertIs(open_store({CAS_FLAG: "0"}, sentinel), sentinel)
+        self.assertIs(open_store({CAS_FLAG: "true"}, sentinel), sentinel)   # only "1" counts
+        p = os.path.join(self.dir, "t")
+        with open(p, "w") as f:
+            f.write(TOK[MAIN] + "\n")
+        os.chmod(p, 0o600)
+        st = open_store({CAS_FLAG: "1", "HA_ALTIJD_NAS_URL": "http://127.0.0.1:%d" % self.port,
+                         "HA_ALTIJD_NAS_TOKEN_FILE": p}, sentinel)
+        self.assertIsInstance(st, nas_cas.CasStore)
+        self.assertIsNone(st.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

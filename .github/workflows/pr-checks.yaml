@@ -146,6 +146,8 @@ jobs:
         run: python3 hack/ha-altijd/test_watcher.py
       - name: Lease (the lock with an expiry)
         run: python3 hack/ha-altijd/test_lease.py
+      - name: NAS adapter (CAS endpoint with If-Match, real HTTP on localhost)
+        run: python3 hack/ha-altijd/test_nas_cas.py
       - name: Config filter (and the twin filter it reuses)
         run: python3 hack/ha-altijd/test_confilter.py && python3 hack/ha-twin/test_sanitize.py
       - name: Simulator, never two Home Assistants active
