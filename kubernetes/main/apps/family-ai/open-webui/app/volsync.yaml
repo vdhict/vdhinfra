@@ -6,11 +6,11 @@
 #
 # Bucket family-ai-volsync is pre-created by hack/minio-iam (IAM_SET=
 # family-ai) and is NOT in the mirror's bucket loop. Identity: the scoped
-# MinIO user `family-ai-volsync` (policy family-ai-volsync-rw, this bucket
-# only) - never MinIO root, never the `minio` item.
+# MinIO user per repo (family-ai-<app>, its own prefix only; SOPS keys through
+# the minio-keys-family store, tsk-2026-12-16-104) - never MinIO root.
 #
-# 1Password item "minio-family-ai-volsync" (vault home-infra):
-#   ACCESS_KEY = family-ai-volsync   SECRET_KEY (40 alnum)   RESTIC_PASSWORD
+# 1Password item "minio-family-ai-volsync" (vault home-infra) still holds
+# RESTIC_PASSWORD (its ACCESS_KEY/SECRET_KEY are no longer used here).
 # RESTIC_PASSWORD is shared by the four family-ai repos and by nothing else.
 # Lose it and every family-ai backup is unrecoverable (add to DR assets).
 #
@@ -38,9 +38,11 @@ spec:
         AWS_SECRET_ACCESS_KEY: "{{ .SECRET_KEY }}"
   data:
     - secretKey: ACCESS_KEY
-      remoteRef: {key: minio-family-ai-volsync, property: ACCESS_KEY}
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-family}}
+      remoteRef: {key: minio-iam-keys-volsync-family, property: FA_OPEN_WEBUI_ACCESS_KEY}
     - secretKey: SECRET_KEY
-      remoteRef: {key: minio-family-ai-volsync, property: SECRET_KEY}
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-family}}
+      remoteRef: {key: minio-iam-keys-volsync-family, property: FA_OPEN_WEBUI_SECRET_KEY}
     - secretKey: RESTIC_PASSWORD
       remoteRef: {key: minio-family-ai-volsync, property: RESTIC_PASSWORD}
 ---
