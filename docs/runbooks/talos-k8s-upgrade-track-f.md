@@ -2,6 +2,7 @@
 
 - Replaces `docs/runbooks/talos-upgrade-1.13.4.md` (moved to `docs/archive/`; its 12 deltas are in the plan §5.5).
 - Plan and dates: `docs/design/track-f-cluster-update-plan-20261212.md`. Card tsk-2026-12-06-301.
+- Next nights, Cilium 1.20 (29-12) and Kubernetes 1.36 (30-12): `docs/runbooks/cilium-1.20-and-k8s-1.36-nights.md`.
 - Tool: `hack/ops/track-f-step.sh` runs one step with its gates. This runbook says when to run it, what to commit
   first, and what to do when it stops.
 - Regime: AGR-109, tests are the gate. On top of that, Atlas requires one Argus verdict per F2/F3/F4 step
