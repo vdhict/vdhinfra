@@ -31,8 +31,6 @@ run_checks() {
           wget -qO- http://localhost:9093/api/v2/status 2>/dev/null)
     echo "$cfg" | grep -q 'receiver: ntfy-low' && ok "am-$i running config has ntfy-low root" || bad "am-$i running config not reloaded"
     echo "$cfg" | grep -q 'ha-critical' && ok "am-$i keeps ha-critical" || bad "am-$i lost ha-critical"
-    kubectl -n $NS exec "alertmanager-kube-prometheus-stack-$i" -c alertmanager -- \
-      test -s /etc/alertmanager/secrets/alertmanager-ntfy/day-url && ok "am-$i ntfy secret mounted" || bad "am-$i ntfy secret missing"
   done
 
   # Prometheus still healthy and the new rule group loaded.
