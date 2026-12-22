@@ -26,6 +26,16 @@ MAINS = {r.lower(): SAFE for r in REPOS}
 UID, TID = 7, 3
 
 
+def mk_tmp():
+    """Temp dir honouring TMPDIR; falls back to a dir beside the tests when the default temp dir is not writable."""
+    try:
+        return pathlib.Path(tempfile.mkdtemp())
+    except OSError:
+        d = pathlib.Path(__file__).resolve().parent / ".tmp-work"
+        d.mkdir(exist_ok=True)
+        return pathlib.Path(tempfile.mkdtemp(dir=d))
+
+
 def plan(team, rules, tok, mains=MAINS, repos=REPOS):
     return fi.plan_sync(repos, team, rules, UID, tok, mains, TID)
 
@@ -146,7 +156,7 @@ class T(unittest.TestCase):
 
     # blocker 3: evidence and rollback before each mutation
     def _run_execute(self, fail_rule=False):
-        tmp = pathlib.Path(tempfile.mkdtemp())
+        tmp = mk_tmp()
         self.addCleanup(shutil.rmtree, tmp, True)
         reg = {"control_repo": "VDHICT/ctl", "keys": [{"repo": "VDHICT/a", "status": "active"}]}
         st = {"team": set(), "tok": set(), "wl": "[]"}
@@ -220,8 +230,51 @@ class T(unittest.TestCase):
         self.assertNotIn("token", order)  # no mutation after the failure
         self.assertIn("rollback-rule 11 7", rb["lines"])  # reversal already on disk
 
+    def test_final_check_fails_when_main_protection_lost_after_grants(self):
+        calls = {"n": 0}
+        unsafe = {"vdhict/a": (SAFE[0], SAFE[1], json.dumps([10, UID]), "null")}
+
+        def mains():
+            calls["n"] += 1
+            return {"vdhict/a": SAFE} if calls["n"] == 1 else unsafe  # safe at the per-repo gate, lost later
+        tmp = mk_tmp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        reg = {"control_repo": "VDHICT/ctl", "keys": [{"repo": "VDHICT/a", "status": "active"}]}
+        st = {"team": set(), "tok": set(), "wl": "[]"}
+
+        def state():
+            return (7, 3, set(st["team"]), set(st["tok"]), {"vdhict/a": ("11", st["wl"])}, {"vdhict/a": SAFE})
+        fake = tmp / "hack" / "ops" / "forge-push"
+        fake.mkdir(parents=True)
+
+        class Tok:
+            def __enter__(s):
+                return "X"
+
+            def __exit__(s, *a):
+                return False
+        with mock.patch.object(fi, "read_sync_state", side_effect=lambda r: state()), mock.patch.object(fi, "REG", reg), \
+             mock.patch.object(fi, "read_main_rules", side_effect=mains), mock.patch.object(fi, "HERE", fake), \
+             mock.patch.object(fi, "api", return_value=(204, None)), \
+             mock.patch.object(fi, "set_rule_wl", return_value=("[]", "[7]")), \
+             mock.patch.object(fi.fat, "restrict_to_repo"), mock.patch.object(fi.fat, "temp_token", return_value=Tok()), \
+             contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                fi.pr_sync(True, "chg-z")
+        self.assertIn("main protection lost", str(cm.exception))
+        self.assertIn("rollback-pr-identity-sync.sh", str(cm.exception))
+
+    def test_malformed_sql_rows_fail_closed(self):
+        with mock.patch.object(fi.fat, "sql", return_value="vdhict/a|1|[1|7]"):  # delimiter inside whitelist
+            with self.assertRaises(SystemExit):
+                fi.split_rows(fi.fat.sql("x"), 3, "`**` rule")
+        with mock.patch.object(fi.fat, "sql", return_value="|".join(["vdhict/a", SAFE[0], SAFE[1], "[1]"])):
+            with self.assertRaises(SystemExit):
+                fi.read_main_rules()
+        self.assertEqual(fi.split_rows("a|1|[]\n\nb|2|[3]", 3, "x"), [["a", "1", "[]"], ["b", "2", "[3]"]])
+
     def test_evidence_dir_never_overwritten(self):
-        tmp = pathlib.Path(tempfile.mkdtemp())
+        tmp = mk_tmp()
         self.addCleanup(shutil.rmtree, tmp, True)
         fake = tmp / "hack" / "ops" / "forge-push"
         fake.mkdir(parents=True)

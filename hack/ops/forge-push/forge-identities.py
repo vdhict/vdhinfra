@@ -201,6 +201,20 @@ def plan_sync(repos, team_repos, rules, uid, tok_repos, main_rules, tid):
             "skip_main": skip_main, "malformed": malformed}
 
 
+def split_rows(out, n, what):
+    """Split a psql result into n-column rows. A row with another column count (e.g. a value containing the delimiter)
+    is never skipped: fail closed, nothing further is mutated."""
+    rows = []
+    for line in out.split("\n"):
+        if not line:
+            continue
+        parts = line.split("|")
+        if len(parts) != n:
+            sys.exit("FAILED: malformed %s row (%d columns, expected %d), failing closed" % (what, len(parts), n))
+        rows.append(parts)
+    return rows
+
+
 def read_sync_state(repos):
     uid = fat.sql("select id from \"user\" where lower_name=%s" % fat.lit(PR_USER))
     tid = fat.sql("select t.id from team t join \"user\" o on o.id=t.org_id where t.lower_name=$$pr-write$$ and o.lower_name=$$vdhict$$")
@@ -211,10 +225,8 @@ def read_sync_state(repos):
     tok_repos = rows("select lower(r.owner_name)||chr(47)||r.lower_name from access_token_resource_repo a join access_token t on t.id=a.token_id "
                      "join repository r on r.id=a.repo_id where t.name=%s and t.uid=%s" % (fat.lit(PR_TOKEN), uid))
     rules = {}
-    for line in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.id, pb.whitelist_user_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$**$$").split("\n"):
-        parts = line.split("|")
-        if len(parts) == 3:
-            rules[parts[0]] = (parts[1], parts[2])
+    for parts in split_rows(fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.id, pb.whitelist_user_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$**$$"), 3, "`**` rule"):
+        rules[parts[0]] = (parts[1], parts[2])
     main_rules = read_main_rules()
     if not fat.token_id(PR_TOKEN, PR_USER):
         sys.exit("token %s not found: not minting a new one" % PR_TOKEN)
@@ -223,10 +235,8 @@ def read_sync_state(repos):
 
 def read_main_rules():
     out = {}
-    for line in fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.can_push, pb.enable_whitelist, pb.whitelist_user_i_ds, pb.whitelist_team_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$main$$").split("\n"):
-        parts = line.split("|")
-        if len(parts) == 5:
-            out[parts[0]] = (parts[1], parts[2], parts[3], parts[4])
+    for parts in split_rows(fat.sql("select lower(r.owner_name)||chr(47)||r.lower_name, pb.can_push, pb.enable_whitelist, pb.whitelist_user_i_ds, pb.whitelist_team_i_ds from protected_branch pb join repository r on r.id=pb.repo_id where pb.branch_name=$$main$$"), 5, "`main` rule"):
+        out[parts[0]] = (parts[1], parts[2], parts[3], parts[4])
     return out
 
 
@@ -323,6 +333,11 @@ def pr_sync(ex, chg="tsk-2026-12-22-102"):
                 o, rp = r.split("/", 1)
                 fat.restrict_to_repo(PR_TOKEN, PR_USER, o, rp)
     uid, tid, team_repos, tok_repos, rules, main_rules = read_sync_state(repos)
+    final_main = read_main_rules()
+    regressed = [r for r in touched if not main_is_safe(final_main.get(r), uid, tid)]
+    if regressed:
+        j.note("journal.log", "FINAL CHECK FAILED: main protection no longer safe on %s" % regressed)
+        sys.exit("FAILED: main protection lost on %s after execute; roll back with: %s" % (regressed, j.rb))
     after = plan_sync(repos, team_repos, rules, uid, tok_repos, main_rules, tid)
     j.note("pr-identity-sync-after.txt", "remaining diff: " + fmt_plan(after))
     print("after:", fmt_plan(after))
