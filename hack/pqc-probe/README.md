@@ -82,4 +82,10 @@ The repo is the source. deploy-to-mini.sh (run on the Mini) copies pqc_probe.py 
 
 ## Cluster-inside companion
 
-The probe sees the LAN edge only. Inside the cluster (Cilium IPsec, Ceph msgr2, Envoy to hostNetwork backends) use hack/ops/pqc-residual-check.sh (read-only, tests in hack/ops/test-pqc-residual-check.sh). Not scheduled yet. See docs/design/pqc-residual-gaps-20261221.md.
+The probe sees the LAN edge only. Inside the cluster (Cilium IPsec, Ceph msgr2, Envoy to hostNetwork backends) use hack/ops/pqc-residual-check.sh (read-only, tests in hack/ops/test-pqc-residual-check.sh). Scheduled weekly by `pqc_residual_weekly.py` (see below). See docs/design/pqc-residual-gaps-20261221.md.
+
+## Weekly residual check (tsk-2026-12-23-113)
+
+`com.sander.pka-pqc-residual.plist` (Monday 10:20, through `mini-host`) runs `pqc_residual_weekly.py`, which runs the check with the newest mise kubectl and the Mini's own kubeconfig. A FAIL, a timeout (600 s) or a missing script posts an alert card (`alertname=PqcResidualRegression`, `cause_scope=residual-check`) and one silent push; the first PASS afterwards posts `resolved`. Log: `~/Library/Logs/pka-pqc-residual.log`. Deploy: `deploy-residual-to-mini.sh` on the Mini, after the Argus review. A changed accepted list takes effect after a new deploy.
+
+Why not a cluster CronJob: the check needs `pods/exec` on the Cilium agents (kube-system) and on the Ceph tools pod, so a CronJob would add a standing ServiceAccount with those rights. This job adds no right that the Mini does not already have. Not covered: a job that never starts (Mini off, `mini-host` ssh broken) gives no signal.
