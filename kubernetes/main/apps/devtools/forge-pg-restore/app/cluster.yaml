@@ -1,0 +1,38 @@
+---
+# TEMPORARY restore proof of forge-pg (tsk-2026-12-21-960), runbook docs/runbooks/cnpg-barman-plugin.md.
+# It only READS the archive: no spec.plugins, no spec.backup, no ScheduledBackup. Never add one here, it would
+# write into the archive of the production cluster. Reads the existing ObjectStore forge-pg and its existing Secret.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: forge-pg-restore
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+  storage:
+    size: 10Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+  postgresql:
+    parameters:
+      max_connections: "100"
+      shared_buffers: 128MB
+  monitoring:
+    enablePodMonitor: true # database size in Prometheus is the content check
+  bootstrap:
+    recovery:
+      source: forge-pg
+      database: forgejo
+      owner: forgejo
+  externalClusters:
+    - name: forge-pg
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: forge-pg
+          serverName: forge-pg
