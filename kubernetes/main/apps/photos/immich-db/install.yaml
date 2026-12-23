@@ -17,6 +17,7 @@ spec:
     labels:
       app.kubernetes.io/part-of: photos
   dependsOn:
+    - name: barman-cloud
     - name: photos-network-policies
     - name: cloudnative-pg
     - name: rook-ceph-cluster

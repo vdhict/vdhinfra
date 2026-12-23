@@ -1,0 +1,30 @@
+---
+# Object store of immich-pg for the barman-cloud plugin (tsk-2026-12-21-960). Same bucket path and same scoped Secret
+# as the in-tree config it replaces; the server name stays the cluster name, so old backups stay visible.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: immich-pg
+spec:
+  retentionPolicy: "7d"
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 768Mi}
+  configuration:
+    destinationPath: s3://immich-backups/immich-pg
+    endpointURL: http://minio.storage.svc.cluster.local:9000
+    s3Credentials:
+      accessKeyId:
+        name: immich-pg-backup
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: immich-pg-backup
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: gzip
+      maxParallel: 2
+    data:
+      compression: gzip
+      immediateCheckpoint: false
+      jobs: 2

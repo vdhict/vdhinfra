@@ -48,25 +48,13 @@ spec:
   # The secret immich-pg-backup (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY in
   # namespace photos) and the bucket path are NOT created here: restpunt, see
   # app/README-canary.md item 13. Do not unsuspend immich-db before it exists.
-  backup:
-    barmanObjectStore:
-      destinationPath: s3://immich-backups/immich-pg
-      endpointURL: http://minio.storage.svc.cluster.local:9000
-      s3Credentials:
-        accessKeyId:
-          name: immich-pg-backup
-          key: AWS_ACCESS_KEY_ID
-        secretAccessKey:
-          name: immich-pg-backup
-          key: AWS_SECRET_ACCESS_KEY
-      wal:
-        compression: gzip
-        maxParallel: 2
-      data:
-        compression: gzip
-        immediateCheckpoint: false
-        jobs: 2
-    retentionPolicy: "7d"
+  # Backup and WAL archive through the barman-cloud plugin (tsk-2026-12-21-960): ./objectstore.yaml.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: immich-pg
+
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
@@ -77,4 +65,6 @@ spec:
   backupOwnerReference: self
   cluster:
     name: immich-pg
-  method: barmanObjectStore
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
