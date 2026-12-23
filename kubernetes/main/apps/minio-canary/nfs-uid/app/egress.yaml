@@ -1,0 +1,13 @@
+---
+# No way out: both servers and the client talk over 127.0.0.1 inside one pod; the NFS mount is made by the node.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nfs-uid-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nfs-uid
+  egress:
+    - {}

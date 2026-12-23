@@ -1,0 +1,40 @@
+---
+# Proof point 4 (tsk-2026-12-20-121): a new, empty NAS share with the NFS rule of the minio share, mounted with the
+# mount options of storage/minio. Test data only.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: silo-uid-test-nfs
+spec:
+  capacity:
+    storage: 200Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: minio-canary
+    name: silo-uid-test
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/silo-uid-test
+  mountOptions:
+    - nfsvers=3
+    - nconnect=8
+    - hard
+    - noatime
+    - nolock
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: silo-uid-test
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: silo-uid-test-nfs
+  resources:
+    requests:
+      storage: 200Gi
