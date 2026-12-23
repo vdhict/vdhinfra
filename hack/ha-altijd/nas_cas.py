@@ -27,7 +27,7 @@ keys and takes the pod UID from the signed claims; the core then only accepts "m
 PodTokens on, a fixed token for main is refused. The NAS never asks the cluster anything, so it also
 works while the cluster is away, until the token expires.
 
-    GET  /metrics   counts only (failed handshakes, refused credentials, certificate end date); no login
+    GET  /metrics   failure counts, certificate end date, record health and sequence number, no login
 
 
 The instance in "main/<instance>" is the pod UID (pod_uid(), from the downward API) and the server only
@@ -340,23 +340,25 @@ class CasCore:
     replaced through a temp file with fsync of the file and of the directory.
     """
 
-    def __init__(self, directory: Optional[str] = None, mark_dir: Optional[str] = None, strict_instance: bool = False):
+    def __init__(self, directory: Optional[str] = None, mark_dir: Optional[str] = None,
+                 strict_instance: bool = False, *, create_dirs: bool = True):
         self.strict_instance = strict_instance
         self.dir = directory
         self.mark_dir = mark_dir or directory   # better on another volume: a restore of one must not take both back
         self._mu = threading.Lock()
         self._seq, self._rec, self._mark = 0, None, 0
         self._flock = None
-        if directory:
+        if directory and create_dirs:
             os.makedirs(directory, exist_ok=True)
             if mark_dir:
                 os.makedirs(mark_dir, exist_ok=True)
+        if directory:
             self._flock = open(os.path.join(directory, ".flock"), "w")
             try:
                 fcntl.flock(self._flock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 self._flock.close()
-                raise RuntimeError("another server already owns " + directory)
+                raise RuntimeError("another server already owns " + str(directory))
             self._mark = self._read_mark()
             self._load()
 
@@ -533,7 +535,17 @@ def make_handler(core: CasCore, tokens: Dict[str, str], pods: Optional[PodTokens
             return caller
 
         def _metrics(self):
-            data = counts.text(cert_end()).encode()
+            text = "# TYPE ha_altijd_cas_record_ok gauge\n"
+            try:
+                seq, _ = core.get()
+            except Exception:
+                # Keep the scrape available without exposing the error or record.
+                text += "ha_altijd_cas_record_ok 0\n"
+            else:
+                text += ("ha_altijd_cas_record_ok 1\n"
+                         "# TYPE ha_altijd_cas_record_seq gauge\n"
+                         "ha_altijd_cas_record_seq %d\n" % seq)
+            data = (text + counts.text(cert_end())).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4")
             self.send_header("Content-Length", str(len(data)))

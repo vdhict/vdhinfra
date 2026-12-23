@@ -306,7 +306,7 @@ stop_after_s + kill_s + one tick (75 s):
 | Certificate and renewal | cert-manager, own CA that can sign for this endpoint only, 90 days, renewed 30 days before the end (`kubernetes/main/apps/home-automation/ha-altijd`); the server takes a new pair without a restart and keeps the old one when the new one is broken | who brings `tls.crt` and `tls.key` to the NAS (no write path) |
 | Credential per pod (V6) | a service account token the kubelet makes for one pod, audience `ha-altijd-cas`; the server checks it offline and takes the pod UID from the signed claims (`kubernetes/main/components/ha-altijd`) | issuer and public keys of the cluster onto the NAS |
 | Mark on another volume | `--mark-dir` required; refused on the same device, and on Linux also as another share or subvolume of the same source | record on volume_1, mark on the system partition ("Where the mark lives"); the loss of the whole NAS takes both |
-| Failed handshakes visible | `/metrics` (counts and certificate end date), one line a minute on stderr, four alerts that make a card, no push | port 9443 is a choice, not measured on the NAS |
+| Failed handshakes visible | `/metrics` (counts, certificate expiry, record health and sequence), one line a minute on stderr, six alerts that make a card, no push | port 9443 is a choice, not measured on the NAS |
 
 Choices. The pod credential is a Kubernetes token and not a client certificate per pod: that needs the cert-manager
 CSI driver, which this cluster does not run, and a shared certificate would prove nothing about the pod. It costs no
@@ -358,6 +358,124 @@ Open choice, decided later: after step 5 an expired lock may count as proof that
 if the lock was seen unchanged for wait_s, main_port is DOWN, the API reports the node of the main pod
 NotReady for at least dead_s, and B1 and the CAS are solved with a self stop that provably fails closed.
 Remaining risk: a frozen node that wakes.
+
+## Recovery after a 503
+
+**Never leave both `lock.json` and `mark` missing, even briefly.** Never delete, move aside or
+restore either file by hand. A restarted server with neither file looks like a new installation.
+Keep the server stopped if both were already lost. Check the mounts before doing anything else.
+
+**Availability during recovery.** Main asks the watcher to promise that slim stays off. This can
+keep main running through a NAS outage. **A reachable NAS returning 503 is different.** The
+watcher refuses to renew the promise without a fresh record read while its NAS probe is up.
+In `Recovery.test_main_runs_through_rollback_and_repair`, main stopped after 50 seconds despite a
+live watcher. A repair after 300 seconds left 390 simulated seconds without HA in total.
+Slim took over after repair and main stayed off. Neither overlap counter increased.
+The same holds when the server process is stopped while the NAS answers, so **today step 2 below also
+stops main after about 50 seconds**. That conflicts with "HA always runs" and is a gate for step 4: the
+test is marked `expectedFailure` until the watcher treats a refusing server differently from a lost
+route (proposed in a separate change, not in this one).
+
+Slim cannot renew or take a broken lock. Its guard stops it when its lease expires. If main is
+also down, the house has no HA until repair and takeover. If the watcher is down too, main loses
+the promise route and stops when its last lease or promise expires (45 seconds by default, plus
+the next check and shutdown time). Slim needs the watcher back as well as a working lock.
+
+1. From the directory containing the scripts, set `URL` to the configured HTTPS base URL,
+   `CA` to the CA file and `TOKENS` to the server's private token file. Define and run this
+   read-only check. A 503 on authenticated `GET /lock` means the server refuses the lock.
+   A 401 or a TLS failure needs a separate diagnosis.
+
+   ```sh
+   check_lock() {
+       python3 - "$URL" "$CA" "$TOKENS" <<'PY'
+   import sys
+   import nas_cas
+   url, ca, path = sys.argv[1:]
+   get = nas_cas.http_transport(url, nas_cas.load_tokens(path)["slim"], cafile=ca)
+   code, headers, body = get("GET", {}, None)
+   print(code, headers.get("ETag"), body.get("seq"), (body.get("record") or {}).get("owner"))
+   PY
+   }
+   check_lock
+   ```
+
+2. On the NAS pause automatic restart. Stop only the lock server through its supervisor, or
+   run `kill -TERM "$PID"` with the verified process ID of `nas_cas.py` for a standalone process.
+   Wait for it to exit. Leave the watcher running. As the server account, verify both mounted
+   volumes and set `D` and `M` to the existing data and mark directories from its launch arguments.
+   Never create replacement directories for missing mounts.
+
+3. Run `python3 nas_herstel.py status --data-dir "$D" --mark-dir "$M"`. It prints the record
+   sequence, mark and verdict. Exit 1 means repair needed. On exit 0 (`ok`), investigate why
+   the running server saw a change before restarting. A matching rollback of both files can
+   look healthy. On an error, check paths, permissions and storage before proceeding.
+
+4. Run `python3 nas_herstel.py repair --data-dir "$D" --mark-dir "$M"`. Only if both files
+   were already lost and you have confirmed both paths and volumes, append `--beide-weg`.
+   The tool takes the server lock, copies each surviving file beside it as
+   `<name>.voor-herstel-<epoch>`, then atomically replaces the mark first and the record second.
+   It syncs files and directories and verifies the result with the server code. Keep the copies.
+   After an interruption repeat status, then repair if needed. Never remove `.flock`.
+   Require `ok` on a second status check before starting the server.
+
+5. Start the same supervisor job and restore its restart policy. For a standalone process,
+   repeat the original launch with the same arguments, including any optional pod settings.
+   With default pod settings the command is
+
+   ```sh
+   python3 nas_cas.py --data-dir "$D" --mark-dir "$M" --host "$HOST" --port "$PORT" \
+       --cert "$CERT" --key "$KEY" --token-file "$TOKENS" \
+       --pod-keys-dir "$POD_KEYS" --pod-issuer "$ISSUER"
+   ```
+
+6. Run `check_lock` again. Expect 200, a quoted ETag matching the sequence and initially owner
+   `herstel`. Each client waits from its own first observation for the longer of its configured
+   and recorded TTL plus margin (normally 120 seconds). Check again for an advancing sequence
+   and the intended owner. Run `curl -fsS --cacert "$CA" "$URL/metrics"` and check certificate
+   expiry and handshake and credential failures. Metrics alone cannot confirm a healthy lock.
+   If a client reports an older sequence, investigate before declaring recovery. When both
+   sequence sources are lost, the epoch plus one can still be below a client's last observation.
+
+## What is left before step 4, and who (23-12)
+
+Nothing below is switched on by this repository. "Team" means the team can do it without Sander.
+
+| Step | Who | Needs first |
+|---|---|---|
+| One administrator install on the Mini for the VM network | Sander (admin password, by hand) | the VM build ready to use it |
+| Build the VM without home network, encrypted disk (step 2) | Hestia | the install above |
+| Measure the clock of the VM after host sleep (wake window) | Hestia | the VM exists |
+| Build the runtime: watcher process, probe and action adapters, question and report channel, guard around main and beside slim | Hestia (platform side Heph) | nothing; not built yet |
+| Daily config copy and dry start (step 3) | Hestia | the VM |
+| Record folder on volume_1 and mark folder on the system partition, made once by root | Heph; needs a root route on the NAS. The one-time login permission of 23-12 covered the proof only, so this is a new question to Sander | route chosen |
+| Server process on the NAS with supervisor, `nas_cas.py` and `nas_herstel.py` | Heph | the folders |
+| Certificate: list `install.yaml` (cert-manager issues it), then bring `tls.crt`/`tls.key` to the NAS and keep renewing | Heph; a transport like `hack/ops/nas-cert-sync.py` does not place files for this server yet | the NAS route |
+| Cluster signing public keys (not secret) and issuer onto the NAS | Heph | the NAS route |
+| Slim token in a new 1Password item (`ha-altijd-cas`, field `slim-token`) and in the server token file | Team; whether the team may create the item is not checked, otherwise Sander | nothing |
+| Component on the HA twin, then on main | Hestia; on main it restarts Home Assistant: ask Sander (user impact) | the twin runs Home Assistant, server up |
+| Watcher watches only for 7 days (step 4) | Hestia | all above |
+| Argus verdict on the whole before the flag | Argus | all above built |
+| Accept the remaining double-switching risk or leave slim off | Sander (user impact) | the overlap work and its figures |
+
+## Monitoring
+
+Only the two system partition alerts go live on merge. The NAS stores the mark on `/`.
+`nas-capacity-rules` already monitors Volume 1 free space.
+
+- `NASSystemPartitionFreeLow` means less than 15 % free on `/` for an hour.
+- `NASSystemPartitionMetricAbsent` means the root size or usage metric has been missing for an hour.
+
+The lock alerts go live only after step 4. They create a warning card without a push notification.
+
+- `HaAltijdCasDown` means the endpoint is unreachable or its certificate was rejected.
+- `HaAltijdCasFailedHandshakes` means repeated TLS failures before authentication.
+- `HaAltijdCasRefusedCredentials` means repeated authentication failures. Check tokens and signing keys.
+- `HaAltijdCasCertificateNotRenewed` means less than 21 days remain or certificate reloads keep failing.
+- `HaAltijdCasRecordRefused` means the server has failed to read or validate the record for five minutes.
+  Check the record against the mark before attempting recovery.
+- `HaAltijdCasRecordNotRenewed` means the record is readable but nobody appears to be renewing the lock.
+  The sequence number must stay unchanged over a 15 minute window for ten consecutive minutes.
 
 ## Config filter
 

@@ -17,10 +17,12 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nas_cas  # noqa: E402
+import nas_herstel  # noqa: E402
 from lease import CAS_FLAG, FREE, MAIN, SLIM, Lease, MainGuard, Record, StoreError, open_store  # noqa: E402
 
 TOK = {MAIN: "m" * 24, SLIM: "s" * 24}
@@ -282,6 +284,166 @@ class LostOrRestored(Base):
     def test_second_server_on_the_same_directory_is_refused(self):
         with self.assertRaises(RuntimeError):
             serve_test(os.path.join(self.dir, "data"), TOK)
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.paths("initial")
+
+    def paths(self, case):
+        self.data, self.marks = self.root / (case + "-data"), self.root / (case + "-marks")
+        self.data.mkdir()
+        self.marks.mkdir()
+        self.record, self.mark = self.data / "lock.json", self.marks / "mark"
+        self.args = ["--data-dir", str(self.data), "--mark-dir", str(self.marks)]
+
+    def start(self):
+        self.core = nas_cas.CasCore(self.data, self.marks)
+        self.addCleanup(self.core._flock.close)
+
+    def check_status(self, verdict):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(nas_herstel.main(["status"] + self.args), int(verdict != "ok"))
+        self.assertIn("record seq=", out.getvalue())
+        self.assertIn("mark=", out.getvalue())
+        self.assertTrue(out.getvalue().strip().endswith("verdict=" + verdict), out.getvalue())
+
+    def test_damage_and_repair_with_the_same_client(self):
+        def transport(*args):
+            return nas_cas.core_transport(self.core, MAIN)(*args)
+
+        for verdict in ("record older than mark", "record newer than mark", "record gone",
+                        "mark gone", "record damaged", "mark damaged", "both gone"):
+            with self.subTest(verdict=verdict):
+                self.paths(verdict)
+                self.start()
+                client = nas_cas.CasStore(transport)
+                self.assertTrue(client.swap(client.read(), Record(MAIN + "/pod", 1, 0, 150)))
+                original = self.record.read_bytes()
+                rec = Record(MAIN + "/pod", 1, 1, 150)
+                self.assertTrue(client.swap(client.read(), rec))
+                self.assertEqual(client.read(), rec)
+                seq = self.core.get()[0]
+                if verdict == "record older than mark":
+                    self.record.write_bytes(original)
+                elif verdict == "record newer than mark":
+                    self.mark.write_text(str(seq - 1))
+                elif verdict == "record damaged":
+                    self.record.write_bytes(b"\xff")
+                elif verdict == "mark damaged":
+                    self.mark.write_bytes(b"")
+                else:
+                    if verdict in ("record gone", "both gone"):
+                        self.record.unlink()
+                    if verdict in ("mark gone", "both gone"):
+                        self.mark.unlink()
+                self.assertEqual(transport("GET", {}, None)[0], 503)
+                with self.assertRaisesRegex(StoreError, "503"):
+                    client.read()
+                self.core._flock.close()
+                self.check_status(verdict)
+                originals = {p: p.read_bytes() for p in (self.record, self.mark) if p.exists()}
+                with mock.patch.object(time, "time", return_value=100):
+                    new_seq = nas_herstel.repair(self.data, self.marks, beide_weg=verdict == "both gone")
+                for path, contents in originals.items():
+                    self.assertIn(contents, [p.read_bytes() for p in path.parent.glob(path.name + ".voor-herstel-*")])
+                self.check_status("ok")
+                self.start()
+                self.assertEqual(transport("GET", {}, None)[0], 200)
+                ttl = 90 if verdict in ("record damaged", "record gone", "both gone") else 150
+                repaired = client.read()
+                self.assertEqual(repaired, Record("herstel", 101, 0, ttl, ""))
+                self.assertEqual(new_seq, 101)
+                self.assertEqual(self.core.get()[0], new_seq)
+                self.core._flock.close()
+
+    def test_no_surviving_sequence_above_the_clock(self):
+        # A second loss just after repair can erase both copies of a higher sequence.
+        with mock.patch.object(time, "time", return_value=100):
+            self.mark.write_text("200")
+            self.assertEqual(nas_herstel.repair(self.data, self.marks), 201)
+            self.start()
+            client = nas_cas.CasStore(nas_cas.core_transport(self.core, MAIN))
+            client.read()
+            self.core._flock.close()
+            self.mark.unlink()
+            self.record.unlink()
+            self.assertEqual(nas_herstel.repair(self.data, self.marks, beide_weg=True), 101)
+            self.start()
+            client._t = nas_cas.core_transport(self.core, MAIN)
+            with self.assertRaisesRegex(StoreError, "older record"):
+                client.read()
+
+    def test_failed_verification_is_reported(self):
+        self.mark.write_text("2")
+        with mock.patch.object(nas_cas.CasCore, "get", side_effect=nas_cas.Refused(503, "refused")):
+            with self.assertRaises(nas_cas.Refused):
+                nas_herstel.repair(self.data, self.marks)
+        self.start()   # flock was released even on failure
+
+    def test_partial_record_and_existing_copies(self):
+        self.record.write_text('{"seq": 501, "record": {"fence": 600, "ttl_s": 125.5}}')
+        self.mark.write_text("420")
+        self.check_status("record damaged")
+        earlier = self.record.with_name("lock.json.voor-herstel-100")
+        earlier.write_bytes(b"earlier")
+        with mock.patch.object(time, "time", return_value=100):
+            self.assertEqual(nas_herstel.repair(self.data, self.marks), 502)
+        self.assertEqual(earlier.read_bytes(), b"earlier")
+        self.start()
+        self.assertEqual(self.core.get(), (502, Record("herstel", 601, 0, 125.5)))
+
+    def test_crash_after_mark_with_only_one_original(self):
+        replace = os.replace
+
+        def crash(src, dst):
+            self.assertTrue(self.record.exists() or self.mark.exists())
+            if Path(dst) == self.record:
+                raise OSError("power cut")
+            replace(src, dst)
+
+        for missing in (self.record, self.mark):
+            with self.subTest(missing=missing), mock.patch.object(time, "time", return_value=100):
+                self.record.write_text('{"seq": 300, "record": {"owner": "slim", "fence": 7, "beat": 1, "ttl_s": 90}}')
+                self.mark.write_text("300")
+                missing.unlink()
+                with mock.patch.object(os, "replace", crash), self.assertRaisesRegex(OSError, "power cut"):
+                    nas_herstel.repair(self.data, self.marks)
+                self.assertEqual(self.mark.read_text(), "301")
+                self.start()
+                with self.assertRaises(nas_cas.Refused) as exc:
+                    self.core.get()
+                self.assertEqual(exc.exception.status, 503)
+                self.core._flock.close()
+                self.assertEqual(nas_herstel.repair(self.data, self.marks), 302)
+                self.check_status("ok")
+
+    def test_refusals_and_read_only_status(self):
+        self.check_status("both gone")
+        self.assertEqual(list(self.data.iterdir()) + list(self.marks.iterdir()), [])
+        with self.assertRaisesRegex(RuntimeError, "both gone"):
+            nas_herstel.repair(self.data, self.marks)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(nas_herstel.main(["repair"] + self.args + ["--beide-weg"]), 0)
+        with self.assertRaisesRegex(RuntimeError, "ok"):
+            nas_herstel.repair(self.data, self.marks, beide_weg=True)
+        self.start()
+        self.mark.write_text("damaged")
+        with self.assertRaisesRegex(RuntimeError, "another server"):
+            nas_herstel.repair(self.data, self.marks)
+        self.assertEqual(self.mark.read_text(), "damaged")
+        self.assertFalse(list(self.data.glob("*.voor-herstel-*")))
+        missing = self.data / "missing"
+        for command in (nas_herstel.repair, nas_herstel.status):
+            with self.assertRaises(OSError):
+                command(self.data, missing)
+            with self.assertRaises(OSError):
+                command(missing, self.marks)
+        self.assertFalse(missing.exists())
 
 
 class Steps(Base):
@@ -1269,6 +1431,34 @@ class StillOff(unittest.TestCase):
                                  if not line.lstrip().startswith("#") and ("ha-altijd" in line or CAS_FLAG in line)]
         self.assertGreater(seen, 100)
         self.assertEqual(hits, [])
+
+
+class RecordMetrics(Base):
+    def metrics(self):
+        with contextlib.closing(http.client.HTTPConnection(*self.srv.server_address, timeout=5)) as conn:
+            conn.request("GET", "/metrics")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            return response.read().decode()
+
+    def test_readable(self):
+        self.assertIn("ha_altijd_cas_record_seq 0\n", self.metrics())
+        self.seed_free()
+        store = self.store()
+        self.assertTrue(store.swap(store.read(), Record(MAIN + "/sample", 8, 0, 90)))
+        text = self.metrics()
+        self.assertIn("ha_altijd_cas_record_ok 1\n", text)
+        self.assertIn("ha_altijd_cas_record_seq 2\n", text)
+        self.assertNotIn("sample", text)
+        self.assertNotIn("owner", text)
+
+    def test_unreadable(self):
+        for error in (nas_cas.Refused(503, "private"), OSError("private")):
+            with self.subTest(error=error), mock.patch.object(self.srv.core, "get", side_effect=error):
+                text = self.metrics()
+                self.assertIn("ha_altijd_cas_record_ok 0\n", text)
+                self.assertNotIn("ha_altijd_cas_record_seq", text)
+                self.assertNotIn("private", text)
 
 
 if __name__ == "__main__":

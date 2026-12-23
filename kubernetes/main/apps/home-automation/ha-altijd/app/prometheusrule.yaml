@@ -40,3 +40,19 @@ spec:
           labels: *labels
           annotations:
             summary: "The lock endpoint still uses an old certificate: the renewed one did not reach the NAS or is broken"
+        - alert: HaAltijdCasRecordRefused
+          expr: ha_altijd_cas_record_ok == 0
+          for: 5m
+          labels: *labels
+          annotations:
+            summary: "The NAS cannot read or validate the Home Assistant lock record"
+            description: "Check the record and its mark. See hack/ha-altijd/README.md."
+        - alert: HaAltijdCasRecordNotRenewed
+          expr: |
+            ha_altijd_cas_record_ok == 1
+              and changes(ha_altijd_cas_record_seq[15m]) == 0
+          for: 10m
+          labels: *labels
+          annotations:
+            summary: "Nobody is renewing the Home Assistant lock"
+            description: "The record is readable but its sequence number has stopped changing. See hack/ha-altijd/README.md."

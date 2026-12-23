@@ -60,3 +60,30 @@ tests:
       - eval_time: 3h
         alertname: HaAltijdCasCertificateNotRenewed
         exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+  # A refusal suppresses the renewal warning even while old samples remain in the window.
+  - interval: 1m
+    input_series:
+      - series: ha_altijd_cas_record_ok
+        values: '1 0x12'
+      - series: ha_altijd_cas_record_seq
+        values: '7 stale'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: HaAltijdCasRecordRefused, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HaAltijdCasRecordRefused
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+      - {eval_time: 12m, alertname: HaAltijdCasRecordNotRenewed, exp_alerts: []}
+  # Renewals stop at minute 20.
+  - interval: 1m
+    input_series:
+      - series: ha_altijd_cas_record_ok
+        values: '1x50'
+      - series: ha_altijd_cas_record_seq
+        values: '0+1x20 20x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: HaAltijdCasRecordNotRenewed, exp_alerts: []}
+      - {eval_time: 43m, alertname: HaAltijdCasRecordNotRenewed, exp_alerts: []}
+      - eval_time: 45m
+        alertname: HaAltijdCasRecordNotRenewed
+        exp_alerts: [{exp_labels: {severity: warning, component: ha-altijd}}]
+      - {eval_time: 45m, alertname: HaAltijdCasRecordRefused, exp_alerts: []}

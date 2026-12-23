@@ -7,13 +7,19 @@ Every gap is played twice: with the lease it must stay clean, without it (the de
 the lock had an expiry) or with one of its rules broken the simulator must find two active.
 What is left is the moment after a frozen VM wakes; WakeWindow measures it.
 """
+import json
 import os
 import random
 import sys
+import tempfile
 import unittest
+from dataclasses import asdict
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nas_cas
+import nas_herstel
 import simworld  # noqa: E402
 from lease import Lease, LeaseRules, MainGuard, Record  # noqa: E402
 from simworld import DT, World  # noqa: E402
@@ -374,6 +380,83 @@ class TwoMains(unittest.TestCase):
         w = World().run(300).twin_returns().run(60)
         w.set(replicas=0).run(600)
         self.assertEqual(w.overlap + w.wake_overlap, [])
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data, self.marks = Path(tmp.name) / "data", Path(tmp.name) / "marks"
+        self.data.mkdir()
+        self.marks.mkdir()
+        w = self.world = World(cas=True)
+        self.record = self.data / "lock.json"
+        seq, rec = w.core.get()
+        self.record.write_text(json.dumps({"seq": seq, "record": asdict(rec)}))
+        (self.marks / "mark").write_text(str(seq))
+        self.start_server()
+        w.run(300)
+
+    def start_server(self):
+        w = self.world
+        w.core = nas_cas.CasCore(self.data, self.marks)
+        self.addCleanup(w.core._flock.close)
+        # Keep each client's memory across the server restart.
+        for role, store in (("main", w.main_store), ("slim", w.slim_store)):
+            store._t = nas_cas.core_transport(w.core, role, store.reachable)
+
+    def repair(self):
+        self.world.core._flock.close()
+        nas_herstel.repair(self.data, self.marks)
+        self.start_server()
+
+    def test_today_a_refusing_server_stops_main_until_repaired(self):
+        """What the code does now (README, "Recovery after a 503"): pinned so it cannot get worse."""
+        w = self.world
+        old = self.record.read_bytes()
+        w.run(60)
+        before = w.nobody_s
+        self.record.write_bytes(old)
+        w.run(300)
+        self.repair()
+        w.run(400)
+        self.assertEqual(w.overlap + w.promise_overlap, [])
+        self.assertLessEqual(w.nobody_s - before, 390)
+        self.assertTrue(w.slim or w.active)
+
+    @unittest.expectedFailure
+    def test_main_runs_through_rollback_and_repair(self):
+        w = self.world
+        old = self.record.read_bytes()
+        w.run(60)
+        before = w.nobody_s
+        self.record.write_bytes(old)
+        self.assertEqual(nas_herstel.status(self.data, self.marks).verdict, "record older than mark")
+        w.run(300)
+        during = w.nobody_s - before
+        promised = w.guard._promised
+        self.repair()
+        w.run(400)
+        self.assertEqual(w.overlap + w.promise_overlap, [])
+        self.assertEqual((during, w.nobody_s - before, w.active, promised is not None),
+                         (0, 0, True, True), "outage during rollback, total outage, main active, promise held")
+
+    def test_slim_stops_then_waits_for_repaired_record(self):
+        w = self.world.set(main_broken=True).run(420)
+        self.assertTrue(w.slim)
+        self.record.write_bytes(b"{")
+        w.run(80)
+        self.assertFalse(w.slim)
+        starts = w.count(Action.START_SLIM)
+        w.run(300)
+        self.assertEqual(w.count(Action.START_SLIM), starts)
+        self.repair()
+        repaired = w.t
+        w.run(900)
+        self.assertEqual(w.overlap + w.promise_overlap, [])
+        self.assertTrue(w.slim)
+        first = min(t for t, action in w.actions if t > repaired and action is Action.START_SLIM)
+        self.assertGreaterEqual(first - repaired, w.slim_lease.rules.wait_s())
 
 
 class NasGone(unittest.TestCase):
