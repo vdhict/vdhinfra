@@ -128,8 +128,6 @@ spec:
         [
           'minio-nfs|-|${NFS_SERVER}|/volume1/minio',
           'minio-nfs|storage|${NFS_SERVER}|/volume1/minio',
-          # throwaway, proof point 4 and 5 of tsk-2026-12-20-121; out again with the share
-          'silo-uid-test-nfs|-|${NFS_SERVER}|/volume1/silo-uid-test',
           'silo-uid-test-nfs|minio-canary|${NFS_SERVER}|/volume1/silo-uid-test',
           'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos',
           'nas-gezin-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-test',
