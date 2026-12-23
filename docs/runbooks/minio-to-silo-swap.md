@@ -11,7 +11,7 @@ datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the 
 | restic (check --read-data, restore) | Silo reads old repo, sha256 equal, new backup and check ok |
 | barman-cloud (backup, WAL, restore, replay) | Silo restores a MinIO-written backup, 12000 rows md5 equal |
 | 60 GiB scale, then old MinIO reads the same datadir | 2026-12-22: Silo passes, old MinIO FAILS (`Unknown xl meta version 3`) |
-| uid 1032 on NFS | not tested: every proof ran on CephFS or emptyDir with another uid |
+| uid 1032 on NFS | 2026-12-23: passes on a new, empty share with small data; another uid refused (point 4) |
 
 ## What is proven and what is not
 
@@ -20,14 +20,17 @@ A sequential round trip passed on 2026-12-22 01:30 (emptyDir, about 1.2 GiB): co
 writer during a copy.
 
 The gate at the end of this file has eight points. Proven on 2026-12-22 (throwaway data in `minio-canary`, except point 6,
-which read production):
+which read production), points 4 and 7 and the operator part of 8 on 2026-12-23:
 
 | point | proof | measured |
 |---|---|---|
 | 1 | Job `switch-driver-1` (`switch/`), SWITCH=PASS 20:43 | both Services moved to Silo and back by the pod label; 438 and 870 acknowledged writes, 0 lost |
 | 2 | the same Job, and `hack/minio-silo/mini-probe.py` on the Mini, MINI=PASS | while fenced 478 to 482 attempts per address in the cluster and 233 and 234 from the Mini, 0 acknowledged; long uploads cut; closed for 139 s and 145 s |
 | 3 | Job `return-path-1` (`return-path/`), RETURNPATH=PASS 20:40 | 509 and 493 writes acknowledged during the copies, 0 lost; restic check and restore on old MinIO pass; the content check finds a same-size overwrite |
+| 4 | Job `nfs-uid-7`, NFSUID=PASS 2026-12-23 10:43 | as uid 1032 on the new share: 20 of 20 objects equal (10 SSE-S3) after a restart, list and delete pass; uid 65534 refused |
 | 6 | Job `minio-versioning-check` on production, RESULT=OK 19:34 | 9 buckets, versioning and object lock off on all |
+| 7 | Job `mirror-alarm-1` (`mirror-alarm/`), ALARM=PASS, night of 2026-12-23 | `SiloMirrorLagging` after 345 s, `SiloMirrorUnmeasured` after 343 s |
+| 8 | Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08 (data part); Job `operator-drill-1` (`operators/`), DRILL=PASS 2026-12-23 04:16 (operator part) | 6000 rows and 12 files equal after the move to old MinIO |
 
 The Jobs are out of the kustomization again (PR 369 and 379). To repeat one: add its `install.yaml` to
 `minio-canary/kustomization.yaml`, read the termination message, take the line out again.
@@ -36,10 +39,7 @@ Open, with the smallest honest proof for each:
 
 | point | proof | touches | needs |
 |---|---|---|---|
-| 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
-| 5 | Job `nfs-full-1` (`nfs-full/`), see "Full size on the NFS share": 32655 synthetic objects, 68.8 GB, MinIO on Ceph to Silo on the share, content check, timed; control: one same-size overwrite | NAS load and about 70 GB of space, at night | point 4; built, not run |
-| 7 | Job `mirror-alarm-1` (`mirror-alarm/`), see "Alarm on the standby copy" | `minio-canary`, one PodMonitor and rule, one route in Alertmanager | built, not run yet |
-| 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: Job `operator-drill-1` (`operators/`), see "Operator part of the drill" | `minio-canary` | operator part built, not run yet |
+| 5 | Job `nfs-full-1` (`nfs-full/`), see "Full size on the NFS share": 32655 synthetic objects, 68.8 GB, MinIO on Ceph to Silo on the share, content check, timed; control: one same-size overwrite | NAS load and about 70 GB of space, at night | point 4 (passed); built, not run |
 
 Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
 the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
@@ -58,7 +58,7 @@ covers the Service); Azure (a directory stands in for it); a lost or damaged Sil
 production. It does not use all production images either: the CNPG image is that of `forge-pg` only (`postgres16` runs
 16.6-3, `immich-pg` a PostgreSQL 18 image), and the Azure mirror runs rclone 1.69.1 from another image.
 
-All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032, and small data. Not proven by any of
+All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032 (except point 4), and small data. Not proven by any of
 the eight: export of bucket settings.
 
 ## Hard stops (check first)
