@@ -125,3 +125,68 @@ tests:
         alertname: CronJobLastRunFailed
         exp_alerts:
           - exp_labels: {severity: warning, component: cronjob-failure, namespace: family-ai, cronjob: huiswerk-refresh}
+
+  # T3  flight-checkin misses its runs from minute 20 (success stamp stops at 1200 s): silent at 55m, FIRING at 65m.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0+60x20 1200x100'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: CronJobStalled
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: CronJobStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: flight-checkin}
+
+  # T4  healthy flight-checkin (a success every minute step) -> SILENT.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0+60x120'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: CronJobStalled
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: CronJobStalled
+        exp_alerts: []
+
+  # T5  suspended flight-checkin with an old success -> SILENT.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="flight-checkin"}'
+        values: '1x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: CronJobStalled
+        exp_alerts: []
+
+  # T6  flight-checkin that never succeeded -> FIRES 40 minutes after creation.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="mypka",cronjob="flight-checkin"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: CronJobStalled
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: CronJobStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cronjob-failure, namespace: mypka, cronjob: flight-checkin}

@@ -89,3 +89,32 @@ spec:
               then `kubectl -n {{ $labels.namespace }} logs job/<newest>`.
               Resolves on the next successful run. Rollback: suspend the
               CronJob (that also silences this alert).
+        # Stall watch for flight-checkin (*/5, tsk-2026-09-25-006): the Mini had a
+        # heartbeat on this wire; CronJobNoRecentSuccess only speaks after 26 h
+        # and only writes a card. A check-in opens for hours, not days, so: no
+        # success for 30 min (6 missed runs) plus for: 10m -> team channel
+        # (same route as above, silent 23-07, AGR-074). The tick itself holds
+        # its messages at night and still exits 0. Suspended = silent.
+        - alert: CronJobStalled
+          expr: |
+            (
+              time() - max by (namespace, cronjob) (
+                kube_cronjob_status_last_successful_time{namespace="mypka", cronjob="flight-checkin"}
+                or on (namespace, cronjob)
+                kube_cronjob_created{namespace="mypka", cronjob="flight-checkin"}
+              )
+            ) > 1800
+            and on (namespace, cronjob)
+            (max by (namespace, cronjob) (kube_cronjob_spec_suspend{namespace="mypka", cronjob="flight-checkin"}) == 0)
+          for: 10m
+          labels:
+            severity: warning
+            component: cronjob-failure
+          annotations:
+            summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }}: no successful run for over 30 minutes"
+            description: |
+              CronJob mypka/{{ $labels.cronjob }} runs every 5 minutes and has
+              had no successful run for over 30 minutes: check-in reminders are
+              not being sent. Look at
+              `kubectl -n mypka get jobs --sort-by=.metadata.creationTimestamp`.
+              Resolves on the next successful run.
