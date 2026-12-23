@@ -28,6 +28,10 @@ spec:
       # components/volsync
       APP: *app
       VOLSYNC_CLAIM: immich-pg-1
+      VOLSYNC_S3_STORE: minio-keys-photos
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-photos
+      VOLSYNC_S3_AK_FIELD: VS_IMMICH_DB_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_IMMICH_DB_SECRET_KEY
       VOLSYNC_CAPACITY: 5Gi
       # CNPG runs the postgres container as uid/gid 26
       VOLSYNC_PUID: "26"
