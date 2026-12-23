@@ -116,7 +116,9 @@ spec:
     # keukenbord (chg-2026-12-23-010, tsk-2026-12-22-515, Heph): range 15bf3c5..44d800a = new tree deploy/keukenbord (kitchen
     # board, phase 1, invented data, ingress from envoy-internal only, no egress) with its image pin, plus the forge ci
     # schedule commit outside /deploy. Rollback: this block back to commit 15bf3c5 (prune removes the board; its PVC stays).
-    commit: 44d800aac6617b900fc3b262a75e8e6304c8352c
+    # keukenbord DEV (chg-2026-12-23-012, Heph): 44d800a..e1f0817 = deploy/keukenbord/dev only (image 7a67b20, demo with
+    # password from its Secret, database in memory). Rollback: this block back to commit 44d800a.
+    commit: e1f08171cabf1dc613574b8e80b1169109073d28
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
