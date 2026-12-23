@@ -109,7 +109,8 @@ class Muziek:
         self.taak = self.start = None
 
     def bron(self):
-        return self.hass.config_entries.async_entries(MA)[0]
+        # Alleen een geladen koppeling: een genegeerde ontdekking staat ook in de lijst en geeft fouten.
+        return self.hass.config_entries.async_loaded_entries(MA)[0]
 
     def onthoud(self, uri, soort, foto):
         sleutel = sha256((uri or foto).encode()).hexdigest()[:16]
