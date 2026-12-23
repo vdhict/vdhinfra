@@ -19,5 +19,8 @@ step=empty-share
 : > /work/kill-9100
 i=0; until [ -e /work/stopped-9100 ]; do i=$((i+1)); [ $i -lt 90 ]; sleep 1; done
 rm -rf /data/.minio.sys
+shopt -s nullglob dotglob
+left=(); for e in /data/*; do case "${e##*/}" in @eaDir|"#recycle") ;; *) left+=("${e##*/}");; esac; done
+[ "${#left[@]}" -eq 0 ]
 v=PASS; case "$(< /work/control)" in OPEN*) v=PARTIAL;; esac
-echo "NFSUID=$v owner=$owner read 20 of 20 equal (10 SSE-S3) after restart, list 10+10, deleted, $(< /work/control)" > /dev/termination-log
+echo "NFSUID=$v owner=$owner read 20 of 20 equal (10 SSE-S3) after restart, list 10+10, deleted, share left empty, $(< /work/found) entries from earlier runs reused, $(< /work/control)" > /dev/termination-log
