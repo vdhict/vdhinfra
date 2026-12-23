@@ -2,7 +2,7 @@
 # G7 (chg-2026-11-17-011, Argus G7 + D-L4): the daily one-token cloud probe, 07:05 local. It does nothing unless
 # cloud-off.json exists; then ONE synthetic call ("ping", max_tokens 1, no profile data), cleared only on a 200 in a
 # later UTC month (S-F1). Wrapper files/probe_run.py: bundle sha256 check, plugin + probe pinned to the wire blobs of
-# family-ai-cluster b7b3a96 (G3 on the probe job), rendered budget_usd <= 99 (C2); reads the JSON result line.
+# family-ai-cluster (probe b7b3a96, plugin 81867f2; G3 on the probe job), rendered budget_usd <= 99 (C2); reads the JSON result line.
 # LIVE since the go-live commit B of chg-2026-11-17-011 (after the G3 one-file-swap p3 bundle, the G4 canary and the G9
 # gate). On a state that is not off it makes no call (result not_off). p2 still carries the pre-signal plugin; the probe
 # reads the profiel-3 bundle only. Rollback = git revert of commit B (suspend: true again, same commit as the p3 CNP).
@@ -53,7 +53,7 @@ spec:
               image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
               command: ["/opt/hermes/.venv/bin/python", "-I", "/probe/probe_run.py"]
               env:
-                - {name: PIN_INIT_SHA256, value: "f76ac04732659db306e38fbe4d125898de3c97b97d2178148bb34ddb371c29d5"}
+                - {name: PIN_INIT_SHA256, value: "a321de29de5fe12a93cd95b8dfd14ed8e1c7496a472f7b4fcb33a6ed2bdb495a"}
                 - {name: PIN_PROBE_SHA256, value: "f1d9aed6b482808cc72217803e603e2b58b4f581a2c7c362ba259f4fc2e6bba7"}
                 - {name: MAX_BUDGET_USD, value: "99"}
                 - {name: HOME, value: /tmp}
