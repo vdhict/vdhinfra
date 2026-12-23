@@ -35,7 +35,10 @@ THREAD_APPS = ["otbr", "matter-server"]
 # that shared one user), tsk-2026-12-16-104. No 1Password: the Jobs read minio-iam-keys-<set>.
 FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
 # Sets that Flux runs itself (kubernetes/main/apps/storage/minio-iam-rest).
-GITOPS_SETS = {"volsync-photos", "volsync-family"}
+GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg"}
+# postgres16 alone: the backup-infra set also holds the mirror and Mini identities, which this run must not touch.
+# It reads the CNPG_PG16 keys of the backup-infra key file.
+KEYS_FROM = {"cnpg": "backup-infra"}
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
 
@@ -142,6 +145,7 @@ SETS = {
     "volsync-photos": ["volsync-immich-db"],
     "volsync-family": [f"family-ai-{a}" for a in FAMILY_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
+    "cnpg": ["cnpg-postgres16"],
 }
 
 
@@ -334,7 +338,7 @@ spec:
 """
     if name in GITOPS_SETS:
         # Keys straight from the SOPS Secret. No ttl: Flux would recreate the Job and run root again.
-        job_yaml = job_yaml.replace(f"secretKeyRef: {{name: {job}, ", f"secretKeyRef: {{name: minio-iam-keys-{name}, ")
+        job_yaml = job_yaml.replace(f"secretKeyRef: {{name: {job}, ", f"secretKeyRef: {{name: minio-iam-keys-{KEYS_FROM.get(name, name)}, ")
         job_yaml = job_yaml.replace("  ttlSecondsAfterFinished: 600\n", "")
     (d / "job.yaml").write_text(job_yaml)
 

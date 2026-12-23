@@ -9,7 +9,7 @@ metadata:
 spec:
   endpointSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-volsync-photos, minio-iam-volsync-family]}
+      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-cnpg]}
   egress:
     - toEndpoints:
         - matchLabels:
