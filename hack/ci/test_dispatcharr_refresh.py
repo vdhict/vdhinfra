@@ -348,6 +348,14 @@ class Night(unittest.TestCase):
             job.log("skipped", reason="watching", skips=n)
         self.assertEqual(self.summary()[-1]["skips"], 499)
 
+    def test_the_summary_hides_what_the_log_hides(self):
+        job._summary.clear()
+        job.log("step-error", url="http://host/get.php?password=x", name="NL | A", factor=1.5,
+                reason="watching", skips=2, ok=False, left=None)
+        self.assertEqual(self.summary(), [{"step": "step-error", "url": "<redacted>", "name": "<redacted>",
+                                           "factor": "<redacted>", "reason": "watching", "skips": 2,
+                                           "ok": False, "left": None}])
+
     def test_an_unwritable_summary_does_not_fail_the_run(self):
         with mock.patch.dict(os.environ, {"TERMINATION_LOG": "/nonexistent/x"}):
             job.write_summary()
