@@ -5,7 +5,8 @@
 #   1. Mack: family-cloud accepts person "profiel-test-kind" (state person_usd keys, sticky-profiel-test-kind.json)
 #      and hermes/cloud-spend/cloud-spend-init.py PEOPLE/STICKY include it, with a migration that adds the key to
 #      the live month.json under the flock (today set(person_usd) == {profiel-1,2,3} is enforced on both sides);
-#   2. owner YES on cloud for the child test (money);
+#   2. no new spend: test turns draw on the existing API credit and its hard cap (AGR-129, no payment method);
+#      Argus B3/B4 still applies (tsk-2026-12-22-530);
 #   3. CNP hermes-profiel-test-kind-cloud (api.anthropic.com:443, copy of hermes-profiel-3-cloud.yaml) + the
 #      CLOUD_API_KEY entry in ../externalsecret.yaml + hack/family-ai/check-cloud-wiring.py --cloud on the render.
 apiVersion: kustomize.config.k8s.io/v1alpha1
@@ -15,7 +16,7 @@ patches:
     patch: |-
       - op: add
         path: /spec/template/spec/containers/0/env/-
-        value: {name: HERMES_IMAGE, value: "docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d"}
+        value: {name: HERMES_IMAGE, value: "docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b"}
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value: {name: CLOUD_SPEND_PATH, value: /cloud-spend/month.json}
@@ -36,7 +37,7 @@ patches:
         path: /spec/template/spec/initContainers/-
         value:
           name: cloud-spend-init
-          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
           command: ["/opt/hermes/.venv/bin/python", "-I", "/cloud-spend-init/cloud-spend-init.py"]
           securityContext:
             runAsUser: 10000
