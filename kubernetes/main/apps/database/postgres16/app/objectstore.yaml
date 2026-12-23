@@ -5,8 +5,7 @@
 # Daily base backups + continuous WAL archiving to MinIO. Retention
 # is enforced by the ScheduledBackup CRD via barman's --retention
 # policy. 7-day window covers PITR; older backups are pruned by
-# barman on the next backup. Reuses the existing minio-secret root
-# creds (mapped to AWS_* by the cnpg-backup-secret ExternalSecret).
+# barman on the next backup. Uses postgres16's own MinIO key (./backup-key.yaml).
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
@@ -22,10 +21,10 @@ spec:
     endpointURL: http://minio.storage.svc.cluster.local:9000
     s3Credentials:
       accessKeyId:
-        name: cnpg-backup-secret
+        name: cnpg-backup-minio
         key: AWS_ACCESS_KEY_ID
       secretAccessKey:
-        name: cnpg-backup-secret
+        name: cnpg-backup-minio
         key: AWS_SECRET_ACCESS_KEY
     wal:
       compression: gzip
