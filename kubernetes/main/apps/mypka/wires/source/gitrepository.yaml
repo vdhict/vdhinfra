@@ -107,7 +107,11 @@ spec:
     # image base5 d8bbc899 to base6-5a0a0f6 index 6f54b530; trip-autopilot gets TomTom (egress api.tomtom.com:443, optional
     # ExternalSecret trip-autopilot-tomtom); tennis pin 1a21a64, voetbal 2f902fb (shadow, suspended); new CronJob flight-checkin
     # (shadow, suspended). Rollback: this block back to commit d18d12e (image base5 d8bbc899 stays served).
-    commit: 67de1e32d20cddb4a85ffb416dc4f0a08c33c27e
+    # image base7-924b330 + flight-checkin live (chg-2026-12-23-004, tsk-2026-12-23-108, 10-07-005, Mack 2026-12-23): range
+    # 67de1e3..590ef17 = image base6 6f54b530 to base7-924b330 index 711adf49 (curl, pka-alert 34a911a), WIRE_IMAGE labels, CronJob
+    # flight-checkin live (unsuspended, egress ntfy.sh:443). Mini job com.sander.pka-flight-checkin is disabled right before.
+    # Rollback: this block back to commit 67de1e3, then deploy/cutover/flight-checkin-mini.sh on (copy the ledgers back).
+    commit: 590ef175722da85a0894445df5a49969edc38306
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
