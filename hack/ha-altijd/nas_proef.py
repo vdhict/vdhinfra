@@ -137,18 +137,21 @@ def measure(directory: str, url: str, floods: int = 16, tries: int = 20) -> int:
 
     real = pod_credential(os.path.join(directory, "signer.key"), time.time())
     forged = real[:real.rindex(".") + 1] + "A" * 342
-    stop, sent = threading.Event(), [0]
+    stop, reading = threading.Event(), threading.Event()
+    answers = [0] * floods
 
-    def flood():
+    def flood(i):
         while not stop.is_set():
             try:
                 request("GET", nas_cas.PATH, forged)
-                sent[0] += 1
+                if reading.is_set():
+                    answers[i] += 1
             except (OSError, http.client.HTTPException):
                 time.sleep(0.1)
 
     def real_reads():
         ok, worst = 0, 0.0
+        reading.set()
         for _ in range(tries):
             start = time.monotonic()
             try:
@@ -156,12 +159,13 @@ def measure(directory: str, url: str, floods: int = 16, tries: int = 20) -> int:
             except (OSError, http.client.HTTPException):
                 pass
             worst = max(worst, time.monotonic() - start)
+        reading.clear()
         print("  real read accepted %d of %d, slowest %.2f s" % (ok, tries, worst))
         return ok == tries
 
     print("without flood:")
     failed |= not real_reads()
-    threads = [threading.Thread(target=flood, daemon=True) for _ in range(floods)]
+    threads = [threading.Thread(target=flood, args=(i,), daemon=True) for i in range(floods)]
     for t in threads:
         t.start()
     time.sleep(1)
@@ -172,7 +176,8 @@ def measure(directory: str, url: str, floods: int = 16, tries: int = 20) -> int:
         stop.set()
         for t in threads:
             t.join(10)
-    print("  forged requests answered: %d" % sent[0])
+    print("  forged requests answered: %d, per connection %s" % (sum(answers), answers))
+    failed |= not answers or not all(answers)
     print(request("GET", "/metrics")[2].decode().strip())
     print("FAILED" if failed else "PASSED")
     return 1 if failed else 0

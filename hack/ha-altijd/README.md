@@ -316,7 +316,8 @@ Slim is no pod, so it keeps a fixed token (one new secret). With pod tokens on, 
 
 Argus L1 to L6 on PR 402 (22-12): nested JSON is refused (400 or no credential), the key directory and keys must be
 writable by their owner only (this user or root; the parent directory is not checked), at most 4 openssl checks run at
-once, served in order of arrival, wait and check together at most 3.5 s against a 5 s client (M1; measure on the NAS with `nas_proef.py measure`), a token with more than 25 h between `iat` and `exp`, or with an `iat` more than 60 s ahead, is refused, and the component matches
+once, served in order of arrival. Waiting for a slot, all DSM ACL checks and all OpenSSL signature checks share
+one 3.5 s deadline against a 5 s client timeout (M1, measure on the NAS with `nas_proef.py measure`). A token with more than 25 h between `iat` and `exp`, or with an `iat` more than 60 s ahead, is refused, and the component matches
 `ha-twin` too (same account name; start that server with `--pod-namespace ha-twin`). L6 is accepted for now: the
 server does not judge whether a lock has expired before another pod takes it (it has no clock for the wait); only our
 own code holds a credential, and the wait stays in `lease.py`.
@@ -335,7 +336,8 @@ Needs on the NAS: Python 3.9 (measure: `python3 -V`; DSM's own may be older) and
    tokens.json --pod-keys-dir pubkeys --pod-issuer ha-altijd-proef --host <NAS IP> --port 9443`. It refuses a mark on
    the volume of the record: with one volume only, that is an open design choice and the proof stops here.
 5. Mini: `python3 nas_proef.py measure /tmp/ha-proef --url https://<NAS IP>:9443`. PASSED = clock within 30 s and
-   the real read 20 of 20, also while 16 connections send forged credentials.
+   all 20 real reads succeed both with and without the flood. Each of the 16 flood connections must receive
+   at least one answer to a forged request during the real reads.
 6. Stop the server, delete the folder on the NAS and `/tmp/ha-proef`.
 
 Clock, measured 22-12 from the Mini through the DSM web server (HTTP Date, 1 s steps): NAS within 1 s.

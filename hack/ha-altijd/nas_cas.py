@@ -69,7 +69,14 @@ CLIENT_TIMEOUT_S = 5.0           # what a guard waits for one answer; the server
 SYNOACL = "/usr/syno/bin/synoacltool"   # present on DSM only
 
 
-def _no_dsm_acl(path: str, tool: Optional[str] = None):
+def _remaining(end: float) -> float:
+    left = end - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("pod verification deadline reached")
+    return left
+
+
+def _no_dsm_acl(path: str, tool: Optional[str] = None, end: Optional[float] = None):
     """DSM can put an ACL on a file next to the mode bits, and then the bits do not say who can write (M4).
 
     Only the answer "It's Linux mode" (no ACL) passes; an ACL, an error or an unknown answer is a refusal.
@@ -79,7 +86,8 @@ def _no_dsm_acl(path: str, tool: Optional[str] = None):
     tool = SYNOACL if tool is None else tool
     if not os.path.exists(tool):
         return
-    r = subprocess.run([tool, "-get", path], capture_output=True, text=True, errors="replace", timeout=5)
+    r = subprocess.run([tool, "-get", path], capture_output=True, text=True, errors="replace",
+                       timeout=5 if end is None else _remaining(end))
     if "It's Linux mode" not in r.stdout + r.stderr:
         raise PermissionError("DSM ACL on this path (or the answer is not understood), keep it outside a shared "
                               "folder: " + path)
@@ -255,7 +263,7 @@ class PodTokens:
     MAX_LIFE_S = 25 * 3600   # the component asks for 24 h; a longer token is not one of ours
     SLOTS = 4                # openssl checks at the same time: the claims are read before the signature (L3)
     WAIT_S = 2.0             # longest wait for a slot
-    CHECK_S = 3.5            # wait and openssl together; below CLIENT_TIMEOUT_S, the rest is for TLS and the path
+    CHECK_S = 3.5            # slot wait, ACL checks and OpenSSL share this budget
 
     def __init__(self, keys_dir: str, issuer: str, audience: str, namespace: str, account: str, clock=time.time):
         self._dir, self._iss, self._aud, self._ns, self._sa, self._clock = keys_dir, issuer, audience, namespace, account, clock
@@ -266,14 +274,14 @@ class PodTokens:
             raise ValueError("no public key (*.pem) in " + keys_dir)
         subprocess.run(["openssl", "version"], check=True, capture_output=True, timeout=5)
 
-    def _keys(self):
+    def _keys(self, end: Optional[float] = None):
         """Whoever can write a key here can make tokens: refuse when the directory or a key is not ours alone."""
         keys = sorted(os.path.join(self._dir, n) for n in os.listdir(self._dir) if n.endswith(".pem"))
         for p in [self._dir] + keys:
             st = os.stat(p)
             if st.st_mode & 0o022 or st.st_uid not in (0, os.geteuid()):
                 raise PermissionError("writable by others, or owned by another user: " + p)
-            _no_dsm_acl(p)
+            _no_dsm_acl(p, end=end)
         return keys
 
     def _signed(self, alg: str, signed: bytes, sig: bytes) -> bool:
@@ -282,16 +290,18 @@ class PodTokens:
         elif alg != "RS256":   # none, HS256 and the rest: never
             return False
         end = time.monotonic() + self.CHECK_S
-        if not self._slots.acquire(self.WAIT_S):
+        if not self._slots.acquire(min(self.WAIT_S, _remaining(end))):
             return False
         try:
             with tempfile.NamedTemporaryFile(prefix="cas-sig-") as f:
                 f.write(sig)
                 f.flush()
-                return any(subprocess.run(["openssl", "dgst", "-sha256", "-verify", k, "-signature", f.name],
-                                          input=signed, capture_output=True,
-                                          timeout=max(0.05, end - time.monotonic())).returncode == 0
-                           for k in self._keys())
+                for k in self._keys(end):
+                    r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", k, "-signature", f.name],
+                                       input=signed, capture_output=True, timeout=_remaining(end))
+                    if r.returncode == 0:
+                        return time.monotonic() < end
+                return False
         finally:
             self._slots.release()
 

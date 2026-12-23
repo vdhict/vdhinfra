@@ -903,6 +903,41 @@ class PodCredential(unittest.TestCase):
         self.assertIsNotNone(self.pods.uid(self.token(iat=self.NOW + 60, exp=self.NOW + 3660)))
         self.assertIsNone(self.pods.uid(self.token(iat=self.NOW + 61, exp=self.NOW + 3661)))
 
+    def test_slot_wait_and_acl_checks_share_one_deadline(self):
+        tok = self.token()
+        now = [0.0]
+        calls = []
+
+        def acquire(timeout):
+            now[0] += 1.5
+            return True
+
+        def run(cmd, **kw):
+            calls.append((cmd[0], kw["timeout"]))
+            now[0] += 1
+            return subprocess.CompletedProcess(cmd, 0, "It's Linux mode", "")
+
+        with mock.patch.object(nas_cas, "SYNOACL", __file__), mock.patch.object(nas_cas, "time") as clock, \
+                mock.patch.object(self.pods, "_slots") as slots, mock.patch.object(subprocess, "run", run):
+            clock.monotonic.side_effect = lambda: now[0]
+            slots.acquire.side_effect = acquire
+            self.assertIsNone(self.pods.uid(tok))
+            self.assertEqual(calls, [(__file__, 2.0), (__file__, 1.0)])
+            slots.release.assert_called_once()
+
+    def test_openssl_cannot_extend_the_deadline(self):
+        tok = self.token()
+        for result in (0, 1):
+            with self.subTest(result=result), mock.patch.object(nas_cas, "time") as clock, \
+                    mock.patch.object(subprocess, "run") as run:
+                clock.monotonic.return_value = 0
+                def verify(cmd, **kw):
+                    clock.monotonic.return_value = self.pods.CHECK_S
+                    return subprocess.CompletedProcess(cmd, result)
+                run.side_effect = verify
+                self.assertIsNone(self.pods.uid(tok))
+                run.assert_called_once()
+
     def test_not_more_than_four_signature_checks_at_the_same_time(self):   # L3
         tok, real = self.token(), subprocess.run
         mu, go, running, peak = threading.Lock(), threading.Event(), [0], [0]
@@ -956,7 +991,7 @@ class PodCredential(unittest.TestCase):
         self.assertLess(max(took), nas_cas.PodTokens.CHECK_S)
 
     def test_a_key_with_a_dsm_acl_is_refused(self):   # M4
-        def acl(path, tool=None):
+        def acl(path, tool=None, end=None):
             if str(path).endswith(".pem"):
                 raise PermissionError("acl")
         with mock.patch.object(nas_cas, "_no_dsm_acl", acl):
@@ -1136,6 +1171,51 @@ class DsmAcl(unittest.TestCase):   # M4
 
 class NasProof(unittest.TestCase):
     """nas_proef.py, the kit for the proof on the real NAS, against a server here."""
+
+    def test_measure_needs_answers_from_each_worker_during_reads(self):
+        import nas_proef
+        import email.utils
+
+        response = mock.Mock(status=200)
+        response.getheader.side_effect = lambda name: email.utils.formatdate(usegmt=True)
+        response.read.return_value = b'{"seq":1}'
+
+        def request(method, path, body, headers):
+            bearer = headers.get("Authorization", "")
+            if bearer.startswith("Bearer real.A"):
+                if not reading.is_set():
+                    if not getattr(worker, "warm", False):
+                        worker.warm = True
+                        return  # warmup answers must not count
+                    raise OSError()
+                if getattr(worker, "answered", False):
+                    completed.wait(2)  # previous answer has been counted
+                    worker.answered = False
+                    raise OSError()
+                if not available.acquire(False):
+                    raise OSError()
+                worker.answered = True
+            elif bearer == "Bearer real.sig":
+                if baseline.is_set():
+                    reading.set()
+                    completed.wait(2)
+                baseline.set()
+
+        for active in (0, 1, 2):
+            worker, out = threading.local(), io.StringIO()
+            baseline, reading = threading.Event(), threading.Event()
+            available = threading.Semaphore(active)
+            completed = threading.Barrier(active + 1)
+            connection = mock.Mock(request=request)
+            connection.getresponse.return_value = response
+            with self.subTest(active=active), contextlib.redirect_stdout(out), \
+                    mock.patch.object(ssl, "create_default_context"), \
+                    mock.patch("builtins.open", mock.mock_open(read_data='{"slim":"s"}')), \
+                    mock.patch.object(nas_proef, "pod_credential", return_value="real.sig"), \
+                    mock.patch.object(http.client, "HTTPSConnection", return_value=connection):
+                rc = nas_proef.measure(".", "https://localhost", floods=2, tries=1)
+                self.assertEqual(rc, int(active < 2), out.getvalue())
+                self.assertEqual("PASSED" in out.getvalue(), active == 2)
 
     def test_prepare_and_measure(self):
         import nas_proef
