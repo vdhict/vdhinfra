@@ -131,7 +131,10 @@ class Dienst:
             self.s.update(data["status"])
         except (OSError, ValueError, KeyError, TypeError):
             pass  # geen of kapotte staat: niet omvallen, want dan is ook evcc niet klaar
-        self.dagwissel()
+        try:
+            self.dagwissel()
+        except OSError:
+            pass  # niet omvallen: dan is ook de evcc-pod niet klaar
 
     def bewaar(self, **wijzigingen):
         with self.slot:
@@ -231,15 +234,20 @@ class Dienst:
 
     def stop(self, slapend):
         if not slapend:
-            for k, naam in SCHAKELAARS.items():
-                if self.s[k]:
-                    self.tesla(naam, on=False)
-                    self.bewaar(**{k: False})
-            for i, stoel in enumerate(STOELEN):
-                if self.s["stoel_" + stoel]:
-                    self.tesla("remote_seat_heater_request", seat_position=i, level=0)
-                    self.bewaar(**{"stoel_" + stoel: 0})
-            self.tesla("auto_conditioning_stop")
+            # de hoofdstop eerst; een geweigerd onderdeel houdt de rest niet tegen
+            delen = [("auto_conditioning_stop", {}, {})]
+            delen += [(naam, {"on": False}, {k: False}) for k, naam in SCHAKELAARS.items() if self.s[k]]
+            delen += [("remote_seat_heater_request", dict(seat_position=i, level=0), {"stoel_" + st: 0})
+                      for i, st in enumerate(STOELEN) if self.s["stoel_" + st]]
+            mislukt = None
+            for naam, p, uit in delen:
+                try:
+                    self.tesla(naam, **p)
+                    self.bewaar(**uit)
+                except Fout as fout:
+                    mislukt = fout
+            if mislukt:
+                raise mislukt
         self.meta.update(fouten=0, opnieuw=0)
         self.bewaar(stopt_om=None, klimaat="uit", stoel_bestuurder=0, stoel_bijrijder=0,
                     stuur=False, ontdooien=False)
