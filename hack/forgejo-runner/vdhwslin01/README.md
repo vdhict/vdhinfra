@@ -96,7 +96,7 @@ unlock never passes through it. switch_root carries `/run` into the booted syste
 
 - **Team boot:** the controller unlocks, or Larry uses his unlock key.
 - **idle-poweroff:** acts only when the marker carries THIS boot's id and:
-  - uptime is at least 30 min (tsk-2026-12-13-102; was 2 h) and the last runner job ended at least 15 min ago (was 60 min);
+  - uptime is at least 15 min (tsk-2026-12-23-503; was 30 min, before that 2 h) and the last runner job ended at least 15 min ago (was 60 min);
   - no forge job is waiting or running for this runner (tsk-2026-12-14-122). The box has no forge read access, so
     the Mini waker writes its own query result to `/run/vdh-queue/state` (tmpfiles dir owned by agent) over the
     agent ssh alias every 2 min while the box is up. Work found: KEEP ("poweroff skipped: N jobs waiting"). A failed
@@ -110,21 +110,23 @@ unlock never passes through it. switch_root carries `/run` into the booted syste
     lock of this boot (no `boot_id=`, a bad or future `since=`), or a lock or `/run/vdh-runner` that
     is a symlink, not a regular file/directory, or not owned by root, keeps the box on until a reboot
     clears `/run`. Only root can create that directory;
-  - no job is running, and the last job ended at least 60 min ago;
+  - no job is running, and the last job ended at least 15 min ago;
   - nobody else uses the box. Every session with a class starting with `user` counts, except sessions
     for `agent` and `runner`. At most one local `seat0` session that began within 180 s of boot is
     ignored as the autologin. Any other counted session keeps the box on;
   - no ALSA PCM stream reports `RUNNING`. An unreadable PCM status keeps the box on;
-  - no local input for 60 min. `vdh-input-sampler.service` samples the `xhci_hcd` interrupt count
+  - no local input for 60 min once any input was seen this boot; with no input at all, 15 min watched is
+    enough (tsk-2026-12-23-503). `vdh-input-sampler.service` samples the `xhci_hcd` interrupt count
     every 2 s and records input when the delta exceeds 2 × the quietest delta of the last 15 min + 4.
     The sampler runs as `vdh-sampler` on team boots and writes `/run/vdh-input/state`. Missing, stale
-    (> 30 s), or foreign state keeps the box on, and the 60 min count starts no earlier than the sampler;
+    (> 30 s), or foreign state keeps the box on, and both counts start no earlier than the sampler;
   - no logind `block` or `block-weak` inhibitor on `shutdown` is held. The script reads
     `systemd-inhibit --list` itself (an unreadable or unknown list keeps the box on) and then runs
     `systemctl poweroff --check-inhibitors=no`. systemctl's own check (`=yes`) also refuses on any
     logged-in user, and the tty1 autologin and agent ssh exist on every team boot (wq-157, 2026-11-27).
     Delay locks are still honoured by logind. pka-run claims live on the calling host only, so the box
-    cannot see them; a pka-run job on the box is not protected by idle-poweroff (open: I1).
+    cannot see them; a running pka-run job holds a block shutdown inhibitor on the box (wq-221), which this check honours.
+    Work over plain ssh as `agent` holds none: start long work with `pka-run`.
 
   Anything it cannot read means it keeps the box on.
 

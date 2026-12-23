@@ -6,7 +6,7 @@
 #   1. /run/team-boot exists, says started_by=team and carries THIS boot's
 #      boot_id. It is written in the initramfs by the ssh unlock path
 #      (vdh-teamboot); Sander's own boots (console unlock) never have it.
-#   2. uptime >= 30 min (tsk-2026-12-13-102), and no live provisioning lock (chg-2026-11-28-101):
+#   2. uptime >= 15 min (tsk-2026-12-23-503), and no live provisioning lock (chg-2026-11-28-101):
 #      provision.sh writes /run/vdh-runner/provisioning (boot_id=, since= in
 #      seconds of uptime) before every step and removes it after a successful
 #      run. A lock of this boot younger than 2 h means KEEP; an older one is
@@ -32,8 +32,11 @@
 #      - ignore up to one local seat0 user session that began within 180 s
 #        of boot (the Hyprland autologin); other user sessions mean KEEP;
 #      - no audio is playing according to ALSA PCM status;
-#      - no input for >= 60 min, read from the xhci_hcd interrupt counts that
-#        vdh-input-sampler (src/input-sampler.sh) writes to /run/vdh-input/state.
+#      - local input seen this boot: none for >= 60 min. No input seen at all
+#        this boot: 15 min watched without input is enough (tsk-2026-12-23-503),
+#        so an unattended team boot goes off about 15 min after its last job.
+#        Read from the xhci_hcd interrupt counts that vdh-input-sampler
+#        (src/input-sampler.sh) writes to /run/vdh-input/state.
 #        No state, stale state or another boot's state: KEEP.
 #   5. no logind block (or block-weak) inhibitor on shutdown, checked by this
 #      script from `systemd-inhibit --list` (wq-157). Delay locks stay honoured
@@ -65,9 +68,10 @@ fi
 
 AUTOLOGIN_WINDOW_US=180000000
 INPUT_QUIET_MIN_S=3600
+NO_INPUT_QUIET_MIN_S=900
 INPUT_HEARTBEAT_MAX_S=30
 RUNNER_IDLE_MIN_S=900
-UPTIME_MIN_S=1800
+UPTIME_MIN_S=900
 # A provisioning lock older than this is stale: > the 5400 s timeout of the expect driver.
 PROV_LOCK_MAX_S=7200
 # Queue report (rule 3b): older than this is stale; unknown this long means go on.
@@ -229,7 +233,11 @@ quiet_from="$st_since"
 if [[ -n "$st_last" ]] && (( st_last > quiet_from )); then quiet_from="$st_last"; fi
 quiet_s=$(( uptime_s - quiet_from ))
 (( quiet_s >= 0 )) || keep "input activity unknown (input time in the future)"
-(( quiet_s >= INPUT_QUIET_MIN_S )) || keep "local input ${quiet_s}s ago < ${INPUT_QUIET_MIN_S}s (AGR-114)"
+if [[ -n "$st_last" ]]; then
+  (( quiet_s >= INPUT_QUIET_MIN_S )) || keep "local input ${quiet_s}s ago < ${INPUT_QUIET_MIN_S}s (AGR-114)"
+else
+  (( quiet_s >= NO_INPUT_QUIET_MIN_S )) || keep "no input seen, watched only ${quiet_s}s < ${NO_INPUT_QUIET_MIN_S}s"
+fi
 
 # --- 5. no block inhibitor on shutdown ---------------------------------------
 # Columns: WHO UID USER PID COMM WHAT WHY MODE. WHO and WHY may hold spaces, so
