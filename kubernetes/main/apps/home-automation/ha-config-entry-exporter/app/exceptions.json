@@ -2,49 +2,25 @@
   {
     "domain": "ipp",
     "entry_id": "01JD75FXQPZJDPMHV46Q5217K2",
-    "reden": "labelprinter uit of standby (UDM: offline sinds 2026-09-21); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
-  },
-  {
-    "domain": "homewizard",
-    "entry_id": "01JD87RXKJKFGTX8QTTJJBE9RY",
-    "reden": "meter uit of van het netwerk (UDM: niet verbonden); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
-  },
-  {
-    "domain": "homewizard",
-    "entry_id": "01JEY8PMPZPGE58Y0KEMT5NFEF",
-    "reden": "meter uit of van het netwerk (UDM: niet verbonden); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
+    "reden": "labelprinter uit of standby; gemeten 2026-12-23, HA meldt geen verbinding, tsk-2026-12-16-905",
+    "herzien": "2027-01-20"
   },
   {
     "domain": "androidtv_remote",
     "entry_id": "01JEY8YKBWBE5VC8WN2DNMHFX0",
-    "reden": "tv uit of standby (MAC niet in UDM); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
+    "reden": "tv uit of standby; gemeten 2026-12-23, geen ping en poort 6466 dicht, tsk-2026-12-16-905",
+    "herzien": "2027-01-20"
   },
   {
     "domain": "androidtv_remote",
     "entry_id": "01JGXY33NG357S17GR5PJ4VEQ6",
-    "reden": "tv uit of standby (MAC niet in UDM); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
+    "reden": "tv uit of standby; gemeten 2026-12-23, geen ping en poort 6466 dicht, tsk-2026-12-16-905",
+    "herzien": "2027-01-20"
   },
   {
     "domain": "androidtv_remote",
     "entry_id": "01JGXY65MHZ02BQNYET2NPFSHS",
-    "reden": "tv uit of standby (MAC niet in UDM); gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
-  },
-  {
-    "domain": "music_assistant",
-    "entry_id": "01JPT3NNY2V0GDPJJZFT313RAY",
-    "reden": "genegeerde discovery-entry, laadt by design nooit; gemeten 2026-11-22, tsk-2026-11-22-103",
-    "herzien": "2026-12-22"
-  },
-  {
-    "domain": "fully_kiosk",
-    "entry_id": "01JPTM45KA64HB43XARF94E91D",
-    "reden": "kantoortablet uit of zonder stroom/wifi (UDM: laatst gezien 2026-08-16, vast IP ongewijzigd); geen automations; gemeten 2026-11-27, tsk-2026-11-22-904",
-    "herzien": "2026-12-22"
+    "reden": "tv uit of standby; gemeten 2026-12-23, geen ping en poort 6466 dicht, tsk-2026-12-16-905",
+    "herzien": "2027-01-20"
   }
 ]
