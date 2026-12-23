@@ -56,8 +56,29 @@ class Skip(Exception):
     """This night is skipped; nothing was refreshed. The message is a reason code."""
 
 
+# The steps that tell how the night went; they end up in the pod's termination message.
+SUMMARY_STEPS = ("count.second", "vod.count", "skipped", "retry", "step-error", "refresh.done",
+                 "readback", "vod.readback", "vod.skipped", "loss", "done", "FAILED")
+_summary = []
+
+
 def log(step, **fields):
+    if step in SUMMARY_STEPS:
+        _summary.append(dict(fields, step=step))
     boot.log(step, **fields)
+
+
+def write_summary():
+    """The run in numbers, readable from the pod's status where the job log is not.
+    Same rule as the log: step names, status codes, counts and booleans only."""
+    rows = list(_summary)
+    while rows and len(json.dumps(rows, separators=(",", ":"))) > 4000:  # Kubernetes keeps 4096 bytes
+        rows.pop(0)
+    try:
+        with open(os.environ.get("TERMINATION_LOG") or "/dev/termination-log", "w") as out:
+            json.dump(rows, out, separators=(",", ":"))
+    except OSError:
+        pass  # the summary never changes the outcome of a run
 
 
 def seconds(name, default):
@@ -624,3 +645,5 @@ if __name__ == "__main__":
     except Exception as err:  # noqa: BLE001 - class name only, no message, no traceback
         log("FAILED", error=type(err).__name__)
         sys.exit(1)
+    finally:
+        write_summary()

@@ -4,9 +4,11 @@
 The same scenarios were run against a real Dispatcharr 0.35.0 (restore included) when the job was built."""
 import copy
 import importlib.util
+import json
 import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -315,6 +317,40 @@ class Night(unittest.TestCase):
         self.assertEqual(self.night(), 0)
         self.assertEqual(self.server.refreshed, [2])
         self.assertEqual((self.state("1")["skips"], self.state("2")["skips"]), (1, 0))
+
+    def summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "termination-log")
+            with mock.patch.dict(os.environ, {"TERMINATION_LOG": path}):
+                job.write_summary()
+            with open(path) as out:
+                text = out.read()
+        self.assertLessEqual(len(text.encode()), 4096)
+        return json.loads(text)
+
+    def test_the_summary_gives_the_counts_of_the_night(self):
+        job._summary.clear()
+        self.night("^NL")
+        rows = {r["step"]: r for r in self.summary()}
+        self.assertEqual(rows["readback"]["channels"], 200)
+        self.assertEqual((rows["vod.readback"]["movies"], rows["vod.readback"]["series"]), (100, 40))
+        self.assertTrue(rows["done"]["ok"])
+
+    def test_the_summary_says_why_a_night_was_skipped(self):
+        job._summary.clear()
+        self.server.viewers = 1
+        self.night()
+        self.assertIn({"step": "skipped", "reason": "watching", "skips": 1}, self.summary())
+
+    def test_a_long_summary_keeps_the_end(self):
+        job._summary.clear()
+        for n in range(500):
+            job.log("skipped", reason="watching", skips=n)
+        self.assertEqual(self.summary()[-1]["skips"], 499)
+
+    def test_an_unwritable_summary_does_not_fail_the_run(self):
+        with mock.patch.dict(os.environ, {"TERMINATION_LOG": "/nonexistent/x"}):
+            job.write_summary()
 
 
 if __name__ == "__main__":
