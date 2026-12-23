@@ -30,6 +30,16 @@ if [ "$(kubectl -n flux-system get kustomization postgres16 -o jsonpath='{.spec.
   flux suspend ks postgres16
 fi
 
+# The KS is suspended, so Flux does not create what recovery reads: the ExternalSecrets and the ObjectStore.
+APP_DIR="$(dirname "$0")/../../kubernetes/main/apps/database/postgres16/app"
+log "checking the barman-cloud plugin (Flux KS barman-cloud)..."
+kubectl -n database rollout status deploy/plugin-barman-cloud --timeout=600s \
+  || fatal "barman-cloud plugin is not running; recovery needs it (flux reconcile ks barman-cloud)"
+log "applying the secrets and the ObjectStore of postgres16 from git..."
+kubectl -n database apply -f "$APP_DIR/secrets.yaml" -f "$APP_DIR/objectstore.yaml"
+kubectl -n database wait --for=condition=Ready -f "$APP_DIR/secrets.yaml" --timeout=300s \
+  || fatal "ExternalSecrets not Ready; check the ClusterSecretStore"
+
 # Refuse to run against a healthy CNPG cluster
 require_workload_absent database "cnpg.io/cluster=postgres16,role=primary" "postgres16 primary"
 

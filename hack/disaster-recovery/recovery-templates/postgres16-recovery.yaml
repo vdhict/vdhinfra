@@ -36,19 +36,11 @@ spec:
       # ${RECOVERY_TARGET_TIME_BLOCK}
   externalClusters:
     - name: postgres16-source
-      barmanObjectStore:
-        destinationPath: s3://cnpg-backups/postgres16
-        endpointURL: http://minio.storage.svc.cluster.local:9000
-        s3Credentials:
-          accessKeyId:
-            name: cnpg-backup-secret
-            key: AWS_ACCESS_KEY_ID
-          secretAccessKey:
-            name: cnpg-backup-secret
-            key: AWS_SECRET_ACCESS_KEY
-        wal:
-          compression: gzip
-        data:
-          compression: gzip
+      # Needs the barman-cloud plugin and the ObjectStore postgres16 (database/postgres16/app/objectstore.yaml).
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: postgres16
+          serverName: postgres16
   monitoring:
     enablePodMonitor: true
