@@ -9753,3 +9753,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-23-018","event":"validated","payload":{"note":"uitgerold door Larry, HA 14 s weg, harde eisen gehaald","restpunt":"stroom zonder goedkoop blok (datetime-attributen)"},"ts":"2026-12-23T22:53:32Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-019","event":"requested","payload":{"reason":"","requested_by":"sander","summary":"Keukenbord goedkoop stroomblok en fouten per apparaat (vdhinfra#557), een herstart van HA, nachtbouw"},"resource":"ha.integ.core","risk":"medium","ts":"2026-12-23T22:58:22Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-23T23:03:29Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-23-019","event":"executed","payload":{"note":"uitgerold door Larry, script code 0"},"ts":"2026-12-23T23:08:16Z"}
