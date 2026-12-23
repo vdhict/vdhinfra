@@ -1,0 +1,12 @@
+---
+# Leftover of chg-2026-11-20-080, empty; can be removed (also remove this directory).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chg080-certmgr-canary
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    kustomize.toolkit.fluxcd.io/prune: disabled
