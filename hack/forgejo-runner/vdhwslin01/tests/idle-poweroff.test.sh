@@ -127,14 +127,28 @@ expect "marker from another boot -> keep" "$d" KEEP "boot_id does not match"
 d="$(new_case sander-marker)"; printf 'started_by=sander\nboot_id=%s\n' "$BOOT" > "$d/run/team-boot"
 expect "marker not team -> keep" "$d" KEEP "started_by=team"
 
-d="$(new_case young)"; echo "1799.99 1.00" > "$d/proc/uptime"
-expect "uptime < 30 min -> keep" "$d" KEEP "uptime 1799s < 1800s"
+d="$(new_case young)"; echo "899.99 1.00" > "$d/proc/uptime"
+expect "uptime < 15 min -> keep" "$d" KEEP "uptime 899s < 900s"
 
-# tsk-2026-12-13-102: 30 min passes the uptime gate, but the 60 min input window (Argus C1b)
-# still counts from sampler start, so a 30 min boot is kept by the input rule, not the uptime rule.
-d="$(new_case uptime-30min)"; echo "1800.00 1.00" > "$d/proc/uptime"; queue_report "$d" 1790 1 0 0 0 0
-printf 'boot_id=%s\nheartbeat=1798\nsince=60\nlast_input=\n' "$(cat "$d/proc/sys/kernel/random/boot_id")" > "$d/run/vdh-input/state"
-expect "uptime exactly 30 min passes uptime gate, input window keeps" "$d" KEEP "local input 1740s ago < 3600s"
+# tsk-2026-12-23-503: an unattended team boot (never any input) goes off after 15 min; with
+# input seen the 60 min window stays (AGR-114).
+state() { # state <dir> <heartbeat> <since> <last_input>
+  printf 'boot_id=%s\nheartbeat=%s\nsince=%s\nlast_input=%s\n' "$BOOT" "$2" "$3" "$4" > "$1/run/vdh-input/state"
+}
+d="$(new_case unattended-15min)"; echo "960.00 1.00" > "$d/proc/uptime"; queue_report "$d" 950 1 0 0 0 0
+state "$d" 958 60 ""
+expect "no input ever, watched exactly 15 min -> poweroff" "$d" POWEROFF "input_quiet=900s"
+
+d="$(new_case unattended-under)"; echo "959.00 1.00" > "$d/proc/uptime"; queue_report "$d" 950 1 0 0 0 0
+state "$d" 958 60 ""
+expect "no input ever, watched 899 s -> keep" "$d" KEEP "no input seen, watched only 899s < 900s"
+
+d="$(new_case input-once-early)"; echo "2000.00 1.00" > "$d/proc/uptime"; queue_report "$d" 1990 1 0 0 0 0
+state "$d" 1998 60 90
+expect "input once, long past 15 min -> keep 60 min" "$d" KEEP "local input 1910s ago < 3600s"
+
+d="$(new_case input-older-than-sampler)"; state "$d" 9000 8000 500
+expect "input seen before a sampler restart -> 60 min from restart" "$d" KEEP "local input 1000s ago < 3600s"
 
 d="$(new_case job)"; date +%s > "$d/run/forgejo-runner/job-active"
 expect "job running -> keep" "$d" KEEP "runner has a job"
@@ -226,7 +240,7 @@ d="$(new_case input-never)"; printf 'boot_id=%s\nheartbeat=9000\nsince=60\nlast_
 expect "no input ever seen, sampler up since boot -> poweroff" "$d" POWEROFF "input_quiet=8940s"
 
 d="$(new_case sampler-young)"; printf 'boot_id=%s\nheartbeat=9000\nsince=8500\nlast_input=\n' "$BOOT" > "$d/run/vdh-input/state"
-expect "sampler only watched 8 min -> keep" "$d" KEEP "local input 500s ago"
+expect "sampler only watched 8 min -> keep" "$d" KEEP "watched only 500s"
 
 d="$(new_case no-sampler-state)"; find "$d/run/vdh-input/state" -delete
 expect "no sampler state -> keep" "$d" KEEP "input activity unknown (no /run/vdh-input/state)"

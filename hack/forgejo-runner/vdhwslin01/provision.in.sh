@@ -42,8 +42,8 @@
 #   idle-poweroff.timer (every 5 min): powers off ONLY a team-started boot
 #     (/run/team-boot with this boot_id), runner idle, no audio playback, no extra user
 #     sessions (one local seat0 autologin <= 180 s after boot is ignored), no
-#     local input for 60 min (xhci_hcd interrupts, vdh-input-sampler.service),
-#     uptime >= 2 h, no live provisioning lock. Never a boot Sander started.
+#     local input for 60 min once input was seen, 15 min if none was (xhci_hcd interrupts, vdh-input-sampler.service),
+#     uptime >= 15 min, no live provisioning lock. Never a boot Sander started.
 #   provisioning lock /run/vdh-runner/provisioning (chg-2026-11-28-101):
 #     (re)written before every step after preflight, removed after a
 #     successful run. idle-poweroff KEEPs while it is < 2 h old, so a timer
