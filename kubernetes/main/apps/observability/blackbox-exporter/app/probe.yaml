@@ -247,30 +247,3 @@ spec:
       labels:
         target_friendly: music-assistant-pqc-proxy
         target_role: pqc-hop
----
-# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/probe_v1.json
-#
-# Kitchen board (chg-2026-12-23-010): through envoy-internal with its certificate, so TLS, route and pod are all
-# proved. /healthz reads the database and answers 204. Failures surface through the generic BlackboxProbeFailure
-# rule (warning; Alertmanager routing keeps the night quiet).
-apiVersion: monitoring.coreos.com/v1
-kind: Probe
-metadata:
-  name: keukenbord
-  namespace: observability
-  labels:
-    app.kubernetes.io/name: blackbox-exporter
-spec:
-  jobName: blackbox-keukenbord
-  prober:
-    url: blackbox-exporter.observability.svc.cluster.local:9115
-    path: /probe
-  module: http_2xx
-  interval: 60s
-  scrapeTimeout: 10s
-  targets:
-    staticConfig:
-      static:
-        - https://mypka-keukenbord.bluejungle.net/healthz
-      labels:
-        target_friendly: keukenbord
