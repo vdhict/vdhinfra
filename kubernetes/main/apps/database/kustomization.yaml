@@ -9,3 +9,4 @@ resources:
   - ./influxdb/install.yaml
   - ./pgadmin/install.yaml
   - ./postgres16/install.yaml
+  - ./postgres16-restore/install.yaml
