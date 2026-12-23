@@ -1,0 +1,14 @@
+---
+# Source of proof point 5: old MinIO's own volume on Ceph. 68.8 GB of data is about 206 GB raw (replica 3), at most
+# 290 GB at the 90Gi quota. Start only with Ceph HEALTH_OK. Deleted with the Flux Kustomization (reclaim Delete).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-full-source
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: rook-ceph-filesystem
+  resources:
+    requests:
+      storage: 90Gi

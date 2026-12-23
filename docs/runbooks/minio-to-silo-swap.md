@@ -37,7 +37,7 @@ Open, with the smallest honest proof for each:
 | point | proof | touches | needs |
 |---|---|---|---|
 | 4 | Silo as uid 1032 on a new, empty NFS share with the mount options of `storage/minio`: write, restart, read back, list, delete; control: another uid must be refused | the NAS (new share), not the `minio` share | the share, made with the team account |
-| 5 | on that share: 32655 synthetic objects, 68.8 GB, copied from MinIO to Silo, then the content check, timed; control: one same-size overwrite | NAS load and about 140 GB of space, at night | point 4 |
+| 5 | Job `nfs-full-1` (`nfs-full/`), see "Full size on the NFS share": 32655 synthetic objects, 68.8 GB, MinIO on Ceph to Silo on the share, content check, timed; control: one same-size overwrite | NAS load and about 70 GB of space, at night | point 4; built, not run |
 | 7 | Job `mirror-alarm-1` (`mirror-alarm/`), see "Alarm on the standby copy" | `minio-canary`, one PodMonitor and rule, one route in Alertmanager | built, not run yet |
 | 8 | data part: Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08. Operator part: Job `operator-drill-1` (`operators/`), see "Operator part of the drill" | `minio-canary` | operator part built, not run yet |
 
@@ -265,6 +265,45 @@ series of a deleted source until it restarts; after that restart `VolsyncSourceG
 expected: close them. Run it between 04:00 and 16:00 so the first one does not start at night. One exception to watch:
 a Flux Kustomization that stays not ready for 20 minutes (`FluxResourceStuck`) does post to ntfy, so check after the
 merge that `minio-canary-operators` is Ready.
+
+### Full size on the NFS share (gate point 5)
+
+Job `nfs-full-1` (`minio-canary/nfs-full/`), synthetic data only, egress closed, not wired in: merging it runs
+nothing. Old MinIO gets 32655 objects, 68,800,000,000 bytes (20 of 1 GiB, the rest about 1.45 MB, 2000 of them
+SSE-S3) on its own PVC on Ceph; `mc mirror` copies them to Silo as uid 1032 on the share of point 4; the content check
+reads every object on both sides (SHA-256, encryption flag, key lists); then the control overwrites one object on Silo
+with other bytes of the same size and the whole check runs again, which must name exactly that key. Each step logs its
+seconds.
+
+Before:
+
+- Point 4 has passed and `./nfs-uid/install.yaml` is out of `minio-canary/kustomization.yaml` and pruned (both use the
+  same PV and PVC names). The share `silo-uid-test` is empty.
+- At least 150 GB free on the NAS volume; the data takes about 70 GB on the share. The share has no recycle bin and no
+  snapshot schedule, otherwise the space does not come back.
+- Ceph `HEALTH_OK` (`ceph_health_status` 0): about 206 GB raw, at most 290 GB at the 90Gi quota. No node upgrade or
+  database switch running.
+
+Start, at night (NAS load): add `- ./nfs-full/install.yaml` to `minio-canary/kustomization.yaml` and merge. Start
+about 23:30, so that it is done before the off-site mirror of 04:30. Expected 1.5 to 3 hours, estimated and not
+measured (writing to old MinIO on CephFS ran at 66 MiB/s on 22-12: about 17 minutes of seeding); deadline 6 hours.
+Nothing pushes or sounds; a failed Job makes a silent `KubeJobFailed` card.
+
+Read: `pka-gate-kube get pod -n minio-canary -o json`, pod `nfs-full-1-*`, termination message of container `check`:
+`FULL=PASS` or `FULL=FAIL step=...`, with `seed`, `copy <bucket>`, `check` and `control` seconds; progress in the logs
+of `seed`, `copy` and `check`. A pod without a result is no PASS.
+
+Clean up, also after FAIL: take `./nfs-full/install.yaml` out again. Flux prunes the Job, the Ceph PVC (reclaim Delete,
+space back) and the PV object (the share stays, reclaim Retain). The Job empties the share itself
+(`share emptied left=0`). Without that line (deadline, lost pod, start guard) empty the folder `silo-uid-test` by hand
+in DSM, the hidden `.minio.sys` included, and nothing outside it. Never re-run on top of left-overs. After point 5:
+remove the share and its line in `storage/nfs-admission/app/nfs-guard.yaml`.
+
+Not shown: a writer during the copy (point 3), production buckets and object shapes, the load of the real writers,
+barman and restic on this volume.
+
+The production switch stays NO-GO until point 5 is proven and the proofs have been read against the barman-cloud
+plugin, which production uses now; the drills used the in-tree `barmanObjectStore`.
 
 ## Before
 

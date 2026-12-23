@@ -1,0 +1,133 @@
+---
+# Proof point 5 (tsk-2026-12-20-121): seed old MinIO (Ceph) with 32655 synthetic objects, 68.8 GB; mc mirror to Silo as
+# uid 1032 on the NFS share; content check with SHA-256, control with a same-size overwrite, empty the share.
+# The steps are ordinary containers that wait for each other through /work, so the pod is Running all the time.
+# Read: termination message of container check: FULL=PASS or FULL=FAIL step=..., with the seconds of each step.
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nfs-full-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 21600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nfs-full
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: source
+          persistentVolumeClaim: {claimName: nfs-full-source}
+        - name: share
+          persistentVolumeClaim: {claimName: silo-uid-test}
+        - {name: s, configMap: {name: nfs-full-scripts, defaultMode: 0555}}
+        - {name: work, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-minio, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp-silo, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 512Mi}}
+      initContainers:
+        - name: old-minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          restartPolicy: Always
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+          volumeMounts:
+            - {name: source, mountPath: /data}
+            - {name: tmp-minio, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {memory: 2Gi}
+        - name: silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/silo.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: share, mountPath: /data}
+            - {name: tmp-silo, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {memory: 2Gi}
+      containers:
+        - name: seed
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/step.sh", "seed", "-", "python3", "/s/full.py", "seed"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: share, mountPath: /data, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {memory: 2Gi}
+        - name: copy
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/step.sh", "copy", "seed", "/bin/bash", "/s/copy.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {memory: 2Gi}
+        - name: check
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["/bin/bash", "/s/step.sh", "check", "copy", "python3", "/s/full.py", "check"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: share, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {memory: 2Gi}
