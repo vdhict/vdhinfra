@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# tsk-2026-12-23-502: the hermes-logscrub ConfigMap has no name hash and Python reads sitecustomize at start: bump the
+# value to roll profiles 1 to 4 when base/logscrub_sitecustomize.py changes.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hermes-profiel
+      spec:
+        template:
+          metadata:
+            annotations:
+              family-ai/logscrub-base-rev: "502-1"
