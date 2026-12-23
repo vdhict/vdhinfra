@@ -419,6 +419,13 @@ the next check and shutdown time). Slim needs the watcher back as well as a work
    After an interruption repeat status, then repair if needed. Never remove `.flock`.
    Require `ok` on a second status check before starting the server.
 
+   **Record and mark rolled back together** (one snapshot restore of both volumes) look `ok`: the server
+   answers 200, but a client that saw a higher number refuses it ("NAS shows an older record (seq X,
+   seen Y)"). Take the highest number ever seen, from that message or from Prometheus
+   (`max_over_time(ha_altijd_cas_record_seq[30d])`), and after stopping the server run
+   `python3 nas_herstel.py repair --data-dir "$D" --mark-dir "$M" --min-seq Y`. It writes above Y,
+   also when the NAS clock is behind.
+
 5. Start the same supervisor job and restore its restart policy. For a standalone process,
    repeat the original launch with the same arguments, including any optional pod settings.
    With default pod settings the command is

@@ -378,6 +378,35 @@ class Recovery(unittest.TestCase):
             with self.assertRaisesRegex(StoreError, "older record"):
                 client.read()
 
+    def test_record_and_mark_rolled_back_together(self):
+        """Argus on PR 479: both files restored from the same moment agree, but clients saw more."""
+        def transport(*args):
+            return nas_cas.core_transport(self.core, MAIN)(*args)
+        self.start()
+        client = nas_cas.CasStore(transport)
+        self.assertTrue(client.swap(client.read(), Record(MAIN + "/pod", 1, 0, 90)))
+        old = self.record.read_bytes(), self.mark.read_bytes()
+        for beat in (1, 2, 3):
+            self.assertTrue(client.swap(client.read(), Record(MAIN + "/pod", 1, beat, 90)))
+        seen = self.core.get()[0]
+        self.core._flock.close()
+        self.record.write_bytes(old[0])
+        self.mark.write_bytes(old[1])
+        self.check_status("ok")
+        self.start()
+        with self.assertRaisesRegex(StoreError, "older record"):
+            client.read()
+        self.core._flock.close()
+        for too_low in (None, 0, 1):
+            with self.assertRaisesRegex(RuntimeError, "are ok"):
+                nas_herstel.repair(self.data, self.marks, min_seq=too_low)
+        with mock.patch.object(time, "time", return_value=0):   # a NAS clock that is far behind
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(nas_herstel.main(["repair", "--min-seq", str(seen)] + self.args), 0)
+        self.start()
+        self.assertEqual(client.read().owner, "herstel")
+        self.assertEqual(self.core.get()[0], seen + 1)
+
     def test_failed_verification_is_reported(self):
         self.mark.write_text("2")
         with mock.patch.object(nas_cas.CasCore, "get", side_effect=nas_cas.Refused(503, "refused")):
