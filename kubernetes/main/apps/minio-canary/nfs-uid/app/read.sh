@@ -19,4 +19,5 @@ step=empty-share
 : > /work/kill-9100
 i=0; until [ -e /work/stopped-9100 ]; do i=$((i+1)); [ $i -lt 90 ]; sleep 1; done
 rm -rf /data/.minio.sys
-echo "NFSUID=PASS owner=$owner read 20 of 20 equal (10 SSE-S3) after restart, list 10+10, deleted, $(head -c 40 /work/control)" > /dev/termination-log
+v=PASS; case "$(< /work/control)" in OPEN*) v=PARTIAL;; esac
+echo "NFSUID=$v owner=$owner read 20 of 20 equal (10 SSE-S3) after restart, list 10+10, deleted, $(< /work/control)" > /dev/termination-log
