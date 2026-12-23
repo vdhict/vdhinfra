@@ -9745,3 +9745,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-23-016","event":"validated","payload":{"note":"uitgerold 22:27 door Larry, HA 13 s weg, nameting goed","restpunt":"muziek zoeken en favorieten geven 502, herstel in vdhinfra#548"},"ts":"2026-12-23T21:38:00Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-017","event":"requested","payload":{"reason":"","requested_by":"sander","summary":"Keukenbord: muziek zoeken kiest de geladen Music Assistant-koppeling (vdhinfra#548), een herstart van HA"},"resource":"ha.integ.core","risk":"medium","ts":"2026-12-23T21:38:05Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-017","event":"executed","payload":{"note":"uitgerold door Larry, HA 21 s weg, zoeken 38 en favorieten 11 op HA en UAT"},"ts":"2026-12-23T21:50:38Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-23-017","event":"validated","payload":{"note":"uitgerold door Larry, HA 21 s weg, zoeken 38 en favorieten 11 op HA en UAT"},"ts":"2026-12-23T21:50:43Z"}
