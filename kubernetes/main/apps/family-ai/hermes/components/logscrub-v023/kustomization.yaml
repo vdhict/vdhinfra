@@ -26,7 +26,7 @@ patches:
         template:
           metadata:
             annotations:
-              family-ai/logscrub-rev: "v023-2"
+              family-ai/logscrub-rev: "v023-3"
           spec:
             containers:
               # v0.23.6 rewrites PYTHONPATH when it starts the gateway (pm/environments.py activate_dependencies), so the

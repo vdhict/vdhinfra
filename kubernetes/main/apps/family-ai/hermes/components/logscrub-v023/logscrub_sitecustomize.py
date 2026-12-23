@@ -18,6 +18,7 @@ INFO reaches logs/agent.log on the PVC (backed up). Here, without touching the b
     The other INFO loggers were surveyed on all three profiles (agent.conversation_loop:
     model/token/latency counters; hermes_cli.model_catalog: fetch failures) and carry
     no user text;
+  * msg= / reply_to_text= (user message text) and the webhook "Response for" text are dropped (502);
   * a quoted value after query:/q: (any level, e.g. plugins/web/ddgs/provider.py:200
     "... for query: %r" at WARNING - ddgs is not an active backend here) becomes
     '[redacted]' (L12l, land-12f residual);
@@ -34,10 +35,17 @@ _URL = re.compile(r"""(?i)\b((?:https?|wss?)://[^/\s'"<>?#]+)[^\s'"<>]*""")
 _QS = re.compile(r"""(?i)\b(q|query|search|srsearch|text|wd|p)=(?!['"])[^&\s'"<>]*""")
 # a quoted bare value after query: / q: / query= (L12l): "for query: 'x'" -> "for query: '[redacted]'"
 _QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])[^'"\n]*\3""")
+# tsk-2026-12-23-502 (same rules as base/): Hermes logs the first 80 characters of a user message as msg=%r
+# (agent.turn_context "conversation turn"; v0.22.5 also gateway.run "inbound message", with reply_to_text=%r), and the
+# v0.22.5 webhook adapter logs the start of a reply, which can repeat the message. v0.23.6 logs lengths in the last two;
+# the rules stay as a second lock. Everything from the text to the end of the record is dropped.
+_MSG = re.compile(r"""(?s)\b(msg|reply_to_text)=['"].*""")
+_REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
 _orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
+    text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
     text = _QQ.sub(r"\1\2\3[redacted]\3", _URL.sub(r"\1/[redacted]", text))
     return _QS.sub(r"\1=[redacted]", text)
 
