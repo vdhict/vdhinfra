@@ -58,6 +58,13 @@ spec:
                   secretKeyRef:
                     name: home-assistant-gezinsbord
                     key: GEZINSBORD_TOKEN
+              # Sleutel van de autodienst; Kubernetes zet er zelf "Bearer " voor (volgorde: eerst de sleutel).
+              AUTODIENST_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: autodienst-secret
+                    key: key
+              HA_AUTODIENST_AUTH: "Bearer $(AUTODIENST_KEY)"
             envFrom: *envFrom
             resources:
               requests:
@@ -146,6 +153,13 @@ spec:
             path: gezinsbord.json
         globalMounts:
           - path: /config/gezinsbord
+            readOnly: true
+      autodienst-pakket:
+        type: configMap
+        name: home-assistant-autodienst-pakket
+        globalMounts:
+          - path: /config/packages/autodienst.yaml
+            subPath: autodienst.yaml
             readOnly: true
       tmp:
         type: emptyDir
