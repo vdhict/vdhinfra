@@ -11,6 +11,7 @@ spec:
     labels:
       app.kubernetes.io/name: *app
   dependsOn:
+    - name: barman-cloud
     # cloudnative-pg 1.29.0 runs cluster-scoped (OPERATOR_NAMESPACE is empty
     # and clusterrolebinding/cloudnative-pg exists), so it already reconciles
     # Clusters in any namespace. No operator change is needed for devtools.
