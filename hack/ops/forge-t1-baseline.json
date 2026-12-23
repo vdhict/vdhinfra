@@ -128,6 +128,36 @@
  {
   "admins": "true",
   "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/alert",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/alert",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
   "deploy_keys": "true",
   "kind": "branch",
   "merge_users": [],
