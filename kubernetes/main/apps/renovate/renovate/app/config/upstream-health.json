@@ -26,11 +26,6 @@
       "reason": "moved to docker.io/nginx/nginx-unprivileged, swap per app"
     },
     {
-      "match": "helm.influxdata.com (chart influxdb2)",
-      "card": "tsk-2026-12-21-120",
-      "reason": "chart unmaintained since 2023-12; decide on influxdb 3 or removal after the freeze"
-    },
-    {
       "match": "oci://ghcr.io/bjw-s/helm/app-template",
       "card": "tsk-2026-12-21-120",
       "reason": "app-template 3.7.3 to 5.x in groups, recipe in hack/ops/app-template-5-migration.md, rest after the freeze"
