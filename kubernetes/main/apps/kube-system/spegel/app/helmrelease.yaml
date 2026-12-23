@@ -17,6 +17,9 @@ spec:
       retries: 3
   values:
     spegel:
+      # A moved tag must come from the registry, not from a peer node that still holds the old image
+      # (seen 2026-12-23 with the kitchen board dev tag). Blobs still come from peers. Rollback: remove.
+      resolveTags: false
       containerdSock: /run/containerd/containerd.sock
       containerdRegistryConfigPath: /etc/cri/conf.d/hosts
     service:
