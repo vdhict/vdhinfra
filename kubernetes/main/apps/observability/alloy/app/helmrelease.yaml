@@ -1,0 +1,238 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: alloy
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: alloy
+      version: 1.17.0
+      sourceRef:
+        kind: HelmRepository
+        name: grafana
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: alloy
+    crds:
+      create: false
+    controller:
+      type: daemonset
+      volumes:
+        extra:
+          - name: storage
+            emptyDir: {}
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+    alloy:
+      enableReporting: false
+      storagePath: /var/lib/alloy
+      mounts:
+        varlog: true
+        extra:
+          - name: storage
+            mountPath: /var/lib/alloy
+      # /var/log/pods is only readable by root, as with promtail.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      configMap:
+        content: |
+          discovery.kubernetes "kubernetes_pods" {
+          	role = "pod"
+
+          	selectors {
+          		role  = "pod"
+          		field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+          	}
+          }
+
+          loki.process "kubernetes_pods" {
+          	forward_to = [loki.write.default.receiver]
+
+          	stage.cri { }
+
+          	stage.match {
+          		selector = "{namespace=\"family-ai\", container=\"app\", pod=~\"hermes-.*\"}"
+
+          		stage.regex {
+          			expression = "^count=(?P<route_category>cloud|local:(crisis|niveau1|te_lang|cloud_off|sticky|private|personeel|other)) profile=(?P<route_profile>p[1-9]|unknown)$"
+          		}
+
+          		stage.labels {
+          			values = {
+          				route_category = null,
+          				route_profile  = null,
+          			}
+          		}
+
+          		stage.metrics {
+          			metric.counter {
+          				name              = "route_turns_total"
+          				description       = "Routed turns per category"
+          				source            = "route_category"
+          				prefix            = "gezinschat_"
+          				max_idle_duration = "168h0m0s"
+          				action            = "inc"
+          			}
+          		}
+
+          		stage.label_drop {
+          			values = ["route_category", "route_profile"]
+          		}
+          		pipeline_name = "gezin_route_turns"
+          	}
+
+          	stage.match {
+          		selector = "{namespace=\"family-ai\", container=\"app\", pod=~\"hermes-.*\"}"
+
+          		stage.regex {
+          			expression = "^cloud_attempt=(?P<cloud_outcome>ok|failed|refused) profile=(?P<route_profile>p[1-9]|unknown)$"
+          		}
+
+          		stage.labels {
+          			values = {
+          				cloud_outcome = null,
+          				route_profile = null,
+          			}
+          		}
+
+          		stage.metrics {
+          			metric.counter {
+          				name              = "cloud_attempts_total"
+          				description       = "Requests to the cloud host per outcome"
+          				source            = "cloud_outcome"
+          				prefix            = "gezinschat_"
+          				max_idle_duration = "168h0m0s"
+          				action            = "inc"
+          			}
+          		}
+
+          		stage.label_drop {
+          			values = ["cloud_outcome", "route_profile"]
+          		}
+          		pipeline_name = "gezin_cloud_attempts"
+          	}
+          }
+
+          discovery.relabel "kubernetes_pods" {
+          	targets = discovery.kubernetes.kubernetes_pods.targets
+
+          	// Canary (tsk-2026-12-21-120): only Alloy's own logs until the cutover replaces promtail.
+          	rule {
+          		source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+          		separator     = "/"
+          		regex         = "observability/(alloy|config-reloader)"
+          		action        = "keep"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_controller_name"]
+          		regex         = "([0-9a-z-.]+?)(-[0-9a-f]{8,10})?"
+          		target_label  = "__tmp_controller_name"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app", "__tmp_controller_name", "__meta_kubernetes_pod_name"]
+          		regex         = "^;*([^;]+)(;.*)?$"
+          		target_label  = "app"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_instance", "__meta_kubernetes_pod_label_instance"]
+          		regex         = "^;*([^;]+)(;.*)?$"
+          		target_label  = "instance"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_component", "__meta_kubernetes_pod_label_component"]
+          		regex         = "^;*([^;]+)(;.*)?$"
+          		target_label  = "component"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_node_name"]
+          		target_label  = "node_name"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_namespace"]
+          		target_label  = "namespace"
+          	}
+
+          	rule {
+          		source_labels = ["namespace", "app"]
+          		separator     = "/"
+          		target_label  = "job"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_name"]
+          		target_label  = "pod"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_container_name"]
+          		target_label  = "container"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          		separator     = "/"
+          		target_label  = "__path__"
+          		replacement   = "/var/log/pods/*$1/*.log"
+          	}
+
+          	rule {
+          		source_labels = ["__meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash", "__meta_kubernetes_pod_annotation_kubernetes_io_config_hash", "__meta_kubernetes_pod_container_name"]
+          		separator     = "/"
+          		regex         = "true/(.*)"
+          		target_label  = "__path__"
+          		replacement   = "/var/log/pods/*$1/*.log"
+          	}
+          }
+
+          loki.source.file "kubernetes_pods" {
+          	targets    = discovery.relabel.kubernetes_pods.output
+          	forward_to = [loki.process.kubernetes_pods.receiver]
+
+          	file_match {
+          		enabled = true
+          	}
+          }
+
+          loki.write "default" {
+          	endpoint {
+          		url = "http://loki-headless.observability.svc.cluster.local:3100/loki/api/v1/push"
+          	}
+          	external_labels = {}
+          }
+    # Canary storage is an emptyDir, so the cutover imports the promtail positions afresh.
+    serviceMonitor:
+      enabled: true
+    rbac:
+      rules:
+        - apiGroups: [""]
+          resources: ["pods", "namespaces"]
+          verbs: ["get", "list", "watch"]
+      clusterRules:
+        - apiGroups: [""]
+          resources: ["nodes"]
+          verbs: ["get", "list", "watch"]
