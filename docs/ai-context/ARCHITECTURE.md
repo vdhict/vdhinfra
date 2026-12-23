@@ -195,7 +195,7 @@ image:
 kubernetes/main/
 ├── apps/                  # Application manifests (install.yaml pattern)
 │   ├── cert-manager/
-│   ├── database/          # CloudNative-PG, Dragonfly, InfluxDB, pgAdmin
+│   ├── database/          # CloudNative-PG, Dragonfly, pgAdmin
 │   ├── flux-system/       # Flux operator and instance
 │   ├── gpu-system/        # Intel GPU device plugins
 │   ├── home-automation/   # Home Assistant, Zigbee, Z-Wave, ESPHome, etc.

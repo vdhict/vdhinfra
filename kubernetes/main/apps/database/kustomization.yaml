@@ -6,6 +6,5 @@ resources:
   - ./barman-cloud/install.yaml
   - ./cloudnative-pg/install.yaml
   - ./dragonfly-operator/install.yaml
-  - ./influxdb/install.yaml
   - ./pgadmin/install.yaml
   - ./postgres16/install.yaml
