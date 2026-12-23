@@ -37,7 +37,7 @@ cat > "$T/kubectl" <<'K'
 a="$*"; D=$FIX
 case "$a" in
  *"get ds cilium"*) echo -n "3/3";;
- *"get pod -l k8s-app=cilium"*) echo pod/c1; echo pod/c2; echo pod/c3;;
+ *"get pod -l k8s-app=cilium"*) [ "${PODS:-3}" = fail ] && exit 1; for i in $(seq 1 ${PODS:-3}); do echo pod/c$i; done;;
  *"get pod/c"*|*"get pod c"*) echo -n "n${a##*pod/c}" | cut -c1-2;;
  *"cilium-dbg encrypt status"*) echo "Encryption: ${ENC:-IPsec}";;
  *xfrm_stat*) echo "XfrmInStateProtoError ${SPE:-0}";;
@@ -59,4 +59,7 @@ CEPH=crc run env CEPH=crc; ok "ceph crc fails" $? 1
 ACC=$T/none.tsv run env; ok "unaccepted residual fails full run" $? 1
 SPE=5 run env SPE=5; grep -q "WARN" "$T/out"; ok "xfrm error growth warns (state had 0)" $? 0
 SPE=5 run env SPE=5; ok "warn does not fail" $? 0
+PODS=fail run env PODS=fail; ok "pod list fetch fails: run fails" $? 1
+grep -q "checked 0 of 3 nodes" "$T/out"; ok "pod list fetch fails: names the count" $? 0
+PODS=2 run env PODS=2; ok "one node missing from pod list fails" $? 1
 echo "passed=$PASS failed=$FAILN"; [ $FAILN = 0 ]
