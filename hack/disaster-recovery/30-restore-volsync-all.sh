@@ -8,8 +8,8 @@ blocked=" "
 failed=()
 for row in "${VOLSYNC_APPS[@]}"; do
   read -r _ app _ ks _ _ _ _ owner _ <<< "$row"
-  if [[ $owner == cnpg ]]; then
-    warn "Skipping $app, manual CNPG recovery required"
+  if [[ $owner == cnpg || $owner == tenant ]]; then
+    warn "Skipping $app, manual recovery required"
     blocked="$blocked$ks "
   elif ! DR_NO_RESUME=1 "$(dirname "$0")/30-restore-volsync-app.sh" "$app"; then
     blocked="$blocked$ks "

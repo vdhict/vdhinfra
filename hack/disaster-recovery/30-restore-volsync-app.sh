@@ -2,6 +2,7 @@
 source "$(dirname "$0")/lib.sh"
 lookup_app "${1:-}"
 [[ $owner != cnpg ]] || fatal "$app is CNPG owned. Use the manual CNPG recovery procedure."
+[[ $owner != tenant ]] || fatal "$app belongs to a tenant repo. Restore by hand, see hack/ops/keukenbord-restore-proof.sh."
 require_tools flux yq kubectl
 kubectl get namespace "$ns" >/dev/null
 live=$(kubectl -n "$ns" get pvc "$pvc" --ignore-not-found -o json)

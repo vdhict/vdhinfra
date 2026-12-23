@@ -128,7 +128,7 @@ class Restore(unittest.TestCase):
           for row in "${VOLSYNC_APPS[@]}"; do
             read -r _ name _ <<< "$row"
             lookup_app "$name"
-            [[ $owner != cnpg ]] || continue
+            [[ $owner != cnpg && $owner != tenant ]] || continue
             render_app
             echo "$workload $kind $replicas"
             yq -N -o=json -I=0 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "HelmRelease")' <<< "$rendered"
@@ -332,7 +332,7 @@ class Restore(unittest.TestCase):
         self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
         self.assertEqual(self.calls.count("patch replicationsource "), 19)
         self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
-        self.assertEqual(self.calls.count("patch replicationsource "), 20)
+        self.assertEqual(self.calls.count("patch replicationsource "), 21)
 
     def test_list(self):
         self.script(DR / "restic-list.sh", "ntfy")

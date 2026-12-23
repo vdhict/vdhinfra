@@ -104,6 +104,8 @@ VOLSYNC_APPS=(
   "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git deployment 1"
   "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git deployment 1"
   "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr-web 2Gi helm deployment 1"
+  # tenant: the workload is applied from cluster-wires, so restore is by hand (hack/ops/keukenbord-restore-proof.sh shows the ReplicationDestination).
+  "mypka keukenbord keukenbord-data mypka-keukenbord-backup mypka/boundary/keukenbord-backup mypka/boundary/install.yaml keukenbord 1Gi tenant deployment 1"
   "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git deployment 1"
   "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg deployment 1"
   "vikunja vikunja vikunja-files vikunja vikunja/vikunja/app vikunja/vikunja/install.yaml vikunja 1Gi git deployment 1"
