@@ -1,0 +1,33 @@
+---
+# MinIO S3 on envoy-internal for ONE restic repository, volsync/keukenbord (tsk-2026-12-22-515). The mypka namespace may
+# reach envoy-internal but no pod in storage, so its VolSync mover comes in here.
+# Reachable: the objects under /volsync/keukenbord/ and the bucket call itself (/volsync/: list and location, which S3
+# sends without the prefix in the path). No other bucket, no other repository's objects, no admin API, no console, no STS:
+# Envoy answers 404. MinIO still checks the signature of every request. LAN and WireGuard only: no Cloudflare record
+# (controller: none), external-dns-unifi writes the LAN record. Nothing new is exposed: S3 is already on the LAN (minio-lb).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: minio-s3-keukenbord
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy-internal
+      namespace: network
+      sectionName: https
+  hostnames:
+    - s3-volsync.${SECRET_DOMAIN}
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /volsync/keukenbord}
+        - path: {type: Exact, value: /volsync/}
+        - path: {type: Exact, value: /volsync}
+      backendRefs:
+        - name: minio
+          port: 9000
+      timeouts:
+        request: 600s

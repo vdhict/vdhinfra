@@ -1,0 +1,25 @@
+---
+# Only the VolSync mover of the kitchen board: egress to envoy-internal (https-443 = pod port 10443), nothing else; DNS
+# comes from platform-allow-dns. The label is not a boundary: any tenant pod may already be given envoy-internal by a
+# tenant CNP, so copying it gains nothing. What protects MinIO is the scoped key and the path limits on the route.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: platform-keukenbord-volsync-mover
+  namespace: mypka
+  labels:
+    vdhinfra.io/boundary: platform
+spec:
+  endpointSelector:
+    matchLabels:
+      vdhinfra.io/role: keukenbord-volsync-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports:
+            - {port: "10443", protocol: TCP}

@@ -60,3 +60,32 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Backup of the PRD kitchen board (tsk-2026-12-22-515): ExternalSecret, mover CNP, ReplicationSource. Platform-owned: the
+# tenant has no VolSync rights. Rollback: revert; the restic repository in MinIO stays.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app mypka-keukenbord-backup
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      app.kubernetes.io/part-of: mypka
+  dependsOn:
+    - name: mypka-boundary
+    - name: external-secrets-stores-mypka
+    - name: volsync
+    - name: minio
+  path: ./kubernetes/main/apps/mypka/boundary/keukenbord-backup
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

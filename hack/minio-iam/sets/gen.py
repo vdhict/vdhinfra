@@ -34,8 +34,11 @@ THREAD_APPS = ["otbr", "matter-server"]
 # Sets volsync-photos (immich-db, still root) and volsync-family (the five family-ai repos
 # that shared one user), tsk-2026-12-16-104. No 1Password: the Jobs read minio-iam-keys-<set>.
 FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
-# Sets that Flux runs itself (kubernetes/main/apps/storage/minio-iam-rest).
-GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg"}
+# Kitchen board, set volsync-mypka (tsk-2026-12-22-515). Keys: 1Password vault mypka-cluster, staged by keys-mypka.sh.
+MYPKA_APPS = ["keukenbord"]
+# Sets whose Job reads Secret minio-iam-keys-<set> directly, without an ExternalSecret. Flux runs them itself
+# (kubernetes/main/apps/storage/minio-iam-rest), except volsync-mypka: run.sh, with the Secret staged for the run.
+GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "volsync-mypka"}
 # postgres16 alone: the backup-infra set also holds the mirror and Mini identities, which this run must not touch.
 # It reads the CNPG_PG16 keys of the backup-infra key file.
 KEYS_FROM = {"cnpg": "backup-infra"}
@@ -110,7 +113,7 @@ def buckets_ro(buckets):
 # own target, foreign targets for the AccessDenied proof.
 def identities():
     out = []
-    for app in VOLSYNC_APPS + THREAD_APPS:
+    for app in VOLSYNC_APPS + THREAD_APPS + MYPKA_APPS:
         others = [a for a in VOLSYNC_APPS if a != app]
         out.append(dict(
             ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
@@ -153,6 +156,7 @@ SETS = {
     "volsync-apps": [f"volsync-{a}" for a in VOLSYNC_APPS[1:]],
     "volsync-thread": [f"volsync-{a}" for a in THREAD_APPS],
     "volsync-photos": ["volsync-immich-db"],
+    "volsync-mypka": [f"volsync-{a}" for a in MYPKA_APPS],
     "volsync-family": [f"family-ai-{a}" for a in FAMILY_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
     "cnpg": ["cnpg-postgres16"],
