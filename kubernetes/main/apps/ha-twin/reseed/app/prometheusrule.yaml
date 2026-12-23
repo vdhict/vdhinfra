@@ -19,7 +19,7 @@ spec:
       rules:
         - alert: HaTwinAheadOfLive
           expr: |
-            kube_pod_container_info{namespace="ha-twin",pod=~"ha-twin-.*",pod!~"ha-twin-pqc-proxy-.*",container="app"}
+            kube_pod_container_info{namespace="ha-twin",pod=~"ha-twin-.*",container="app"}
             unless on(image_spec)
             kube_pod_container_info{namespace="home-automation",pod=~"home-assistant-.*",container="app"}
           for: 72h
