@@ -118,7 +118,9 @@ spec:
     # schedule commit outside /deploy. Rollback: this block back to commit 15bf3c5 (prune removes the board; its PVC stays).
     # keukenbord DEV (chg-2026-12-23-012, Heph): 44d800a..e1f0817 = deploy/keukenbord/dev only (image 7a67b20, demo with
     # password from its Secret, database in memory). Rollback: this block back to commit 44d800a.
-    commit: e1f08171cabf1dc613574b8e80b1169109073d28
+    # keukenbord UAT (chg-2026-12-23-012, Heph): e1f0817..aa8e9e5 = deploy/keukenbord/uat only: real entities through
+    # Home Assistant, egress to envoy-internal :10443 only, key from item keukenbord-ha. Rollback: back to e1f0817.
+    commit: aa8e9e54a76bb4ff059a62d3470bde40061f4d51
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
