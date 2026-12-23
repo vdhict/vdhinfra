@@ -52,6 +52,12 @@ spec:
               POSTGRES_DB: home_assistant
               # http.trusted_proxies lives in /config/.storage/http (UI http
               # config, chg-2026-11-22-007). HA reads no HASS_HTTP_* env vars.
+              # Sleutel van het keukenbord (tsk-2026-12-22-515).
+              GEZINSBORD_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: home-assistant-gezinsbord
+                    key: GEZINSBORD_TOKEN
             envFrom: *envFrom
             resources:
               requests:
@@ -124,6 +130,23 @@ spec:
         size: 75Gi
         globalMounts:
           - path: /config
+      # Keukenbord: onderdeel en lijst alleen-lezen. De lijst is een map (geen subPath), zodat een wijziging
+      # zonder herstart binnenkomt.
+      gezinsbord-code:
+        type: configMap
+        name: home-assistant-gezinsbord-code
+        globalMounts:
+          - path: /config/custom_components/gezinsbord
+            readOnly: true
+      gezinsbord-lijst:
+        type: secret
+        name: home-assistant-gezinsbord
+        items:
+          - key: gezinsbord.json
+            path: gezinsbord.json
+        globalMounts:
+          - path: /config/gezinsbord
+            readOnly: true
       tmp:
         type: emptyDir
       homedir:
