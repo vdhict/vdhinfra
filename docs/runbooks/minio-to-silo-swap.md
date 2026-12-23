@@ -1,6 +1,6 @@
 # Runbook: MinIO 2024-09-09 to Silo 2026-12-16, with Silo on its own volume
 
-Card tsk-2026-12-20-121 (vault). Status: plan; gate points 1, 2, 3, 6 and the data part of 8 proven; 4, 5, 7 and the operator part of 8 open. Nothing changed on production. The earlier in-place swap on the same
+Card tsk-2026-12-20-121 (vault). Status: plan; all eight gate points proven (point 5 on 2026-12-24), production switch still NO-GO (see "Still to do before a production switch"). Nothing changed on production. The earlier in-place swap on the same
 datadir is withdrawn: old MinIO cannot read what Silo wrote, so never mount the MinIO datadir in Silo.
 
 ## What the proofs showed (measured on throwaway data in `minio-canary`, CephFS)
@@ -20,7 +20,7 @@ A sequential round trip passed on 2026-12-22 01:30 (emptyDir, about 1.2 GiB): co
 writer during a copy.
 
 The gate at the end of this file has eight points. Proven on 2026-12-22 (throwaway data in `minio-canary`, except point 6,
-which read production), points 4 and 7 and the operator part of 8 on 2026-12-23:
+which read production), points 4 and 7 and the operator part of 8 on 2026-12-23, point 5 in the night to 2026-12-24:
 
 | point | proof | measured |
 |---|---|---|
@@ -28,18 +28,13 @@ which read production), points 4 and 7 and the operator part of 8 on 2026-12-23:
 | 2 | the same Job, and `hack/minio-silo/mini-probe.py` on the Mini, MINI=PASS | while fenced 478 to 482 attempts per address in the cluster and 233 and 234 from the Mini, 0 acknowledged; long uploads cut; closed for 139 s and 145 s |
 | 3 | Job `return-path-1` (`return-path/`), RETURNPATH=PASS 20:40 | 509 and 493 writes acknowledged during the copies, 0 lost; restic check and restore on old MinIO pass; the content check finds a same-size overwrite |
 | 4 | Job `nfs-uid-7`, NFSUID=PASS 2026-12-23 10:43 | as uid 1032 on the new share: 20 of 20 objects equal (10 SSE-S3) after a restart, list and delete pass; uid 65534 refused |
+| 5 | Job `nfs-full-1` (`nfs-full/`), FULL=PASS 2026-12-24 00:25 | 32655 objects, 68.8 GB equal on both sides (0 one-side, 0 size, 0 content); the control finds the same-size overwrite; seed 898 s, copy 654 s, check 737 s; share emptied |
 | 6 | Job `minio-versioning-check` on production, RESULT=OK 19:34 | 9 buckets, versioning and object lock off on all |
 | 7 | Job `mirror-alarm-1` (`mirror-alarm/`), ALARM=PASS, night of 2026-12-23 | `SiloMirrorLagging` after 345 s, `SiloMirrorUnmeasured` after 343 s |
 | 8 | Job `silo-dies-1` (`silo-dies/`), DRILL=PASS 2026-12-22 21:08 (data part); Job `operator-drill-1` (`operators/`), DRILL=PASS 2026-12-23 04:16 (operator part) | 6000 rows and 12 files equal after the move to old MinIO |
 
 The Jobs are out of the kustomization again (PR 369 and 379). To repeat one: add its `install.yaml` to
 `minio-canary/kustomization.yaml`, read the termination message, take the line out again.
-
-Open, with the smallest honest proof for each:
-
-| point | proof | touches | needs |
-|---|---|---|---|
-| 5 | Job `nfs-full-1` (`nfs-full/`), see "Full size on the NFS share": 32655 synthetic objects, 68.8 GB, MinIO on Ceph to Silo on the share, content check, timed; control: one same-size overwrite | NAS load and about 70 GB of space, at night | point 4 (passed); built, not run |
 
 Job `silo-dies-1` is point 8, data part only. It does steps 4 to 7 of "If Silo dies" on the data: Silo is killed while
 the standby copy lacks a WAL file and a restic backup, old MinIO takes over, new base backup, missing WAL from a copy of
@@ -58,8 +53,9 @@ covers the Service); Azure (a directory stands in for it); a lost or damaged Sil
 production. It does not use all production images either: the CNPG image is that of `forge-pg` only (`postgres16` runs
 16.6-3, `immich-pg` a PostgreSQL 18 image), and the Azure mirror runs rclone 1.69.1 from another image.
 
-All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032 (except point 4), and small data. Not proven by any of
-the eight: export of bucket settings.
+All canaries differ from production: CephFS and emptyDir, not NFS with uid 1032 (except points 4 and 5), and small data
+(except point 5, which is synthetic and has no writer during the copy). Not proven by any of the eight: export of bucket
+settings.
 
 ## Hard stops (check first)
 
@@ -224,7 +220,7 @@ FAIL. The route may stay for a repeat; it matches nothing else. No production da
 4. `mc mirror --preserve --overwrite --remove` Silo to MinIO, then the content check of cut over step 5.
 5. Give the MinIO pod template the `s3-front` label (Silo stays without it), resume writers, check, off-site mirror last. Keep the Silo volume a week.
 
-## Gate before a production switch (Argus, all eight proven; until then NO-GO)
+## Gate before a production switch (Argus: NO-GO until all eight are proven; proven does not mean GO)
 
 Verbatim (point 3 names a script that is now the Job `return-path-1`):
 
@@ -268,8 +264,8 @@ merge that `minio-canary-operators` is Ready.
 
 ### Full size on the NFS share (gate point 5)
 
-Job `nfs-full-1` (`minio-canary/nfs-full/`), synthetic data only, egress closed, not wired in: merging it runs
-nothing. Old MinIO gets 32655 objects, 68,800,000,000 bytes (20 of 1 GiB, the rest about 1.45 MB, 2000 of them
+Job `nfs-full-1` (`minio-canary/nfs-full/`), synthetic data only, egress closed. Passed on 2026-12-24 and taken out of
+the kustomization again; the folder itself runs nothing. Old MinIO gets 32655 objects, 68,800,000,000 bytes (20 of 1 GiB, the rest about 1.45 MB, 2000 of them
 SSE-S3) on its own PVC on Ceph; `mc mirror` copies them to Silo as uid 1032 on the share of point 4; the content check
 reads every object on both sides (SHA-256, encryption flag, key lists); then the control overwrites one object on Silo
 with other bytes of the same size and the whole check runs again, which must name exactly that key. Each step logs its
@@ -304,8 +300,21 @@ remove the share and its line in `storage/nfs-admission/app/nfs-guard.yaml`.
 Not shown: a writer during the copy (point 3), production buckets and object shapes, the load of the real writers,
 barman and restic on this volume.
 
-The production switch stays NO-GO until point 5 is proven and the proofs have been read against the barman-cloud
-plugin, which production uses now; the drills used the in-tree `barmanObjectStore`.
+### Still to do before a production switch
+
+Point 5 passed, so the eight points are proven. NO-GO stays until:
+
+- The proofs are read against the barman-cloud plugin, which production uses now; the drills used the in-tree
+  `barmanObjectStore`.
+- Argus gives a verdict on the production change itself (the earlier NO-GO covers the switch, the GO was for the design).
+- Prepared and reviewed, days before: the `s3-front` label and selectors, the fence policy, the Silo Deployment, PV,
+  Services and new NAS share, the standby workers, the mirror alarm for namespace `storage`, the alarm for the hourly
+  pass (not built).
+- Export and import of bucket settings (encryption, lifecycle, policies) tried; not proven by any point.
+- On the day: the hard stops above, the writer list, NAS snapshot, DSM login, free space, room for WAL.
+
+The share `silo-uid-test` is empty. It and its line in `storage/nfs-admission/app/nfs-guard.yaml` can be removed; that
+has not been done.
 
 ## Before
 
