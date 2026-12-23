@@ -449,6 +449,26 @@ components:
     group: mypka
     sla_tier: ops-only
     health_source: k8s://deployment/mypka/keukenbord
+  mypka.keukenbord-uat:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Deployment mypka/keukenbord-uat (tsk-2026-12-22-515): UAT of the kitchen board for the owner to test, own login (1Password keukenbord-uat) and volume, https://mypka-keukenbord-uat on envoy-internal. No link to real devices yet. Probe blackbox-keukenbord-uat."
+    depends_on: [k8s.devtools.forgejo, k8s.secrets.external-secrets]
+    sensitive: false
+    tier: 5
+    group: mypka
+    sla_tier: ops-only
+    health_source: k8s://deployment/mypka/keukenbord-uat
+  mypka.keukenbord-dev:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Deployment mypka/keukenbord-dev (tsk-2026-12-22-515): DEV of the kitchen board, invented data only, may break, own login (1Password keukenbord-dev) and volume, https://mypka-keukenbord-dev on envoy-internal. No egress, no probe."
+    depends_on: [k8s.devtools.forgejo, k8s.secrets.external-secrets]
+    sensitive: false
+    tier: 5
+    group: mypka
+    sla_tier: ops-only
+    health_source: k8s://deployment/mypka/keukenbord-dev
   mypka.intent-drain:
     type: k8s-app
     owner_agent: k8s-engineer

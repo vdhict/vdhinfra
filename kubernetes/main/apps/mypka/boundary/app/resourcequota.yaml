@@ -25,7 +25,7 @@ spec:
     requests.memory: 8Gi
     limits.memory: 16Gi
     pods: "30"
-    persistentvolumeclaims: "15"
+    persistentvolumeclaims: "20"
     requests.storage: 150Gi
     services: "20"
     secrets: "60"
