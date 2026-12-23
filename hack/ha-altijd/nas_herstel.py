@@ -99,21 +99,23 @@ def _backup(path, contents, epoch):
         os.close(fd)
 
 
-def repair(data_dir, mark_dir, beide_weg=False):
+def repair(data_dir, mark_dir, beide_weg=False, min_seq=None):
+    """min_seq: the highest sequence number a client or the metrics ever saw. Needed when record and mark were
+    rolled back together: they agree, so the status is ok, but every client that saw more refuses them."""
     record, mark = _paths(data_dir, mark_dir)
     core = nas_cas.CasCore(data_dir, mark_dir, create_dirs=False)
     try:
         old_record, old_mark = _read(record), _read(mark)
         state = _inspect(old_record, old_mark)
-        if state.verdict == "ok":
-            raise RuntimeError("record and mark are ok")
+        if state.verdict == "ok" and (min_seq is None or min_seq <= state.seq):
+            raise RuntimeError("record and mark are ok; only --min-seq above the record seq repairs them")
         if state.verdict == "both gone" and not beide_weg:
             raise RuntimeError("both gone, check both paths before using --beide-weg")
 
         now = int(time.time())
         _backup(record, old_record, now)
         _backup(mark, old_mark, now)
-        seq = max(state.seq or 0, state.mark or 0, now) + 1
+        seq = max(state.seq or 0, state.mark or 0, now, min_seq or 0) + 1
         new = Record("herstel", max(state.fence, now) + 1, 0, state.ttl)
         body = json.dumps({"seq": seq, "record": asdict(new)})
         # Use the server's durable replacements. Even a lone mark stays in place until replaced.
@@ -137,13 +139,15 @@ def main(argv=None):
         command.add_argument("--mark-dir", required=True)
         if name == "repair":
             command.add_argument("--beide-weg", action="store_true", help="recover even if both files are missing")
+            command.add_argument("--min-seq", type=int,
+                                 help="highest sequence number ever seen; write above it, also when status is ok")
     args = parser.parse_args(argv)
     try:
         if args.command == "status":
             state = status(args.data_dir, args.mark_dir)
             print(f"record seq={state.seq} mark={state.mark} verdict={state.verdict}")
             return int(state.verdict != "ok")
-        seq = repair(args.data_dir, args.mark_dir, args.beide_weg)
+        seq = repair(args.data_dir, args.mark_dir, args.beide_weg, args.min_seq)
         print(f"verified seq={seq} owner=herstel")
         return 0
     except (OSError, RuntimeError, ValueError, nas_cas.Refused) as exc:
