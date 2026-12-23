@@ -1,7 +1,7 @@
 set -euo pipefail
 export HOME=/tmp MC_CONFIG_DIR=/tmp/mc MC_NO_COLOR=1
 step=fs
-trap 'rc=$?; set +e; [ $rc = 0 ] || { echo "NFSUID=FAIL step=$step rc=$rc"; id; ls -ldn /data; grep " /data " /proc/mounts; tail -c 350 /work/err /work/silo.log; } 2>&1 | head -c 1200 > /dev/termination-log' EXIT
+trap 'rc=$?; set +e; [ $rc = 0 ] || { echo "NFSUID=FAIL step=$step rc=$rc"; id; ls -ldn /data; tail -c 350 /work/err /work/silo.log; } 2>&1 | head -c 1200 > /dev/termination-log' EXIT
 exec 2>/work/err
 : > /data/probe-1032; rm /data/probe-1032
 step=connect

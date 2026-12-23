@@ -6,7 +6,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: nfs-uid-4
+  name: nfs-uid-5
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1200
@@ -94,6 +94,7 @@ spec:
           volumeMounts:
             - {name: s, mountPath: /s, readOnly: true}
             - {name: work, mountPath: /work}
+            - {name: data, mountPath: /data}
             - {name: tmp, mountPath: /tmp}
           securityContext:
             allowPrivilegeEscalation: false
