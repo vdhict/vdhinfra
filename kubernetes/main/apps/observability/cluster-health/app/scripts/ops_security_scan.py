@@ -1340,7 +1340,9 @@ CF_CHECK = "cloudflare_tunnels"
 CF_NO_TUNNEL = "00000000-0000-0000-0000-000000000000"
 CF_PREVIOUS_MIN_AGE = dt.timedelta(hours=12)
 CF_API = "https://api.cloudflare.com/client/v4"
-CF_TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
+# The house has two internet lines, balanced per destination: ask several destinations for our own address.
+CF_TRACES = tuple(f"https://{h}/cdn-cgi/trace" for h in (
+    "www.cloudflare.com", "cloudflare.com", "developers.cloudflare.com", "1.1.1.1", "1.0.0.1"))
 CF_EXPECTED_TUNNEL = "cursus-gast"
 CF_POD_SELECTOR = "app.kubernetes.io/name=cloudflared"
 CF_EXPIRY_HIGH_DAYS, CF_EXPIRY_MEDIUM_DAYS = 30, 60
@@ -1396,15 +1398,18 @@ def _cf_list(path: str, token: str) -> tuple[int, list]:
     return -1, items
 
 
-def _cf_egress_ip() -> str:
-    try:
-        with urllib.request.urlopen(CF_TRACE, timeout=20) as r:
-            for line in r.read().decode("ascii", "replace").splitlines():
-                if line.startswith("ip="):
-                    return line[3:].strip()
-    except (OSError, ValueError, http.client.HTTPException):
-        pass
-    return ""
+def _cf_egress_ips() -> set:
+    """Every public address the trace destinations see us as; empty = none answered."""
+    ips: set = set()
+    for url in CF_TRACES:
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                for line in r.read().decode("ascii", "replace").splitlines():
+                    if line.startswith("ip=") and line[3:].strip():
+                        ips.add(line[3:].strip())
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+    return ips
 
 
 def _cf_pod_count() -> int | None:
@@ -1423,18 +1428,25 @@ def _cf_transient(status: int) -> bool:
     return status == 0 or status == 429 or status >= 500
 
 
-def _cf_origin(value, egress: str) -> str:
-    """same | foreign | unknown. Unknown = no address, or another address family than our own egress.
-    IPv6 compares on /56: without NAT every host of the house has its own address inside the delegation."""
+def _cf_origin(value, egress: set) -> str:
+    """same | foreign | unknown. same = one of our own addresses. Unknown = no address, or no own address of that
+    family. IPv6 compares on /56: without NAT every host of the house has its own address inside the delegation."""
     try:
-        o, e = ipaddress.ip_address(str(value)), ipaddress.ip_address(egress)
+        o = ipaddress.ip_address(str(value))
     except ValueError:
         return "unknown"
-    if o.version != e.version:
+    own = []
+    for e in egress:
+        try:
+            own.append(ipaddress.ip_address(e))
+        except ValueError:
+            pass
+    own = [e for e in own if e.version == o.version]
+    if not own:
         return "unknown"
     if o.version == 4:
-        return "same" if o == e else "foreign"
-    return "same" if o in ipaddress.ip_network(f"{e}/56", strict=False) else "foreign"
+        return "same" if o in own else "foreign"
+    return "same" if any(o in ipaddress.ip_network(f"{e}/56", strict=False) for e in own) else "foreign"
 
 
 def _cf_readable(path: str, token: str) -> tuple[int, int | None]:
@@ -1539,7 +1551,7 @@ def _cf_check(out: list[dict]) -> None:
                                "set field account_id on 1Password item cloudflare-tunnel-read, force-sync"))
         return
 
-    pods, egress = _cf_pod_count(), _cf_egress_ip()
+    pods, egress = _cf_pod_count(), _cf_egress_ips()
     tunnels = connectors = expected = other_live = other_idle = 0
     read_failed: list[int] = []
     for acc in ids:
@@ -1579,7 +1591,7 @@ def _cf_check(out: list[dict]) -> None:
                 out.append(_cf_not_run(
                     "origin-unmeasured", "Cloudflare connector origin not compared",
                     f"connections={len(origins)} unknown={seen.count('unknown')} own_address={bool(egress)}",
-                    "no origin_ip, or another address family than our egress; check egress to www.cloudflare.com"))
+                    "no origin_ip, or another address family than our egress; check egress to the trace destinations"))
             if seen.count("foreign"):
                 out.append(_cf_finding(
                     "origin", "high", "Cloudflare connector from another network than the cluster",
