@@ -86,11 +86,12 @@ def robot(hass, b):
 
 
 def apparaten(hass, c, nu):
-    uit = {naam: witgoed(hass, b, nu) for naam, b in c.get("witgoed", {}).items()}
+    # Elk apparaat los: een kapotte bron haalt de andere niet mee weg.
+    uit = {naam: veilig(lambda: witgoed(hass, b, nu)) for naam, b in c.get("witgoed", {}).items()}
     if "vaatwasser" in c:
-        uit["vaatwasser"] = vaatwasser(hass, c["vaatwasser"], nu)
+        uit["vaatwasser"] = veilig(lambda: vaatwasser(hass, c["vaatwasser"], nu))
     if "robot" in c:
-        uit["robot"] = robot(hass, c["robot"])
+        uit["robot"] = veilig(lambda: robot(hass, c["robot"]))
     return {k: v for k, v in uit.items() if v}
 
 
@@ -187,7 +188,8 @@ async def vul(hass, c, uit, nu, cache=None):
         if lijst:
             weer["uren"] = lijst
         uit["weer"] = weer
-    if c.get("verjaardagen"):
+    # Valt de gewone agenda uit, dan ook geen verjaardagen: een half lijstje leest als een lege dag.
+    if c.get("verjaardagen") and not (c.get("agendas") and uit.get("afspraken") is None):
         namen = [c["verjaardagen"]]
         dagen = await bewaard(cache, ("verjaardagen", nu.date()), nu, lambda: bron(hass, "agendas", namen, nu))
         if dagen:

@@ -225,7 +225,8 @@ def speler(hass, naam, spelers):
 
 
 def lokaal(tijd):
-    t = datetime.fromisoformat(tijd)
+    # Sommige integraties (de stroomprijzen) zetten datetime-objecten in hun attributen, geen tekst.
+    t = tijd if isinstance(tijd, datetime) else datetime.fromisoformat(tijd)
     return t.astimezone(ZONE) if t.tzinfo else t.replace(tzinfo=ZONE)
 
 
