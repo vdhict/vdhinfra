@@ -259,8 +259,10 @@ def packed_kind(data: bytes) -> str | None:
 # readable stretches of binary content. gitleaks still reads all of it.
 _PRINT = rb"[\t\n\r\x20-\x7e]"
 _WIDE = rb"[\t\n\r\x20-\x7e\xa0-\xff]"
-# UTF-8 letters U+00C0-U+017F count as readable (tsk-2026-12-22-532).
-READABLE = re.compile(rb"(?:%s|[\xc3-\xc5][\x80-\xbf]){12,}" % _PRINT)    # about one chance run per 250 kB of random bytes
+READABLE = re.compile(rb"(?:%s|\xc3[\x80-\xbf]){12,}" % _PRINT)          # about one chance run per 250 kB of random bytes
+# tsk-2026-12-22-532: the same with UTF-8 letters up to U+017F. Read besides READABLE, never instead of it: such a letter
+# next to a word would otherwise become part of it, and a term found before would be missed.
+READABLE_UTF8_EXT = re.compile(rb"(?:%s|[\xc3-\xc5][\x80-\xbf]){12,}" % _PRINT)
 READABLE_WIDE = [re.compile(rb) for rb in (                              # UTF-16/32 text inside binary content
     rb"(?:%s\x00){4,}" % _WIDE, rb"(?:\x00%s){4,}" % _WIDE, rb"(?:%s\x00\x00\x00){4,}" % _WIDE)]
 # tsk-2026-12-22-532: UTF-16/32 runs that also hold Latin Extended-A letters (high byte 01). Read besides READABLE_WIDE,
@@ -298,6 +300,7 @@ def is_binary(data: bytes) -> bool:
 def readable(data: bytes) -> str:
     """The longer readable stretches of binary content."""
     found = READABLE.findall(data) + NUL_FIELD.findall(data)
+    found += [x for x in READABLE_UTF8_EXT.findall(data) if b"\xc4" in x or b"\xc5" in x]
     for pattern in READABLE_WIDE:
         found += [x.replace(b"\x00", b"") for x in pattern.findall(data)]
     decoded = (x.decode(codec, "replace") for pattern, codec in READABLE_EXT for x in pattern.findall(data))

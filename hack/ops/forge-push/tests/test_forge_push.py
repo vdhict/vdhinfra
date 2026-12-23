@@ -637,6 +637,15 @@ class PushTests(PushBase):
             for p in self.push_both_ways({"meta.jpg": data}):
                 self.assertEqual(p["checks"].get("client_terms"), "HIT", codec)
 
+    # tsk-2026-12-22-532 (Argus): reading more letters must not glue one onto a term that was found before
+    def test_extended_letter_next_to_a_term_in_binary_does_not_hide_it(self):
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace(
+            'return "ZORBACLIENT" in text', 'import re\n    return "vx7" in re.findall(r"\\w+", text)'))
+        noise = random.Random(533).randbytes(4000)
+        data = noise + b"\x00made up words \xc4\x81vx7 and more made up text\x00" + noise
+        for p in self.push_both_ways({"meta.jpg": data}):
+            self.assertEqual(p["checks"].get("client_terms"), "HIT")
+
     # tsk-2026-12-22-149: a short string between NUL bytes in a binary file (a metadata field)
     def test_short_term_in_nul_delimited_field_of_binary_refused(self):
         self.short_terms()
