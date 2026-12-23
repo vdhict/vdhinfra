@@ -6,8 +6,14 @@ exec 2>/work/err
 : > /data/probe-1032; rm /data/probe-1032
 step=connect
 i=0; until mc alias set a http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 90 ]; sleep 2; done
+# An earlier run left its two buckets. Only our own test names may be there; anything else stops the run.
+step=leftover
+shopt -s nullglob dotglob
+for e in /data/*; do case "${e##*/}" in .minio.sys|plain|enc|@eaDir|"#recycle") ;; *) echo "unexpected ${e##*/}" >&2; false;; esac; done
+for e in /data/plain/* /data/enc/*; do case "${e##*/}" in big|s[1-9]|@eaDir) ;; *) echo "unexpected ${e##*/}" >&2; false;; esac; done
+f=(/data/plain/* /data/enc/*); echo "${#f[@]}" > /work/found
 step=buckets
-mc mb a/plain a/enc >/dev/null
+mc mb --ignore-existing a/plain a/enc >/dev/null
 mc encrypt set sse-s3 a/enc >/dev/null
 mkdir -p /work/src; cd /work/src
 head -c 104857600 /dev/urandom > big
