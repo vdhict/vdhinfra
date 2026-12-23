@@ -130,6 +130,9 @@ spec:
 
     service:
       app:
+        # app-template 5 suffixes every Service with -<id> when there is more than one ("primary" no longer
+        # counts). Route, Grafana and HA expect the name evcc; autodienst keeps evcc-autodienst by itself.
+        forceRename: *app
         primary: true
         controller: *app
         ports:
@@ -165,8 +168,8 @@ spec:
                 subPath: evcc.yaml
                 readOnly: true
       data:
-        # app-template 5 drops the -<id> suffix for a single chart-made PVC; keep the existing
-        # claim name (docs/runbooks/app-template-3-to-5.md, kind 2).
+        # pin the existing claim name (docs/runbooks/app-template-3-to-5.md, kind 2). With the second
+        # claim (state) app-template 5 appends -<id> anyway; this keeps it fixed if state ever goes.
         forceRename: evcc-data
         type: persistentVolumeClaim
         storageClass: rook-ceph-block
