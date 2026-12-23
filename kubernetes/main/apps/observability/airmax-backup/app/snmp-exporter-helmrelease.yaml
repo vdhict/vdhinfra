@@ -199,11 +199,21 @@ spec:
             device: vdhptp02
             device_role: airmax-ap
         - name: vdhnas01
-          target: 172.16.2.246
+          target: &nasTarget 172.16.2.246
           module:
             - synology
-          auth:
+          auth: &nasAuth
             - synology_v3
-          additionalMetricsRelabels:
+          additionalMetricsRelabels: &nasLabels
             device: vdhnas01
             device_role: nas
+        - name: vdhnas01-storage
+          target: *nasTarget
+          module:
+            - hrStorage
+          auth: *nasAuth
+          additionalMetricsRelabels: *nasLabels
+          additionalMetricsRelabelConfigs:
+            - action: keep
+              sourceLabels: [hrStorageDescr]
+              regex: '/|/volume1'

@@ -1,0 +1,53 @@
+rule_files:
+  - nas-capacity.rules.yaml
+evaluation_interval: 5m
+tests:
+  # Exactly 15 % free is healthy. A full data volume must not count as root.
+  - interval: 1m
+    input_series:
+      - series: 'hrStorageSize{device="vdhnas01",hrStorageDescr="/"}'
+        values: '100x65'
+      - series: 'hrStorageUsed{device="vdhnas01",hrStorageDescr="/"}'
+        values: '85x65'
+      - series: 'hrStorageSize{device="vdhnas01",hrStorageDescr="/volume1"}'
+        values: '100x65'
+      - series: 'hrStorageUsed{device="vdhnas01",hrStorageDescr="/volume1"}'
+        values: '100x65'
+    alert_rule_test:
+      - {eval_time: 1h, alertname: NASSystemPartitionFreeLow, exp_alerts: []}
+      - {eval_time: 1h, alertname: NASSystemPartitionMetricAbsent, exp_alerts: []}
+      - eval_time: 1h
+        alertname: NASVolumeCapacityMetricAbsent
+        exp_alerts: [{exp_labels: {severity: warning, device: vdhnas01, raidName: "Volume 1"}}]
+  - interval: 1m
+    input_series:
+      - series: 'hrStorageSize{device="vdhnas01",hrStorageDescr="/"}'
+        values: '200x65'
+      - series: 'hrStorageUsed{device="vdhnas01",hrStorageDescr="/"}'
+        values: '172x65'
+    alert_rule_test:
+      - {eval_time: 55m, alertname: NASSystemPartitionFreeLow, exp_alerts: []}
+      - eval_time: 1h
+        alertname: NASSystemPartitionFreeLow
+        exp_alerts: [{exp_labels: {severity: warning, device: vdhnas01, hrStorageDescr: "/"}}]
+  # Usage for Volume 1 cannot replace missing root usage.
+  - interval: 1m
+    input_series:
+      - series: 'hrStorageSize{device="vdhnas01",hrStorageDescr="/"}'
+        values: '100x65'
+      - series: 'hrStorageUsed{device="vdhnas01",hrStorageDescr="/volume1"}'
+        values: '65x65'
+    alert_rule_test:
+      - {eval_time: 55m, alertname: NASSystemPartitionMetricAbsent, exp_alerts: []}
+      - eval_time: 1h
+        alertname: NASSystemPartitionMetricAbsent
+        exp_alerts: [{exp_labels: {severity: warning, device: vdhnas01, hrStorageDescr: "/"}}]
+      - {eval_time: 1h, alertname: NASSystemPartitionFreeLow, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - series: 'hrStorageUsed{device="vdhnas01",hrStorageDescr="/"}'
+        values: '65x65'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: NASSystemPartitionMetricAbsent
+        exp_alerts: [{exp_labels: {severity: warning, device: vdhnas01, hrStorageDescr: "/"}}]

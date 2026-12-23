@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
 #
-# NAS volume free-space floor (wq-323, chg-2026-12-16-014).
+# NAS system partition and Volume 1 free-space floors (wq-323, chg-2026-12-16-014).
 #
 # Btrfs snapshots run daily 04:55 on 19 NAS shares (14 daily + 8 weekly,
 # immutable 7 days). Snapshots hold deleted/overwritten blocks, so free space
@@ -13,6 +13,8 @@
 # Source: snmp-exporter (airmax-backup app), target vdhnas01, module synology
 # (SYNOLOGY-RAID-MIB raidFreeSize / raidTotalSize, bytes).
 # Baseline 2026-12-16: 31.4 % free (12.04 of 38.38 TB).
+# The hrStorage module reports size and usage in the same allocation units.
+# The system partition (/) holds the HA lock mark. About 2.3 GiB, 35 % free on 2026-12-23.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -63,3 +65,27 @@ spec:
               No raidFreeSize for vdhnas01 Volume 1 for 1 h: the snapshot
               free-space floor is blind. Check the snmp-exporter target
               vdhnas01 (observability/airmax-backup).
+        - alert: NASSystemPartitionFreeLow
+          expr: |
+            100 * (1 - hrStorageUsed{device="vdhnas01",hrStorageDescr="/"}
+              / hrStorageSize{device="vdhnas01",hrStorageDescr="/"}) < 15
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS system partition below 15 % free"
+            description: >-
+              vdhnas01 has {{ $value | printf "%.1f" }} % free on /.
+              Check space for the Home Assistant lock mark before the partition fills.
+        - alert: NASSystemPartitionMetricAbsent
+          expr: |
+            absent(hrStorageSize{device="vdhnas01",hrStorageDescr="/"})
+              or absent(hrStorageUsed{device="vdhnas01",hrStorageDescr="/"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS system partition capacity metric missing"
+            description: >-
+              Size or usage for / on vdhnas01 has been missing for an hour.
+              Check the hrStorage scrape in observability/airmax-backup.
