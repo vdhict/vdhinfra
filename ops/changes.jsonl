@@ -9640,3 +9640,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-23-002","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"groepenbewaking package live, reload only (tsk-2026-12-22-527)"},"resource":"ha.integ.core","risk":"medium","ts":"2026-12-23T03:20:30Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-002","event":"executed","payload":{},"ts":"2026-12-23T03:20:44Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-002","event":"validated","payload":{},"ts":"2026-12-23T03:34:07Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-23-002","event":"closed","payload":{},"ts":"2026-12-23T03:34:12Z"}
