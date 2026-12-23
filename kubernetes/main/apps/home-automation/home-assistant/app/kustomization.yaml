@@ -28,7 +28,7 @@ configMapGenerator:
   # HA-pakket van de autodienst: vaste lijst opdrachten voor de auto (tsk-2026-11-21-104).
   - name: home-assistant-autodienst-pakket
     files:
-      - ./gezinsbord/autodienst.yaml
+      - autodienst.yaml=./gezinsbord/autodienst.pakket  # geen k8s-manifest, dus geen .yaml
     options:
       disableNameSuffixHash: true
       annotations:
