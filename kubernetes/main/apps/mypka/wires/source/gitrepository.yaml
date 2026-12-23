@@ -103,7 +103,11 @@ spec:
     # index d8bbc899 (amd64 0bcc1ba1) with the seven WIRE_IMAGE labels; nothing else under /deploy. base4 (32dfa39) was rolled back: its
     # trip-autopilot zones step got no exchange. Canary job on base5: legs_taken 4, zones published 3, exit 0.
     # Rollback: this block back to commit b54f0e1 (image base3-8599ee7 stays served).
-    commit: d18d12e52a0838c94aa2531c2f7c4d422dc27d50
+    # image base6-5a0a0f6 (chg-2026-12-22-037, tsk-2026-11-19-967, 12-22-517, 10-07-005, Mack 2026-12-23): range d18d12e..67de1e3 =
+    # image base5 d8bbc899 to base6-5a0a0f6 index 6f54b530; trip-autopilot gets TomTom (egress api.tomtom.com:443, optional
+    # ExternalSecret trip-autopilot-tomtom); tennis pin 1a21a64, voetbal 2f902fb (shadow, suspended); new CronJob flight-checkin
+    # (shadow, suspended). Rollback: this block back to commit d18d12e (image base5 d8bbc899 stays served).
+    commit: 67de1e32d20cddb4a85ffb416dc4f0a08c33c27e
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
