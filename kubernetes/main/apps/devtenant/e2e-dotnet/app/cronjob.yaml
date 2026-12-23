@@ -41,9 +41,9 @@
 #           projected token 600 s mounted in this initContainer ONLY; the e2e container has no token) and passes only
 #           when every OTHER Job labelled app.kubernetes.io/name passkey-point-e2e or passkey-point-e2e-dotnet (pod
 #           template or Job label) is Complete or Failed with active=0 and terminating=0, AND Europe/Amsterdam time
-#           is before GATE_CUTOFF_HHMM (04:00). At the cutoff, on any API error, on missing tzdata or a missing own
-#           job-name: exit 1, no tenant step. Own Job excluded by its job-name label (downward API). Image: vendor
-#           bitnamilegacy/kubectl, digest-pinned (already used in this repo). CNP e2e-dotnet-gate-apiserver allows
+#           is before GATE_CUTOFF_HHMM (04:00). At the cutoff, on any API error, on a zone that is not CET/CEST or a missing own
+#           job-name: exit 1, no tenant step. Own Job excluded by its job-name label (downward API). Image:
+#           alpine/k8s, digest-pinned (already used in this repo; no tzdata, so TZ is a POSIX rule). CNP e2e-dotnet-gate-apiserver allows
 #           kube-apiserver TCP 6443. startingDeadlineSeconds 300: a run that cannot start by 03:55 is skipped.
 #           Flux substitution is disabled on this object (the gate script uses shell $ variables).
 # Timing: 03:50 Europe/Amsterdam. The TS run starts 02:40 with activeDeadlineSeconds 3600; that is NOT relied on any
@@ -98,7 +98,7 @@ spec:
               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
               resources: {requests: {cpu: 10m, memory: 64Mi}, limits: {memory: 128Mi}}
             - name: persona-gate
-              image: docker.io/bitnamilegacy/kubectl:1.33.4@sha256:ed0b31a0508da84ee655c5c6e01bd3897fc56ad6cf69debb27fa1893a06d2246
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               command:
                 - /bin/sh
                 - -c
@@ -109,8 +109,8 @@ spec:
                   case "$cutoff" in [0-2][0-9][0-5][0-9]) ;; *) log "bad GATE_CUTOFF_HHMM, fail closed, no tenant step taken"; exit 1;; esac
                   self="${GATE_SELF_JOB:-}"
                   [ -n "$self" ] || { log "own job-name label missing, fail closed, no tenant step taken"; exit 1; }
-                  [ -f /usr/share/zoneinfo/Europe/Amsterdam ] || { log "no tzdata for Europe/Amsterdam, fail closed, no tenant step taken"; exit 1; }
-                  export TZ=Europe/Amsterdam
+                  # POSIX rule for Europe/Amsterdam: the image has no tzdata (EU summer time, built into libc).
+                  export TZ='CET-1CEST,M3.5.0,M10.5.0/3'
                   # Explicit kubeconfig: with --request-timeout kubectl ignores in-cluster config (falls back to localhost).
                   sa=/var/run/secrets/kubernetes.io/serviceaccount
                   [ -n "${KUBERNETES_SERVICE_HOST:-}" ] && [ -n "${KUBERNETES_SERVICE_PORT:-}" ] && [ -r "$sa/token" ] && [ -r "$sa/ca.crt" ] \
@@ -156,7 +156,7 @@ spec:
                   done
               env:
                 - {name: GATE_CUTOFF_HHMM, value: "0400"}
-                - {name: TZ, value: Europe/Amsterdam}
+                - {name: TZ, value: "CET-1CEST,M3.5.0,M10.5.0/3"}
                 - {name: HOME, value: /gate-tmp}
                 - {name: TMPDIR, value: /gate-tmp}
                 - name: GATE_SELF_JOB
