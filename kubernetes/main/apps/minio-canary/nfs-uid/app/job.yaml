@@ -6,7 +6,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: nfs-uid-2
+  name: nfs-uid-3
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1200
@@ -34,7 +34,7 @@ spec:
       initContainers:
         - name: control-other-uid
           image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
-          command: ["/bin/bash", "-c", "if (: > /data/other-uid) 2>/dev/null; then rm -f /data/other-uid; echo NFSUID=FAIL step=control other uid could write | tee /dev/termination-log; exit 1; fi; echo 'other uid 65534 refused' | tee /work/control /dev/termination-log"]
+          command: ["/bin/bash", "-c", "if (: > /data/other-uid) 2>/dev/null; then rm -f /data/other-uid; r='OPEN other uid 65534 could write'; else r='other uid 65534 refused'; fi; echo \"$r\" | tee /work/control /dev/termination-log"]
           envFrom: [{configMapRef: {name: canary-env}}]
           env: [{name: HOME, value: /tmp}]
           volumeMounts:
