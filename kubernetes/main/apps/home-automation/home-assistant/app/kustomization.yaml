@@ -6,9 +6,21 @@ resources:
   - ./helmrelease.yaml
   - ./externalsecret.yaml
   - ./externalsecret-prometheus.yaml
+  - ./gezinsbord.sops.yaml  # sleutel en lijst van het keukenbord; SOPS want publieke repo
   - ./servicemonitor.yaml
   - ./prometheusrule-energy.yaml
   - ./prometheusrule-afval.yaml
   - ./prometheusrule-presence-guard.yaml
 components:
   - ../../../../components/volsync
+# Eigen onderdeel van het keukenbord (tsk-2026-12-22-515). Code werkt pas na een herstart van HA; vaste naam,
+# dus een latere codewijziging herstart HA niet vanzelf.
+configMapGenerator:
+  - name: home-assistant-gezinsbord-code
+    files:
+      - ./gezinsbord/__init__.py
+      - ./gezinsbord/manifest.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
