@@ -598,6 +598,54 @@ class PushTests(PushBase):
             for p in self.push_both_ways({name: data}):
                 self.assertEqual(p["checks"].get("client_terms"), "HIT", name)
 
+    # tsk-2026-12-22-532: gitleaks counts only commits with a hunk in a file that is not deleted
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_commits_that_add_no_hunk_still_push(self):
+        self.real_gitleaks()
+        sh(*G, "checkout", "-q", "-B", "main", self.a, cwd=self.work)
+        self.commit_bytes({"keep.txt": b"made up\n", "gone.txt": b"made up too\n"})
+        self.assertEqual(self.push("main=" + sh("git", "rev-parse", "HEAD", cwd=self.work)), 0, self.out)
+        steps = (("delete", ("rm", "-q", "gone.txt")), ("rename", ("mv", "keep.txt", "kept.txt")),
+                 ("mode", ("update-index", "--chmod=+x", "kept.txt")), ("empty", None))
+        for name, cmd in steps:
+            with self.subTest(name):
+                if cmd:
+                    sh(*G, *cmd, cwd=self.work)
+                sh(*G, "commit", "-q", "--allow-empty", "-m", name, cwd=self.work)
+                sha = sh("git", "rev-parse", "HEAD", cwd=self.work)
+                self.assertEqual(self.push("main=" + sha), 0, self.out)
+                self.assertEqual(self.remote_main(), sha)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_secret_beside_a_deletion_only_commit_still_refused(self):
+        self.real_gitleaks()
+        fake = "gh" + "p_" + hashlib.sha256(b"made up deletion value").hexdigest()[:36]
+        self.commit_bytes({"note.txt": ('token = "%s"\n' % fake).encode()})
+        sh(*G, "rm", "-q", "note.txt", cwd=self.work)
+        sh(*G, "commit", "-q", "-m", "delete", cwd=self.work)
+        self.assertEqual(self.push("main=" + sh("git", "rev-parse", "HEAD", cwd=self.work)), 1, self.out)
+        self.assertEqual(self.lines()[0]["payload"]["checks"].get("gitleaks"), "LEAK", self.out)
+        self.assertEqual(self.remote_main(), self.a)
+
+    # tsk-2026-12-22-532: Latin Extended-A letters (U+0100-U+017F) inside binary content
+    def test_term_with_letters_above_latin1_inside_binary_refused(self):
+        term = "\u017a\u0142\u0105\u010d\u0119"
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace('"ZORBACLIENT" in text', ascii(term) + " in text"))
+        noise = random.Random(532).randbytes(4000)
+        for codec in ("utf-8", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
+            data = noise + b"\x00\x00\x00\x00" + ("one " + term + " two").encode(codec) + b"\x00\x00\x00\x00" + noise
+            for p in self.push_both_ways({"meta.jpg": data}):
+                self.assertEqual(p["checks"].get("client_terms"), "HIT", codec)
+
+    # tsk-2026-12-22-532 (Argus): reading more letters must not glue one onto a term that was found before
+    def test_extended_letter_next_to_a_term_in_binary_does_not_hide_it(self):
+        (self.t / "bin" / "client_filter.py").write_text(FAKE_FILTER.replace(
+            'return "ZORBACLIENT" in text', 'import re\n    return "vx7" in re.findall(r"\\w+", text)'))
+        noise = random.Random(533).randbytes(4000)
+        data = noise + b"\x00made up words \xc4\x81vx7 and more made up text\x00" + noise
+        for p in self.push_both_ways({"meta.jpg": data}):
+            self.assertEqual(p["checks"].get("client_terms"), "HIT")
+
     # tsk-2026-12-22-149: a short string between NUL bytes in a binary file (a metadata field)
     def test_short_term_in_nul_delimited_field_of_binary_refused(self):
         self.short_terms()

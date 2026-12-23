@@ -260,10 +260,24 @@ def packed_kind(data: bytes) -> str | None:
 _PRINT = rb"[\t\n\r\x20-\x7e]"
 _WIDE = rb"[\t\n\r\x20-\x7e\xa0-\xff]"
 READABLE = re.compile(rb"(?:%s|\xc3[\x80-\xbf]){12,}" % _PRINT)          # about one chance run per 250 kB of random bytes
+# tsk-2026-12-22-532: the same with UTF-8 letters up to U+017F. Read besides READABLE, never instead of it: such a letter
+# next to a word would otherwise become part of it, and a term found before would be missed.
+READABLE_UTF8_EXT = re.compile(rb"(?:%s|[\xc3-\xc5][\x80-\xbf]){12,}" % _PRINT)
 READABLE_WIDE = [re.compile(rb) for rb in (                              # UTF-16/32 text inside binary content
     rb"(?:%s\x00){4,}" % _WIDE, rb"(?:\x00%s){4,}" % _WIDE, rb"(?:%s\x00\x00\x00){4,}" % _WIDE)]
+# tsk-2026-12-22-532: UTF-16/32 runs that also hold Latin Extended-A letters (high byte 01). Read besides READABLE_WIDE,
+# never instead of it. Accepted limit: letters above U+017F inside binary content are not seen, because a run with any
+# high byte is what random bytes look like. Text files are decoded in full (term_texts) and have no such limit.
+_LOW = rb"[\x00-\x7f]"
+READABLE_EXT = [(re.compile(rb), codec) for rb, codec in (
+    (rb"(?:%s\x00|%s\x01){4,}" % (_WIDE, _LOW), "utf-16-le"),
+    (rb"(?:\x00%s|\x01%s){4,}" % (_WIDE, _LOW), "utf-16-be"),
+    (rb"(?:%s\x00\x00\x00|%s\x01\x00\x00){4,}" % (_WIDE, _LOW), "utf-32-le"),
+    (rb"(?:\x00\x00\x00%s|\x00\x00\x01%s){4,}" % (_WIDE, _LOW), "utf-32-be"))]
 # tsk-2026-12-22-149: a shorter string that stands alone between NUL bytes, as a metadata field does. Measured on
 # 448 binary files: no extra refusal with the real filter; any run of 8 or more characters gave 13.
+# Accepted limit (tsk-2026-12-22-532): a term of 2 or 3 characters inside binary content is seen only as part of a longer
+# readable stretch or in git's own text diff. Random and structured bytes spell such terms between NULs by chance.
 NUL_FIELD = re.compile(rb"(?<=\x00)%s{4,11}(?=\x00)" % _PRINT)
 _CONTROL = bytes(set(range(32)) - set(b"\t\n\f\r")) + b"\x7f"
 
@@ -286,9 +300,12 @@ def is_binary(data: bytes) -> bool:
 def readable(data: bytes) -> str:
     """The longer readable stretches of binary content."""
     found = READABLE.findall(data) + NUL_FIELD.findall(data)
+    found += [x for x in READABLE_UTF8_EXT.findall(data) if b"\xc4" in x or b"\xc5" in x]
     for pattern in READABLE_WIDE:
         found += [x.replace(b"\x00", b"") for x in pattern.findall(data)]
-    return "\n".join(x.decode("utf-8", "latin1-fallback") for x in found)
+    decoded = (x.decode(codec, "replace") for pattern, codec in READABLE_EXT for x in pattern.findall(data))
+    extended = [t for t in decoded if any(ch > "\xff" for ch in t)]
+    return "\n".join([*(x.decode("utf-8", "latin1-fallback") for x in found), *extended])
 
 
 def term_texts(data: bytes) -> list[str]:
@@ -531,6 +548,25 @@ def scan_gitleaks(gitdir, log_opts: str, expected_commits: int) -> bool:
     return True
 
 
+def gitleaks_commits(gitdir, rng: list[str]) -> int:
+    """How many commits of the range gitleaks will say it scanned: those with a hunk in a file that is not deleted.
+    A commit that only deletes, renames, changes a mode or is empty adds nothing and is not counted
+    (measured with gitleaks 8.30.1, tsk-2026-12-22-532)."""
+    raw = subprocess.run(["git", "-C", str(gitdir), "log", "-p", "-U0", "--no-merges", "--format=%x01%H", "--no-color",
+                          *FULL_DIFF, *rng], capture_output=True, env=no_replace(), check=True, timeout=300).stdout
+    counted, commit, deleted = set(), None, False
+    for line in raw.split(b"\n"):
+        if line.startswith(b"\x01"):
+            commit = line
+        elif line.startswith(b"diff --git "):
+            deleted = False
+        elif line.startswith(b"deleted file mode "):
+            deleted = True
+        elif line.startswith(b"@@") and not deleted:
+            counted.add(commit)
+    return len(counted)
+
+
 # go.sum hashes and npm integrity values, at their exact lengths. Next to a module name with "secret", "token" or
 # "auth" in it, a go.sum hash reads as a key to gitleaks, which is why its default rules skip the whole file.
 CHECKSUM = re.compile(r"(?<![\w+/])(?:h1:[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=|sha256-[A-Za-z0-9+/]{43}="
@@ -665,8 +701,8 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
             raise Refused("packed content that the scans cannot read (nothing pushed): "
                           + ", ".join("%s (%s)" % x for x in packed[:10]))
         c["packed"] = "none"
-        plain = len(commits) - len(merges)  # gitleaks counts only commits that carry a diff
-        if plain and not scan_gitleaks(a.gitdir, " ".join(rng), plain):
+        plain = len(commits) - len(merges)  # merges carry no diff in `git log -p`; they are scanned below
+        if plain and not scan_gitleaks(a.gitdir, " ".join(rng), gitleaks_commits(a.gitdir, rng)):
             c["gitleaks"] = "LEAK"
             raise Refused("gitleaks found a leak in the range (nothing pushed)")
         if plain and not scan_gitleaks_added(a.gitdir, rng):
