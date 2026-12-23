@@ -23,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nas_cas  # noqa: E402
 import nas_herstel  # noqa: E402
-from lease import CAS_FLAG, FREE, MAIN, SLIM, Lease, MainGuard, Record, StoreError, open_store  # noqa: E402
+from lease import CAS_FLAG, FREE, MAIN, SLIM, Lease, MainGuard, Record, StoreError, StoreRefused, open_store  # noqa: E402
 
 TOK = {MAIN: "m" * 24, SLIM: "s" * 24}
 
@@ -1459,6 +1459,21 @@ class RecordMetrics(Base):
                 self.assertIn("ha_altijd_cas_record_ok 0\n", text)
                 self.assertNotIn("ha_altijd_cas_record_seq", text)
                 self.assertNotIn("private", text)
+
+
+class Refusal(unittest.TestCase):
+    def raised(self, transport):
+        try:
+            nas_cas.CasStore(transport).read()
+        except StoreError as e:
+            return type(e)
+
+    def test_only_the_servers_503_is_a_refusal(self):
+        def refused(*a):
+            raise ConnectionRefusedError()
+        self.assertIs(self.raised(lambda *a: (503, {}, {})), StoreRefused)
+        self.assertIs(self.raised(refused), StoreError)
+        self.assertIs(self.raised(lambda *a: (500, {}, {})), StoreError)
 
 
 if __name__ == "__main__":

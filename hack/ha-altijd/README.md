@@ -366,10 +366,14 @@ restore either file by hand. A restarted server with neither file looks like a n
 Keep the server stopped if both were already lost. Check the mounts before doing anything else.
 
 **Availability during recovery.** Main asks the watcher to promise that slim stays off, and keeps
-running: when the server answers 503, or nothing listens on the lock port, nobody can write the lock
-(`lease.StoreRefused`, probe `lease_rec_read` DOWN), so the watcher may promise without a fresh read.
-A timeout or a lost route still needs a fresh read, because another pod may still reach the server.
+running: a 503 is the server's own state, so nobody can write the lock (`lease.StoreRefused`, probe
+`lease_rec_read` DOWN) and the watcher may promise without a fresh read.
 `Recovery.test_main_runs_through_rollback_and_repair`: 0 s without HA, no overlap.
+**No answer at all is different**, a refused connection too: it can depend on the path, and another pod
+may still reach the server. So while the server is stopped or crashed (and the NAS answers), main stops
+about 45 s after its last promise. Stop, repair and start therefore go in one go, within 30 s
+(`NasGone.test_a_server_restart_within_30_s_keeps_main`). Run `status` (step 3) first; it is read-only
+and works while the server still runs.
 
 Slim cannot renew or take a broken lock. Its guard stops it when its lease expires. If main is
 also down, the house has no HA until repair and takeover. If the watcher is down too, main loses
@@ -395,7 +399,7 @@ the next check and shutdown time). Slim needs the watcher back as well as a work
    check_lock
    ```
 
-2. On the NAS pause automatic restart. Stop only the lock server through its supervisor, or
+2. Have the stop, repair and start commands ready as one line (30 s, see above). On the NAS pause automatic restart. Stop only the lock server through its supervisor, or
    run `kill -TERM "$PID"` with the verified process ID of `nas_cas.py` for a standalone process.
    Wait for it to exit. Leave the watcher running. As the server account, verify both mounted
    volumes and set `D` and `M` to the existing data and mark directories from its launch arguments.
@@ -439,7 +443,8 @@ Two changes close the known double-fault and triple-fault overlaps:
 1. **A main guard reports to the watcher** every time it renews the lock (`Watcher.hold_report`). A watcher
    that cannot read the NAS then still knows who holds it and promises nobody else for wait_s (120 s).
 2. **A holder whose lease had lapsed waits** the takeover wait (85 s) when the watcher answers that another
-   instance holds a promise. Before, it took its old record back as continuous and ran at once.
+   instance (after a watcher restart: an unknown one) holds a promise, unless it lives on a promise itself.
+   A clean release ends a report; a report that raises never stops main. Before, it took its old record back as continuous and ran at once.
 
 Simulated, seeds from 1000000, before and after:
 
@@ -450,7 +455,7 @@ Simulated, seeds from 1000000, before and after:
 | quadruple: also the old pod cut from the Mini, 6000 | 0 and 0 | 28 and 3 | 70 s and 70 s |
 | every fault, 20000 (wake window 518 before and after) | 0 and 0 | 0 and 0 | 0 and 0 |
 
-Time without any HA over all sequences: second pod 8883.9 and 8884.0 hours, triple 10049.8 and 10051.2
+Time without any HA over all sequences: second pod 8883.9 and 8884.0 hours, triple 10049.8 and 10051.9
 hours (of 36000 simulated hours each). The older figures and the "gate for step 4" text above about
 seeds 1004462, 1002540, 1003590, 1005558 and the 42 triple seeds are history: those seeds are clean.
 What is left: the frozen VM (wake window) and the quadruple fault. The report channel must be
@@ -474,6 +479,8 @@ Nothing below is switched on by this repository. "Team" means the team can do it
 | Cluster signing public keys (not secret) and issuer onto the NAS | Heph | the NAS route |
 | Slim token in a new 1Password item (`ha-altijd-cas`, field `slim-token`) and in the server token file | Team; whether the team may create the item is not checked, otherwise Sander | nothing |
 | Component on the HA twin, then on main | Hestia; on main it restarts Home Assistant: ask Sander (user impact) | the twin runs Home Assistant, server up |
+| Lock server supervisor that restarts within seconds; a longer server outage stops main (or accept that) | Heph | the server process |
+| Report adapter: authenticated with the pod credential, short timeout, never DOWN on a timeout | Hestia | the runtime |
 | Watcher watches only for 7 days (step 4) | Hestia | all above |
 | Argus verdict on the whole before the flag | Argus | all above built |
 | Accept the remaining double-switching risk (frozen VM, quadruple fault) or leave slim off | Sander (user impact) | the figures above |

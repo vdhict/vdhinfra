@@ -26,7 +26,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
-from lease import MAIN, LeaseRules, Record
+from lease import FREE, MAIN, LeaseRules, Record
 
 
 class P(Enum):
@@ -87,8 +87,8 @@ class Probes:
     # time the watcher first saw the pod: a restarted watcher must not open a fresh window.
     main_starting: P = P.UNKNOWN
     # The watcher's own read of the lock record, with its own NAS view. lease_rec_read UP: lease_rec
-    # is what it read (None: no record). DOWN: the server itself refused (lease.StoreRefused: 503 or nothing
-    # listening), so nobody can write. UNKNOWN: no answer, the server may still serve somebody else.
+    # is what it read (None: no record). DOWN only for lease.StoreRefused (the server answered 503): nobody
+    # can write. UNKNOWN for everything else, a refused connection too.
     lease_rec_read: P = P.UNKNOWN
     lease_rec: Optional[Record] = None
 
@@ -237,9 +237,9 @@ class Watcher:
 
     def hold_report(self, now: float, instance: str) -> bool:
         """A main guard says: I renewed the lock just now. No promise to another instance for wait_s.
-        True: another instance holds a promise that may still run, so wait before going active."""
+        True: another instance, or after a restart an unknown one, holds a promise that may still run."""
         self._holders[instance] = now
-        return (self._promised_to not in (None, "?", instance)
+        return (self._promised_to not in (None, instance)
                 and self._promised_until is not None and now < self._promised_until)
 
     def _other_main_renewed(self, now: float, instance: str) -> bool:
@@ -277,6 +277,8 @@ class Watcher:
             self._blind, self._reads = False, 0   # the network is fine, the NAS is not: no blindness
         if self._rec_ok and (p.lease_rec != self._rec or self._rec_at is None or now < self._rec_at):
             self._rec, self._rec_at = p.lease_rec, now
+        if self._rec_ok and p.lease_rec is not None and p.lease_rec.owner == FREE:
+            self._holders.pop(p.lease_rec.prev, None)   # released, so measured off: its report no longer counts
         if self._promised_until is None:
             self._promised_until = now + self.rules.lease.wait_s()
         self._dead_since = (self._dead_since if self._dead_since is not None else now) \

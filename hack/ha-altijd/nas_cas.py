@@ -790,8 +790,6 @@ class CasStore(Store):
             return self._t(method, headers, body)
         except StoreError:
             raise
-        except ConnectionRefusedError:
-            raise StoreRefused("nothing listens on the lock port")
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
             raise StoreError("no answer from the NAS: %s" % type(e).__name__)
 

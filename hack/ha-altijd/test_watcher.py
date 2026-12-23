@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lease import Record
 from watcher import (MAIN_BOOT_S, NODES, Action, Answer, P, Probes, Rules, State, Watcher,  # noqa: E402
                      main_may_ask_for_lease, main_starting_probe, proof_main_off)
 
@@ -302,6 +303,19 @@ class Reports(unittest.TestCase):
         self.assertTrue(w.promise_to_main(1000, "main/b"))
         self.assertTrue(w.hold_report(1010, "main/a"))
         self.assertFalse(w.hold_report(1010, "main/b"))
+        self.assertFalse(w.hold_report(1000 + w.rules.lease.wait_s(), "main/a"))
+
+    def test_a_read_release_ends_the_report(self):
+        w = self.watcher()
+        w.hold_report(1000, "main/a")
+        w.tick(1010, datetime(2027, 1, 10), Probes(lease_rec_read=P.UP, lease_rec=Record("", 3, 4, 90, "main/a"),
+                                                   slim=P.DOWN, lease=P.DOWN))
+        self.assertNotIn("main/a", w._holders)
+
+    def test_after_a_restart_the_unknown_promise_counts(self):
+        w = Watcher.restore(Watcher().snapshot())
+        w.tick(1000, datetime(2027, 1, 10), Probes(slim=P.DOWN, lease=P.DOWN))
+        self.assertTrue(w.hold_report(1010, "main/a"))
         self.assertFalse(w.hold_report(1000 + w.rules.lease.wait_s(), "main/a"))
 
 

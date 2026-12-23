@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nas_cas
 import nas_herstel
 import simworld  # noqa: E402
-from lease import Lease, LeaseRules, MainGuard, Record, StoreRefused  # noqa: E402
+from lease import Lease, LeaseRules, MainGuard, Record, StoreError, StoreRefused  # noqa: E402
 from simworld import DT, World  # noqa: E402
 from watcher import Action, P, State, Watcher  # noqa: E402
 
@@ -488,8 +488,8 @@ class NasGone(unittest.TestCase):
         self.assertEqual(w.overlap + w.promise_overlap + w.wake_overlap, [])
 
     def test_a_refusing_lock_server_does_not_stop_main(self):
-        """503 or a stopped server process while the NAS itself answers: nobody can write, so the watcher
-        keeps promising (AGR-142). A path problem to a healthy server still ends the promise."""
+        """503 from the server: nobody can write, so the watcher keeps promising (AGR-142). No answer at all
+        still ends the promise."""
         w = World().run(300)
         read = w.slim_store.read
 
@@ -502,6 +502,35 @@ class NasGone(unittest.TestCase):
         w.slim_store.read = w.main_store.read = read
         w.run(600)
         self.assertEqual((w.nobody_s - before, w.active), (0, True))
+
+    @staticmethod
+    def no_answer():
+        raise StoreError("connection refused")
+
+    def test_refused_on_one_side_only_never_gives_two(self):
+        """A firewall or a wrong address can refuse the watcher and the main pod while an old pod, cut off
+        from the Mini, still reaches the server. A refused connection is therefore no proof (23-12)."""
+        w = World().run(300).twin_returns().set(cut_twin_watcher=True)
+        w.slim_store.read = w.main_store.read = self.no_answer
+        w.run(3600)
+        self.assertEqual(w.overlap + w.promise_overlap + w.wake_overlap, [])
+
+    def test_a_server_restart_within_30_s_keeps_main(self):
+        """Why the recovery procedure stops, repairs and starts in one go."""
+        for phase in range(0, 60, 10):
+            w = World().run(300 + phase)
+            read = w.slim_store.read
+            before = w.nobody_s
+
+            def refuse():
+                raise StoreRefused("503")
+            w.slim_store.read = w.main_store.read = refuse
+            w.run(300)
+            w.slim_store.read = w.main_store.read = self.no_answer
+            w.run(30)
+            w.slim_store.read = w.main_store.read = read
+            w.run(600)
+            self.assertEqual((w.nobody_s - before, w.active), (0, True), phase)
 
     def test_nas_and_path_gone_nobody_runs_and_main_returns_with_either(self):
         for back in ({"nas": True}, {"cut_mini_cluster": False}):
