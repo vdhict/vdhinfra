@@ -62,9 +62,18 @@ SUMMARY_STEPS = ("count.second", "vod.count", "skipped", "retry", "step-error", 
 _summary = []
 
 
+def screened(value):
+    """The rule of boot.log, for the summary. Not in bootstrap.py: a change there re-runs the bootstrap Job."""
+    if isinstance(value, (bool, int)) or value is None:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,40}", value):
+        return value
+    return "<redacted>"
+
+
 def log(step, **fields):
     if step in SUMMARY_STEPS:
-        _summary.append(dict(fields, step=step))
+        _summary.append(dict({key: screened(value) for key, value in fields.items()}, step=step))
     boot.log(step, **fields)
 
 
