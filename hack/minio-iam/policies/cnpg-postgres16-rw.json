@@ -17,14 +17,7 @@
       ],
       "Resource": [
         "arn:aws:s3:::cnpg-backups"
-      ],
-      "Condition": {
-        "StringLike": {
-          "s3:prefix": [
-            "postgres16/*"
-          ]
-        }
-      }
+      ]
     },
     {
       "Effect": "Allow",

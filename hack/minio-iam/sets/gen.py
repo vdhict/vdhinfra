@@ -68,6 +68,16 @@ def prefix_rw(bucket, prefix):
     }
 
 
+def prefix_rw_b(bucket, prefix):
+    """Variant B of the design: as prefix_rw, but ListBucket on the bucket has no
+    condition. MinIO authorises HeadBucket (barman calls it) only that way.
+    Object NAMES in the whole bucket become visible; read, write and delete
+    stay limited to <prefix>/*."""
+    doc = prefix_rw(bucket, prefix)
+    del doc["Statement"][1]["Condition"]
+    return doc
+
+
 def bucket_rw(bucket):
     return {
         "Version": "2012-10-17",
@@ -124,9 +134,9 @@ def identities():
             foreign=[f"family-ai-volsync/{o}" for o in others[:2]] + ["family-ai-volsync"]
             + [b for b in ALL_BUCKETS if b != "family-ai-volsync"]))
     out.append(dict(
-        ak="cnpg-postgres16", policy="cnpg-postgres16-rw", doc=prefix_rw("cnpg-backups", "postgres16"),
+        ak="cnpg-postgres16", policy="cnpg-postgres16-rw", doc=prefix_rw_b("cnpg-backups", "postgres16"),
         bucket="cnpg-backups", pfx="CNPG_PG16", mode="rw+barman", own="cnpg-backups/postgres16",
-        foreign=["cnpg-backups"] + [b for b in ALL_BUCKETS if b != "cnpg-backups"]))
+        foreign=[b for b in ALL_BUCKETS if b != "cnpg-backups"]))
     out.append(dict(
         ak="offsite-mirror-ro", policy="offsite-mirror-ro", doc=buckets_ro(["cnpg-backups", "volsync"]),
         bucket="volsync", pfx="MIRROR_RO", mode="ro", own="cnpg-backups,volsync",
@@ -340,6 +350,13 @@ spec:
         # Keys straight from the SOPS Secret. No ttl: Flux would recreate the Job and run root again.
         job_yaml = job_yaml.replace(f"secretKeyRef: {{name: {job}, ", f"secretKeyRef: {{name: minio-iam-keys-{KEYS_FROM.get(name, name)}, ")
         job_yaml = job_yaml.replace("  ttlSecondsAfterFinished: 600\n", "")
+    if name == "cnpg":
+        job_yaml = job_yaml.replace(f"metadata:\n  name: {job}\n",
+                                    f"metadata:\n  name: {job}\n  annotations:\n"
+                                    "    kustomize.toolkit.fluxcd.io/force: enabled\n", 1)
+        job_yaml = job_yaml.replace(f"        app.kubernetes.io/name: {job}\n",
+                                    f"        app.kubernetes.io/name: {job}\n      annotations:\n"
+                                    "        revision: \"variant-b\"\n", 1)
     (d / "job.yaml").write_text(job_yaml)
 
 

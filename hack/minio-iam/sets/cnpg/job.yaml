@@ -12,6 +12,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: minio-iam-cnpg
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1800
@@ -19,6 +21,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: minio-iam-cnpg
+      annotations:
+        revision: "variant-b"
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -103,7 +107,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "CNPG_PG16|rw|cnpg-backups/postgres16|cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
+            - {name: IDS, value: "CNPG_PG16|rw|cnpg-backups/postgres16|volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
             - name: CNPG_PG16_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-backup-infra, key: CNPG_PG16_ACCESS_KEY}}
             - name: CNPG_PG16_SECRET_KEY
