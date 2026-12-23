@@ -1,0 +1,38 @@
+---
+# TEMPORARY restore proof of postgres16 (tsk-2026-12-21-960), runbook docs/runbooks/cnpg-barman-plugin.md.
+# It only READS the archive: no spec.plugins, no spec.backup, no ScheduledBackup. Never add one here, it would
+# write into the archive of the production cluster. Reads the existing ObjectStore postgres16 and its existing Secret.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres16-restore
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.6-3
+  storage:
+    size: 20Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+  postgresql:
+    parameters:
+      max_connections: "600"
+      shared_buffers: 256MB
+  monitoring:
+    enablePodMonitor: true # database size in Prometheus is the content check
+  bootstrap:
+    recovery:
+      source: postgres16
+      database: app
+      owner: app
+  externalClusters:
+    - name: postgres16
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: postgres16
+          serverName: postgres16
