@@ -72,6 +72,11 @@ fi
 if [ "${PIN_ONGELDIG_OK:-0}" != 1 ]; then
   python3 -I "$(cd "$(dirname "$0")" && pwd)/check_pins.py" "$P" || die "family-cloud pin does not fit the text in profiel-$N"
 fi
+# The daily family-cloud-probe runs the router out of the profiel-3 bundle and refuses it when it differs from its pin.
+if [ "$N" = 3 ]; then
+  python3 -I "$(cd "$(dirname "$0")" && pwd)/check_probe_pin.py" "$P" "$ROOT/kubernetes/main/apps/family-ai/cloud-cutover/app/probe-cronjob.yaml" \
+    || die "family-cloud/__init__.py differs from PIN_INIT_SHA256: update the pin in probe-cronjob.yaml in the same change"
+fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # chg-2026-11-13-004 (Argus C1) + chg-2026-10-20-010 (Argus N3): a live profile's bundle never changes silently.
 # Compared with the LIVE bundle (decrypted from Git), every file that is new, removed or different - config.yaml,
