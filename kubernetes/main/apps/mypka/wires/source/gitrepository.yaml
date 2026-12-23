@@ -123,7 +123,7 @@ spec:
     # keukenbord DEV+UAT (chg-2026-12-23-012): aa8e9e5..f4663b7 = image digest of 6c79755 in dev and uat only.
     # Rollback: back to aa8e9e5.
     # keukenbord DEV+UAT (chg-2026-12-23-012): f4663b7..bfb3628 = dev and uat follow their own image tag
-    # (quick path for development); prd stays on its digest. Rollback: back to f4663b7.
+    # (quick path for development, gezin-burrow scripts/snel.sh); prd stays on its digest. Rollback: back to f4663b7.
     commit: bfb36289bd5cc83ebeda26c3aff38f57aa801ee1
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
