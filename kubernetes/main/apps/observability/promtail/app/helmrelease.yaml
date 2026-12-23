@@ -26,5 +26,52 @@ spec:
     config:
       clients:
         - url: http://loki-headless.observability.svc.cluster.local:3100/loki/api/v1/push
+      snippets:
+        # tsk-2026-12-23-109: the family chat router's count lines become counters on promtail's own /metrics.
+        # Only the fixed words of family-cloud become labels; no line is changed or dropped.
+        pipelineStages:
+          - cri: {}
+          - match:
+              pipeline_name: gezin_route_turns
+              selector: '{namespace="family-ai", container="app", pod=~"hermes-.*"}'
+              stages:
+                - regex:
+                    expression: '^count=(?P<route_category>cloud|local:(crisis|niveau1|te_lang|cloud_off|sticky|private|personeel|other)) profile=(?P<route_profile>p[1-9]|unknown)$'
+                - labels:
+                    route_category:
+                    route_profile:
+                - metrics:
+                    route_turns_total:
+                      type: Counter
+                      prefix: gezinschat_
+                      description: Routed turns per category
+                      source: route_category
+                      max_idle_duration: 168h
+                      config:
+                        action: inc
+                - labeldrop:
+                    - route_category
+                    - route_profile
+          - match:
+              pipeline_name: gezin_cloud_attempts
+              selector: '{namespace="family-ai", container="app", pod=~"hermes-.*"}'
+              stages:
+                - regex:
+                    expression: '^cloud_attempt=(?P<cloud_outcome>ok|failed|refused) profile=(?P<route_profile>p[1-9]|unknown)$'
+                - labels:
+                    cloud_outcome:
+                    route_profile:
+                - metrics:
+                    cloud_attempts_total:
+                      type: Counter
+                      prefix: gezinschat_
+                      description: Requests to the cloud host per outcome
+                      source: cloud_outcome
+                      max_idle_duration: 168h
+                      config:
+                        action: inc
+                - labeldrop:
+                    - cloud_outcome
+                    - route_profile
     serviceMonitor:
       enabled: true
