@@ -1,0 +1,40 @@
+---
+# The same share, PV and PVC names as nfs-uid (on the nfs-guard list). Two Flux Kustomizations must never own them at
+# once: nfs-uid has to be out of ../kustomization.yaml and pruned before this one goes in.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: silo-uid-test-nfs
+spec:
+  capacity:
+    storage: 200Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: minio-canary
+    name: silo-uid-test
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/silo-uid-test
+  mountOptions:
+    - nfsvers=3
+    - nconnect=8
+    - hard
+    - noatime
+    - nolock
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: silo-uid-test
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: silo-uid-test-nfs
+  resources:
+    requests:
+      storage: 200Gi
