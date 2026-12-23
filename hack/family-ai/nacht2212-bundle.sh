@@ -61,8 +61,21 @@ for key, path in (("soul", d / "SOUL.md"), ("cloud_soul", cloud / "cloud-SOUL.md
             sys.exit("pin %s not found exactly once" % field)
     print("%s: help-block sentence and THUIS block replaced, pin recomputed" % path.name)
 settings.write_text(raw, encoding="utf-8")
+# the gezin output filter (off with the safety net) fills the THUIS block from its own teksten.json: keep it equal
+tp = d / "plugins/gezin/teksten.json"
+if tp.is_file():
+    live = tp.read_text(encoding="utf-8")
+    regels = json.load(open(sys.argv[5], encoding="utf-8"))["hulp_thuis"]
+    nieuw_regel = [r for r in regels if "113" in r]
+    if len(nieuw_regel) != 1:
+        sys.exit("teksten.json: expected one 113 line in the new THUIS block")
+    data = json.loads(live)
+    if nieuw_regel[0] not in data["hulp_thuis"]:
+        data["hulp_thuis"].insert(1, nieuw_regel[0])
+        tp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print("gezin teksten.json: 113 line added to the THUIS block")
 PY
-  allow="$allow SOUL.md plugins/model-providers/family-cloud/cloud-SOUL.md plugins/model-providers/family-cloud/settings.json";;
+  allow="$allow SOUL.md plugins/gezin/teksten.json plugins/model-providers/family-cloud/cloud-SOUL.md plugins/model-providers/family-cloud/settings.json";;
 esac
 [ -n "$allow" ] || die "nothing to change"
 ( cd "$TMP/deliv" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs shasum -a 256 > "$TMP/SHA256SUMS" ) && mv "$TMP/SHA256SUMS" "$TMP/deliv/SHA256SUMS"
