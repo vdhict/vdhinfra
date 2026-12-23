@@ -26,11 +26,6 @@
       "reason": "moved to docker.io/nginx/nginx-unprivileged, swap per app"
     },
     {
-      "match": "helm-charts (chart promtail)",
-      "card": "tsk-2026-12-21-120",
-      "reason": "promtail is deprecated by Grafana, successor Alloy or Vector (vector already runs), migrate after the freeze"
-    },
-    {
       "match": "helm.influxdata.com (chart influxdb2)",
       "card": "tsk-2026-12-21-120",
       "reason": "chart unmaintained since 2023-12; decide on influxdb 3 or removal after the freeze"
