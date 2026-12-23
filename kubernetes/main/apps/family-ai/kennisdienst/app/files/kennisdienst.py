@@ -88,25 +88,26 @@ def collectie_mappen(data: Path, extra: str | None) -> dict:
     return mappen
 
 
-def lees_units(*mappen: Path) -> list:
+def lees_units(*mappen: Path, extra=()) -> list:
     bestanden: dict = {}
-    for map_ in mappen:
+    for map_ in (*mappen, *extra):
         for f in map_.glob("*.md"):
             if f.name in bestanden:
                 raise SystemExit(f"{f.name} staat zowel in {bestanden[f.name].parent} als in {map_}")
             bestanden[f.name] = f
     units = []
     for f in (bestanden[n] for n in sorted(bestanden)):   # one sorted order across roots = same order as one dir
+        vlag = {"prive": True} if f.parent in extra else {}
         tekst = f.read_text(encoding="utf-8")
         titel = tekst.split("\n", 1)[0].lstrip("# ").strip()
         delen = re.split(r"(?m)^## ", tekst)
         if len(delen) == 1:
             body = "\n".join(r for r in tekst.split("\n")[1:] if not r.startswith("Bron: ")).strip()
-            units.append({"verwijzing": titel, "tekst": body, "titel": titel})
+            units.append({"verwijzing": titel, "tekst": body, "titel": titel, **vlag})
             continue
         for d in delen[1:]:
             kop, _, body = d.partition("\n")
-            units.append({"verwijzing": kop.strip(), "tekst": body.strip(), "titel": titel})
+            units.append({"verwijzing": kop.strip(), "tekst": body.strip(), "titel": titel, **vlag})
     return units
 
 
@@ -114,8 +115,8 @@ class Collectie:
     def __init__(self, naam: str, mappen: tuple, embed, rerank):
         self.naam, self.embed, self.rerank = naam, embed, rerank
         basis, extra = mappen
-        self.units = lees_units(*basis, *extra)
-        self.extra = len(lees_units(*extra)) if extra else 0   # units that came from KENNIS_EXTRA (shown in /gezond)
+        self.units = lees_units(*basis, extra=extra)
+        self.extra = sum("prive" in u for u in self.units)   # units that came from KENNIS_EXTRA (shown in /gezond)
         if not self.units:
             raise SystemExit(f"collectie {naam}: geen units in {[str(m) for m in basis + extra]}")
         teksten = [self._index_tekst(u) for u in self.units]
@@ -143,7 +144,8 @@ class Collectie:
         sc = self.rerank.predict(paren, batch_size=16).tolist() if paren else []
         beste = sorted(zip(kand, sc), key=lambda x: -x[1])[:k]
         return [{"verwijzing": self.units[i]["verwijzing"], "tekst": self.units[i]["tekst"][:MAX_TEKST],
-                 "score": round(float(s), 3)} for i, s in beste]
+                 "score": round(float(s), 3), **({"prive": True} if self.units[i].get("prive") else {})}
+                for i, s in beste]
 
 
 class Dienst:
