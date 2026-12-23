@@ -9678,3 +9678,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-23-005","event":"validated","payload":{"note":"all cluster-wires CronJobs on 00282594; flight-checkin and trip-autopilot live runs exit 0; CronJobStalled loaded, health ok, inactive"},"ts":"2026-12-23T10:34:07Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-23-005","event":"closed","payload":{},"ts":"2026-12-23T10:34:12Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-006","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"HA standby: lamp switched on by hand keeps rest time (per lamp); rollback git revert 34e75f8 + kickstart (tsk-2026-12-21-122)"},"resource":"hw.mac.mini","risk":"low","ts":"2026-12-23T10:38:31Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-23-006","event":"executed","payload":{},"ts":"2026-12-23T10:40:02Z"}
