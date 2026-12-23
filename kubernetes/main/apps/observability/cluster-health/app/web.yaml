@@ -25,7 +25,7 @@ spec:
         fsGroup: 101
       containers:
         - name: nginx
-          image: nginxinc/nginx-unprivileged:1.27-alpine
+          image: docker.io/nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
           ports:
             - name: http
               containerPort: 8080
