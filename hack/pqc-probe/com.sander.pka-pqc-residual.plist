@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- tsk-2026-12-23-113: weekly pqc-residual-check (hack/pqc-probe/README.md). Mondays 10:20 local; the job refuses 23:00 to 07:00.
+     Runs through the self-SSH alias mini-host (macOS Local Network Privacy blocks kubectl under launchd). Deployed copy: ~/pka-pqc-residual. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sander.pka-pqc-residual</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ConnectTimeout=15</string>
+    <string>mini-host</string>
+    <string>/usr/bin/python3 -I /Users/sheijden/pka-pqc-residual/pqc_residual_weekly.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/sheijden/pka-pqc-residual</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/sheijden</string>
+    <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    <key>PATH</key><string>/Users/sheijden/.local/share/mise/shims:/Users/sheijden/pka-alert/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>20</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/sheijden/Library/Logs/pka-pqc-residual.log</string>
+  <key>StandardErrorPath</key><string>/Users/sheijden/Library/Logs/pka-pqc-residual.log</string>
+</dict>
+</plist>
