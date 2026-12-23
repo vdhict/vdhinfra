@@ -120,7 +120,9 @@ spec:
     # password from its Secret, database in memory). Rollback: this block back to commit 44d800a.
     # keukenbord UAT (chg-2026-12-23-012, Heph): e1f0817..aa8e9e5 = deploy/keukenbord/uat only: real entities through
     # Home Assistant, egress to envoy-internal :10443 only, key from item keukenbord-ha. Rollback: back to e1f0817.
-    commit: aa8e9e54a76bb4ff059a62d3470bde40061f4d51
+    # keukenbord DEV+UAT (chg-2026-12-23-012): aa8e9e5..f4663b7 = image digest of 6c79755 in dev and uat only.
+    # Rollback: back to aa8e9e5.
+    commit: f4663b790849e63b17afb5e9d0744a94faf46522
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
