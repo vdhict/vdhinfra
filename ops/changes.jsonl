@@ -9693,3 +9693,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-23-009","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"Enable disabled Home Connect salt, rinse aid, descaling and care event sensors (tsk-2026-09-12-001); rollback: disable again"},"resource":"ha.pod","risk":"low","ts":"2026-12-23T12:31:57Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-009","event":"executed","payload":{},"ts":"2026-12-23T12:32:11Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-23-009","event":"validated","payload":{},"ts":"2026-12-23T12:34:15Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-23-009","event":"closed","payload":{},"ts":"2026-12-23T12:34:20Z"}
