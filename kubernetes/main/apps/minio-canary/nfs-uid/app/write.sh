@@ -20,7 +20,7 @@ head -c 104857600 /dev/urandom > big
 for n in 1 2 3 4 5 6 7 8 9; do head -c $((n * 65536)) /dev/urandom > s$n; done
 sha256sum big s? > /work/sums
 step=copy
-for b in plain enc; do mc cp --quiet big s? a/$b/ >/dev/null; done
+for b in plain enc; do mc cp --quiet ./big ./s? a/$b/ >/dev/null; done
 step=stop
 : > /work/kill-9000
 i=0; until [ -e /work/stopped-9000 ]; do i=$((i+1)); [ $i -lt 90 ]; sleep 1; done
