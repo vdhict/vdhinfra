@@ -164,7 +164,7 @@ node freezes has the same window; the simulator does not model a frozen node.
   takes the lock file and the mark back together is not noticed by a new client), the instance in the owner
   is now the pod UID (`pod_uid()`, downward API file or POD_UID, no hostname fallback; the server refuses a main owner that is not a UID) and proven with a credential per pod (V6, see "Switching step 4 on"), and the first free record is written once by the
   operator (an empty NAS is not a free lock; when both files are gone a new server starts empty, which
-  `Lease.free()` counts as free after 120 s: `serve()` now refuses a `mark_dir` on the same device as the record or none at all; the real NAS needs two volumes there, which is a check to make on the NAS). Codex review of
+  `Lease.free()` counts as free after 120 s: `serve()` now refuses a `mark_dir` on the same device as the record or none at all; on the real NAS the mark goes on the system partition, see "Where the mark lives"). Codex review of
   22-12 (code review, not a verdict on security): taken over, the server accepts only the steps `Lease` makes
   (renew or release with beat + 1, take with fence + 1, else 409), refuses record and mark of different
   versions, refuses two roles with one token, and the client checks ETag against body and that a write is
@@ -261,8 +261,9 @@ stop_after_s + kill_s + one tick (75 s):
   in `promise_overlap`. Chosen, not closed: refusing the promise when the watcher cannot read would stop main in
   every NAS outage (AGR-142). One more consequence, also chosen: the watcher lifts its blindness when the router
   is UP and the read fails, so after a router blip with the NAS still gone the remembered record counts again.
-  Owner: Hestia. Closes with the NAS adapter (a CAS endpoint that both pods and the watcher reach in the same way),
-  not before step 4 goes live.
+  Owner: Hestia. The NAS adapter does NOT close it: re-run 23-12 on 6000 sequences from 1000000 through the adapter
+  gives the same figures as without it (1 two active, 10 s; 42 `promise_overlap`, median 60 s, 40 of them 75 s or less,
+  2 longer, longest 1020 s). Gate for step 4: closed by another change or accepted by Sander.
 - **V1, `promise_overlap` is two HAs at once (Argus 21-12).** The 3 of 6000 above are real: up to 75 s of two HAs
   that can switch, in a double fault (NAS gone for the watcher and pod 2 while pod 1 runs). It is a residual
   risk, not a bug that is left open by accident. Owner: Hestia. Live (step 4) does not start before the NAS
@@ -304,7 +305,7 @@ stop_after_s + kill_s + one tick (75 s):
 | TLS required | `serve()` and `http_transport()` refuse plain HTTP; the client needs a named CA file | nothing |
 | Certificate and renewal | cert-manager, own CA that can sign for this endpoint only, 90 days, renewed 30 days before the end (`kubernetes/main/apps/home-automation/ha-altijd`); the server takes a new pair without a restart and keeps the old one when the new one is broken | who brings `tls.crt` and `tls.key` to the NAS (no write path) |
 | Credential per pod (V6) | a service account token the kubelet makes for one pod, audience `ha-altijd-cas`; the server checks it offline and takes the pod UID from the signed claims (`kubernetes/main/components/ha-altijd`) | issuer and public keys of the cluster onto the NAS |
-| Mark on another volume | `--mark-dir` required; refused on the same device, and on Linux also as another share or subvolume of the same source | two volumes on the real NAS; one storage pool below two volumes is not seen |
+| Mark on another volume | `--mark-dir` required; refused on the same device, and on Linux also as another share or subvolume of the same source | record on volume_1, mark on the system partition ("Where the mark lives"); the loss of the whole NAS takes both |
 | Failed handshakes visible | `/metrics` (counts and certificate end date), one line a minute on stderr, four alerts that make a card, no push | port 9443 is a choice, not measured on the NAS |
 
 Choices. The pod credential is a Kubernetes token and not a client certificate per pod: that needs the cert-manager
@@ -322,25 +323,30 @@ one 3.5 s deadline against a 5 s client timeout (M1, measure on the NAS with `na
 server does not judge whether a lock has expired before another pod takes it (it has no clock for the wait); only our
 own code holds a credential, and the wait stays in `lease.py`.
 
-### Proof on the NAS (kit built 22-12, not run: no allowed DSM session)
+### Where the mark lives (23-12)
 
-With throwaway keys (`nas_proef.py`), so no cluster key or certificate is needed. Nothing in the house uses it.
-Needs on the NAS: Python 3.9 (measure: `python3 -V`; DSM's own may be older) and `openssl`.
+The DS1618+ has one volume (`volume_1`, measured 23-12). Record: a folder of its own on `volume_1`. Mark: a folder
+on the system partition (`/dev/md0`, ext4, its own RAID1, not part of the volume), for instance
+`/var/lib/ha-altijd-mark`. What the mark must catch is a restore or rollback of the volume that takes the record
+back: the mark stays, the server answers 503. Not the Mini or another host: the server fails closed without its
+mark, so an outage of that host would stop the main Home Assistant, and the Mini also runs the slim one.
+Limits: the same disks and box, so no protection against the loss of the NAS; a DSM update or reinstall that drops
+the folder gives 503 until an operator looks (derived, not measured). The folder is made once by root when the
+server is installed; that is not part of the proof.
 
-1. Mini: `python3 nas_proef.py prepare /tmp/ha-proef --host <NAS IP>` (OpenSSL first in PATH, not LibreSSL).
-2. DSM, by hand or with an allowed session: a folder outside every shared folder, owned by one user, mode 700, for
-   `nas_cas.py`, `lease.py`, `nas_proef.py`, `tls.crt`, `tls.key`, `tokens.json` (600) and `pubkeys/` (755).
-3. NAS: `python3 nas_proef.py rights <folder> <folder>/pubkeys <folder>/pubkeys/proef.pem <folder>/tokens.json`
-   (M4). "refused" with a DSM ACL: move the folder. The accepted wording of `synoacltool` is not yet measured.
-4. NAS: `python3 nas_cas.py --data-dir <volume A> --mark-dir <volume B> --cert tls.crt --key tls.key --token-file
-   tokens.json --pod-keys-dir pubkeys --pod-issuer ha-altijd-proef --host <NAS IP> --port 9443`. It refuses a mark on
-   the volume of the record: with one volume only, that is an open design choice and the proof stops here.
-5. Mini: `python3 nas_proef.py measure /tmp/ha-proef --url https://<NAS IP>:9443`. PASSED = clock within 30 s and
-   all 20 real reads succeed both with and without the flood. Each of the 16 flood connections must receive
-   at least one answer to a forged request during the real reads. Every forged request must be refused with 401: one other answer fails the proof.
-6. Stop the server, delete the folder on the NAS and `/tmp/ha-proef`.
+### Proof on the NAS (run 23-12 with throwaway keys: PASSED)
 
-Clock, measured 22-12 from the Mini through the DSM web server (HTTP Date, 1 s steps): NAS within 1 s.
+With throwaway keys (`nas_proef.py`), no cluster key or certificate. Run as user `atlas-ops` (not root) by one
+disabled one-time DSM task, deleted afterwards. Record in `/tmp` (tmpfs), mark in `/var/tmp` (`/dev/md0`).
+Measured: Python 3.10.19, OpenSSL 1.1.1u; `synoacltool` answers "It's Linux mode" on these folders and the server
+accepts them (M4); clock within 1 s; 20 of 20 real reads accepted, slowest 0.03 s without and 0.15 s with 16
+forged connections (M1); 325 forged requests during the reads, all 401; server about 25 MB and 8 percent CPU in one
+sample. Not measured: a record on `volume_1` (fsync speed there) and behaviour after a DSM update.
+
+To repeat: `nas_proef.py prepare` on the Mini (OpenSSL first in PATH), copy `nas_cas.py`, `lease.py`,
+`nas_proef.py`, `tls.crt`, `tls.key`, `tokens.json` (600) and `pubkeys/` to a mode 700 folder outside every share,
+run `nas_proef.py rights`, start `nas_cas.py` with `timeout`, run `nas_proef.py measure` from the Mini, remove both
+folders.
 
 Order: Argus verdict; NAS side (`python3 nas_cas.py --help`, needs the `openssl` program; the first free record is
 written with slim's token); `./ha-altijd/install.yaml` into the home-automation kustomization; the component on the
