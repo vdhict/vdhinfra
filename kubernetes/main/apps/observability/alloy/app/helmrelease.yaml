@@ -43,11 +43,6 @@ spec:
             hostPath:
               path: /var/lib/alloy
               type: DirectoryOrCreate
-          # Read once: the positions promtail left behind (legacy_positions_file).
-          - name: promtail-positions
-            hostPath:
-              path: /run/promtail
-              type: DirectoryOrCreate
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -68,9 +63,6 @@ spec:
         extra:
           - name: varlogpods
             mountPath: /var/log/pods
-            readOnly: true
-          - name: promtail-positions
-            mountPath: /run/promtail
             readOnly: true
           - name: storage
             mountPath: /var/lib/alloy
@@ -235,8 +227,6 @@ spec:
           loki.source.file "kubernetes_pods" {
           	targets    = discovery.relabel.kubernetes_pods.output
           	forward_to = [loki.process.kubernetes_pods.receiver]
-
-          	legacy_positions_file = "/run/promtail/positions.yaml"
 
           	file_match {
           		enabled = true
