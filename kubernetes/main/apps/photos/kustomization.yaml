@@ -12,4 +12,3 @@ resources:
   - ./network-policies/install.yaml
   - ./immich-db/install.yaml
   - ./immich/install.yaml
-  - ./immich-pg-restore/install.yaml
