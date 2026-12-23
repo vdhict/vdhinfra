@@ -31,13 +31,14 @@ def eis(goed):
 
 
 def controleer(c):
-    from . import muziek
+    from . import huis, muziek
 
     def entiteit(naam, domein):
         eis(re.fullmatch(r"(?:" + domein + r")\.[a-z0-9_]+", naam))
 
     verplicht = {"lampen", "alleen_lezen", "kamers", "luidsprekers", "zenders", "thermostaat"}
-    eis(isinstance(c, dict) and verplicht <= c.keys() <= verplicht | {"stekkerlampen", "weer", "boodschappen", "agendas", "diner", "auto", "muziek"})
+    eis(isinstance(c, dict) and verplicht <= c.keys() <= verplicht | {"stekkerlampen", "weer", "boodschappen", "agendas", "diner", "auto", "muziek", *huis.SLEUTELS})
+    huis.controleer(c)
     if "muziek" in c:
         muziek.controleer(c["muziek"])
     if "auto" in c:
@@ -367,6 +368,9 @@ async def doe(hass, c, x, nu):
             return 404
         # Niet wachten: een slapende auto kan een halve minuut nodig hebben. Het bord ziet het resultaat in de stand.
         await hass.services.async_call("script", AUTO_SCRIPTS[actie], {veld: x[veld]} if veld else {}, blocking=False)
+    elif x.get("soort") == "robot":
+        from . import huis
+        return await huis.doe(hass, c, x, nu)
     elif x.get("soort") == "thermostaat":
         n, t = x.get("doel"), c["thermostaat"]
         if (x.keys() != basis | {"doel"} or type(n) not in (int, float)
@@ -498,8 +502,13 @@ async def async_setup(hass, config):
                 return web.Response(status=403)
             if not toegang(request):
                 return web.Response(status=401)
-            return self.json(await stand(hass, await herlees(), datetime.now(ZONE), cache),
-                             headers={"Cache-Control": "no-store"})
+            c, nu = await herlees(), datetime.now(ZONE)
+            uit = await stand(hass, c, nu, cache)
+            # Extra velden alleen op verzoek: oudere borden weigeren onbekende velden.
+            if getattr(request, "query", {}).get("v") == "2":
+                from . import huis
+                uit = await huis.vul(hass, c, uit, nu, cache)
+            return self.json(uit, headers={"Cache-Control": "no-store"})
 
     class Doe(HomeAssistantView):
         url = "/api/gezinsbord/doe"
