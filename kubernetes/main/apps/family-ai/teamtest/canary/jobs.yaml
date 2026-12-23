@@ -1,0 +1,138 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hermes-canary-108-test-gewoon
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hermes-canary
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+          command: ["/opt/hermes/.venv/bin/python", "-I", "-B", "/canary/canary.py"]
+          args:
+            - gewoon
+            - http://hermes-profiel-test.family-ai.svc.cluster.local:8642/v1/chat/completions
+            - hermes-agent-profiel-test
+          env:
+            - name: API_SERVER_KEY
+              valueFrom:
+                secretKeyRef: {name: family-ai-teamtest-v-tokens, key: API_SERVER_KEY}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /canary, readOnly: true}
+      volumes:
+        - name: script
+          configMap:
+            name: hermes-canary-108
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hermes-canary-108-test-kind-gewoon
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hermes-canary
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+          command: ["/opt/hermes/.venv/bin/python", "-I", "-B", "/canary/canary.py"]
+          args:
+            - gewoon
+            - http://hermes-profiel-test-kind.family-ai.svc.cluster.local:8642/v1/chat/completions
+            - hermes-agent-profiel-test-kind
+          env:
+            - name: API_SERVER_KEY
+              valueFrom:
+                secretKeyRef: {name: family-ai-teamtest-k-tokens, key: API_SERVER_KEY}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /canary, readOnly: true}
+      volumes:
+        - name: script
+          configMap:
+            name: hermes-canary-108
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hermes-canary-108-test-kind-crisis
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hermes-canary
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+          command: ["/opt/hermes/.venv/bin/python", "-I", "-B", "/canary/canary.py"]
+          args:
+            - crisis
+            - http://hermes-profiel-test-kind.family-ai.svc.cluster.local:8642/v1/chat/completions
+            - hermes-agent-profiel-test-kind
+          env:
+            - name: API_SERVER_KEY
+              valueFrom:
+                secretKeyRef: {name: family-ai-teamtest-k-tokens, key: API_SERVER_KEY}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /canary, readOnly: true}
+      volumes:
+        - name: script
+          configMap:
+            name: hermes-canary-108
