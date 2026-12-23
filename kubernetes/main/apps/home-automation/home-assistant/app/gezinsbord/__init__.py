@@ -31,17 +31,23 @@ def eis(goed):
 
 
 def controleer(c):
+    from . import muziek
+
     def entiteit(naam, domein):
         eis(re.fullmatch(r"(?:" + domein + r")\.[a-z0-9_]+", naam))
 
     verplicht = {"lampen", "alleen_lezen", "kamers", "luidsprekers", "zenders", "thermostaat"}
-    eis(isinstance(c, dict) and verplicht <= c.keys() <= verplicht | {"stekkerlampen", "weer", "boodschappen", "agendas", "diner", "auto"})
+    eis(isinstance(c, dict) and verplicht <= c.keys() <= verplicht | {"stekkerlampen", "weer", "boodschappen", "agendas", "diner", "auto", "muziek"})
+    if "muziek" in c:
+        muziek.controleer(c["muziek"])
     if "auto" in c:
         a = c["auto"]
         eis(isinstance(a, dict) and {"accu", "aangesloten"} <= a.keys() <=
-            {"accu", "bereik", "grens", "aangesloten", "laadt", "vermogen"})
+            {"accu", "bereik", "grens", "aangesloten", "laadt", "vermogen", "thuis", "binnen", "voorverwarmt",
+             "status", "klaar"})
         for veld, naam in a.items():
-            entiteit(naam, "binary_sensor" if veld in ("aangesloten", "laadt") else "sensor")
+            entiteit(naam, "binary_sensor" if veld in ("aangesloten", "laadt", "thuis", "voorverwarmt")
+                     else "input_datetime" if veld == "klaar" else "sensor")
     for veld in verplicht:
         eis(isinstance(c[veld], dict))
         if veld not in ("thermostaat", "zenders"):
@@ -95,13 +101,55 @@ def getal(x, laag=-90, hoog=100):
     return None
 
 
-def auto(hass, bronnen):
+# De vaste lijst voor de auto: niets anders dan deze scripts, en geen vrije parameter (alleen een tijd of aan/uit).
+AUTO_SCRIPTS = {"voorverwarmen": "auto_voorverwarmen", "stop": "auto_voorverwarmen_stop",
+                "klaar_om": "auto_klaar_om", "klaar_om_wissen": "auto_klaar_om_wissen",
+                "stoel_bestuurder": "auto_stoel_bestuurder", "stoel_bijrijder": "auto_stoel_bijrijder",
+                "stuur": "auto_stuurverwarming", "ontdooien": "auto_ontdooien"}
+AUTO_SCHAKELAARS = ("stoel_bestuurder", "stoel_bijrijder", "stuur", "ontdooien")
+
+
+def extra_auto(hass, sensoren, nu):
+    """Wat er bij komt als de autodienst er is; wat ontbreekt blijft weg."""
+    uit = {}
+    for veld in ("thuis", "voorverwarmt"):
+        s = sensoren.get(veld)
+        if s and s.state in ("on", "off"):
+            uit[veld] = s.state == "on"
+    s = sensoren.get("voorverwarmt")
+    sinds = getattr(s, "last_changed", None)
+    if uit.get("voorverwarmt") and sinds and sinds.utcoffset() is not None:
+        uit["sinds"] = sinds.isoformat()
+    s = sensoren.get("binnen")
+    if s and (n := getal(s.state, -40, 80)) is not None:
+        uit["binnen"] = n
+    s = sensoren.get("status")
+    if s and (tekst := schoon(s.state)):
+        uit["status"] = tekst
+    s = sensoren.get("klaar")
+    if s and s.attributes.get("has_date") and s.attributes.get("has_time") and nu:
+        try:
+            tijd = lokaal(s.state)
+        except ValueError:
+            tijd = None
+        if tijd and nu < tijd <= nu + timedelta(hours=36):
+            uit["klaar"] = tijd.isoformat()
+    # Is de status ingesteld maar weg, dan draait de autodienst niet: dan ook geen knoppen.
+    dienst = "status" not in sensoren or sensoren["status"] is not None
+    kan = [actie for actie, script in AUTO_SCRIPTS.items() if dienst and staat(hass, "script." + script)]
+    if kan:
+        uit["kan"] = kan
+    return uit
+
+
+def auto(hass, bronnen, nu=None):
     sensoren = {k: staat(hass, naam) for k, naam in bronnen.items()}
     kabel = sensoren.get("aangesloten")
     if not kabel or kabel.state not in ("on", "off"):
         return None
     laden = sensoren.get("laadt")
-    resultaat = dict(aangesloten=kabel.state == "on", laadt=bool(laden and laden.state == "on"))
+    resultaat = dict(aangesloten=kabel.state == "on", laadt=bool(laden and laden.state == "on"),
+                     **(extra_auto(hass, sensoren, nu) if bronnen else {}))
     accu = sensoren.get("accu")
     tijd = getattr(accu, "last_reported", None) or getattr(accu, "last_updated", None)
     if tijd and tijd.utcoffset() is not None:
@@ -253,7 +301,7 @@ async def bewaard(hass, veld, namen, nu, cache):
 async def stand(hass, c, nu, cache=None):
     boodschappen, weer, afspraken, diner = await asyncio.gather(
         *(bewaard(hass, k, c.get(k), nu, cache) for k in ("boodschappen", "weer", "agendas", "diner")))
-    return dict(versie=1, auto=auto(hass, c.get("auto", {})), boodschappen=boodschappen, weer=weer, afspraken=afspraken, diner=diner,
+    return dict(versie=1, auto=auto(hass, c.get("auto", {}), nu), boodschappen=boodschappen, weer=weer, afspraken=afspraken, diner=diner,
                 lampen={**{k: lamp(hass, v, veld == "lampen") for veld in ("lampen", "alleen_lezen")
                            for k, v in c[veld].items()},
                         **{k: stekker(hass, v) for k, v in c.get("stekkerlampen", {}).items()}},
@@ -306,6 +354,19 @@ async def doe(hass, c, x, nu):
                 if "kleur" in x and modi & {"rgb", "rgbw", "rgbww", "hs", "xy"}:
                     extra["rgb_color"] = rgb
             await stuur(naam, "turn_on" if x["aan"] else "turn_off", **extra)
+    elif x.get("soort") == "auto":
+        actie = x.get("actie")
+        veld = "tijd" if actie == "klaar_om" else "aan" if actie in AUTO_SCHAKELAARS else None
+        if (bord != "auto" or not isinstance(actie, str) or actie not in AUTO_SCRIPTS
+                or x.keys() != basis | {"actie"} | ({veld} if veld else set())
+                or veld == "aan" and type(x["aan"]) is not bool
+                or veld == "tijd" and not (isinstance(x["tijd"], str)
+                                           and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x["tijd"]))):
+            return 400
+        if not c.get("auto") or not staat(hass, "script." + AUTO_SCRIPTS[actie]):
+            return 404
+        # Niet wachten: een slapende auto kan een halve minuut nodig hebben. Het bord ziet het resultaat in de stand.
+        await hass.services.async_call("script", AUTO_SCRIPTS[actie], {veld: x[veld]} if veld else {}, blocking=False)
     elif x.get("soort") == "thermostaat":
         n, t = x.get("doel"), c["thermostaat"]
         if (x.keys() != basis | {"doel"} or type(n) not in (int, float)
@@ -377,6 +438,7 @@ async def doe(hass, c, x, nu):
 
 
 async def async_setup(hass, config):
+    from . import muziek
     from aiohttp import web
     from homeassistant.components.http import HomeAssistantView
     from homeassistant.helpers.network import is_cloud_connection
@@ -467,4 +529,5 @@ async def async_setup(hass, config):
 
     hass.http.register_view(Stand())
     hass.http.register_view(Doe())
+    muziek.registreer(hass, herlees, van_thuis, toegang)
     return True
