@@ -45,7 +45,7 @@ spec:
                 - name: UNIFI_BASE_URL
                   value: https://172.16.2.1/proxy/network
                 - name: ALLOWED_DATE
-                  value: "0000-00-00" # DATE line 2
+                  value: "never" # DATE line 2
                 - name: UNIFI_API_KEY
                   valueFrom:
                     secretKeyRef:
