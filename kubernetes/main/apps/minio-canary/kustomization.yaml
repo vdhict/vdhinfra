@@ -6,6 +6,29 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./canary/canary.yaml
-  - ./canary/disk-check.yaml
   - ./canary/barman.yaml
   - ./versioning
+# The small seed and read proof has passed (tsk-2026-12-20-121 step 2). Its Jobs are made again after their TTL, and
+# the seed then waits forever on data that already exists (KubeJobFailed, tsk-2026-12-22-901). canary-env stays: the
+# other proofs read it. To run the proof again: drop these patches and add ./canary/disk-check.yaml.
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: canary-seed, namespace: minio-canary}
+  - patch: |-
+      $patch: delete
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: canary-silo, namespace: minio-canary}
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: {name: canary-data, namespace: minio-canary}
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: canary-scripts, namespace: minio-canary}
