@@ -200,10 +200,11 @@ FAIL. The route may stay for a repeat; it matches nothing else. No production da
    until Flux applied it, and delete any running mirror Job. Otherwise `rclone sync` deletes in Azure exactly the
    files that are missing locally.
 2. Stop the standby workers and wait until they are gone.
-3. Stop barman expiry: in one commit remove `spec.backup.retentionPolicy` from the CNPG clusters
-   `database/postgres16` (7d), `devtools/forge-pg` (120d) and `photos/immich-pg` (7d). Check each with
-   `kubectl get cluster -n <ns> <name> -o jsonpath='{.spec.backup.retentionPolicy}'` (empty). Put the values back only
-   after step 5 succeeded.
+3. Stop barman expiry: in one commit remove `spec.retentionPolicy` from the ObjectStores (barman-cloud plugin) of
+   `database/postgres16` (7d), `devtools/forge-pg` (120d) and `photos/immich-pg` (7d), in each database app's
+   `objectstore.yaml`. Check each with
+   `kubectl get objectstores.barmancloud.cnpg.io -n <ns> -o jsonpath='{.items[*].spec.retentionPolicy}'` (empty). Put
+   the values back only after step 5 succeeded.
 4. Open old MinIO (label on its pod template).
 5. WAL written to Silo and not yet copied is missing. Point-in-time recovery cannot pass such a gap: take a new base
    backup of every CNPG cluster at once.
