@@ -18,7 +18,6 @@ resources:
   - ./blackbox-exporter/install.yaml
   - ./cluster-health/install.yaml
   - ./unifi-exporter/install.yaml
-  - ./unifi-mesh-rotate/install.yaml
   - ./ceph-smart-exporter/install.yaml
   - ./airmax-backup/install.yaml
   - ./monitoring-orphan-scan/install.yaml
