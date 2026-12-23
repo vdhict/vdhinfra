@@ -1,17 +1,32 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 # chg-2026-11-28-112 OPTIONAL Component: cloud route ON for hermes-profiel-test-kind, within the existing shared cap
-# and cost tripwire (one more consumer of hermes-cloud-spend-shared). NOT referenced anywhere. BLOCKED until:
-#   1. Mack: family-cloud accepts person "profiel-test-kind" (state person_usd keys, sticky-profiel-test-kind.json)
-#      and hermes/cloud-spend/cloud-spend-init.py PEOPLE/STICKY include it, with a migration that adds the key to
-#      the live month.json under the flock (today set(person_usd) == {profiel-1,2,3} is enforced on both sides);
-#   2. no new spend: test turns draw on the existing API credit and its hard cap (AGR-129, no payment method);
-#      Argus B3/B4 still applies (tsk-2026-12-22-530);
-#   3. CNP hermes-profiel-test-kind-cloud (api.anthropic.com:443, copy of hermes-profiel-3-cloud.yaml) + the
-#      CLOUD_API_KEY entry in ../externalsecret.yaml + hack/family-ai/check-cloud-wiring.py --cloud on the render.
+# and cost tripwire (one more consumer of hermes-cloud-spend-shared). NOT referenced anywhere. Before referencing it:
+#   1. spend ledger: no change. The family-cloud plugin (tsk-2026-11-28-202) books test persons in the sidecar
+#      month.test.json (post max USD 5) and in the total usd; month.json keeps person_usd = profiel-1..3, so
+#      cloud-spend-init.py stays as is (tests/test_cloudmodel_testprofielen.py in family-ai-cluster);
+#   2. network rule (./cnp.yaml) and CLOUD_API_KEY (patch below) are part of this Component;
+#   3. still open: a test-kind bundle with workspace_id and price_confirmed true (family-ai-cluster render, cloud on),
+#      then hack/family-ai/check-cloud-wiring.py on the render and a new Argus verdict (tsk-2026-12-22-530).
+#   No new spend: existing API credit and its hard cap (AGR-129, no payment method).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+resources:
+  - ./cnp.yaml
 patches:
+  - target: {kind: ExternalSecret, name: family-ai-hermes-profiel}
+    patch: |-
+      - op: add
+        path: /spec/target/template/data/CLOUD_API_KEY
+        value: >-
+          {{- if not (regexMatch "^sk-ant-[A-Za-z0-9_-]{40,}$" (trim .CLOUD_API_KEY)) -}}{{- /* guard: family-ai-hermes-profiel-test-kind: CLOUD_API_KEY empty or malformed */ -}}{{- $.ESO_GUARD_REFUSED_TO_RENDER -}}{{- end -}}
+          {{ trim .CLOUD_API_KEY }}
+      # vault home-infra, the existing item of profiel-1..3 (title as stored); no new secret
+      - op: add
+        path: /spec/data/-
+        value:
+          secretKey: CLOUD_API_KEY
+          remoteRef: {key: hermes-antrophic-api-key, property: credential}
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
       - op: add
