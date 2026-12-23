@@ -337,7 +337,7 @@ Needs on the NAS: Python 3.9 (measure: `python3 -V`; DSM's own may be older) and
    the volume of the record: with one volume only, that is an open design choice and the proof stops here.
 5. Mini: `python3 nas_proef.py measure /tmp/ha-proef --url https://<NAS IP>:9443`. PASSED = clock within 30 s and
    all 20 real reads succeed both with and without the flood. Each of the 16 flood connections must receive
-   at least one answer to a forged request during the real reads.
+   at least one answer to a forged request during the real reads. Every forged request must be refused with 401: one other answer fails the proof.
 6. Stop the server, delete the folder on the NAS and `/tmp/ha-proef`.
 
 Clock, measured 22-12 from the Mini through the DSM web server (HTTP Date, 1 s steps): NAS within 1 s.

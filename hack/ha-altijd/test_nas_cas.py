@@ -1179,9 +1179,19 @@ class NasProof(unittest.TestCase):
         response = mock.Mock(status=200)
         response.getheader.side_effect = lambda name: email.utils.formatdate(usegmt=True)
         response.read.return_value = b'{"seq":1}'
+        sent = threading.local()
+
+        def answer():
+            if not getattr(sent, "forged", False):
+                return response
+            refused = mock.Mock(status=verdict)
+            refused.getheader.side_effect = response.getheader.side_effect
+            refused.read.return_value = b""
+            return refused
 
         def request(method, path, body, headers):
             bearer = headers.get("Authorization", "")
+            sent.forged = bearer.startswith("Bearer real.A")
             if bearer.startswith("Bearer real.A"):
                 if not reading.is_set():
                     if not getattr(worker, "warm", False):
@@ -1201,21 +1211,22 @@ class NasProof(unittest.TestCase):
                     completed.wait(2)
                 baseline.set()
 
-        for active in (0, 1, 2):
+        for active, verdict in ((0, 401), (1, 401), (2, 401), (2, 200), (2, 503)):
             worker, out = threading.local(), io.StringIO()
             baseline, reading = threading.Event(), threading.Event()
             available = threading.Semaphore(active)
             completed = threading.Barrier(active + 1)
             connection = mock.Mock(request=request)
-            connection.getresponse.return_value = response
-            with self.subTest(active=active), contextlib.redirect_stdout(out), \
+            connection.getresponse.side_effect = answer
+            with self.subTest(active=active, verdict=verdict), contextlib.redirect_stdout(out), \
                     mock.patch.object(ssl, "create_default_context"), \
                     mock.patch("builtins.open", mock.mock_open(read_data='{"slim":"s"}')), \
                     mock.patch.object(nas_proef, "pod_credential", return_value="real.sig"), \
                     mock.patch.object(http.client, "HTTPSConnection", return_value=connection):
                 rc = nas_proef.measure(".", "https://localhost", floods=2, tries=1)
-                self.assertEqual(rc, int(active < 2), out.getvalue())
-                self.assertEqual("PASSED" in out.getvalue(), active == 2)
+                passed = active == 2 and verdict == 401
+                self.assertEqual(rc, int(not passed), out.getvalue())
+                self.assertEqual("PASSED" in out.getvalue(), passed)
 
     def test_prepare_and_measure(self):
         import nas_proef

@@ -139,11 +139,14 @@ def measure(directory: str, url: str, floods: int = 16, tries: int = 20) -> int:
     forged = real[:real.rindex(".") + 1] + "A" * 342
     stop, reading = threading.Event(), threading.Event()
     answers = [0] * floods
+    accepted = []   # any answer to a forged credential other than 401, at any time
 
     def flood(i):
         while not stop.is_set():
             try:
-                request("GET", nas_cas.PATH, forged)
+                status = request("GET", nas_cas.PATH, forged)[0]
+                if status != 401:
+                    accepted.append(status)
                 if reading.is_set():
                     answers[i] += 1
             except (OSError, http.client.HTTPException):
@@ -178,6 +181,8 @@ def measure(directory: str, url: str, floods: int = 16, tries: int = 20) -> int:
             t.join(10)
     print("  forged requests answered: %d, per connection %s" % (sum(answers), answers))
     failed |= not answers or not all(answers)
+    print("  forged requests not refused with 401: %d %s" % (len(accepted), sorted(set(accepted))))
+    failed |= bool(accepted)
     print(request("GET", "/metrics")[2].decode().strip())
     print("FAILED" if failed else "PASSED")
     return 1 if failed else 0
