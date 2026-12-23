@@ -9,6 +9,7 @@ resources:
   - ./cloudnative-pg.yaml
   - ./external-dns.yaml
   - ./external-secrets.yaml
+  - ./grafana-community.yaml
   - ./grafana.yaml
   - ./influxdata.yaml
   - ./intel.yaml
