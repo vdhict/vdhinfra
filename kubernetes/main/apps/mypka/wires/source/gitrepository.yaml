@@ -111,7 +111,9 @@ spec:
     # 67de1e3..590ef17 = image base6 6f54b530 to base7-924b330 index 711adf49 (curl, pka-alert 34a911a), WIRE_IMAGE labels, CronJob
     # flight-checkin live (unsuspended, egress ntfy.sh:443). Mini job com.sander.pka-flight-checkin is disabled right before.
     # Rollback: this block back to commit 67de1e3, then deploy/cutover/flight-checkin-mini.sh on (copy the ledgers back).
-    commit: 590ef175722da85a0894445df5a49969edc38306
+    # image base8-958fa0f (tsk-2026-09-25-006, Mack 2026-12-23): range 590ef17..15bf3c5 = quiet hours in tennis and voetbal
+    # notify, no Mini texts, stable wire ConfigMap names, index 00282594. Rollback: this block back to commit 590ef17.
+    commit: 15bf3c530c81e9b80f9463b71437dc93994027f1
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
