@@ -1,0 +1,24 @@
+---
+# postgres16's own MinIO key (tsk-2026-12-16-104): user cnpg-postgres16, read and write on cnpg-backups/postgres16/* only.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: cnpg-backup-minio
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: minio-keys-cnpg
+  target:
+    name: cnpg-backup-minio
+    creationPolicy: Owner
+    template:
+      metadata:
+        labels:
+          cnpg.io/reload: "true"
+  data:
+    - secretKey: AWS_ACCESS_KEY_ID
+      remoteRef: {key: minio-iam-keys-backup-infra, property: CNPG_PG16_ACCESS_KEY}
+    - secretKey: AWS_SECRET_ACCESS_KEY
+      remoteRef: {key: minio-iam-keys-backup-infra, property: CNPG_PG16_SECRET_KEY}
