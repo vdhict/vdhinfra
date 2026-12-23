@@ -9722,3 +9722,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-23-014","event":"executed","payload":{"measured":"first restic backup successful, restore proof PASS (1 file, 8 tables equal), route 403 on own path and 404 elsewhere, public DoH NXDOMAIN","pr":526},"ts":"2026-12-23T17:24:59Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-23T17:32:37Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-23T18:02:47Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-23T18:32:51Z"}
