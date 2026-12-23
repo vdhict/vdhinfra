@@ -1,0 +1,59 @@
+---
+# Proof point 8, operator part (tsk-2026-12-20-121): the CNPG operator and VolSync through "If Silo dies" of
+# docs/runbooks/minio-to-silo-swap.md. Read the termination message: DRILL=PASS, or DRILL=FAIL with the step.
+#   pka-gate-kube get pod -n minio-canary -o json   (pod operator-drill-1-*)
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: operator-drill-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 2700
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: operator-drill
+    spec:
+      restartPolicy: Never
+      serviceAccountName: operator-drill
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        fsGroup: 26
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: scripts
+          configMap: {name: operator-drill-scripts, defaultMode: 0555}
+        - name: files
+          persistentVolumeClaim: {claimName: drill-files}
+        - name: restore
+          persistentVolumeClaim: {claimName: drill-restore}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+      containers:
+        - name: driver
+          # Has python3 and psql.
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "/scripts/driver.py"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: MINIO_ROOT_USER, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_USER}}}
+            - {name: MINIO_ROOT_PASSWORD, valueFrom: {configMapKeyRef: {name: canary-env, key: MINIO_ROOT_PASSWORD}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: drill-pg-super, key: password}}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: files, mountPath: /files}
+            - {name: restore, mountPath: /restore}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
