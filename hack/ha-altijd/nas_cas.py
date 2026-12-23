@@ -60,7 +60,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, Optional, Tuple
 
-from lease import FREE, MAIN, SLIM, Record, Store, StoreError
+from lease import FREE, MAIN, SLIM, Record, Store, StoreError, StoreRefused
 
 PATH = "/lock"
 MAX_BODY = 4096
@@ -749,6 +749,8 @@ class CasStore(Store):
 
     def read(self) -> Optional[Record]:
         status, hdr, body = self._call("GET", {}, None)
+        if status == 503:
+            raise StoreRefused("NAS refuses the lock (503)")
         if status != 200:
             raise StoreError("NAS answered %d" % status)
         try:
@@ -788,6 +790,8 @@ class CasStore(Store):
             return self._t(method, headers, body)
         except StoreError:
             raise
+        except ConnectionRefusedError:
+            raise StoreRefused("nothing listens on the lock port")
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
             raise StoreError("no answer from the NAS: %s" % type(e).__name__)
 

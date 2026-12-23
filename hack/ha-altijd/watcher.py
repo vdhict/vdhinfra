@@ -87,7 +87,8 @@ class Probes:
     # time the watcher first saw the pod: a restarted watcher must not open a fresh window.
     main_starting: P = P.UNKNOWN
     # The watcher's own read of the lock record, with its own NAS view. lease_rec_read UP: lease_rec
-    # is what it read (None: no record); anything else: it could not read the NAS either.
+    # is what it read (None: no record). DOWN: the server itself refused (lease.StoreRefused: 503 or nothing
+    # listening), so nobody can write. UNKNOWN: no answer, the server may still serve somebody else.
     lease_rec_read: P = P.UNKNOWN
     lease_rec: Optional[Record] = None
 
@@ -177,6 +178,7 @@ class Watcher:
     # The watcher's own view of the lock: last record read, when it first saw that version,
     # and whether the last read worked. Same rule as Lease.observe: the clock runs from the change.
     _rec_ok: bool = False
+    _refused: bool = False   # the server itself refused this tick (StoreRefused): nobody can take the lock
     _nas: P = P.UNKNOWN
     _rec: Optional[Record] = None
     _rec_at: Optional[float] = None   # None: the record was never read
@@ -189,6 +191,9 @@ class Watcher:
     # router blip; README, "Triple fault".
     _blind: bool = False
     _reads: int = 0
+    # When each main instance last told the watcher that it renewed the lock (hold_report). This reaches a
+    # watcher that cannot read the NAS itself (triple fault).
+    _holders: Dict[str, float] = field(default_factory=dict)
     _manual: bool = False
     _told: Dict[str, bool] = field(default_factory=dict)
 
@@ -220,7 +225,7 @@ class Watcher:
             return False
         if self._leased is not P.DOWN:
             return False   # slim holds a valid lease, or unknown: no promise
-        if self._promised_to == instance and self._nas is P.UP and not self._rec_ok:
+        if self._promised_to == instance and self._nas is P.UP and not self._rec_ok and not self._refused:
             return False   # the NAS answers but the record was not read this tick: a renewal needs a fresh read
         if self._other_main_renewed(now, instance):
             return False   # another main instance holds the lock and renews it: no promise
@@ -230,6 +235,13 @@ class Watcher:
         self._promised_until, self._promised_to = now + self.rules.lease.wait_s(), instance
         return True
 
+    def hold_report(self, now: float, instance: str) -> bool:
+        """A main guard says: I renewed the lock just now. No promise to another instance for wait_s.
+        True: another instance holds a promise that may still run, so wait before going active."""
+        self._holders[instance] = now
+        return (self._promised_to not in (None, "?", instance)
+                and self._promised_until is not None and now < self._promised_until)
+
     def _other_main_renewed(self, now: float, instance: str) -> bool:
         """The watcher read the lock itself and another main instance changed it within wait_s.
 
@@ -237,6 +249,9 @@ class Watcher:
         then still runs for up to stop_after_s. A watcher that never read the lock (restart) does not
         refuse, so a NAS outage does not stop main (AGR-142). Residual risk: README, triple fault.
         """
+        wait = self.rules.lease.wait_s()
+        if any(i != instance and 0 <= now - t < wait for i, t in self._holders.items()):
+            return True    # another main said itself that it holds the lock
         rec = self._rec
         if self._blind and self._reads < 2:
             return True    # blind a moment ago: the remembered record proves nothing
@@ -251,6 +266,7 @@ class Watcher:
         self._slim, self._leased = p.slim, p.lease
         self._nas = p.nas
         self._rec_ok = p.lease_rec_read is P.UP
+        self._refused = p.lease_rec_read is P.DOWN
         if self._rec_ok:
             self._reads += 1
             if self._reads >= 2:

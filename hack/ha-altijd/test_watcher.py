@@ -284,5 +284,26 @@ class MainStartingProbe(unittest.TestCase):
         self.assertIs(main_starting_probe(0, 50, running=False, ready=False), P.DOWN)
 
 
+class Reports(unittest.TestCase):
+    def watcher(self):
+        w = Watcher()
+        w._slim = w._leased = P.DOWN
+        return w
+
+    def test_no_promise_to_another_instance_after_a_report(self):
+        w = self.watcher()
+        self.assertFalse(w.hold_report(1000, "main/a"))
+        self.assertFalse(w.promise_to_main(1010, "main/b"))
+        self.assertTrue(w.promise_to_main(1010, "main/a"))
+        self.assertTrue(w.promise_to_main(1000 + w.rules.lease.wait_s() + 200, "main/b"))
+
+    def test_report_says_when_another_holds_a_promise(self):
+        w = self.watcher()
+        self.assertTrue(w.promise_to_main(1000, "main/b"))
+        self.assertTrue(w.hold_report(1010, "main/a"))
+        self.assertFalse(w.hold_report(1010, "main/b"))
+        self.assertFalse(w.hold_report(1000 + w.rules.lease.wait_s(), "main/a"))
+
+
 if __name__ == "__main__":
     unittest.main()

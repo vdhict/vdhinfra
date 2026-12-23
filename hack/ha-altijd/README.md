@@ -365,16 +365,11 @@ Remaining risk: a frozen node that wakes.
 restore either file by hand. A restarted server with neither file looks like a new installation.
 Keep the server stopped if both were already lost. Check the mounts before doing anything else.
 
-**Availability during recovery.** Main asks the watcher to promise that slim stays off. This can
-keep main running through a NAS outage. **A reachable NAS returning 503 is different.** The
-watcher refuses to renew the promise without a fresh record read while its NAS probe is up.
-In `Recovery.test_main_runs_through_rollback_and_repair`, main stopped after 50 seconds despite a
-live watcher. A repair after 300 seconds left 390 simulated seconds without HA in total.
-Slim took over after repair and main stayed off. Neither overlap counter increased.
-The same holds when the server process is stopped while the NAS answers, so **today step 2 below also
-stops main after about 50 seconds**. That conflicts with "HA always runs" and is a gate for step 4: the
-test is marked `expectedFailure` until the watcher treats a refusing server differently from a lost
-route (proposed in a separate change, not in this one).
+**Availability during recovery.** Main asks the watcher to promise that slim stays off, and keeps
+running: when the server answers 503, or nothing listens on the lock port, nobody can write the lock
+(`lease.StoreRefused`, probe `lease_rec_read` DOWN), so the watcher may promise without a fresh read.
+A timeout or a lost route still needs a fresh read, because another pod may still reach the server.
+`Recovery.test_main_runs_through_rollback_and_repair`: 0 s without HA, no overlap.
 
 Slim cannot renew or take a broken lock. Its guard stops it when its lease expires. If main is
 also down, the house has no HA until repair and takeover. If the watcher is down too, main loses
@@ -437,6 +432,31 @@ the next check and shutdown time). Slim needs the watcher back as well as a work
    If a client reports an older sequence, investigate before declaring recovery. When both
    sequence sources are lost, the epoch plus one can still be below a client's last observation.
 
+## Overlap after the report and lapse rules (23-12)
+
+Two changes close the known double-fault and triple-fault overlaps:
+
+1. **A main guard reports to the watcher** every time it renews the lock (`Watcher.hold_report`). A watcher
+   that cannot read the NAS then still knows who holds it and promises nobody else for wait_s (120 s).
+2. **A holder whose lease had lapsed waits** the takeover wait (85 s) when the watcher answers that another
+   instance holds a promise. Before, it took its old record back as continuous and ran at once.
+
+Simulated, seeds from 1000000, before and after:
+
+| Random faults | two active | promise_overlap | longest |
+|---|---|---|---|
+| second main pod, 6000 | 0 and 0 | 3 and 0 | 30 s and 0 |
+| triple fault, 6000 | 1 and 0 | 42 and 0 | 1020 s and 0 |
+| quadruple: also the old pod cut from the Mini, 6000 | 0 and 0 | 28 and 3 | 70 s and 70 s |
+| every fault, 20000 (wake window 518 before and after) | 0 and 0 | 0 and 0 | 0 and 0 |
+
+Time without any HA over all sequences: second pod 8883.9 and 8884.0 hours, triple 10049.8 and 10051.2
+hours (of 36000 simulated hours each). The older figures and the "gate for step 4" text above about
+seeds 1004462, 1002540, 1003590, 1005558 and the 42 triple seeds are history: those seeds are clean.
+What is left: the frozen VM (wake window) and the quadruple fault. The report channel must be
+authenticated with the pod credential like the question channel (V6); a lost report falls back to the
+old behaviour.
+
 ## What is left before step 4, and who (23-12)
 
 Nothing below is switched on by this repository. "Team" means the team can do it without Sander.
@@ -456,7 +476,7 @@ Nothing below is switched on by this repository. "Team" means the team can do it
 | Component on the HA twin, then on main | Hestia; on main it restarts Home Assistant: ask Sander (user impact) | the twin runs Home Assistant, server up |
 | Watcher watches only for 7 days (step 4) | Hestia | all above |
 | Argus verdict on the whole before the flag | Argus | all above built |
-| Accept the remaining double-switching risk or leave slim off | Sander (user impact) | the overlap work and its figures |
+| Accept the remaining double-switching risk (frozen VM, quadruple fault) or leave slim off | Sander (user impact) | the figures above |
 
 ## Monitoring
 
