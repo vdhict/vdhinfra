@@ -9664,3 +9664,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-23-003","event":"rolled_back","payload":{"result":"rolled back to filter off","step":"readback wrong"},"ts":"2026-12-23T09:03:46Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-23T09:01:21Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-23-003","event":"executed","payload":{"femflex_after":73,"femflex_before":73,"step":"MAC deny of the U1 on VDHFEMFLEX written","wifi_after":91,"wifi_before":91},"ts":"2026-12-23T09:16:58Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-23-003","event":"validated","payload":{"check":"filter read back, other wlan fields unchanged, U1 on VDHPRINT with web page 200, clients back","note":"deny not actively provoked"},"ts":"2026-12-23T09:17:02Z"}
