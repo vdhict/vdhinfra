@@ -1,0 +1,31 @@
+---
+# Alleen de zijwagen-poort 8787 wordt dichtgezet; het overige verkeer van evcc blijft zoals het was
+# (enableDefaultDeny uit). Home Assistant draait met hostNetwork en komt dus binnen als node (host of
+# remote-node): die blijven toegestaan, alle pods en alles van buiten niet. Daarnaast de eigen sleutel.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodienst
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: evcc
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingressDeny:
+    - fromEndpoints:
+        - matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: Exists
+      toPorts:
+        - ports:
+            - port: "8787"
+              protocol: TCP
+    - fromEntities:
+        - world
+        - ingress
+      toPorts:
+        - ports:
+            - port: "8787"
+              protocol: TCP
