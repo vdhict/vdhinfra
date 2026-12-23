@@ -27,12 +27,27 @@ spec:
     fullnameOverride: alloy
     crds:
       create: false
+    image:
+      # v1.23.0
+      digest: sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
     controller:
       type: daemonset
       volumes:
         extra:
+          # Only the pod logs: /var/log on Talos also holds the API audit logs.
+          - name: varlogpods
+            hostPath:
+              path: /var/log/pods
+              type: Directory
           - name: storage
-            emptyDir: {}
+            hostPath:
+              path: /var/lib/alloy
+              type: DirectoryOrCreate
+          # Read once: the positions promtail left behind (legacy_positions_file).
+          - name: promtail-positions
+            hostPath:
+              path: /run/promtail
+              type: DirectoryOrCreate
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -40,9 +55,23 @@ spec:
     alloy:
       enableReporting: false
       storagePath: /var/lib/alloy
+      extraArgs:
+        - --server.http.disable-support-bundle
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 1Gi
       mounts:
-        varlog: true
+        varlog: false
         extra:
+          - name: varlogpods
+            mountPath: /var/log/pods
+            readOnly: true
+          - name: promtail-positions
+            mountPath: /run/promtail
+            readOnly: true
           - name: storage
             mountPath: /var/lib/alloy
       # /var/log/pods is only readable by root, as with promtail.
@@ -53,6 +82,8 @@ spec:
         readOnlyRootFilesystem: true
         capabilities:
           drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
       configMap:
         content: |
           discovery.kubernetes "kubernetes_pods" {
@@ -135,14 +166,6 @@ spec:
           discovery.relabel "kubernetes_pods" {
           	targets = discovery.kubernetes.kubernetes_pods.targets
 
-          	// Canary (tsk-2026-12-21-120): only Alloy's own logs until the cutover replaces promtail.
-          	rule {
-          		source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
-          		separator     = "/"
-          		regex         = "observability/(alloy|config-reloader)"
-          		action        = "keep"
-          	}
-
           	rule {
           		source_labels = ["__meta_kubernetes_pod_controller_name"]
           		regex         = "([0-9a-z-.]+?)(-[0-9a-f]{8,10})?"
@@ -213,6 +236,8 @@ spec:
           	targets    = discovery.relabel.kubernetes_pods.output
           	forward_to = [loki.process.kubernetes_pods.receiver]
 
+          	legacy_positions_file = "/run/promtail/positions.yaml"
+
           	file_match {
           		enabled = true
           	}
@@ -224,7 +249,19 @@ spec:
           	}
           	external_labels = {}
           }
-    # Canary storage is an emptyDir, so the cutover imports the promtail positions afresh.
+    # Alloy's UI and API have no authentication and it reads every pod log: only Prometheus may reach port 12345.
+    networkPolicy:
+      enabled: true
+      policyTypes: ["Ingress"]
+      egress: []
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+          ports:
+            - port: 12345
+              protocol: TCP
     serviceMonitor:
       enabled: true
     rbac:

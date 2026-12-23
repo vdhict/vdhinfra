@@ -1028,23 +1028,23 @@ components:
   obs.loki:
     type: k8s-app
     owner_agent: k8s-engineer
-    description: Loki — log aggregation. Receives syslog from the UDM on LB 172.16.2.235:1514/UDP via promtail-syslog.
+    description: Loki — log aggregation. Receives the UDM syslog through Vector (LB 172.16.2.235:1514/UDP) and pod logs from Alloy.
     depends_on: [k8s.cluster, k8s.storage.rook-ceph]
     sensitive: false
     tier: 5
     group: observability
     sla_tier: ops-only
     health_source: k8s://statefulset/observability/loki
-  obs.promtail:
+  obs.alloy:
     type: k8s-app
     owner_agent: k8s-engineer
-    description: Promtail — log shipper. DaemonSet (per-node) + a `promtail-syslog` LoadBalancer Service at 172.16.2.235:1514/UDP that the UDM is configured to push syslog to.
+    description: Grafana Alloy, log shipper. DaemonSet (per node), pod logs to Loki plus the gezinschat_* counters. Syslog is received by Vector, not here.
     depends_on: [obs.loki]
     sensitive: false
     tier: 5
     group: observability
     sla_tier: ops-only
-    health_source: k8s://daemonset/observability/promtail
+    health_source: k8s://daemonset/observability/alloy
   obs.alertmanager:
     type: k8s-app
     owner_agent: k8s-engineer

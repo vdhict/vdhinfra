@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tsk-2026-12-23-109: the family chat router's count lines become promtail counters, synthetic lines only.
+"""tsk-2026-12-23-109: the family chat router's count lines become Alloy counters, synthetic lines only.
 
     python3 hack/ops/test_gezin_route_metrics.py
 
@@ -12,50 +12,53 @@ from pathlib import Path
 
 import yaml
 
-HR = Path(__file__).resolve().parents[2] / 'kubernetes/main/apps/observability/promtail/app/helmrelease.yaml'
+HR = Path(__file__).resolve().parents[2] / 'kubernetes/main/apps/observability/alloy/app/helmrelease.yaml'
 CATEGORIES = ('cloud', 'local:crisis', 'local:niveau1', 'local:te_lang', 'local:cloud_off', 'local:sticky',
               'local:private', 'local:personeel', 'local:other')
 
 
-def stages():
-    values = yaml.safe_load(HR.read_text())['spec']['values']
-    return values['config'].get('snippets', {}).get('pipelineStages', [])
+def config():
+    return yaml.safe_load(HR.read_text())['spec']['values']['alloy']['configMap']['content']
+
+
+def blocks():
+    found = re.findall(r'^\tstage\.match \{\n(.*?)^\t\}\n', config(), re.M | re.S)
+    return {re.search(r'pipeline_name = "(\w+)"', b)[1]: b for b in found}
+
+
+def strings(block, stage):
+    return re.search(rf'stage\.{stage} \{{.*?values = [\[{{](.*?)[\]}}]\n', block, re.S)[1]
 
 
 class RouteMetrics(unittest.TestCase):
-    def matches(self):
-        return {s['match']['pipeline_name']: s['match'] for s in stages() if 'match' in s}
-
-    def block(self, name):
-        match = self.matches()[name]
-        self.assertEqual(match['selector'], '{namespace="family-ai", container="app", pod=~"hermes-.*"}')
-        self.assertNotIn('action', match)  # never drops a line
-        by = {next(iter(s)): next(iter(s.values())) for s in match['stages']}
-        return by, [next(iter(s)) for s in match['stages']]
-
     def check(self, name, metric, label, words):
-        by, order = self.block(name)
-        self.assertEqual(order, ['regex', 'labels', 'metrics', 'labeldrop'])
-        rx = re.compile(by['regex']['expression'])
+        block = blocks()[name]
+        self.assertIn('selector = "{namespace=\\"family-ai\\", container=\\"app\\", pod=~\\"hermes-.*\\"}"', block)
+        self.assertNotIn('action = "drop"', block)  # never drops a line
+        self.assertEqual(re.findall(r'^\t\tstage\.(\w+)', block, re.M), ['regex', 'labels', 'metrics', 'label_drop'])
+        rx = re.compile(re.search(r'expression = "(.*)"\n', block)[1])
         self.assertEqual(sorted(rx.groupindex), sorted([label, 'route_profile']))
+        key = 'count' if label == 'route_category' else 'cloud_attempt'
         for word in words:
             for person in ('p1', 'p4', 'unknown'):
-                m = rx.search(f'{name_prefix(label)}={word} profile={person}')
+                m = rx.search(f'{key}={word} profile={person}')
                 self.assertEqual((m[label], m['route_profile']), (word, person))
-        for line in ('synthetic chat text', f'synthetic {name_prefix(label)}={words[0]} profile=p1',
-                     f'{name_prefix(label)}={words[0]} profile=p1 and more', f'{name_prefix(label)}=name profile=p1',
-                     f'{name_prefix(label)}={words[0]} profile=name'):
+        for line in ('synthetic chat text', f'synthetic {key}={words[0]} profile=p1',
+                     f'{key}={words[0]} profile=p1 and more', f'{key}=name profile=p1',
+                     f'{key}={words[0]} profile=name'):
             self.assertIsNone(rx.search(line), line)
-        self.assertEqual(sorted(by['labels']), sorted([label, 'route_profile']))
-        self.assertEqual(sorted(by['labeldrop']), sorted([label, 'route_profile']))  # Loki streams stay as they are
-        (key, counter), = by['metrics'].items()
-        self.assertEqual((counter['prefix'] + key, counter['type']), (metric, 'Counter'))
-        self.assertEqual(counter['source'], label)
-        self.assertEqual(counter['config'], {'action': 'inc'})
-        self.assertEqual(counter['max_idle_duration'], '168h')
+        self.assertEqual(sorted(re.findall(r'(\w+) += null', strings(block, 'labels'))),
+                         sorted([label, 'route_profile']))
+        self.assertEqual(sorted(re.findall(r'"(\w+)"', strings(block, 'label_drop'))),
+                         sorted([label, 'route_profile']))  # Loki streams stay as they are
+        field = {k: v.strip('"') for k, v in re.findall(r'^\t{4}(\w+) += (.*)$', block, re.M)}
+        self.assertEqual(field['prefix'] + field['name'], metric)
+        self.assertIn('metric.counter', block)
+        self.assertEqual((field['source'], field['action'], field['max_idle_duration']), (label, 'inc', '168h0m0s'))
 
-    def test_default_cri_stage_stays_first(self):
-        self.assertEqual(stages()[0], {'cri': {}})
+    def test_cri_stage_stays_first(self):
+        self.assertEqual(re.search(r'loki\.process "kubernetes_pods" \{.*?(stage\.\w+)', config(), re.S)[1],
+                         'stage.cri')
 
     def test_turns(self):
         self.check('gezin_route_turns', 'gezinschat_route_turns_total', 'route_category', CATEGORIES)
@@ -63,10 +66,6 @@ class RouteMetrics(unittest.TestCase):
     def test_cloud_attempts(self):
         self.check('gezin_cloud_attempts', 'gezinschat_cloud_attempts_total', 'cloud_outcome',
                    ('ok', 'failed', 'refused'))
-
-
-def name_prefix(label):
-    return 'count' if label == 'route_category' else 'cloud_attempt'
 
 
 if __name__ == '__main__':

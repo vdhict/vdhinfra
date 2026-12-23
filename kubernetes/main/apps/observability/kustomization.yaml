@@ -11,7 +11,6 @@ resources:
   - ./grafana/install.yaml
   - ./loki/install.yaml
   - ./alloy/install.yaml
-  - ./promtail/install.yaml
   - ./vector/install.yaml
   - ./network-ups-tools/install.yaml
   - ./nut-exporter/install.yaml
