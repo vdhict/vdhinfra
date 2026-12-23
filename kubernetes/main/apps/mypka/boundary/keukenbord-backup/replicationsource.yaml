@@ -1,0 +1,40 @@
+---
+# Hourly restic backup of the PRD kitchen board only (tsk-2026-12-22-515); DEV and UAT hold test data.
+# The board runs SQLite in journal mode delete, so a CephFS snapshot is a consistent copy (at worst a hot journal that
+# SQLite rolls back on open). The live volume is never mounted by the mover.
+# Restore proof: hack/ops/keukenbord-restore-proof.sh. Late or missing runs: storage/volsync prometheusrule (all namespaces).
+# yaml-language-server: $schema=https://schemas.zinn.ca/volsync.backube/replicationsource_v1alpha1.json
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: keukenbord
+  namespace: mypka
+spec:
+  sourcePVC: keukenbord-data
+  trigger:
+    schedule: 55 * * * *
+  restic:
+    repository: keukenbord-volsync-secret
+    copyMethod: Snapshot
+    accessModes: [ReadWriteMany]
+    storageClassName: rook-ceph-filesystem
+    volumeSnapshotClassName: csi-ceph-filesystem
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    # The board's own uid/gid; the last two are required by the namespace's Pod Security level (restricted).
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}
+    moverPodLabels:
+      vdhinfra.io/role: keukenbord-volsync-mover
+    moverResources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 7

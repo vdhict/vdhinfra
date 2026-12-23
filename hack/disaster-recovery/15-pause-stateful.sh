@@ -39,7 +39,7 @@ fi
 log "scaling existing stateful workloads to 0 (in case they already started)..."
 for spec in "${VOLSYNC_APPS[@]}"; do
   read -r ns app _ _ _ _ workload _ owner kind _ <<< "$spec"
-  [[ $owner != cnpg ]] || continue
+  [[ $owner != cnpg && $owner != tenant ]] || continue
   stop_workload
 done
 
