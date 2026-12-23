@@ -1,0 +1,74 @@
+---
+# One-time switch-off of UniFi Wireless Meshing (tsk-2026-12-21-961). DO NOT MERGE until the owner has agreed:
+# the access points may re-provision and house wifi may drop briefly.
+# Inert as written: ALLOWED_DATE matches no day. To activate after that yes, change the two DATE lines only:
+# `schedule` (day and month of the night) and the ALLOWED_DATE value (same night, YYYY-MM-DD).
+# The script refuses outside 03:00-05:00. Remove this app once it has run.
+# Result: the pod's termination message (kubectl get pod -o json), sanitised.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: unifi-mesh-off
+  namespace: observability
+spec:
+  schedule: "10 3 1 1 *" # DATE line 1
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: unifi-mesh-off
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mesh-off
+              image: ghcr.io/vdhict/cluster-health:v0.3.0
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/mesh_off.py"]
+              env:
+                - name: TZ
+                  value: Europe/Amsterdam
+                - name: UNIFI_BASE_URL
+                  value: https://172.16.2.1/proxy/network
+                - name: ALLOWED_DATE
+                  value: "0000-00-00" # DATE line 2
+                - name: UNIFI_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: cluster-health-secret
+                      key: UNIFI_API_KEY
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: unifi-mesh-off-scripts
+                defaultMode: 0555
