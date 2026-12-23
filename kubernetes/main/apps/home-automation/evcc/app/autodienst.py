@@ -119,6 +119,7 @@ class Dienst:
         self.pad = "/api/1/vehicles/" + quote(vin, safe="")
         self.slot = threading.Condition()
         self.taak = self.huis = None
+        self.locatie = False
         self.stop_wacht = False
         self.s = dict(accu=None, bereik_km=None, binnen_c=None, klimaat=None, kabel=None,
                       gezien=None, doel_c=22, stopt_om=None, stoel_bestuurder=0,
@@ -194,6 +195,7 @@ class Dienst:
         if naam not in (*opdrachten, "", "wake_up", "vehicle_data"):
             raise Fout("Opdracht geweigerd")
         token, locatie = self.token()
+        self.locatie = locatie
         methode, pad, body = "POST", self.pad, None
         if naam in opdrachten:
             pad += "/command/" + naam
@@ -229,8 +231,13 @@ class Dienst:
         self.bewaar(accu=accu, kabel=laden != "Disconnected", gezien=iso(time.time()),
                     bereik_km=round(bereik * 1.609344) if type(bereik) in (float, int) else None,
                     binnen_c=float(binnen) if type(binnen) in (float, int) else None,
-                    klimaat=("aan" if aan else "uit") if type(aan) is bool else None,
-                    thuis=thuis(self.huis, data.get("drive_state")))
+                    klimaat=("aan" if aan else "uit") if type(aan) is bool else None)
+        # thuis (ja), weg (nee) of onbekend (None). Zonder recht altijd onbekend; een uitlezing zonder
+        # thuisadres (na een herstart) laat de laatste stand staan. Positie van de auto wordt niet bewaard.
+        if not self.locatie:
+            self.bewaar(thuis=None)
+        elif self.huis:
+            self.bewaar(thuis=thuis(self.huis, data.get("drive_state")))
 
     def stop(self, slapend):
         if not slapend:
@@ -392,6 +399,9 @@ class Verzoek(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             return self.antwoord(400, "Ongeldige invoer")
         if not dienst.plan(a, p):
+            if a == "ververs":
+                # geen fout: Home Assistant zou het verzoek met het thuisadres in zijn log zetten
+                return self.antwoord(202, "bezig, overgeslagen")
             return self.antwoord(409, "bezig")
         self.antwoord(202, "Geaccepteerd")
 
