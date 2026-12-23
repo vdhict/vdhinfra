@@ -32,7 +32,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine3.24@sha256:56b8272e43a0525f67aed68d1e0794a712d10e3e45a563e118e9a77c817e6f86
+          image: docker.io/nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
           command: ["nginx", "-g", "daemon off;"]   # skip the entrypoint: it edits conf.d, which is read-only here
           ports:
             - {name: http, containerPort: 8080, protocol: TCP}
