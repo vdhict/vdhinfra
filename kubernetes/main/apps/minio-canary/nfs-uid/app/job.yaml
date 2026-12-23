@@ -1,0 +1,122 @@
+---
+# Silo as uid 1032 (as storage/minio) on the NFS share: another uid must be refused first; then write, stop the server,
+# start a new one on the same data, read back, list, delete, leave the share empty.
+# Read: termination message of step read: NFSUID=PASS or NFSUID=FAIL step=...
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nfs-uid-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nfs-uid
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: silo-uid-test}
+        - {name: s, configMap: {name: nfs-uid-scripts, defaultMode: 0555}}
+        - {name: work, emptyDir: {sizeLimit: 1Gi}}
+        - {name: tmp-a, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-b, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
+      initContainers:
+        - name: control-other-uid
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "-c", "if (: > /data/other-uid) 2>/dev/null; then rm -f /data/other-uid; echo NFSUID=FAIL step=control other uid could write | tee /dev/termination-log; exit 1; fi; echo 'other uid 65534 refused' | tee /work/control /dev/termination-log"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+            runAsUser: 65534
+            runAsGroup: 65534
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo-first
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/server.sh", "9000", "-"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: data, mountPath: /data}
+            - {name: tmp-a, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo-second
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          command: ["/bin/bash", "/s/server.sh", "9100", "/work/start-9100"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: data, mountPath: /data}
+            - {name: tmp-b, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: write
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/write.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+      containers:
+        - name: read
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/s/read.sh"]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          env: [{name: HOME, value: /tmp}]
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
