@@ -18,6 +18,10 @@ A file is a candidate only when ALL of these hold:
 Made Excel and PowerPoint files, and made files of anyone outside GROEPEN, are only counted (buiten_afspraak_*): the
 agreement does not name them.
 
+A real run reads everything again right before each single file (a new read-only snapshot, all rules above), so a
+reference that appeared since the first look keeps the file (alsnog_behouden). If that second look fails, the run stops
+and removes nothing more (Argus, PR 403, condition 4). Disk and row go per file, never as one batch at the end.
+
 Output: one JSON line with COUNTS. Never an id, file name, user or path; an error prints its class only.
 BESTANDEN_PROFIEL has no default: empty or unknown refuses. "test" looks at the test profile only; "alle" looks at every
 profile group and is for dry runs only. A real run accepts "test" and nothing else (Argus, PR 403, condition 1), and an
@@ -155,6 +159,9 @@ def kies(con, uploads, dagen, nu, profiel):
     return over, t
 
 
+_LUS = None   # one event loop for all calls: the app's database pool is bound to the loop that opened it
+
+
 def wis_rijen(ids):
     """Remove rows through Open WebUI's own model layer, as chat-retention.py does. Returns the ids that are really gone."""
     import asyncio
@@ -167,7 +174,9 @@ def wis_rijen(ids):
             if await Files.delete_file_by_id(i) and await Files.get_file_by_id(i) is None:
                 weg.add(i)
         return weg
-    return asyncio.run(alles())
+    global _LUS
+    _LUS = _LUS or asyncio.new_event_loop()
+    return _LUS.run_until_complete(alles())
 
 
 def lees(db, uploads, dagen, nu, profiel, pogingen, wacht, slaap=time.sleep):
@@ -206,21 +215,35 @@ def draai(env, nu=None, wis=wis_rijen):
     db, uploads = data / "webui.db", data / "uploads"
     if not db.is_file() or not uploads.is_dir():
         raise Geweigerd("de database of de map met bestanden ontbreekt")
-    over, t = lees(db, uploads, dagen, nu if nu is not None else time.time(), profiel, pogingen, wacht)
+    nu = nu if nu is not None else time.time()
+    over, t = lees(db, uploads, dagen, nu, profiel, pogingen, wacht)
     if not droog and len(over) > hoogstens:
         raise Geweigerd("meer kandidaten dan BESTANDEN_MAX")
-    mislukt = verwijderd = 0
-    if not droog and over:
-        klaar = []
-        for rij in over:   # disk first: if that fails the row stays and the next run tries again, so nothing is orphaned
-            try:
+    mislukt = verwijderd = behouden = 0
+    stuk = {}
+    if not droog:
+        for nr, kandidaat in enumerate(over):
+            try:   # a new snapshot right before this one file
+                vers = {r["id"]: r for r in lees(db, uploads, dagen, nu, profiel, pogingen, wacht)[0]}
+            except Exception as e:   # not sure any more: remove nothing further
+                mislukt += len(over) - nr
+                stuk = {"hercontrole_fout": type(e).__name__}
+                break
+            rij = vers.get(kandidaat["id"])
+            if rij is None:
+                behouden += 1
+                continue
+            try:   # disk first: if that fails the row stays and the next run tries again, so nothing is orphaned
                 Path(rij["path"]).unlink(missing_ok=True)
-                klaar.append(rij["id"])
             except OSError:
-                pass
-        verwijderd = len(wis(klaar))
-        mislukt = len(over) - verwijderd
-    return (1 if mislukt else 0), {"dagen": dagen, "droog": droog, "profiel": profiel, **t, "verwijderd": verwijderd, "mislukt": mislukt}
+                mislukt += 1
+                continue
+            if rij["id"] in wis([rij["id"]]):
+                verwijderd += 1
+            else:
+                mislukt += 1
+    return (1 if mislukt else 0), {"dagen": dagen, "droog": droog, "profiel": profiel, **t, "alsnog_behouden": behouden,
+                                   "verwijderd": verwijderd, "mislukt": mislukt, **stuk}
 
 
 def main(env=os.environ, nu=None, wis=wis_rijen):

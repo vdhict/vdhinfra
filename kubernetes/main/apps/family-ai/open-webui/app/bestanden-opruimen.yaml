@@ -61,6 +61,7 @@ spec:
                 - {name: BESTANDEN_DAGEN, value: "30"}
                 - {name: BESTANDEN_DROOG, value: "true"}
                 - {name: BESTANDEN_PROFIEL, value: "alle"}   # "alle" is dry run only
+                - {name: BESTANDEN_MAX, value: "10"}   # low for the first real runs: more candidates refuses
                 - {name: DATA_DIR, value: /app/backend/data}
                 - {name: DATABASE_SQLITE_PRAGMA_BUSY_TIMEOUT, value: "30000"}
                 - {name: ENABLE_DB_MIGRATIONS, value: "false"}
