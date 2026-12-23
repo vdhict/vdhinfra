@@ -30,7 +30,7 @@ If the database cannot be opened read-only (the app holds no connection, so -wal
 tries again a few times and then fails with its own fixed message. It never opens with immutable=1.
 
 Env: BESTANDEN_DAGEN (default 30; a real run refuses less), BESTANDEN_DROOG (dry run unless exactly "false"),
-     BESTANDEN_MAX (default 200; a real run with more candidates refuses), BESTANDEN_PROFIEL, BESTANDEN_POGINGEN (5),
+     BESTANDEN_MAX (default 10;a real run with more candidates refuses), BESTANDEN_PROFIEL, BESTANDEN_POGINGEN (5),
      BESTANDEN_WACHT (seconds between attempts, 60), DATA_DIR.
 Exit: 0 ok, 1 a file could not be removed, 2 refused, 3 unexpected error, 4 the database could not be opened. The dry run opens the database read-only.
 Deletion is logical for the row (SQLite free pages) and VolSync keeps snapshots about a week, as for the chats.
@@ -199,7 +199,7 @@ def lees(db, uploads, dagen, nu, profiel, pogingen, wacht, slaap=time.sleep):
 
 
 def draai(env, nu=None, wis=wis_rijen):
-    dagen, hoogstens = int(env.get("BESTANDEN_DAGEN", str(TERMIJN))), int(env.get("BESTANDEN_MAX", "200"))
+    dagen, hoogstens = int(env.get("BESTANDEN_DAGEN", str(TERMIJN))), int(env.get("BESTANDEN_MAX", "10"))
     droog = env.get("BESTANDEN_DROOG", "true") != "false"
     if dagen < 1 or (dagen < TERMIJN and not droog):
         raise Geweigerd("een echte run met minder dan 30 dagen mag niet")
