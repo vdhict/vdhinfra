@@ -31,6 +31,11 @@
       "reason": "promtail is deprecated by Grafana, successor Alloy or Vector (vector already runs), migrate after the freeze"
     },
     {
+      "match": "helm.influxdata.com (chart influxdb2)",
+      "card": "tsk-2026-12-21-120",
+      "reason": "chart unmaintained since 2023-12; decide on influxdb 3 or removal after the freeze"
+    },
+    {
       "match": "oci://ghcr.io/bjw-s/helm/app-template",
       "card": "tsk-2026-12-21-120",
       "reason": "app-template 3.7.3 to 5.x in groups, recipe in hack/ops/app-template-5-migration.md, rest after the freeze"
