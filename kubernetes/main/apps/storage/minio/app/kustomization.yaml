@@ -13,3 +13,4 @@ resources:
   - minio-iam-keys-volsync-apps.sops.yaml
   - minio-iam-keys-volsync-photos.sops.yaml
   - minio-iam-keys-volsync-family.sops.yaml
+  - minio-iam-keys-backup-infra.sops.yaml
