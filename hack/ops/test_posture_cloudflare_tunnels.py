@@ -4,6 +4,7 @@
     python3 -I hack/ops/test_posture_cloudflare_tunnels.py [-v]
 """
 import datetime as dt
+import io
 import http.client
 import json
 import os
@@ -62,7 +63,7 @@ class Tunnels(unittest.TestCase):
     def go(self, api, pods=2, egress=HOME_IP, token=TOKEN, workdir=None, acc=ACC):
         with mock.patch.dict(os.environ, {"CF_TUNNEL_READ_TOKEN": token, "CF_TUNNEL_ACCOUNT_ID": acc}), \
              mock.patch.object(scan, "_cf_get", side_effect=api), \
-             mock.patch.object(scan, "_cf_egress_ip", return_value=egress), \
+             mock.patch.object(scan, "_cf_egress_ips", return_value={egress} if egress else set()), \
              mock.patch.object(scan, "_cf_pod_count", return_value=pods):
             out = scan.check_cloudflare_tunnels(*([workdir] if workdir else []))
         self.last = out
@@ -139,7 +140,7 @@ class Tunnels(unittest.TestCase):
         a.tunnels.append({"id": "t2", "name": "x"}); a.conns["t2"] = [client()]
         with mock.patch.dict(os.environ, {"CF_TUNNEL_READ_TOKEN": TOKEN, "CF_TUNNEL_ACCOUNT_ID": ACC}), \
              mock.patch.object(scan, "_cf_get", side_effect=a), \
-             mock.patch.object(scan, "_cf_egress_ip", return_value=HOME_IP), \
+             mock.patch.object(scan, "_cf_egress_ips", return_value={HOME_IP}), \
              mock.patch.object(scan, "_cf_pod_count", return_value=2):
             out = scan.check_cloudflare_tunnels()
         risks = scan.load_accepted_risks(ROOT)
@@ -188,7 +189,7 @@ class ArgusFindings(unittest.TestCase):
         with mock.patch.object(scan.urllib.request, "build_opener", return_value=Opener()):
             self.assertEqual(scan._cf_get("/zones", TOKEN), (0, {}))
         with mock.patch.object(scan.urllib.request, "urlopen", side_effect=http.client.BadStatusLine("x")):
-            self.assertEqual(scan._cf_egress_ip(), "")
+            self.assertEqual(scan._cf_egress_ips(), set())
 
     def test_late_crash_is_high_and_keeps_earlier_findings(self):
         a = Api(); a.conns["t1"].append(client("203.0.113.9"))
@@ -350,6 +351,32 @@ class ArgusFindings(unittest.TestCase):
                 r = self.go(a)
                 self.assertNotIn("high", r.values())
                 self.assertIn("medium", r.values())
+
+
+class TwoLines(unittest.TestCase):
+    """Two internet lines, balanced per destination: an origin on either own line is the house."""
+    SECOND = "198.51.100.7"
+
+    def go(self, api):
+        def urlopen(url, timeout):
+            ip = self.SECOND if url.startswith("https://1.") else HOME_IP
+            return io.BytesIO(f"fl=x\nip={ip}\n".encode())
+
+        with mock.patch.dict(os.environ, {"CF_TUNNEL_READ_TOKEN": TOKEN, "CF_TUNNEL_ACCOUNT_ID": ACC}), \
+             mock.patch.object(scan, "_cf_get", side_effect=api), \
+             mock.patch.object(scan.urllib.request, "urlopen", side_effect=urlopen), \
+             mock.patch.object(scan, "_cf_pod_count", return_value=2):
+            out = scan.check_cloudflare_tunnels()
+        self.assertNotIn(self.SECOND, repr(out))
+        return {f["key"]: f["severity"] for f in out}
+
+    def test_second_line_is_our_own(self):
+        a = Api(); a.conns["t1"] = [client(), client(self.SECOND)]
+        self.assertEqual(self.go(a), {"summary": "info"})
+
+    def test_third_network_stays_high(self):
+        a = Api(); a.conns["t1"] = [client(), client("203.0.113.9")]
+        self.assertEqual(self.go(a)["origin"], "high")
 
 
 class MissingResult(unittest.TestCase):
