@@ -439,6 +439,16 @@ components:
     group: devtools
     sla_tier: ops-only
     health_source: k8s://hr/devtools/forgejo
+  mypka.keukenbord:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Deployment mypka/keukenbord (chg-2026-12-23-010, -011): kitchen board, phase 1 with invented data and simulated lights and music, no link to any real device. https://mypka-keukenbord on envoy-internal only, login in the app (1Password item keukenbord, vault mypka-cluster; pod gets the argon2 hash). Image forge wires-publisher/keukenbord (private), source and publishing in the forge repo gezin-burrow, pin in cluster-wires deploy/. State: PVC keukenbord-data (CephFS), no VolSync (tenant boundary blocks a mover to MinIO). No egress. Probe blackbox-keukenbord."
+    depends_on: [k8s.devtools.forgejo, k8s.secrets.external-secrets]
+    sensitive: false
+    tier: 5
+    group: mypka
+    sla_tier: ops-only
+    health_source: k8s://deployment/mypka/keukenbord
   mypka.intent-drain:
     type: k8s-app
     owner_agent: k8s-engineer

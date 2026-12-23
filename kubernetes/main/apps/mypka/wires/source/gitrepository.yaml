@@ -113,7 +113,10 @@ spec:
     # Rollback: this block back to commit 67de1e3, then deploy/cutover/flight-checkin-mini.sh on (copy the ledgers back).
     # image base8-958fa0f (tsk-2026-09-25-006, Mack 2026-12-23): range 590ef17..15bf3c5 = quiet hours in tennis and voetbal
     # notify, no Mini texts, stable wire ConfigMap names, index 00282594. Rollback: this block back to commit 590ef17.
-    commit: 15bf3c530c81e9b80f9463b71437dc93994027f1
+    # keukenbord (chg-2026-12-23-010, tsk-2026-12-22-515, Heph): range 15bf3c5..4e1611a = new tree deploy/keukenbord (kitchen
+    # board, phase 1, invented data, ingress from envoy-internal only, no egress) with its image pin, plus the forge ci
+    # schedule commit outside /deploy. Rollback: this block back to commit 15bf3c5 (prune removes the board; its PVC stays).
+    commit: 4e1611a98d46060ac7178cb5c4a6ebf890333c3b
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
