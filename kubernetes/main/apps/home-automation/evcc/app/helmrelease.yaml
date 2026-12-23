@@ -77,7 +77,49 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
 
+          # Zijwagen voor het keukenbord (tsk-2026-11-21-104): vaste klimaatlijst, token alleen-lezen uit evcc.db.
+          # Eigen uid (kan niets schrijven in /data van evcc), geen readiness: hij mag evcc niet uit de lucht halen.
+          autodienst:
+            image:
+              repository: docker.io/library/python
+              tag: 3.13.18-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+            command: ["python3", "-I", "-B", "-u", "/app/autodienst.py"]
+            env:
+              TZ: Europe/Amsterdam
+              KEY_FILE: /secret/key
+              VIN_FILE: /secret/vin
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: &autopoort 8787
+                  initialDelaySeconds: 10
+                  periodSeconds: 60
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              runAsUser: 10020
+              runAsGroup: 10020
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+
     defaultPodOptions:
+      # de pod praat niet met de Kubernetes-API: geen token van een serviceaccount
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -88,10 +130,16 @@ spec:
 
     service:
       app:
+        primary: true
         controller: *app
         ports:
           http:
             port: *port
+      autodienst:
+        controller: *app
+        ports:
+          http:
+            port: *autopoort
 
     route:
       main:
@@ -124,8 +172,38 @@ spec:
         storageClass: rook-ceph-block
         accessMode: ReadWriteOnce
         size: 1Gi
-        globalMounts:
-          - path: /data
+        advancedMounts:
+          evcc:
+            app:
+              - path: /data
+            autodienst:
+              - path: /evcc
+                readOnly: true
+      state:
+        type: persistentVolumeClaim
+        storageClass: rook-ceph-block
+        accessMode: ReadWriteOnce
+        size: 64Mi
+        advancedMounts:
+          evcc:
+            autodienst:
+              - path: /state
+      autodienst-code:
+        type: configMap
+        name: autodienst
+        advancedMounts:
+          evcc:
+            autodienst:
+              - path: /app
+                readOnly: true
+      autodienst-secret:
+        type: secret
+        name: autodienst-secret
+        advancedMounts:
+          evcc:
+            autodienst:
+              - path: /secret
+                readOnly: true
       tmp:
         type: emptyDir
         globalMounts:

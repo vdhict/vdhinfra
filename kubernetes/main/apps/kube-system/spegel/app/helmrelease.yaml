@@ -17,6 +17,11 @@ spec:
       retries: 3
   values:
     spegel:
+      # A moved tag must come from the registry, not from a peer node that still holds the old image
+      # (seen 2026-12-23 with the kitchen board dev tag). Only our own registry; other registries keep peer
+      # resolution. Rollback: remove.
+      registryFilters:
+        - ^forge\.bluejungle\.net/
       containerdSock: /run/containerd/containerd.sock
       containerdRegistryConfigPath: /etc/cri/conf.d/hosts
     service:

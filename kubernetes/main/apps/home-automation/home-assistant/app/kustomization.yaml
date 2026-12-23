@@ -19,7 +19,17 @@ configMapGenerator:
   - name: home-assistant-gezinsbord-code
     files:
       - ./gezinsbord/__init__.py
+      - ./gezinsbord/muziek.py
+      - ./gezinsbord/huis.py
       - ./gezinsbord/manifest.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  # HA-pakket van de autodienst: vaste lijst opdrachten voor de auto (tsk-2026-11-21-104).
+  - name: home-assistant-autodienst-pakket
+    files:
+      - autodienst.yaml=./gezinsbord/autodienst.pakket  # geen k8s-manifest, dus geen .yaml
     options:
       disableNameSuffixHash: true
       annotations:

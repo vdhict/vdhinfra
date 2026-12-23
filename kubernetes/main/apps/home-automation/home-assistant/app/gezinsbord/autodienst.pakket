@@ -1,0 +1,170 @@
+# Autodienst (tsk-2026-11-21-104). Vaste lijst; de sleutel komt uit de omgeving (HA_AUTODIENST_AUTH), nooit uit een bestand.
+# Wijzig deze kopie in vdhinfra, niet op het volume van Home Assistant.
+rest:
+  - resource: http://evcc-autodienst.home-automation.svc.cluster.local:8787/status
+    scan_interval: 30
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    sensor:
+      - name: "Auto binnentemperatuur"
+        unique_id: autodienst_binnen_c
+        unit_of_measurement: "°C"
+        availability: "{{ value_json.binnen_c is not none }}"
+        value_template: "{{ value_json.binnen_c }}"
+      - name: "Auto status"
+        unique_id: autodienst_melding
+        value_template: "{{ value_json.melding }}"
+      - name: "Auto opdrachten vandaag"
+        unique_id: autodienst_vandaag
+        value_template: "{{ value_json.vandaag }}"
+      - name: "Auto opdrachten maand"
+        unique_id: autodienst_maand
+        value_template: "{{ value_json.maand }}"
+      - name: "Auto wekken maand"
+        unique_id: autodienst_wekken_maand
+        value_template: "{{ value_json.wekken_maand }}"
+    binary_sensor:
+      - name: "Auto voorverwarmt"
+        unique_id: autodienst_voorverwarmt
+        value_template: "{{ value_json.klimaat == 'aan' }}"
+      - name: "Auto thuis"
+        unique_id: autodienst_thuis
+        availability: "{{ value_json.thuis is not none }}"
+        value_template: "{{ value_json.thuis }}"
+      - name: "Auto kap bereikt"
+        unique_id: autodienst_kap
+        value_template: "{{ value_json.kap }}"
+
+rest_command:
+  autodienst_ververs:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/ververs
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{{ {"home_lat": state_attr("zone.home","latitude"), "home_lon": state_attr("zone.home","longitude")} | tojson }}'
+  autodienst_klimaat_aan:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/klimaat_aan
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{}'
+  autodienst_klimaat_uit:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/klimaat_uit
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{}'
+  autodienst_stoel:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/stoel
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{{ {"stoel": stoel, "stand": 2 if aan else 0} | tojson }}'
+  autodienst_stuur:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/stuur
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{{ {"aan": aan} | tojson }}'
+  autodienst_ontdooien:
+    url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/ontdooien
+    method: post
+    content_type: application/json
+    headers:
+      Authorization: !env_var HA_AUTODIENST_AUTH geen
+    payload: '{{ {"aan": aan} | tojson }}'
+
+input_datetime:
+  auto_klaar_om:
+    name: Auto klaar om
+    has_date: true
+    has_time: true
+
+script:
+  auto_voorverwarmen:
+    alias: Auto voorverwarmen
+    mode: single
+    sequence:
+      - action: rest_command.autodienst_klimaat_aan
+  auto_voorverwarmen_stop:
+    alias: Auto voorverwarmen stoppen
+    mode: single
+    sequence:
+      - action: rest_command.autodienst_klimaat_uit
+  auto_stoel_bestuurder:
+    alias: Auto stoel bestuurder
+    mode: single
+    fields:
+      aan: {required: true}
+    sequence:
+      - action: rest_command.autodienst_stoel
+        data: {stoel: bestuurder, aan: "{{ aan }}"}
+  auto_stoel_bijrijder:
+    alias: Auto stoel bijrijder
+    mode: single
+    fields:
+      aan: {required: true}
+    sequence:
+      - action: rest_command.autodienst_stoel
+        data: {stoel: bijrijder, aan: "{{ aan }}"}
+  auto_stuurverwarming:
+    alias: Auto stuurverwarming
+    mode: single
+    fields:
+      aan: {required: true}
+    sequence:
+      - action: rest_command.autodienst_stuur
+        data: {aan: "{{ aan }}"}
+  auto_ontdooien:
+    alias: Auto ontdooien
+    mode: single
+    fields:
+      aan: {required: true}
+    sequence:
+      - action: rest_command.autodienst_ontdooien
+        data: {aan: "{{ aan }}"}
+  auto_klaar_om:
+    alias: Auto klaar om
+    mode: single
+    fields:
+      tijd: {required: true}
+    sequence:
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.auto_klaar_om}
+        data:
+          datetime: >-
+            {% set t = today_at(tijd) %}{{ (t if t > now() else t + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:00') }}
+  auto_klaar_om_wissen:
+    alias: Auto klaar om wissen
+    mode: single
+    sequence:
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.auto_klaar_om}
+        data: {datetime: "2000-01-01 00:00:00"}
+
+automation:
+  - id: autodienst_klaar_om
+    alias: Auto voorverwarmen 20 minuten voor klaar om
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set k = as_datetime(states('input_datetime.auto_klaar_om'), none) %}{{ k is not none and (k | as_local) - timedelta(minutes=20) <= now() < (k | as_local) }}
+    actions:
+      - action: script.auto_voorverwarmen
+  - id: autodienst_ververs
+    alias: Auto uitlezen na wisseling van wifi of kabel
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: [sensor.vdhtesla_clients, binary_sensor.evcc_garage_connected]
+        for: {minutes: 2}
+    conditions:
+      - "{{ trigger.from_state.state not in ['unknown', 'unavailable'] and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: rest_command.autodienst_ververs

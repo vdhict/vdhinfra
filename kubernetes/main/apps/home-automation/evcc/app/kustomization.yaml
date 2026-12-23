@@ -6,3 +6,14 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./externalsecret.yaml
+  - ./externalsecret-autodienst.yaml
+  - ./ciliumnetworkpolicy.yaml
+configMapGenerator:
+  # letterlijke kopie van VDHICT/cluster-wires autodienst/autodienst.py (daar tests en CI)
+  - name: autodienst
+    files:
+      - ./autodienst.py
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
