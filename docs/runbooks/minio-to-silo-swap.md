@@ -142,8 +142,8 @@ Built as `storage/silo-standby` (not wired in; `install.yaml` goes into `storage
 over, and needs `silo/install.yaml` with its two migration Services): containers `watch` (`watch.sh`), `hourly`
 (`pass.sh`) and `marker` (`marker.py`), source `silo-migrate`, destination `minio-migrate`, plus the policy that lets
 this pod into the fenced MinIO. Tests: `hack/minio-silo/test_standby.py` (fake `mc`, no server) and
-`hack/promtool-tests/silo-standby.test.yaml`. Not run against a real server. Before wiring: check that the `mc` image has
-`bash` and `date`, and Argus on the network policy. Way back: take the line out again.
+`hack/promtool-tests/silo-standby.test.yaml`. Not run against a real server. The `mc` image has `bash` and `date` (measured
+2026-12-24). Before wiring: Argus on the network policy. Way back: take the line out again.
 
 A mirror never removes, so the copy also keeps what was deleted on Silo (see above).
 
@@ -368,6 +368,23 @@ same default encryption per bucket BEFORE the first write.
 The table is what the code said before the sidecar canary ran; that run (Job `plugin-sidecar-2`, SIDECAR=PASS, night
 of 2026-12-24) has since proven multipart on the base backup, `barman-cloud-backup-delete` with DeleteObjects, abort,
 restore and SSE from the bucket default. WAL files went without multipart.
+
+## Migration pod and cut-over commits (branch `heph/silo-cutover-prep`, not merged)
+
+`storage/silo-migrate` (not wired in): Job `silo-migrate-<phase>`, label `silo-migrate`, script `migrate.py`, tests
+`hack/minio-silo/test_migrate.py` (fake server). Not run against a real server: before production it needs a canary run
+and Argus. Next phase = change the Job name and `PHASE` together. Result line: `MIGRATE=PASS phase=...`.
+
+Order (one pull request per line, GO first). The settings go BEFORE the first copy, so default encryption is there before
+the first object; `final` compares them again inside the write lock:
+
+1. Share `/volume1/silo` and its `nfs-guard` lines, then commit "wire silo and migration Services".
+2. Commit "wire migration pod": phase `settings`. Then phase `copy` (upload limit 60MiB, by night).
+3. Commit "suspend off-site mirror"; stop the other writers ("Writers").
+4. Commit "fence MinIO"; prove it from the Mini. Then phase `final` (it refuses while `minio` still answers).
+5. Commit "open Silo"; resume writers, read back, then the standby copy and last the off-site mirror.
+
+`mc` image (measured 2026-12-24, file list of the pinned digest): `bash`, `sh`, `date`, `sha256sum`, `sleep`, `mv` present.
 
 ## Production commits, prepared on branch `heph/silo-switch-prep` (not merged)
 
