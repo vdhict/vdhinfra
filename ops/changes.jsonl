@@ -9799,3 +9799,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-24-003","event":"executed","payload":{},"ts":"2026-12-24T10:16:12Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-24-003","event":"validated","payload":{},"ts":"2026-12-24T10:16:17Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-24-004","event":"closed","payload":{},"ts":"2026-12-24T10:21:03Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-24-005","event":"requested","payload":{"reason":"tsk-2026-11-21-104: stop mislukte 24-12, oude stand bleef staan","requested_by":"sander","summary":"autodienst stopherstel en onbekende stand"},"resource":"evcc+home-assistant","risk":"medium","ts":"2026-12-24T10:23:22Z"}
