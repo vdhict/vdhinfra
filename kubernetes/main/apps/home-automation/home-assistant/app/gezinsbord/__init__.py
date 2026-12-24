@@ -138,6 +138,9 @@ def extra_auto(hass, sensoren, nu):
     # Is de status ingesteld maar weg, dan draait de autodienst niet: dan ook geen knoppen.
     dienst = "status" not in sensoren or sensoren["status"] is not None
     kan = [actie for actie, script in AUTO_SCRIPTS.items() if dienst and staat(hass, "script." + script)]
+    # De stand hoort ingesteld te zijn maar is onbekend (oud of stoppen mislukt): niet nog eens aanzetten.
+    if "voorverwarmt" in sensoren and "voorverwarmt" not in uit:
+        kan = [actie for actie in kan if actie != "voorverwarmen"]
     if kan:
         uit["kan"] = kan
     return uit

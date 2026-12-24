@@ -26,7 +26,11 @@ rest:
     binary_sensor:
       - name: "Auto voorverwarmt"
         unique_id: autodienst_voorverwarmt
+        availability: "{{ value_json.klimaat is not none }}"
         value_template: "{{ value_json.klimaat == 'aan' }}"
+      - name: "Auto stoppen mislukt"
+        unique_id: autodienst_stop_mislukt
+        value_template: "{{ value_json.stop_mislukt }}"
       - name: "Auto thuis"
         unique_id: autodienst_thuis
         availability: "{{ value_json.thuis is not none }}"
