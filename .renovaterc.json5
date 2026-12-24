@@ -134,26 +134,23 @@
       automerge: false,
     },
     {
-      description: "Auto-merge home-automation container images",
+      description: "home-automation container images: waiting time",
       matchDatasources: ["docker"],
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
-      automerge: true,
       matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "2 days",
     },
     {
-      description: "Auto-merge home-automation Helm charts",
+      description: "home-automation Helm charts: waiting time",
       matchDatasources: ["helm", "docker"],
       matchManagers: ["flux"],
       matchFileNames: ["kubernetes/main/apps/home-automation/**"],
-      automerge: true,
       matchUpdateTypes: ["minor", "patch"],
       minimumReleaseAge: "2 days",
     },
     {
-      description: "Auto-merge mise dev tool minor/patch/digest updates",
+      description: "mise dev tools: waiting time",
       matchManagers: ["mise"],
-      automerge: true,
       matchUpdateTypes: ["minor", "patch", "digest"],
       minimumReleaseAge: "3 days",
     },
@@ -164,11 +161,23 @@
       minimumReleaseAge: "14 days",
     },
     {
-      description: "Auto-merge patch/digest container & Helm bumps (non-critical paths)",
+      description: "patch/digest container & Helm bumps: waiting time",
       matchDatasources: ["docker", "helm"],
-      automerge: true,
       matchUpdateTypes: ["patch", "digest"],
       minimumReleaseAge: "3 days",
+    },
+    {
+      // tsk-2026-11-20-933: the ONLY rule that automerges. Docker Hub only, because only Docker Hub gives a release
+      // date: elsewhere (ghcr.io, quay.io, registry.k8s.io) the age cannot be enforced, so nothing from there merges.
+      // timestamp-required: no date = pending, never merged. A digest gets the date of its tag (renovate #38659),
+      // which can only make it look younger. Every "automerge: false" rule below wins over this one.
+      description: "Automerge: Docker Hub patch and digest, at least 3 days after release",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["/^(index\\.)?docker\\.io\\//", "/^[a-z0-9_-]+(\\/[a-z0-9_.-]+)?$/"],
+      matchUpdateTypes: ["patch", "digest"],
+      minimumReleaseAge: "3 days",
+      minimumReleaseAgeBehaviour: "timestamp-required",
+      automerge: true,
     },
     {
       description: "Disable auto-merge for critical infra paths (manual review required)",
@@ -370,11 +379,12 @@
       // in db/grants, docker.io/bitnamilegacy/kubectl in devtenant/e2e-dotnet) still matched the generic
       // "auto-merge patch/digest" rule. Renovate still raises the PRs; merging is a deliberate, reviewed step. Must stay BELOW every
       // automerge rule (later rules win); test: hack/ops/renovate/tests/test_renovate_policy.py (PassKeyPointPaths).
-      description: "Passkey Point paths (lab-passkey*, devtenant, pp-ci): never automerge (client project, reviewed bumps only)",
+      description: "Passkey Point paths (lab-passkey*, devtenant, pp-ci, pp-advisory): never automerge (client project, reviewed bumps only)",
       matchFileNames: [
         "kubernetes/main/apps/lab-passkey*/**",
         "kubernetes/main/apps/devtenant/**",
         "kubernetes/main/apps/pp-ci/**",
+        "kubernetes/main/apps/pp-advisory/**",
       ],
       automerge: false,
     },
@@ -472,12 +482,51 @@
       automerge: false,
     },
     {
-      // PRs only (Argus, tsk-2026-11-20-933, 2026-12-21): the self-hosted run writes PRs, a team member merges.
-      // Comes out only after a new Argus read, when the post-merge guard is live
-      // (docs/design/renovate-postmerge-guard.md). Must stay the very LAST rule.
-      // Test: hack/ops/renovate/tests/test_renovate_policy.py (PrOnly).
-      description: "PRs only: nothing automerges until the post-merge guard is live",
-      matchPackageNames: ["*"],
+      // Argus, tsk-2026-11-20-933: there is no automatic revert, so what carries remote access, off-site copies,
+      // alerting, power protection or the car never automerges.
+      description: "Never automerge without a revert: headscale, tailscale, cloudflared, rclone, ntfy, nut-upsd, tesla-http-proxy",
+      matchPackageNames: [
+        "/headscale/",
+        "/tailscale/",
+        "/cloudflared/",
+        "/rclone/",
+        "/(^|\\/)ntfy$/",
+        "/nut-upsd/",
+        "/tesla/",
+      ],
+      automerge: false,
+    },
+    {
+      // tsk-2026-11-20-933: Talos, Kubernetes, Cilium, Rook, CNPG and Home Assistant never automerge. These two rules
+      // stay LAST (by path and by package: match* inside one rule is AND).
+      description: "Never automerge: Talos, Kubernetes, Cilium, Rook, CNPG, Home Assistant (paths)",
+      matchFileNames: [
+        "kubernetes/main/talos/**",
+        "kubernetes/main/bootstrap/**",
+        "kubernetes/main/apps/kube-system/**",
+        "kubernetes/main/apps/rook-ceph/**",
+        "kubernetes/main/apps/database/**",
+        "kubernetes/main/apps/home-automation/home-assistant/**",
+        "kubernetes/main/apps/ha-twin/**",
+      ],
+      automerge: false,
+    },
+    {
+      description: "Never automerge: Talos, Kubernetes, Cilium, Rook, CNPG, Home Assistant (packages)",
+      matchPackageNames: [
+        "/siderolabs/",
+        "/talos/",
+        "/kube/",
+        "/kubernetes/",
+        "/k8s/",
+        "/cilium/",
+        "/rook/",
+        "/ceph/",
+        "/cloudnative-pg/",
+        "/cnpg/",
+        "/barman/",
+        "/home-?assistant/",
+      ],
       automerge: false,
     },
   ],
