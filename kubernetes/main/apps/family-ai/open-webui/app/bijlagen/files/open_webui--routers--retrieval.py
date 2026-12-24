@@ -130,6 +130,7 @@ from open_webui.utils.misc import (
     calculate_sha256_string,
     sanitize_text_for_db,
 )
+from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1935,7 +1936,7 @@ async def process_file(
     The session is committed before external API calls, and updates use a fresh session.
     """
     config = await get_retrieval_config()
-    if user.role == 'admin':
+    if (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
         file = await Files.get_file_by_id(form_data.file_id, db=db)
     else:
         file = await Files.get_file_by_id_and_user_id(form_data.file_id, user.id, db=db)
@@ -3376,7 +3377,7 @@ async def process_files_batch(
                     )
                 )
                 continue
-            if db_file.user_id != user.id and user.role != 'admin':
+            if db_file.user_id != user.id and not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
                 file_errors.append(
                     BatchProcessFilesResult(
                         file_id=file.id,

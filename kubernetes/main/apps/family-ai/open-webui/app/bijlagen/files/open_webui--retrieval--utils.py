@@ -55,6 +55,7 @@ from open_webui.utils.access_control.files import get_owner_accessible_folder_fi
 from open_webui.utils.access_control.folders import has_folder_access
 from open_webui.utils.headers import get_json_bearer_headers, include_user_info_headers
 from open_webui.utils.misc import get_content_from_message, get_message_list
+from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
 
 log = logging.getLogger(__name__)
 
@@ -1328,7 +1329,14 @@ async def filter_accessible_collections(
         )
 
     if user.role == 'admin':
-        return safe_names
+        if ENABLE_ADMIN_FILE_ACCESS:
+            return safe_names
+        return {
+            name
+            for name in safe_names
+            if not name.startswith('file-')
+            or await has_access_to_file(file_id=name[len('file-') :], access_type=access_type, user=user)
+        }
 
     validated = set()
     for name in safe_names:
@@ -1522,7 +1530,7 @@ async def get_sources_from_items(
                 elif item.get('id'):
                     file_object = await Files.get_file_by_id(item.get('id'))
                     if file_object and (
-                        user.role == 'admin'
+                        (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
                         or file_object.user_id == user.id
                         or await has_access_to_file(item.get('id'), 'read', user)
                         or ('file', item.get('id')) in folder_items
@@ -1553,7 +1561,7 @@ async def get_sources_from_items(
                     else:
                         file_object = await Files.get_file_by_id(file_id)
                         if file_object and (
-                            user.role == 'admin'
+                            (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
                             or file_object.user_id == user.id
                             or await has_access_to_file(file_id, 'read', user)
                             or ('file', file_id) in folder_items

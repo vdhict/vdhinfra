@@ -47,6 +47,7 @@ from open_webui.utils.access_control import filter_allowed_access_grants, has_pe
 from open_webui.utils.access_control.files import has_access_to_file
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.json_codec import JSONCodec
+from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1470,7 +1471,7 @@ async def add_file_to_knowledge_by_id(
         )
 
     # KB write-access alone is not enough — caller must also be able to read the file.
-    if file.user_id != user.id and user.role != 'admin':
+    if file.user_id != user.id and not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
         if not await has_access_to_file(file.id, 'read', user, db=db):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1671,7 +1672,7 @@ async def remove_file_from_knowledge_by_id(
         pass
 
     # Anyone with write permission or higher can delete files
-    if delete_file and (file.user_id == user.id or user.role == 'admin'):
+    if delete_file and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)):
         await delete_file_resource(file, db)
 
     if knowledge:
@@ -2087,7 +2088,7 @@ async def add_files_to_knowledge_batch(
         )
 
     # Per-file read-access check — same gate as the single-file endpoint.
-    if user.role != 'admin':
+    if not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
         for file in files:
             if file.user_id != user.id and not await has_access_to_file(file.id, 'read', user, db=db):
                 raise HTTPException(
