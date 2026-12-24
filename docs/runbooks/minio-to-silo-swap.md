@@ -316,60 +316,23 @@ Point 5 passed, so the eight points are proven. NO-GO stays until:
 The share `silo-uid-test` is empty. It and its line in `storage/nfs-admission/app/nfs-guard.yaml` can be removed; that
 has not been done.
 
-## Proofs read against the barman-cloud plugin (2026-12-24)
+## Bucket settings, IAM and the NAS share: tools (2026-12-24)
 
-Production: plugin v0.16.0, whose sidecar pins barman 3.20.1 and boto3 1.43.126 (upstream
-`containers/sidecar-requirements.txt`). ObjectStores `postgres16`, `forge-pg`, `immich-pg`: endpoint the `minio`
-Service, gzip, no `encryption`, no tags, retention 7d, 120d, 7d. Calls read in `barman/cloud_providers/aws_s3.py` of
-that version (from the code, not from a trace):
+`kubernetes/main/apps/minio-canary/bucket-settings/app/bucket_settings.py` (`inventory`, `export`, `import`,
+`compare`) goes through `mc admin cluster bucket` and `iam` export and import and compares the two exports entry by
+entry, so it covers whatever production has. Proven against a fake `mc` only (`hack/minio-silo/test_bucket_settings.py`).
+`iam-info.zip` holds secret keys: mode 600, delete after use.
 
-| S3 call | used for | covered on Silo |
-|---|---|---|
-| HeadBucket, ListObjectsV2 | connection test, backup list, restore | yes, older barman CLI (`canary/barman.yaml`) |
-| PutObject, multipart (create, part, complete) | WAL, backup data and info | yes for small data, older CLI and older boto3 |
-| AbortMultipartUpload | failed backup | no |
-| GetObject | restore, WAL restore | yes, older CLI |
-| PutObject with `If-None-Match: *` | only with fail-if-exists | no; whether the plugin path asks for it is not traced |
-| DeleteObjects, DeleteObject | retention (`barman-cloud-backup-delete`) | NO: no proof ever deleted; the operator drill took retentionPolicy away |
-| HeadObject (object lock) | delete with lock check | not used: no bucket has object lock |
+Steps before the swap, in order:
 
-The plugin sends no server-side-encryption header, so encryption comes from the bucket default only: Silo needs the
-same default encryption per bucket BEFORE the first write.
-
-Missing before a GO: one canary Job with the sidecar image of production (same digest, same default checksums) against
-Silo: backup, WAL archive, `barman-cloud-check-wal-archive`, restore, then `barman-cloud-backup-delete` with a
-retention that removes a real backup and its WAL, and a WAL file of more than the multipart threshold. No change to the
-plugin install or its WATCH_NAMESPACE is needed for that.
-
-## Production commits, prepared on branch `heph/silo-switch-prep` (not merged)
-
-One pull request per commit, in the order of this table (cherry-pick: in the branch the fence commit comes last); merge nothing before the GO. A merge of the whole branch would do all steps
-at once. Way back is `git revert` of that one commit, newest first.
-
-| step | commit | effect | way back |
-|---|---|---|---|
-| 1 | s3-front pod label | MinIO restarts, short S3 outage | revert: second restart. Only after steps 2 to 4 are reverted |
-| 2 | network policies on the label (10 files) | none while MinIO carries the label | revert, no restart |
-| 3 | both Services on the label | none; check both EndpointSlices | revert, no restart |
-| 4 | fence policies | none while the label is there; without it port 9000 is closed | revert first of all |
-| 5 | `storage/silo` manifests | nothing: not in `storage/kustomization.yaml` | revert |
-
-Step 2 found more than "Which pod the Services select" lists: `restore-proef`, `minio-iam-rest`,
-`minio-versioning-check`, `ntfy` and `vikunja`.
-
-Not prepared: the NAS share `/volume1/silo` and its two lines in `nfs-guard.yaml`; the line `silo/install.yaml` in
-`storage/kustomization.yaml`; `minio-migrate` and `silo-migrate` (Services and pod; the fence names that pod label);
-the cut-over commit (label from MinIO to Silo); the standby workers; the mirror and hourly-pass alarms. The Silo
-HelmRelease copies MinIO's environment, including the public URL and the audit webhook: review that before wiring.
-
-## How to try export and import of bucket settings
-
-In `minio-canary`, two throwaway servers (MinIO 2024-09-09 and Silo): make buckets with default SSE-S3, a lifecycle
-rule, a bucket policy, a user with a scoped policy and a service account, as production has. `mc admin cluster bucket
-export` and `mc admin cluster iam export` from MinIO, `import` into Silo. Pass: `mc encrypt info`, `mc ilm rule
-export`, `mc anonymous get-json` and `mc admin policy info` equal per bucket, the imported user reads and writes its
-own prefix and is refused outside it, and a new object without a header is encrypted. Control: leave one bucket's
-encryption out and the check must name it.
+1. Real-server proof, made-up data: add `./bucket-settings/install.yaml` to `minio-canary/kustomization.yaml` (Argus on
+   that head), read `SETTINGS_DRILL=PASS` from the termination message of container `drill`, remove the line again.
+2. Share, attended team session: `python3 hack/minio-silo/silo_share.py create`, then `read` (exit 0). Then merge the
+   two `silo-nfs` lines of `nfs-guard.yaml` (prepared on `heph/silo-switch-prep`). Back: revert, then `remove`.
+3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
+4. In the write lock, Silo still empty: `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
+   must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
+   changed by any of this; drop the Silo share content and keep the Services on MinIO.
 
 ## Before
 
