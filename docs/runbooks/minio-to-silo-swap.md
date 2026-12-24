@@ -68,13 +68,25 @@ settings.
 
 | writer | endpoint | how it stops |
 |---|---|---|
-| VolSync/restic (19 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
+| VolSync/restic (21 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
 | CNPG `database/postgres16`, `devtools/forge-pg`, `photos/immich-pg` | `minio` | cannot be paused: archiving fails and queues locally |
 | `ha-twin/ha-twin-export` | `minio` | suspend, wait for active Job |
-| Mac Mini backup, rclone | `minio-lb` 172.16.2.245 | stop the job on the Mini; the fence closes the path |
+| Mac Mini backup, rclone (`com.sheijden.claude-backup`) | `minio-lb` 172.16.2.245 | boot the launchd job out on the Mini (below); the fence closes the path |
 | `storage/minio-offsite-mirror` (reads, but `rclone sync` deletes in Azure) | `minio` | suspend BEFORE any transition, wait for active Job |
 
 Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNPG clusters).
+
+Writer commits, prepared on branch `heph/silo-writers-prep` (not merged), both part of order line 3 below:
+`volsync: pause all 21 ReplicationSources` (component plus 7 own manifests) and `ha-twin: suspend the export`. Resume
+is `git revert` of that commit, after "open Silo". Afterwards wait for running movers and the export Job.
+
+Mac Mini (launchd, not in git), on `vdhmini01`:
+
+    launchctl bootout gui/$(id -u)/com.sheijden.claude-backup      # stop, before "fence MinIO"
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sheijden.claude-backup.plist   # resume
+
+The migration pod has a required anti-affinity for the Home Assistant node and a preferred one for database
+primaries (every worker runs a database pod, so databases cannot be avoided altogether).
 
 ## Which pod the Services select (prepare once, days before)
 
