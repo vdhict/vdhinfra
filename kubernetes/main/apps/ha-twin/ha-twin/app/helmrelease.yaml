@@ -18,14 +18,9 @@ metadata:
 spec:
   interval: 30m
   maxHistory: 2
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: ha-twin
   install:
     remediation:
       retries: 3
@@ -37,9 +32,6 @@ spec:
   values:
     controllers:
       ha-twin:
-        # Step 1 of 2 to app-template 5 (tsk-2026-12-21-120): the Deployment leaves so that step 2 can create it
-        # again under the same name with the new (immutable) selector. The PVC stays.
-        enabled: false
         strategy: Recreate
         containers:
           app:
@@ -97,7 +89,6 @@ spec:
         seccompProfile: { type: RuntimeDefault }
     service:
       app:
-        enabled: false
         controller: *app
         # ClusterIP only: ha-twin.ha-twin.svc.cluster.local:8123 (and kubectl port-forward).
         ports:
@@ -106,6 +97,8 @@ spec:
     persistence:
       config:
         type: persistentVolumeClaim
+        # app-template 5 drops the -config suffix for a single claim; keep the existing volume.
+        forceRename: ha-twin-config
         storageClass: rook-ceph-block
         accessMode: ReadWriteOnce
         size: 10Gi
