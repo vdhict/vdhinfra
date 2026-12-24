@@ -25,7 +25,7 @@ patches:
         template:
           metadata:
             annotations:
-              family-ai/logscrub-base-rev: "502-2"
+              family-ai/logscrub-base-rev: "502-3"
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
       - op: add

@@ -12,6 +12,7 @@ import os
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -48,6 +49,39 @@ class Records(unittest.TestCase):
         out = self.render("[webhook] Response for %s: %s", "webhook:p:1", "Je zei: " + SENTENCE)
         self.assertEqual(out, "[webhook] Response for webhook:p:1: [redacted]")
 
+    def test_model_error_text(self):
+        echo = "invalid request:\nprompt was " + SENTENCE
+        body = "Error code: 400 - {'error': {'message': %r, 'code': 400}}" % echo
+        for fmt, args, keep in (
+                ("Streaming failed before delivery: %s", (body,), "Error code: 400 - [redacted]"),
+                ("Streaming failed before delivery: %s [BadRequestError]", (echo,), "[redacted] [BadRequestError]"),
+                ("API call failed (attempt 1/3) error_type=%s model=m summary=%s", ("BadRequestError", "HTTP 400: " + echo),
+                 "error_type=BadRequestError model=m summary=HTTP 400: [redacted]"),
+                ("Non-retryable client error: %s", (echo,), "Non-retryable client error: [redacted]"),
+                ("Retrying API call in 2s (attempt 1/3) policy=default error=%s", (body,),
+                 "error=Error code: 400 - [redacted]"),
+                ("API call failed after %s retries. %s | provider=%s model=%s msgs=%s tokens=~%s",
+                 (3, "HTTP 429: " + echo, "custom", "m", 2, 755),
+                 "HTTP 429: [redacted] | provider=custom model=m msgs=2 tokens=~755"),
+                ("Title generation failed: %s", (body,), "Title generation failed: Error code: 400 - [redacted]")):
+            out = self.render(fmt, *args)
+            self.assertNotIn("giraf", out)
+            self.assertIn(keep, out)
+
+    def test_printed_status_lines(self):
+        code = ("import sys\n"
+                "exec(compile(open(sys.argv[1]).read(), 'scrub', 'exec'), {'__name__': 'scrub'})\n"
+                "print('\\u26a0\\ufe0f  Attempt 1/3 failed: HTTP 429: x\\n' + sys.argv[2])\n"
+                "print('   \\U0001f480 Final error: HTTP 400: ' + sys.argv[2], file=sys.stderr)\n"
+                "print('plain HTTP 200: kept')\n")
+        r = subprocess.run([sys.executable, "-I", "-c", code, str(SCRUB), SENTENCE], capture_output=True, text=True,
+                           encoding="utf-8", env={"PYTHONIOENCODING": "utf-8"}, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("giraf", r.stdout + r.stderr)
+        self.assertIn("Attempt 1/3 failed: HTTP 429: [redacted]", r.stdout)
+        self.assertIn("Final error: HTTP 400: [redacted]", r.stderr)
+        self.assertIn("plain HTTP 200: kept", r.stdout)
+
     def test_image_and_vision_prompts(self):
         for fmt, args, keep in (
                 ("User prompt: %s", (SENTENCE,), "User prompt: "),
@@ -81,6 +115,12 @@ class _Model(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if self.server.status != 200:  # a model error that echoes the question
+            self.send_response(self.server.status)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": {"message": "invalid request, prompt was: " + SENTENCE}}).encode())
+            return
         text = {"role": "assistant", "content": "Je zei: " + SENTENCE}
         base = {"id": "x", "model": "m"}
         if not body.get("stream"):
@@ -95,12 +135,22 @@ class _Model(http.server.BaseHTTPRequestHandler):
 @unittest.skipUnless((PIN / ".venv/bin/python").exists(), "pinned Hermes checkout with .venv required")
 class Gateway(unittest.TestCase):
     def test_no_log_file_holds_the_sentence(self):
+        self.turn(200)
+
+    def test_model_error_that_echoes_the_question(self):
+        for status in (400, 429):
+            text = self.turn(status)
+            self.assertIn(f"HTTP {status}: [redacted]", text["agent.log"])
+            self.assertIn(f"HTTP {status}: [redacted]", text["stdout.log"])
+
+    def turn(self, status):
         with tempfile.TemporaryDirectory() as t:
             h = Path(t)
             (h / "py").mkdir()
             (h / "py/sitecustomize.py").write_bytes(SCRUB.read_bytes())
             mp, ap, wp = _port(), _port(), _port()
             srv = http.server.ThreadingHTTPServer(("127.0.0.1", mp), _Model)
+            srv.status = status
             self.addCleanup(srv.server_close)
             self.addCleanup(srv.shutdown)
             threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -130,13 +180,18 @@ class Gateway(unittest.TestCase):
                     def post(url, data, headers={}):
                         req = urllib.request.Request(url, json.dumps(data).encode(),
                                                      {"content-type": "application/json", **headers})
-                        with urllib.request.urlopen(req, timeout=60) as r:
-                            return r.status
-                    self.assertEqual(post(f"http://127.0.0.1:{ap}/v1/chat/completions", {
+                        try:
+                            with urllib.request.urlopen(req, timeout=90) as r:
+                                return r.status
+                        except urllib.error.HTTPError as e:
+                            return e.code
+                    answer = post(f"http://127.0.0.1:{ap}/v1/chat/completions", {
                         "model": "hermes-agent", "messages": [{"role": "user", "content": SENTENCE}]},
-                        {"authorization": "Bearer " + key}), 200)
+                        {"authorization": "Bearer " + key})
+                    if status == 200:
+                        self.assertEqual(answer, 200)
                     self.assertEqual(post(f"http://127.0.0.1:{wp}/webhooks/p", {"text": SENTENCE}), 202)
-                    time.sleep(8)
+                    time.sleep(8 if status == 200 else 20)
                 finally:
                     gw.terminate()
                     gw.wait(30)
@@ -144,6 +199,7 @@ class Gateway(unittest.TestCase):
             text = {f.name: f.read_text(errors="replace") for f in files}
             self.assertIn("inbound message: platform=webhook", text["agent.log"])  # the turn really was logged
             self.assertEqual({n: v.count("giraf") for n, v in text.items() if "giraf" in v}, {})
+            return text
 
 
 if __name__ == "__main__":

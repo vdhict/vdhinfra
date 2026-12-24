@@ -40,7 +40,7 @@ class LogClean(unittest.TestCase):
 
     def run_sh(self):
         r = subprocess.run(["/bin/sh", str(SH)], env={"PATH": os.environ["PATH"], "LOGCLEAN_DATA": str(self.d)},
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
@@ -79,6 +79,33 @@ class LogClean(unittest.TestCase):
         self.run_sh()
         self.assertTrue((outside / "agent.log").exists() and (outside / "current").exists())
         self.assertFalse((self.d / "logs/errors.log").is_symlink())
+
+    def test_marker_symlink_is_not_followed(self):
+        self.plant()
+        target = self.d / "state.db"
+        self.mark.symlink_to(target)
+        self.run_sh()
+        self.assertEqual(target.read_text(), "made-up")
+        self.assertTrue(self.mark.is_file() and not self.mark.is_symlink())
+
+    def test_marker_fifo_does_not_block(self):
+        self.plant()
+        os.mkfifo(self.mark)
+        self.run_sh()
+        self.assertEqual(self.left(LOGS), [])
+        self.assertTrue(self.mark.is_file())
+
+    @unittest.skipIf(os.getuid() == 0, "root ignores permissions")
+    def test_unreadable_log_directory_is_a_failure(self):
+        for rel in ("logs/gateways/default", "logs/gateways", "logs"):
+            self.plant()
+            (self.d / rel).chmod(0)
+            try:
+                out = self.run_sh()
+            finally:
+                (self.d / rel).chmod(0o700)
+            self.assertNotIn("failed 0", out, rel)
+            self.assertFalse(self.mark.exists(), rel)
 
     @unittest.skipIf(os.getuid() == 0, "root ignores permissions")
     def test_failure_exits_zero_and_retries(self):

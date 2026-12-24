@@ -11,7 +11,10 @@ L=$D/logs
 MARK=$D/.family-ai-logclean-502-1
 
 now=$(date +%s)
-last=$(cat "$MARK" 2>/dev/null)
+# the marker is read and written only as a regular file: never follow a symlink or open a FIFO there (Argus 582-1)
+if [ -L "$MARK" ] || { [ -e "$MARK" ] && [ ! -f "$MARK" ]; }; then rm -f -- "$MARK" 2>/dev/null; fi
+last=
+if [ -f "$MARK" ] && [ ! -L "$MARK" ]; then last=$(cat "$MARK" 2>/dev/null); fi
 case "$last" in ''|0*|*[!0-9]*) last=0 ;; esac
 if [ $((now - last)) -lt 604800 ]; then
   echo "logclean: skipped, last clean less than 7 days ago"
@@ -25,22 +28,32 @@ drop() {
   if rm -f -- "$1" 2>/dev/null; then n=$((n + 1)); else bad=$((bad + 1)); fi
 }
 
-if [ -d "$L" ] && [ ! -L "$L" ]; then
+# a log directory that cannot be listed would silently count as empty (Argus 582-2)
+unreadable() {
+  if [ -r "$1" ] && [ -x "$1" ]; then return 1; fi
+  bad=$((bad + 1))
+}
+
+if [ -d "$L" ] && [ ! -L "$L" ] && ! unreadable "$L"; then
   for f in "$L/agent.log" "$L"/agent.log.[0-9] "$L/gateway.log" "$L"/gateway.log.[0-9] \
            "$L/errors.log" "$L"/errors.log.[0-9] "$L/gateway-stdio.log"; do
     drop "$f"
   done
   # s6-log copies of the gateway's stdout: logs/gateways/<profile>/current and rotations @*.s, @*.u
-  if [ -d "$L/gateways" ] && [ ! -L "$L/gateways" ]; then
+  if [ -d "$L/gateways" ] && [ ! -L "$L/gateways" ] && ! unreadable "$L/gateways"; then
     for p in "$L"/gateways/*; do
-      if [ ! -d "$p" ] || [ -L "$p" ]; then continue; fi
+      if [ ! -d "$p" ] || [ -L "$p" ] || unreadable "$p"; then continue; fi
       for f in "$p/current" "$p"/@*.s "$p"/@*.u; do drop "$f"; done
     done
   fi
 fi
 
 if [ "$bad" -eq 0 ]; then
-  { printf '%s\n' "$now" > "$MARK"; } 2>/dev/null || echo "logclean: marker not written"
+  if [ -L "$MARK" ] || { [ -e "$MARK" ] && [ ! -f "$MARK" ]; }; then
+    echo "logclean: marker not written"
+  else
+    { printf '%s\n' "$now" > "$MARK"; } 2>/dev/null || echo "logclean: marker not written"
+  fi
 fi
 echo "logclean: removed $n log files, failed $bad"
 exit 0

@@ -20,6 +20,7 @@ INFO reaches logs/agent.log on the PVC (backed up). Here, without touching the b
     no user text;
   * msg= / reply_to_text= (user message text), the webhook "Response for" text and the vision/image tool prompts are
     dropped (502);
+  * provider error text (it can repeat the question) is dropped from log records and printed status lines (502);
   * a quoted value after query:/q: (any level, e.g. plugins/web/ddgs/provider.py:200
     "... for query: %r" at WARNING - ddgs is not an active backend here) becomes
     '[redacted]' (L12l, land-12f residual);
@@ -31,6 +32,7 @@ chained below.
 """
 import logging
 import re
+import sys
 
 _URL = re.compile(r"""(?i)\b((?:https?|wss?)://[^/\s'"<>?#]+)[^\s'"<>]*""")
 _QS = re.compile(r"""(?i)\b(q|query|search|srsearch|text|wd|p)=(?!['"])[^&\s'"<>]*""")
@@ -44,10 +46,21 @@ _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
 # Argus 524-3: the vision and image tools log the start of the prompt at INFO (tools/vision_tools.py "User prompt:",
 # tools/image_generation_tool.py "... image with ... prompt:"). Same treatment.
 _PROMPT = re.compile(r"(?s)^(User prompt: |(?:Generating|Editing) image with .*?\bprompt: ).*")
+# tsk-2026-12-23-502 (Argus 524-2): a model-server error can echo the question, in any shape. Hermes logs that provider
+# text after these markers; the marker, the status, the trailing counters and the exception class stay, the text goes.
+_ERR = re.compile(
+    r"(?s)(Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
+    r"|\bFinal error: |API call failed after \d+ retries\. |Retrying API call [^\n]*? error=|\bHTTP \d{3}: "
+    r"|Error code: \d{3} - )"
+    r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
+    r".*?((?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
+# the same text is also print()ed, without a log record: status lines that start with one of Hermes' signs
+_PRINT = re.compile("(?s)^([^\\n]*?(?:\u26a0|\u274c|\U0001f480|\U0001f4dd|\U0001f50c)[^\\n]*?\\bHTTP \\d{3}: ).*?(\\n?)\\Z")
 _orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
+    text = _ERR.sub(r"\1\2[redacted]\3", text)
     text = _PROMPT.sub(r"\1[redacted]", text)
     text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
     text = _QQ.sub(r"\1\2\3[redacted]\3", _URL.sub(r"\1/[redacted]", text))
@@ -67,7 +80,25 @@ def _factory(*args, **kwargs):
     return record
 
 
+
+def _scrub_prints(stream):
+    write = stream.write
+
+    def scrubbed(text):
+        if isinstance(text, str) and "HTTP " in text:
+            write(_PRINT.sub(r"\1[redacted]\2", text))
+            return len(text)
+        return write(text)
+
+    stream.write = scrubbed
+
+
 logging.setLogRecordFactory(_factory)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _scrub_prints(_stream)
+    except Exception:  # never break start-up
+        pass
 # tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
 # agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
 # tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
