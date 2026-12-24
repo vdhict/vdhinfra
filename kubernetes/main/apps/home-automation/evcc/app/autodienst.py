@@ -19,6 +19,9 @@ SCHAKELAARS = {"ontdooien": "set_preconditioning_max",
                "stuur": "remote_steering_wheel_heater_request"}
 ACTIES = {"ververs", "klimaat_aan", "klimaat_uit", "temperatuur", "stoel", *SCHAKELAARS}
 STOP = {"klimaat_uit", "autostop"}
+MISLUKT = "Stoppen is niet gelukt, kijk in de Tesla-app"
+VERS_KLIMAAT, VERS_BINNEN, VERS_THUIS = 35 * 60, 60 * 60, 12 * 3600  # ouder is onbekend
+OPGEVEN = 3 * 3600  # harde eindtijd voor stoppogingen na de stoptijd
 
 
 class Fout(Exception):
@@ -123,8 +126,9 @@ class Dienst:
         self.stop_wacht = False
         self.s = dict(accu=None, bereik_km=None, binnen_c=None, klimaat=None, kabel=None,
                       gezien=None, doel_c=22, stopt_om=None, stoel_bestuurder=0,
-                      stoel_bijrijder=0, ontdooien=False, stuur=False, thuis=None, melding="")
-        self.meta = dict(poging=0, opnieuw=0, fouten=0, evcc=0)
+                      stoel_bijrijder=0, ontdooien=False, stuur=False, thuis=None, melding="", stop_mislukt=False)
+        self.meta = dict(poging=0, opnieuw=0, fouten=0, evcc=0, km=None,
+                         klimaat_tijd=0, binnen_tijd=0, thuis_tijd=0)
         self.stoppen, self.codes = False, []
         try:
             data = json.loads(self.bestand.read_text())
@@ -187,7 +191,19 @@ class Dienst:
     def status(self):
         with self.slot:
             self.dagwissel()
-            return dict(self.s, bezig=self.taak is not None, kap=bool(self.grens()))
+            s, nu = dict(self.s), time.time()
+            # een oude stand is geen stand: liever onbekend dan "verwarmt" of "thuis"
+            te_laat = s["stopt_om"] and nu >= datetime.fromisoformat(s["stopt_om"]).timestamp()
+            if s["stop_mislukt"] or (s["klimaat"] == "aan"
+                                     and (te_laat or nu - self.meta["klimaat_tijd"] > VERS_KLIMAAT)):
+                s["klimaat"] = None
+            if nu - self.meta["binnen_tijd"] > VERS_BINNEN:
+                s["binnen_c"] = None
+            if nu - self.meta["thuis_tijd"] > VERS_THUIS:
+                s["thuis"] = None
+            if s["stop_mislukt"]:
+                s["melding"] = MISLUKT  # latere meldingen mogen dit niet wegschrijven
+            return dict(s, bezig=self.taak is not None, kap=bool(self.grens()))
 
     def tesla(self, naam="", **p):
         opdrachten = ("auto_conditioning_start", "auto_conditioning_stop", *SCHAKELAARS.values(),
@@ -204,7 +220,7 @@ class Dienst:
             pad += "/wake_up"
         elif naam == "vehicle_data":
             methode = "GET"
-            pad += "/vehicle_data?endpoints=charge_state%3Bclimate_state"
+            pad += "/vehicle_data?endpoints=charge_state%3Bclimate_state%3Bdrive_state%3Bvehicle_state"
             if locatie and self.huis:
                 pad += "%3Blocation_data"
         else:
@@ -232,48 +248,93 @@ class Dienst:
                     bereik_km=round(bereik * 1.609344) if type(bereik) in (float, int) else None,
                     binnen_c=float(binnen) if type(binnen) in (float, int) else None,
                     klimaat=("aan" if aan else "uit") if type(aan) is bool else None)
+        self.meta.update(binnen_tijd=time.time(), klimaat_tijd=time.time())
+        if aan is False:
+            self.bewaar(stop_mislukt=False)
         # thuis (ja), weg (nee) of onbekend (None). Zonder recht altijd onbekend; een uitlezing zonder
         # thuisadres (na een herstart) laat de laatste stand staan. Positie van de auto wordt niet bewaard.
         if not self.locatie:
             self.bewaar(thuis=None)
         elif self.huis:
+            self.meta["thuis_tijd"] = time.time()
             self.bewaar(thuis=thuis(self.huis, data.get("drive_state")))
+        return data
 
-    def stop(self, slapend):
-        if not slapend:
-            # de hoofdstop eerst; een geweigerd onderdeel houdt de rest niet tegen
-            delen = [("auto_conditioning_stop", {}, {})]
-            delen += [(naam, {"on": False}, {k: False}) for k, naam in SCHAKELAARS.items() if self.s[k]]
-            delen += [("remote_seat_heater_request", dict(seat_position=i, level=0), {"stoel_" + st: 0})
-                      for i, st in enumerate(STOELEN) if self.s["stoel_" + st]]
-            mislukt = None
-            for naam, p, uit in delen:
-                try:
-                    self.tesla(naam, **p)
-                    self.bewaar(**uit)
-                except Fout as fout:
-                    mislukt = fout
-            if mislukt:
-                raise mislukt
-        self.meta.update(fouten=0, opnieuw=0)
-        self.bewaar(stopt_om=None, klimaat="uit", stoel_bestuurder=0, stoel_bijrijder=0,
+    def klaar(self, melding):
+        """Einde van onze verwarmsessie, met of zonder opdracht."""
+        self.meta.update(fouten=0, opnieuw=0, km=None)
+        self.bewaar(stopt_om=None, stop_mislukt=False, stoel_bestuurder=0, stoel_bijrijder=0,
                     stuur=False, ontdooien=False)
-        return "Auto slaapt, verwarming uit" if slapend else "Verwarming uit"
+        return melding
+
+    def stop(self, slapend, zelf):
+        """zelf=True is de automatische stop; die geldt alleen voor onze eigen, geparkeerde sessie."""
+        if slapend:
+            self.meta["klimaat_tijd"] = time.time()
+            self.bewaar(klimaat="uit")
+            return self.klaar("Auto slaapt, verwarming uit")
+        data = self.lees()
+        rijden, auto = data.get("drive_state"), data.get("vehicle_state")
+        if (not isinstance(rijden, dict) or "shift_state" not in rijden
+                or not isinstance(auto, dict) or type(auto.get("is_user_present")) is not bool):
+            raise Fout("Onbekend of de auto geparkeerd staat")
+        if rijden["shift_state"] not in (None, "P") or auto["is_user_present"]:
+            return self.klaar("Niet uitgezet: er zit iemand in de auto")
+        if zelf:
+            km, nu = self.meta["km"], auto.get("odometer")
+            if km is None or type(nu) not in (int, float) or nu - km > 0.1:  # Tesla telt in mijlen: ongeveer 160 m
+                return self.klaar("Niet uitgezet: er is intussen gereden")
+            warmte = [self.s[k] for k in (*SCHAKELAARS, "stoel_bestuurder", "stoel_bijrijder")]
+            if self.s["klimaat"] == "uit" and not any(warmte):
+                return self.klaar("Verwarming was al uit")
+        # de hoofdstop eerst; een geweigerd onderdeel houdt de rest niet tegen
+        delen = [("auto_conditioning_stop", {}, {})]
+        delen += [(naam, {"on": False}, {k: False}) for k, naam in SCHAKELAARS.items() if self.s[k]]
+        delen += [("remote_seat_heater_request", dict(seat_position=i, level=0), {"stoel_" + st: 0})
+                  for i, st in enumerate(STOELEN) if self.s["stoel_" + st]]
+        mislukt = None
+        for naam, p, uit in delen:
+            try:
+                self.tesla(naam, **p)
+                self.bewaar(**uit)
+            except Fout as fout:
+                mislukt = fout
+        if mislukt:
+            raise mislukt
+        self.meta["klimaat_tijd"] = time.time()
+        self.bewaar(klimaat="uit")
+        return self.klaar("Verwarming uit")
 
     def actie(self, a, p):
         if a == "ververs":
             if p:
                 self.huis = (p["home_lat"], p["home_lon"])
             if time.time() - self.meta["poging"] < 600:
+                # er is iets gewisseld en we kunnen niet kijken: de oude plek geldt niet meer
+                self.bewaar(thuis=None)
                 return "Kort geleden al geprobeerd"
             self.meta["poging"] = time.time()
             self.bewaar()
         aan = a == "klimaat_aan" or p.get("stand", 0) > 0 or p.get("aan", False)
+        eind = self.s["stopt_om"]
+        if a == "autostop":
+            # zonder vastgelegde kilometerstand is het niet aantoonbaar onze sessie: nooit iets sturen
+            te_lang = eind and time.time() > datetime.fromisoformat(eind).timestamp() + OPGEVEN
+            if te_lang or self.meta["km"] is None:
+                self.meta.update(fouten=0, opnieuw=0, km=None)
+                self.bewaar(stopt_om=None, stop_mislukt=True)
+                return MISLUKT
         staat = self.tesla()["state"]
+        if staat not in ("online", "asleep"):
+            self.bewaar(thuis=None)  # onderweg of buiten bereik
         if self.stoppen:
             if staat not in ("online", "asleep"):
                 raise Fout("Auto onbereikbaar")
-            return self.stop(staat == "asleep")
+            return self.stop(staat == "asleep", a == "autostop")
+        if staat == "asleep" and a == "ververs" and not self.s["stopt_om"]:
+            # een slapende auto verwarmt niet: daarmee is een oude mislukte stop ook opgelost
+            self.meta["klimaat_tijd"] = time.time()
+            self.bewaar(klimaat="uit", stop_mislukt=False)
         if staat != "online":
             if not aan and a != "temperatuur":
                 return "Auto niet online"
@@ -285,15 +346,18 @@ class Dienst:
             else:
                 raise Fout("auto niet wakker te krijgen")
         if aan or a == "ververs":
-            self.lees()
+            data = self.lees()
             if a == "ververs":
                 return "Bijgewerkt"
             if self.s["accu"] < 20 and not self.s["kabel"]:
                 return f"Overgeslagen: accu {self.s['accu']}% en geen kabel"
 
         if aan:
-            self.meta.update(fouten=0, opnieuw=0)
-            self.bewaar(stopt_om=iso(time.time() + 1800))
+            km = (data.get("vehicle_state") or {}).get("odometer")
+            if type(km) not in (int, float):
+                raise Fout("Kilometerstand onbekend, niet aangezet")
+            self.meta.update(fouten=0, opnieuw=0, km=km, klimaat_tijd=time.time())
+            self.bewaar(stopt_om=iso(time.time() + 1800), stop_mislukt=False)
         if a in ("temperatuur", "klimaat_aan"):
             t = p.get("graden", self.s["doel_c"])
             self.tesla("set_temps", driver_temp=t, passenger_temp=t)
@@ -309,6 +373,8 @@ class Dienst:
         else:
             self.tesla(SCHAKELAARS[a], on=p["aan"])
             wijzig = {a: p["aan"]}
+        if wijzig.get("klimaat"):
+            self.meta["klimaat_tijd"] = time.time()
         self.bewaar(**wijzig)
         return "Uitgevoerd"
 
@@ -320,11 +386,14 @@ class Dienst:
         except Exception as fout:
             resultaat = "mislukt"
             melding = str(fout) if isinstance(fout, Fout) else "Uitvoeren mislukt"
-            if a == "autostop":
-                self.meta["fouten"] += 1
-                self.meta["opnieuw"] = time.time() + 60
-                if self.meta["fouten"] > 5:
-                    melding = "Stoppen is niet gelukt, kijk in de Tesla-app"
+            if a == "ververs":
+                self.s["thuis"] = None  # niet kunnen kijken: de oude plek geldt niet meer
+            if a in STOP:
+                self.s["stop_mislukt"] = True  # meteen zichtbaar, niet pas na de laatste poging
+                if a == "autostop":
+                    self.meta["fouten"] += 1
+                    # eerst elke minuut, daarna elke tien minuten, tot de harde eindtijd
+                    self.meta["opnieuw"] = time.time() + (60 if self.meta["fouten"] <= 5 else 600)
         logging.info("%s %s %s", a, resultaat, " ".join(self.codes))
         self.bewaar(melding=melding)
 
@@ -344,7 +413,7 @@ class Dienst:
 
     def nodig(self):
         eind = self.s["stopt_om"]
-        return (eind and self.meta["fouten"] <= 5 and time.time() >= self.meta["opnieuw"]
+        return (eind and time.time() >= self.meta["opnieuw"]
                 and time.time() >= datetime.fromisoformat(eind).timestamp())
 
     def werk(self):
