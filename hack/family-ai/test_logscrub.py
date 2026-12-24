@@ -48,6 +48,17 @@ class Records(unittest.TestCase):
         out = self.render("[webhook] Response for %s: %s", "webhook:p:1", "Je zei: " + SENTENCE)
         self.assertEqual(out, "[webhook] Response for webhook:p:1: [redacted]")
 
+    def test_image_and_vision_prompts(self):
+        for fmt, args, keep in (
+                ("User prompt: %s", (SENTENCE,), "User prompt: "),
+                ("Generating image with %s (%s) \u2014 prompt: %s", ("m", "id", SENTENCE), "Generating image with m (id)"),
+                ("Editing image with %s (%s) \u2014 %d source image(s), prompt: %s", ("m", "id", 2, "x\n" + SENTENCE),
+                 "2 source image(s)")):
+            out = self.render(fmt, *args)
+            self.assertNotIn("giraf", out)
+            self.assertIn(keep, out)
+        self.assertEqual(self.render("system prompt: %d tokens", 5), "system prompt: 5 tokens")
+
 
 def _port():
     with socket.socket() as s:
