@@ -16,7 +16,15 @@ WITGOED = {"loopt": "input_boolean", "plan": "input_text", "start": "input_datet
 VORM = {"witgoed": None, "vaatwasser": {"status": "sensor", "eind": "sensor"},
         "robot": {"stofzuiger": "vacuum", "na_maaltijd": "button"}}
 LOS = {"zon": "sun", "stroom": "sensor", "verjaardagen": "calendar", "weer_uren": "weather"}
-SLEUTELS = {*VORM, *LOS}
+SLEUTELS = {*VORM, *LOS, "rooster"}
+# De rooster-integratie geeft hoogstens zoveel afspraken; dan kan de laatste dag half zijn.
+VOL = 31
+VAKKEN = dict(ak="Aardrijkskunde", bi="Biologie", du="Duits", ec="Economie", en="Engels", fa="Frans", gr="Grieks",
+              gs="Geschiedenis", kubv="Kunst", la="Latijn", lo="Gym", mtu="Mentoruur", na="Natuurkunde",
+              ne="Nederlands", sk="Scheikunde", wi="Wiskunde")
+# Alleen lesuur en vak; alles na het streepje (docent, lokaal) wordt niet gelezen.
+TITEL = re.compile(r"(?:^|\s)(\d{1,2})\s+([A-Za-z]{1,10})\s+-\s")
+UITVAL = re.compile(r"vervall|vervalt|uitval|uitgevallen|geannuleerd|cancel", re.I)
 
 
 def controleer(c):
@@ -25,6 +33,12 @@ def controleer(c):
         for veld, naam in x.items():
             eis(re.fullmatch(vorm[veld] + r"\.[a-z0-9_]+", naam))
 
+    if "rooster" in c:
+        eis(isinstance(c["rooster"], list) and c["rooster"])
+        for x in c["rooster"]:
+            eis(isinstance(x, dict) and x.keys() == {"kind", "agenda"} and isinstance(x["kind"], str)
+                and re.fullmatch(r"[^\W\d_][\w -]{0,39}", x["kind"])
+                and re.fullmatch(r"calendar\.[a-z0-9_]+", x["agenda"]))
     for veld, domein in LOS.items():
         if veld in c:
             eis(re.fullmatch(domein + r"\.[a-z0-9_]+", c[veld]))
@@ -171,6 +185,40 @@ def veilig(doe):
         return None
 
 
+def les(r):
+    begin, einde = lokaal(r["start"]), lokaal(r["end"])
+    titel = r.get("summary") or ""
+    gevonden = TITEL.search(titel)
+    uur, vak = (int(gevonden[1]), gevonden[2]) if gevonden else (None, None)
+    weg = r.get("status") in ("cancelled", "CANCELLED") or UITVAL.search(titel + " " + (r.get("description") or ""))
+    return dict(datum=begin.date().isoformat(), uur=uur, begin=begin.strftime("%H:%M"), einde=einde.strftime("%H:%M"),
+                vak=VAKKEN.get(vak.lower(), vak) if vak else "Activiteit", stand="vervallen" if weg else "gewoon")
+
+
+async def rooster(hass, kinderen, nu):
+    """Vandaag tot en met 8 dagen vooruit. Een onleesbare bron geeft niets: een half rooster lijkt op uitval."""
+    start = nu.replace(hour=0, minute=0, second=0, microsecond=0)
+    laatste = (start + timedelta(days=8)).date().isoformat()
+    uit = []
+    for x in kinderen:
+        naam = x["agenda"]
+        eis(staat(hass, naam))
+        antwoord = await hass.services.async_call("calendar", "get_events", dict(
+            entity_id=naam, start_date_time=start.isoformat(),
+            end_date_time=(start + timedelta(days=366)).isoformat()), blocking=True, return_response=True)
+        ruw = antwoord[naam]["events"]
+        lessen = [les(r) for r in ruw if len(r["start"]) > 10]
+        eis(ruw)
+        if len(ruw) >= VOL and lessen:
+            einde = max(l["datum"] for l in lessen)
+            lessen = [l for l in lessen if l["datum"] < einde]
+        lessen = sorted((l for l in lessen if start.date().isoformat() <= l["datum"] <= laatste),
+                        key=lambda l: (l["datum"], l["begin"]))
+        if lessen:
+            uit.append(dict(kind=x["kind"], lessen=lessen))
+    return uit or None
+
+
 async def vul(hass, c, uit, nu, cache=None):
     """Zet de velden van versie 2 bij in de stand `uit`."""
     for veld, waarde in (("apparaten", veilig(lambda: apparaten(hass, c, nu))),
@@ -178,6 +226,9 @@ async def vul(hass, c, uit, nu, cache=None):
                          ("stroom", veilig(lambda: stroom(hass, c["stroom"], nu)))):
         if waarde:
             uit[veld] = waarde
+    if c.get("rooster"):
+        namen = tuple(x["agenda"] for x in c["rooster"])
+        uit["rooster"] = await bewaard(cache, ("rooster", namen, nu.date()), nu, lambda: rooster(hass, c["rooster"], nu))
     if uit.get("weer") and c.get("weer"):
         weer = dict(uit["weer"])
         nu_weer = staat(hass, c["weer"])
