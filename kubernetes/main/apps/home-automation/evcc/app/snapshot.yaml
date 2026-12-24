@@ -1,0 +1,11 @@
+---
+# One-off copy before the chart upgrade of evcc (tsk-2026-12-21-120). The class keeps the data when this object goes.
+# Remove this file and the snapshot content once the new chart has run for a week.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: evcc-data-pre-chart5
+spec:
+  volumeSnapshotClassName: csi-ceph-blockpool-retain
+  source:
+    persistentVolumeClaimName: evcc-data
