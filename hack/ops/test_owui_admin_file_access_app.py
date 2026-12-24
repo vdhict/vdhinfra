@@ -1,0 +1,234 @@
+"""F11 rest (tsk-2026-11-28-202): the remaining ways in for role admin, on a throwaway real Open WebUI app.
+
+Run with the Python of an Open WebUI 0.11.4 install:
+    <venv>/bin/python -I hack/ops/test_owui_admin_file_access_app.py [--bijlagen DIR]
+Real app, real SQLite, real HTTP routes and tool functions; only synthetic users, files and text.
+"""
+import asyncio
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+BIJLAGEN = Path(__file__).resolve().parents[2] / 'kubernetes/main/apps/family-ai/open-webui/app/bijlagen'
+if '--bijlagen' in sys.argv:
+    i = sys.argv.index('--bijlagen')
+    BIJLAGEN = Path(sys.argv[i + 1])
+    del sys.argv[i : i + 2]
+TMP = Path(tempfile.mkdtemp(prefix='f11app-'))
+VENDOR = Path(importlib.util.find_spec('open_webui').submodule_search_locations[0])
+shutil.copytree(VENDOR, TMP / 'open_webui', ignore=shutil.ignore_patterns('__pycache__', 'frontend'))
+for f in (BIJLAGEN / 'files').iterdir():
+    if f.suffix == '.py' and f.name.startswith('open_webui--'):
+        dest = TMP.joinpath(*f.name.split('--'))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, dest)
+    elif f.suffix == '.py' and f.name.startswith('service--'):
+        dest = TMP.joinpath(*f.name.split('--'))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, dest)
+(TMP / 'data').mkdir()
+os.environ.update(
+    DATA_DIR=str(TMP / 'data'),
+    WEBUI_SECRET_KEY='test-only-' + 'x' * 32,
+    ENV='test',
+    OFFLINE_MODE='true',
+    RAG_EMBEDDING_ENGINE='openai',
+    BYPASS_EMBEDDING_AND_RETRIEVAL='false',
+    ENABLE_OLLAMA_API='false',
+    ENABLE_OPENAI_API='false',
+)
+os.environ.pop('ENABLE_ADMIN_FILE_ACCESS', None)
+sys.path.insert(0, str(TMP))
+
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from open_webui.main import app  # noqa: E402
+from open_webui.models.files import FileForm, Files  # noqa: E402
+from open_webui.models.folders import FolderForm, Folders  # noqa: E402
+from open_webui.models.knowledge import KnowledgeForm, Knowledges  # noqa: E402
+from open_webui.models.models import ModelForm, Models  # noqa: E402
+from open_webui.models.users import Users  # noqa: E402
+from open_webui.retrieval import utils as RU  # noqa: E402
+from open_webui.tools import builtin as TB  # noqa: E402
+from open_webui.tools import knowledge_fs as KFS  # noqa: E402
+from open_webui.utils.access_control import files as AF  # noqa: E402
+from open_webui.utils.auth import create_token  # noqa: E402
+
+SECRET = 'synthetic-secret-text'
+IMG = '00000000-0000-4000-8000-000000000001'
+client = TestClient(app, raise_server_exceptions=False)
+LOOP = asyncio.new_event_loop()
+run = LOOP.run_until_complete
+
+
+def seed():
+    users = {}
+    for uid, role in (('admin-1', 'admin'), ('kid-1', 'user')):
+        users[uid] = run(Users.insert_new_user(uid, uid, f'{uid}@example.invalid', '/user.png', role))
+    path = TMP / 'data' / 'synthetic.png'
+    Image.new('RGB', (64, 64), 'white').save(path)
+    for fid, owner, p, ctype in (
+        ('kidfile', 'kid-1', str(TMP / 'data' / 'synthetic.png'), 'text/plain'),
+        (IMG, 'kid-1', str(path), 'image/png'),
+        ('adminfile', 'admin-1', str(path), 'text/plain'),
+    ):
+        run(Files.insert_new_file(owner, FileForm(id=fid, filename=f'{fid}.txt', path=p,
+                                                  data={'content': SECRET if owner == 'kid-1' else 'own'},
+                                                  meta={'content_type': ctype})))
+    kbs = {}
+    for owner, fid in (('kid-1', 'kidfile'), ('admin-1', 'adminfile')):
+        kb = run(Knowledges.insert_new_knowledge(owner, KnowledgeForm(name=f'kb-{owner}', description='d')))
+        run(Knowledges.add_file_to_knowledge_by_id(kb.id, fid, owner))
+        kbs[owner] = kb.id
+    folder = run(Folders.insert_new_folder('kid-1', FolderForm(name='kidfolder', data={'files': [{'type': 'file', 'id': 'kidfile'}]})))
+    return users, kbs, folder.id
+
+
+USERS, KBS, KID_FOLDER = seed()
+
+
+def http(method, url, uid='admin-1', **kw):
+    head = {'Authorization': 'Bearer ' + create_token(data={'id': uid})}
+    return client.request(method, url, headers=head, **kw)
+
+
+def model(mid, knowledge=None, background=None):
+    meta = {'description': 'd'}
+    if knowledge:
+        meta['knowledge'] = knowledge
+    if background:
+        meta['background_image_url'] = f'/api/v1/files/{background}/content'
+    return {'id': mid, 'base_model_id': 'base', 'name': mid, 'meta': meta, 'params': {}, 'access_grants': []}
+
+
+def user_dict(uid):
+    return USERS[uid].model_dump()
+
+
+class RemainingWays(unittest.TestCase):
+    def test_1_attach_foreign_file_to_own_model(self):
+        attach = [{'type': 'file', 'id': 'kidfile'}]
+        self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-own', attach)).status_code, 403)
+        self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-two')).status_code, 200)
+        self.assertEqual(
+            http('POST', '/api/v1/models/model/update', json=model('m-two', attach)).status_code, 403
+        )
+        http('POST', '/api/v1/models/import', json={'models': [model('m-imp', attach)]})
+        got = http('GET', '/api/v1/files/kidfile')
+        self.assertEqual(got.status_code, 404)
+        self.assertNotIn(SECRET, got.text)
+
+    def test_1_own_file_on_own_model_still_works(self):
+        own = [{'type': 'file', 'id': 'adminfile'}]
+        self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-mine', own)).status_code, 200)
+
+    def test_8_switch_on_restores_admin_access(self):
+        mods = [AF, TB, KFS, RU, sys.modules['open_webui.routers.knowledge'], sys.modules['open_webui.routers.models']]
+        patches = [mock.patch.object(m, 'ENABLE_ADMIN_FILE_ACCESS', True) for m in mods]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(http('GET', f"/api/v1/knowledge/{KBS['kid-1']}/export").status_code, 200)
+        self.assertIn(SECRET, run(TB.view_file('kidfile', __request__=_Request(), __user__=user_dict('admin-1'))))
+        attach = [{'type': 'file', 'id': 'kidfile'}]
+        self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-on', attach)).status_code, 200)
+        run(Models.delete_model_by_id('m-on'))
+
+    def test_9_delete_all_and_resets_refused(self):
+        for method, url in (('DELETE', '/api/v1/files/all'), ('POST', '/api/v1/retrieval/reset/uploads'),
+                            ('POST', '/api/v1/retrieval/reset/db')):
+            with self.subTest(url=url):
+                self.assertEqual(http(method, url).status_code, 403)
+        self.assertIsNotNone(run(Files.get_file_by_id('kidfile')))
+        self.assertIsNotNone(run(Knowledges.get_knowledge_by_id(KBS['kid-1'])))
+
+    def test_3_native_view_tools(self):
+        admin = user_dict('admin-1')
+        for name, coro in (
+            ('view_file', TB.view_file('kidfile', __request__=None, __user__=admin)),
+            ('view_knowledge_file', TB.view_knowledge_file('kidfile', __request__=None, __user__=admin)),
+        ):
+            with self.subTest(tool=name):
+                self.assertNotIn(SECRET, run(coro))
+        self.assertFalse(run(TB._has_read_access_to_file(run(Files.get_file_by_id('kidfile')), admin)))
+        self.assertIn('own', run(TB.view_file('adminfile', __request__=_Request(), __user__=admin)))
+
+    def test_3_knowledge_fs(self):
+        ids = [k[0] for k in run(KFS._get_accessible_kb_ids(user_dict('admin-1'), None, KBS['kid-1']))]
+        self.assertEqual(ids, [])
+        ids = [k[0] for k in run(KFS._get_accessible_kb_ids(user_dict('admin-1'), [{'type': 'collection', 'id': KBS['kid-1']}]))]
+        self.assertEqual(ids, [])
+
+    def test_3_knowledge_export(self):
+        self.assertEqual(http('GET', f"/api/v1/knowledge/{KBS['kid-1']}/export").status_code, 403)
+        self.assertEqual(http('GET', f"/api/v1/knowledge/{KBS['admin-1']}/export").status_code, 200)
+
+    def test_3_cross_user_knowledge_search(self):
+        got = run(RU.filter_accessible_collections({KBS['kid-1'], KBS['admin-1'], 'scratch'}, USERS['admin-1']))
+        self.assertEqual(got, {KBS['admin-1'], 'scratch'})
+        # upload, reindex and maintenance write into a base without reading it back
+        got = run(RU.filter_accessible_collections({KBS['kid-1']}, USERS['admin-1'], access_type='write'))
+        self.assertEqual(got, {KBS['kid-1']})
+        body = {'collection_names': [KBS['kid-1']], 'query': 'synthetic'}
+        self.assertEqual(http('POST', '/api/v1/retrieval/query/collection', json=body).status_code, 403)
+
+    def test_3_chat_items(self):
+        for item in ({'type': 'collection', 'id': KBS['kid-1'], 'context': 'full'},
+                     {'type': 'folder', 'id': KID_FOLDER}):
+            with self.subTest(item=item['type']):
+                items = [item]
+                if item['type'] == 'folder':
+                    items.append({'type': 'file', 'id': 'kidfile', 'context': 'full'})
+                self.assertNotIn(SECRET, json.dumps(run(_sources(items)), default=str))
+
+    def test_3_folder_files(self):
+        entries = [{'type': 'file', 'id': 'kidfile'}, {'type': 'collection', 'id': KBS['kid-1']},
+                   {'type': 'file', 'id': 'adminfile'}]
+        got = run(AF.get_accessible_folder_files(entries, USERS['admin-1']))
+        self.assertEqual([e['id'] for e in got], ['adminfile'])
+        body = {'name': 'mine', 'data': {'files': entries[:1]}}
+        self.assertEqual(http('POST', '/api/v1/folders/', json=body).status_code, 403)
+
+    def test_3_model_background_image(self):
+        res = http('POST', '/api/v1/models/create', json=model('m-bg', background=IMG))
+        self.assertEqual(res.status_code, 403)
+        run(Models.insert_new_model(ModelForm(**model('m-kid', background=IMG)), 'kid-1'))
+        res = http('GET', '/api/v1/models/export?ids=m-kid')
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()[0].get('background_image_data'))
+
+    def test_4_knowledge_reset_keeps_foreign_file(self):
+        kb = run(Knowledges.insert_new_knowledge('kid-1', KnowledgeForm(name='reset', description='d')))
+        run(Files.insert_new_file('kid-1', FileForm(id='keep', filename='keep.txt', path='', data={}, meta={})))
+        run(Knowledges.add_file_to_knowledge_by_id(kb.id, 'keep', 'kid-1'))
+        http('POST', f'/api/v1/knowledge/{kb.id}/reset')
+        self.assertIsNotNone(run(Files.get_file_by_id('keep')))
+
+
+class _Request:
+    app = app
+
+
+async def _sources(items):
+    async def embed(*a, **kw):
+        return [[0.0]]
+
+    return await RU.get_sources_from_items(
+        request=_Request(), items=items, queries=['synthetic'], embedding_function=embed, k=1,
+        reranking_function=None, k_reranker=1, r=0.0, hybrid_bm25_weight=0.0, hybrid_search=False,
+        full_context=False, user=USERS['admin-1'],
+    )
+
+
+if __name__ == '__main__':
+    try:
+        unittest.main()
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)

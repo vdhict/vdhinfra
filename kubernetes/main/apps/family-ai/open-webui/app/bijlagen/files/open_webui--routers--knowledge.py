@@ -1840,7 +1840,7 @@ async def reset_knowledge_by_id(
         pass
 
     for file in files:
-        if file.user_id == user.id or user.role == 'admin':
+        if file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
             await delete_file_resource(file, db)
 
     knowledge = await Knowledges.reset_knowledge_by_id(id=id, include_directories=include_directories, db=db)
@@ -2022,7 +2022,7 @@ async def sync_knowledge_cleanup(
         if (
             not ENABLE_KNOWLEDGE_FILE_RETENTION
             and not linked_knowledges
-            and (file.user_id == user.id or user.role == 'admin')
+            and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS))
         ):
             await delete_file_resource(file, db)
 
@@ -2181,6 +2181,10 @@ async def export_knowledge_by_id(id: str, user=Depends(get_admin_user), db: Asyn
             status_code=status.HTTP_404_NOT_FOUND,
             detail=ERROR_MESSAGES.NOT_FOUND,
         )
+    # Overlay (F11): the export carries file text; without the switch the admin needs his own or a granted base.
+    if not (ENABLE_ADMIN_FILE_ACCESS or await Knowledges.check_access_by_user_id(id, user.id, 'read', db=db)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
+
     if is_external_knowledge(knowledge):
         external_knowledge_error()
 
@@ -2368,7 +2372,7 @@ async def delete_knowledge_directory(
         if (
             not ENABLE_KNOWLEDGE_FILE_RETENTION
             and not await Knowledges.get_knowledges_by_file_id(file.id, db=db)
-            and (file.user_id == user.id or user.role == 'admin')
+            and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS))
         ):
             await delete_file_resource(file, db)
 

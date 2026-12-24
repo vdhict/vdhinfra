@@ -3274,6 +3274,8 @@ async def reset_vector_db(
     user=Depends(get_admin_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
     await ASYNC_VECTOR_DB_CLIENT.reset()
     await Knowledges.delete_all_knowledge(db=db)
     await publish_event(
@@ -3286,6 +3288,8 @@ async def reset_vector_db(
 
 @router.post('/reset/uploads')
 async def reset_upload_dir(request: Request, user=Depends(get_admin_user)) -> bool:
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
     folder = f'{UPLOAD_DIR}'
     try:
         # Check if the directory exists

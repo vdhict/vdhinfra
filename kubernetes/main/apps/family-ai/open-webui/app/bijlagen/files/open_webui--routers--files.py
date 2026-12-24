@@ -581,6 +581,10 @@ async def count_files(
 async def delete_all_files(
     request: Request, user=Depends(get_admin_user), db: AsyncSession = Depends(get_async_session)
 ):
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        # Overlay (F11): wiping every user's files needs the switch.
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
+
     result = await Files.delete_all_files(db=db)
     if result:
         try:

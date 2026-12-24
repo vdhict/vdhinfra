@@ -35,6 +35,12 @@ configMapGenerator:
       - open_webui--storage--provider.py=./bijlagen/files/open_webui--storage--provider.py
       - open_webui--utils--access_control--__init__.py=./bijlagen/files/open_webui--utils--access_control--__init__.py
       - open_webui--utils--files.py=./bijlagen/files/open_webui--utils--files.py
+  - name: owui-bijlagen-c
+    files:
+      - open_webui--routers--models.py=./bijlagen/files/open_webui--routers--models.py
+      - open_webui--tools--builtin.py=./bijlagen/files/open_webui--tools--builtin.py
+      - open_webui--tools--knowledge_fs.py=./bijlagen/files/open_webui--tools--knowledge_fs.py
+      - open_webui--utils--access_control--files.py=./bijlagen/files/open_webui--utils--access_control--files.py
   - name: owui-bijlagen-svc
     files:
       - service--owui_bijlagen--__init__.py=./bijlagen/files/service--owui_bijlagen--__init__.py
