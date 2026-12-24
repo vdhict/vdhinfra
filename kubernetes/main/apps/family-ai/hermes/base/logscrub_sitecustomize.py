@@ -18,7 +18,8 @@ INFO reaches logs/agent.log on the PVC (backed up). Here, without touching the b
     The other INFO loggers were surveyed on all three profiles (agent.conversation_loop:
     model/token/latency counters; hermes_cli.model_catalog: fetch failures) and carry
     no user text;
-  * msg= / reply_to_text= (user message text) and the webhook "Response for" text are dropped (502);
+  * msg= / reply_to_text= (user message text), the webhook "Response for" text and the vision/image tool prompts are
+    dropped (502);
   * a quoted value after query:/q: (any level, e.g. plugins/web/ddgs/provider.py:200
     "... for query: %r" at WARNING - ddgs is not an active backend here) becomes
     '[redacted]' (L12l, land-12f residual);
@@ -40,10 +41,14 @@ _QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])[^'"\n]*\3""")
 # of a reply, which can repeat the message. Everything from the text to the end of the record is dropped.
 _MSG = re.compile(r"""(?s)\b(msg|reply_to_text)=['"].*""")
 _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
+# Argus 524-3: the vision and image tools log the start of the prompt at INFO (tools/vision_tools.py "User prompt:",
+# tools/image_generation_tool.py "... image with ... prompt:"). Same treatment.
+_PROMPT = re.compile(r"(?s)^(User prompt: |(?:Generating|Editing) image with .*?\bprompt: ).*")
 _orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
+    text = _PROMPT.sub(r"\1[redacted]", text)
     text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
     text = _QQ.sub(r"\1\2\3[redacted]\3", _URL.sub(r"\1/[redacted]", text))
     return _QS.sub(r"\1=[redacted]", text)

@@ -2,8 +2,18 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 # tsk-2026-12-23-502: the hermes-logscrub ConfigMap has no name hash and Python reads sitecustomize at start: bump the
 # value to roll profiles 1 to 4 when base/logscrub_sitecustomize.py changes.
+#   * initContainer logclean (Argus 524-1): removes the Hermes log files before the app starts, see logclean.sh.
+#     Own ConfigMap (hermes-logclean), not hermes-seed. Rollback: git revert (removed log files do not come back).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+configMapGenerator:
+  - name: hermes-logclean
+    files:
+      - ./logclean.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
 patches:
   - target: {kind: Deployment, name: hermes-profiel}
     patch: |-
@@ -15,4 +25,30 @@ patches:
         template:
           metadata:
             annotations:
-              family-ai/logscrub-base-rev: "502-1"
+              family-ai/logscrub-base-rev: "502-2"
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: logclean
+          configMap: {name: hermes-logclean, defaultMode: 0555}
+      - op: add
+        path: /spec/template/spec/initContainers/-
+        value:
+          name: logclean
+          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          command: ["/bin/sh", "/logclean/logclean.sh"]
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: data, mountPath: /opt/data}
+            - {name: logclean, mountPath: /logclean, readOnly: true}
