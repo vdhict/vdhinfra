@@ -1,0 +1,13 @@
+---
+# No way out: both servers and the clients talk over 127.0.0.1 inside one pod; the mounts are made by the node.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: bucket-settings-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: bucket-settings
+  egress:
+    - {}
