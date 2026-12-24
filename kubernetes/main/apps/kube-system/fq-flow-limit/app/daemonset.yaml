@@ -34,7 +34,7 @@ spec:
         - operator: Exists
       containers:
         - name: tuner
-          image: docker.io/nicolaka/netshoot:latest@sha256:47b907d662d139d1e2f22bfe14f4efca1e3f1feed283572f47c970c780c03b61
+          image: docker.io/nicolaka/netshoot:latest@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
           command:
             - sh
             - -c
