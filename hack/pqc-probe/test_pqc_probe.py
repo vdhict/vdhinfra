@@ -7,6 +7,7 @@ import json
 import os
 import plistlib
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -469,6 +470,7 @@ class Flow(unittest.TestCase):
     def setUp(self):
         self.old = P.run_cmd
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.tok = os.path.join(self.tmp, "tok")
         with open(self.tok, "w") as f:
             f.write(TOKEN + "\n")
