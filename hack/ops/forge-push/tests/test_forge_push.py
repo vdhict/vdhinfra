@@ -955,6 +955,9 @@ class RuleMatching(unittest.TestCase):
         self.assertNotIn("PRIVATE KEY", text)
 
 
+@unittest.skipUnless(any(pathlib.Path(p, "client_filter.py").is_file() for p in (
+    os.environ.get("PKA_CHASE_BIN", "/nonexistent"), os.path.expanduser("~/pka-chase/bin"),
+    os.path.expanduser("~/Code/pka-wires/chase/bin"))), "real client_filter.py not on this host")
 class RealClientFilter(PushBase):
     """F1 with the real client_filter loader and a synthetic v2 keyed term file (random key, invented terms; the real
     term list is never read)."""
