@@ -8,6 +8,7 @@ resources:
   - helmrelease.yaml
   - image-hold.yaml
   - loadbalancer.yaml
+  - fence.yaml
   - httproute-keukenbord.yaml
   - keystore.yaml
   - minio-iam-keys-volsync-canary.sops.yaml
