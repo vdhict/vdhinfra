@@ -16,6 +16,22 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # Keeps the copy load off the Home Assistant node. Every worker has a database pod, so databases can only be
+      # avoided for the primaries, and only as a preference.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              namespaces: [home-automation]
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: home-assistant}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                namespaceSelector: {}
+                labelSelector:
+                  matchLabels: {cnpg.io/instanceRole: primary}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
