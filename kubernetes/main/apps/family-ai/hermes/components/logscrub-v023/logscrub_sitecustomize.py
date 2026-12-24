@@ -18,7 +18,9 @@ INFO reaches logs/agent.log on the PVC (backed up). Here, without touching the b
     The other INFO loggers were surveyed on all three profiles (agent.conversation_loop:
     model/token/latency counters; hermes_cli.model_catalog: fetch failures) and carry
     no user text;
-  * msg= / reply_to_text= (user message text) and the webhook "Response for" text are dropped (502);
+  * msg= / reply_to_text= (user message text) and the webhook "Response for" text and the
+    vision/image tool prompts are dropped (502);
+  * provider error text (it can repeat the question) is dropped from log records and printed status lines (502);
   * a quoted value after query:/q: (any level, e.g. plugins/web/ddgs/provider.py:200
     "... for query: %r" at WARNING - ddgs is not an active backend here) becomes
     '[redacted]' (L12l, land-12f residual);
@@ -30,21 +32,43 @@ chained below.
 """
 import logging
 import re
+import sys
 
 _URL = re.compile(r"""(?i)\b((?:https?|wss?)://[^/\s'"<>?#]+)[^\s'"<>]*""")
 _QS = re.compile(r"""(?i)\b(q|query|search|srsearch|text|wd|p)=(?!['"])[^&\s'"<>]*""")
 # a quoted bare value after query: / q: / query= (L12l): "for query: 'x'" -> "for query: '[redacted]'"
-_QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])[^'"\n]*\3""")
+# The closing quote may already be cut off by _ERR (Argus 590-1): an open quote that runs into [redacted] counts too.
+_QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])(?:(?!\3)[^\n])*(?:\3|(?=\[redacted\]))""")
 # tsk-2026-12-23-502 (same rules as base/): Hermes logs the first 80 characters of a user message as msg=%r
 # (agent.turn_context "conversation turn"; v0.22.5 also gateway.run "inbound message", with reply_to_text=%r), and the
 # v0.22.5 webhook adapter logs the start of a reply, which can repeat the message. v0.23.6 logs lengths in the last two;
 # the rules stay as a second lock. Everything from the text to the end of the record is dropped.
 _MSG = re.compile(r"""(?s)\b(msg|reply_to_text)=['"].*""")
 _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
+# tsk-2026-12-23-502 (Argus 524-2): a model-server error can echo the question, in any shape. Hermes logs that provider
+# text after these markers; the marker, the status, the trailing counters and the exception class stay, the text goes.
+_ERR = re.compile(
+    r"(?s)(Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
+    r"|\bFinal error: |API call failed after \d+ retries\. |Retrying API call [^\n]*? error=|\bHTTP \d{3}: "
+    r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: )"
+    r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
+    r".*?((?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
+# the same text is also print()ed, without a log record: lines with one of Hermes' signs. A cross-mark line is an error
+# line with a free label, so it is cut after its first ": " or dash; the other signs only after a known marker
+# (Argus 590-2: not every provider error carries a status code).
+_PRINT = re.compile(
+    "(?s)^([^\\n]*?(?:\u274c[^\\n]*?(?:: | \u2014 )"
+    "|(?:\u26a0|\U0001f480|\U0001f4dd|\U0001f50c|\U0001f4cb)[^\\n]*?(?:\\bHTTP \\d{3}: |Error code: \\d{3} - |Provider message: "
+    "|Final error: |Details: |Error: |\\bfailed(?: \\([^)\\n]*\\))?: |Invalid API response [^\\n]*?: ))"
+    "(?:Error code: \\d{3} - |HTTP \\d{3}: )?).*?(\\n?)\\Z")
+# Argus 524-3 / 582-3 (same rule as base/): the vision and image tools log the start of the prompt at INFO.
+_PROMPT = re.compile(r"(?s)^(User prompt: |(?:Generating|Editing) image with .*?\bprompt: ).*")
 _orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
+    text = _PROMPT.sub(r"\1[redacted]", text)
+    text = _ERR.sub(r"\1\2[redacted]\3", text)
     text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
     text = _QQ.sub(r"\1\2\3[redacted]\3", _URL.sub(r"\1/[redacted]", text))
     return _QS.sub(r"\1=[redacted]", text)
@@ -63,7 +87,25 @@ def _factory(*args, **kwargs):
     return record
 
 
+
+def _scrub_prints(stream):
+    write = stream.write
+
+    def scrubbed(text):
+        if isinstance(text, str) and not text.isascii():  # every sign in _PRINT is non-ASCII
+            write(_PRINT.sub(r"\1[redacted]\2", text))
+            return len(text)
+        return write(text)
+
+    stream.write = scrubbed
+
+
 logging.setLogRecordFactory(_factory)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _scrub_prints(_stream)
+    except Exception:  # never break start-up
+        pass
 # tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
 # agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
 # tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
