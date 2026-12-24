@@ -13,6 +13,7 @@ resources:
   - openebs/install.yaml
   - minio/install.yaml
   - silo/install.yaml
+  - silo-migrate/install.yaml
   - nfs-admission/install.yaml
   - minio-offsite-mirror/install.yaml
   - minio-iam-rest/install.yaml
