@@ -7,6 +7,7 @@ resources:
   - ./externalsecret.yaml
   - ./externalsecret-autodienst.yaml
   - ./ciliumnetworkpolicy.yaml
+  - ./snapshot.yaml
 configMapGenerator:
   # letterlijke kopie van VDHICT/cluster-wires autodienst/autodienst.py (daar tests en CI)
   - name: autodienst
