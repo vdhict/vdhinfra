@@ -5,6 +5,7 @@ kind: ReplicationSource
 metadata:
   name: ${APP}
 spec:
+  paused: true  # Silo cut over; revert to resume
   sourcePVC: ${VOLSYNC_CLAIM:=${APP}}
   trigger:
     schedule: 0 * * * *
