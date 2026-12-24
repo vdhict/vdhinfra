@@ -242,7 +242,7 @@ class Restore(unittest.TestCase):
 
     def test_3_kept_off(self):
         for env in (dict(HR_SUSPEND="true", COUNT="0"), dict(COUNT="0")):
-            self.restore("node-red", DR_REPLACE_RESTORED="1", **env)
+            self.restore("zigbee2mqtt", DR_REPLACE_RESTORED="1", **env)
             self.assertIn("PersistentVolumeClaim", self.calls)
             self.assertNotIn("--replicas=1", self.calls)
             self.assertNotIn("rollout status", self.calls)
@@ -321,18 +321,18 @@ class Restore(unittest.TestCase):
         self.assertIn("flux suspend ks immich-db", self.calls)
         self.script(DR / "30-restore-volsync-all.sh", ABSENT="1", MISSING="1", DR_USE_TABLE_SIZE="1")
         self.assertEqual(self.calls.count("flux resume ks family-ai-hermes"), 1)
-        self.assertEqual(self.calls.count("flux resume ks "), 17)
-        self.assertEqual(self.calls.count("ExternalSecret"), 20)
-        self.assertEqual(self.calls.count("rollout status"), 20)
-        self.assertEqual(self.calls.count("PersistentVolumeClaim"), 20)
+        self.assertEqual(self.calls.count("flux resume ks "), 16)
+        self.assertEqual(self.calls.count("ExternalSecret"), 19)
+        self.assertEqual(self.calls.count("rollout status"), 19)
+        self.assertEqual(self.calls.count("PersistentVolumeClaim"), 19)
         self.script(DR / "95-resume-backups.sh", fail=True)
         self.assertIn("media/plex(missing)", self.messages)
         self.assertNotIn("patch replicationsource plex", self.calls)
         self.assertNotIn("patch replicationsource immich-db", self.calls)
         self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
-        self.assertEqual(self.calls.count("patch replicationsource "), 19)
+        self.assertEqual(self.calls.count("patch replicationsource "), 18)
         self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
-        self.assertEqual(self.calls.count("patch replicationsource "), 21)
+        self.assertEqual(self.calls.count("patch replicationsource "), 20)
 
     def test_list(self):
         self.script(DR / "restic-list.sh", "ntfy")
