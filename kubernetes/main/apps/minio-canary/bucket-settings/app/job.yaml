@@ -1,0 +1,96 @@
+---
+# Proof (tsk-2026-12-20-121): export and import of bucket settings and IAM, old MinIO to Silo, made-up data, one pod.
+# Read: termination message of container drill: SETTINGS_DRILL=PASS or SETTINGS_DRILL=FAIL step=...
+# No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bucket-settings-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bucket-settings
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: s, configMap: {name: bucket-settings-scripts, defaultMode: 0555}}
+        - {name: work, emptyDir: {sizeLimit: 256Mi}}
+        - {name: data-old-minio, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp-old-minio, emptyDir: {sizeLimit: 256Mi}}
+        - {name: data-silo, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp-silo, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
+      initContainers:
+        - name: mc
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "-c", 'cp "$(command -v mc)" /work/mc']
+          envFrom: [{configMapRef: {name: canary-env}}]
+          volumeMounts:
+            - {name: work, mountPath: /work}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+        - name: old-minio
+          image: quay.io/minio/minio:RELEASE.2024-09-09T16-59-28Z@sha256:1ca1b68b0d8bff8eda22e11eafb9243d65b143e4c3e3f63bcf412c5df8464125
+          restartPolicy: Always
+          args: ["server", "/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"]
+          env: [{name: HOME, value: /tmp}]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          volumeMounts:
+            - {name: data-old-minio, mountPath: /data}
+            - {name: tmp-old-minio, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 1Gi}
+        - name: silo
+          image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          restartPolicy: Always
+          args: ["silo", "server", "/data", "--address", "127.0.0.1:9100", "--console-address", "127.0.0.1:9101"]
+          env: [{name: HOME, value: /tmp}]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          volumeMounts:
+            - {name: data-silo, mountPath: /data}
+            - {name: tmp-silo, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 1Gi}
+      containers:
+        - name: drill
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "-B", "/s/drill.py"]
+          env: [{name: HOME, value: /tmp}, {name: MC, value: /work/mc}]
+          envFrom: [{configMapRef: {name: canary-env}}]
+          volumeMounts:
+            - {name: s, mountPath: /s, readOnly: true}
+            - {name: work, mountPath: /work, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}

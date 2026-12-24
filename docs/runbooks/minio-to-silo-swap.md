@@ -316,6 +316,24 @@ Point 5 passed, so the eight points are proven. NO-GO stays until:
 The share `silo-uid-test` is empty. It and its line in `storage/nfs-admission/app/nfs-guard.yaml` can be removed; that
 has not been done.
 
+## Bucket settings, IAM and the NAS share: tools (2026-12-24)
+
+`kubernetes/main/apps/minio-canary/bucket-settings/app/bucket_settings.py` (`inventory`, `export`, `import`,
+`compare`) goes through `mc admin cluster bucket` and `iam` export and import and compares the two exports entry by
+entry, so it covers whatever production has. Proven against a fake `mc` only (`hack/minio-silo/test_bucket_settings.py`).
+`iam-info.zip` holds secret keys: mode 600, delete after use.
+
+Steps before the swap, in order:
+
+1. Real-server proof, made-up data: add `./bucket-settings/install.yaml` to `minio-canary/kustomization.yaml` (Argus on
+   that head), read `SETTINGS_DRILL=PASS` from the termination message of container `drill`, remove the line again.
+2. Share, attended team session: `python3 hack/minio-silo/silo_share.py create`, then `read` (exit 0). Then merge the
+   two `silo-nfs` lines of `nfs-guard.yaml` (prepared on `heph/silo-switch-prep`). Back: revert, then `remove`.
+3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
+4. In the write lock, Silo still empty: `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
+   must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
+   changed by any of this; drop the Silo share content and keep the Services on MinIO.
+
 ## Before
 
 `ceph status` and DSM healthy, the uid 1032 proof on NFS done, image
