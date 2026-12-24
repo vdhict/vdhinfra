@@ -77,7 +77,11 @@ save(); out(R)
 
 
 def run(state, *args):
-    d = tempfile.mkdtemp()
+    with tempfile.TemporaryDirectory() as d:
+        return run_in(d, state, *args)
+
+
+def run_in(d, state, *args):
     fake = os.path.join(d, "dsm.sh")
     open(fake, "w").write(FAKE)
     os.chmod(fake, 0o755)
