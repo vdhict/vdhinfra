@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: minio-canary
+resources:
+  - ./egress.yaml
+  - ./job.yaml
+configMapGenerator:
+  - name: plugin-sidecar-scripts
+    files: [./driver.py, ./pg.sh, ./archive.sh, ./restore-wal.sh]
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

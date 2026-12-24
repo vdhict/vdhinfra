@@ -24,6 +24,10 @@ spec:
     remediation:
       retries: 3
   values:
+    # Change the value to restart the controller through git. A restart drops the
+    # metric series of deleted ReplicationSources (tsk-2026-12-23-901).
+    podAnnotations:
+      vdhict.net/restarted-at: "2026-12-24-2"
     metrics:
       disableAuth: true
     manageCRDs: true

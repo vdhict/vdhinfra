@@ -64,42 +64,68 @@ class C1GatePathsNeverAutomerge(unittest.TestCase):
                 self.assertNotIn("automerge: true", b)
 
 
-class PrOnly(unittest.TestCase):
-    """Until the post-merge guard is live, the very last rule turns automerge off for every package."""
+class AutomergeBoundary(unittest.TestCase):
+    """One allow rule: Docker Hub images, patch and digest, a release date required, at least 2 days old."""
 
-    def test_last_rule_turns_automerge_off_for_everything(self):
-        last = rules(code(RC.read_text()))[-1]
-        self.assertIn('matchPackageNames: ["*"]', last)
-        self.assertIn("automerge: false", last)
-        self.assertEqual(last.count("match"), 1)  # no AND-narrowing
+    def setUp(self):
+        self.r = rules(code(RC.read_text()))
+        self.allow = [b for b in self.r if "automerge: true" in b]
 
-    def test_caps_stay_low_while_nothing_automerges(self):
+    def test_there_is_exactly_one_allow_rule_and_it_is_narrow(self):
+        self.assertEqual(len(self.allow), 1)
+        b = self.allow[0]
+        self.assertIn('matchDatasources: ["docker"]', b)
+        self.assertIn('matchUpdateTypes: ["patch", "digest"]', b)
+        self.assertIn('minimumReleaseAgeBehaviour: "timestamp-required"', b)
+        self.assertGreaterEqual(int(re.search(r'minimumReleaseAge: "(\d+) days"', b).group(1)), 2)
+
+    def test_allow_rule_matches_docker_hub_only(self):
+        line = re.search(r"matchPackageNames: \[(.*)\],\n", self.allow[0]).group(1)
+        pats = [x.replace("\\\\", "\\")[1:-1] for x in re.findall(r'"([^"]+)"', line)]
+        hit = lambda name: any(re.search(x, name) for x in pats)
+        for name in ("docker.io/library/node", "index.docker.io/library/node", "nginx", "vikunja/vikunja"):
+            self.assertTrue(hit(name), name)
+        for name in ("ghcr.io/a/b", "quay.io/a/b", "registry.k8s.io/pause", "mirror.gcr.io/a", "public.ecr.aws/a/b"):
+            self.assertFalse(hit(name), name)
+
+    def test_named_components_are_excluded_by_the_two_last_rules(self):
+        paths, names = self.r[-2], self.r[-1]
+        for b in (paths, names):
+            self.assertIn("automerge: false", b)
+            self.assertEqual(b.count("match"), 1)  # no AND-narrowing
+        for p in ("talos", "bootstrap", "kube-system", "rook-ceph", "database", "home-assistant", "ha-twin"):
+            self.assertIn(p, paths)
+        for p in ("talos", "kube", "kubernetes", "cilium", "rook", "cloudnative-pg", "home-?assistant"):
+            self.assertIn(f'"/{p}/"', names)
+
+    def test_components_without_a_revert_are_excluded(self):
+        hits = [b for b in self.r if "Never automerge without a revert" in b]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("automerge: false", hits[0])
+        self.assertEqual(hits[0].count("match"), 1)
+        line = hits[0].split("matchPackageNames: [", 1)[1].split("],", 1)[0]
+        pats = [x.replace("\\\\", "\\")[1:-1] for x in re.findall(r'"([^"]+)"', line)]
+        for name in ("docker.io/headscale/headscale", "docker.io/tailscale/tailscale", "docker.io/cloudflare/cloudflared",
+                     "rclone/rclone", "docker.io/binwiederhier/ntfy", "docker.io/instantlinux/nut-upsd",
+                     "docker.io/tesla/vehicle-command"):
+            self.assertTrue(any(re.search(x, name) for x in pats), name)
+
+    def test_caps_stay_low(self):
         c = code(RC.read_text())
         for line in ("prHourlyLimit: 2,", "prConcurrentLimit: 10,", "branchConcurrentLimit: 10,"):
             self.assertIn(line, c)
 
 
 class HomeAutomationReleaseAge(unittest.TestCase):
-    def test_automerge_rules_wait_at_least_two_days(self):
-        """AGR-126: 2 days after release. Renovate skips the age where a registry gives no date (ghcr.io)."""
-        hits = [b for b in rules(code(RC.read_text())) if "home-automation/**" in b and "automerge: true" in b]
+    def test_home_automation_rules_wait_at_least_two_days(self):
+        """AGR-126: 2 days after release."""
+        hits = [b for b in rules(code(RC.read_text())) if "home-automation/**" in b and "waiting time" in b]
         self.assertEqual(len(hits), 2)
         for b in hits:
             self.assertGreaterEqual(int(re.search(r'minimumReleaseAge: "(\d+) days"', b).group(1)), 2, b)
 
 
-class C3OldScope(unittest.TestCase):
-    def test_no_automerge_rule_widens_beyond_old_scope(self):
-        for b in rules(code(RC.read_text())):
-            if "automerge: true" not in b:
-                continue
-            scoped = "home-automation" in b or 'matchManagers: ["mise"]' in b
-            if not scoped:
-                types = re.search(r"matchUpdateTypes: \[([^\]]*)\]", b)
-                self.assertIsNotNone(types, b)
-                self.assertNotIn('"minor"', types.group(1), b)
-                self.assertNotIn('"major"', types.group(1), b)
-
+class C3Gate(unittest.TestCase):
     def test_tests_required(self):
         c = code(RC.read_text())
         self.assertNotIn("ignoreTests: true", c)
@@ -153,7 +179,8 @@ class PassKeyPointPaths(unittest.TestCase):
     """chg-2026-12-15-015: third-party images under the Passkey Point paths never automerge."""
 
     GLOBS = ('"kubernetes/main/apps/lab-passkey*/**"', '"kubernetes/main/apps/devtenant/**"',
-             '"kubernetes/main/apps/pp-ci/**"')
+             '"kubernetes/main/apps/pp-ci/**"',
+             '"kubernetes/main/apps/pp-advisory/**"')
 
     def test_pp_rule_after_every_automerge_rule_without_and_narrowing(self):
         r = rules(code(RC.read_text()))
@@ -168,10 +195,10 @@ class PassKeyPointPaths(unittest.TestCase):
 
     def test_globs_cover_every_pp_directory(self):
         apps = REPO_ROOT / "kubernetes/main/apps"
-        pp = [d.name for d in apps.iterdir() if d.is_dir() and re.match(r"^(lab-passkey.*|devtenant|pp-ci)$", d.name)]
-        self.assertTrue({"lab-passkey", "lab-passkey-dotnet", "devtenant", "pp-ci"} <= set(pp), pp)
+        pp = [d.name for d in apps.iterdir() if d.is_dir() and re.match(r"^(lab-passkey.*|devtenant|pp-ci|pp-advisory)$", d.name)]
+        self.assertTrue({"lab-passkey", "lab-passkey-dotnet", "devtenant", "pp-ci", "pp-advisory"} <= set(pp), pp)
         for name in pp:
-            self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci"), name)
+            self.assertTrue(name.startswith("lab-passkey") or name in ("devtenant", "pp-ci", "pp-advisory"), name)
 
 
 class FamilyAiTestGate(unittest.TestCase):
@@ -205,7 +232,8 @@ class RegistriesWithoutReleaseDate(unittest.TestCase):
     def setUp(self):
         self.c = code(RC.read_text())
         self.r = rules(self.c)
-        hits = [i for i, b in enumerate(self.r) if 'minimumReleaseAgeBehaviour: "timestamp-required"' in b]
+        hits = [i for i, b in enumerate(self.r)
+                if 'minimumReleaseAgeBehaviour: "timestamp-required"' in b and "kubernetes/main/apps/ha-twin/**" in b]
         self.assertEqual(len(hits), 1)
         self.i, self.b = hits[0], self.r[hits[0]]
 
@@ -226,9 +254,8 @@ class RegistriesWithoutReleaseDate(unittest.TestCase):
         for name in ("library/redis", "eclipse-mosquitto", "koenkk/zigbee2mqtt", "zwavejs/zwave-js-ui"):
             self.assertNotRegex(name, pat, name)
 
-    def test_rule_is_before_the_last_rule_which_turns_automerge_off(self):
-        self.assertLess(self.i, len(self.r) - 1)
-        self.assertIn("automerge: false", self.r[-1])
+    def test_rule_does_not_automerge(self):
+        self.assertNotIn("automerge: true", self.b)
 
 
 class C2KeyOnlyInInit(unittest.TestCase):
