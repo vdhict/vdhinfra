@@ -17,8 +17,6 @@ VORM = {"witgoed": None, "vaatwasser": {"status": "sensor", "eind": "sensor"},
         "robot": {"stofzuiger": "vacuum", "na_maaltijd": "button"}}
 LOS = {"zon": "sun", "stroom": "sensor", "verjaardagen": "calendar", "weer_uren": "weather"}
 SLEUTELS = {*VORM, *LOS, "rooster"}
-# De rooster-integratie geeft hoogstens zoveel afspraken; dan kan de laatste dag half zijn.
-VOL = 31
 VAKKEN = dict(ak="Aardrijkskunde", bi="Biologie", du="Duits", ec="Economie", en="Engels", fa="Frans", gr="Grieks",
               gs="Geschiedenis", kubv="Kunst", la="Latijn", lo="Gym", mtu="Mentoruur", na="Natuurkunde",
               ne="Nederlands", sk="Scheikunde", wi="Wiskunde")
@@ -209,9 +207,6 @@ async def rooster(hass, kinderen, nu):
         ruw = antwoord[naam]["events"]
         lessen = [les(r) for r in ruw if len(r["start"]) > 10]
         eis(ruw)
-        if len(ruw) >= VOL and lessen:
-            einde = max(l["datum"] for l in lessen)
-            lessen = [l for l in lessen if l["datum"] < einde]
         lessen = sorted((l for l in lessen if start.date().isoformat() <= l["datum"] <= laatste),
                         key=lambda l: (l["datum"], l["begin"]))
         if lessen:
