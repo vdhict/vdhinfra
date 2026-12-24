@@ -6,6 +6,8 @@ metadata:
   name: &app node-red
 spec:
   releaseName: node-red
+  # Retired (chg-2026-11-23-010): stays at 0 replicas until the release is removed from git.
+  suspend: false
   interval: 15m
   chart:
     spec:
@@ -32,6 +34,7 @@ spec:
   values:
     controllers:
       main:
+        replicas: 0
         pod:
           securityContext:
             runAsUser: 1000
@@ -82,6 +85,8 @@ spec:
         storageClass: rook-ceph-block
         size: 5Gi
         accessMode: ReadWriteOnce
+        # Keeps the claim when the release is uninstalled; delete it no sooner than 30 days after removal.
+        retain: true
         advancedMounts:
           main:
             main:
