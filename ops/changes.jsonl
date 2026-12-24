@@ -9757,3 +9757,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-23-019","event":"validated","payload":{"note":"uitgerold door Larry, script code 0"},"ts":"2026-12-23T23:08:20Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2026-12-23T23:33:33Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-24T00:03:38Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 9% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 9% free"},"ts":"2026-12-24T00:33:42Z"}
