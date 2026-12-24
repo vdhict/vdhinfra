@@ -71,15 +71,9 @@ DEPLOY_KEYS = [  # the flux-ro read key on another repo, and our write key 99 (d
 class LocalForge(fp.Forge):
     rules_value = RULES_T1
     keys_value = DEPLOY_KEYS
-    db_commit = None          # None = the DB row follows the remote; else this value (stale row, or an exception)
 
     def deploy_keys(self):
         return self.keys_value
-
-    def branch_commit(self, repo, branch):
-        if isinstance(self.db_commit, Exception):
-            raise self.db_commit
-        return self.db_commit if self.db_commit is not None else self.readback(repo, branch, "push-key")
 
     def url(self, repo):
         return str(self.reg["_local"][repo])
@@ -88,7 +82,7 @@ class LocalForge(fp.Forge):
         return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
     def rules(self, repo):
-        return self.rules_value, ["*"]
+        return self.rules_value
 
     def readback(self, repo, branch, method):
         out = sh("git", "ls-remote", self.url(repo), "refs/heads/" + branch).split()
@@ -146,7 +140,6 @@ class PushBase(unittest.TestCase):
         fp.scan_gitleaks = lambda gitdir, opts, n: True
         LocalForge.rules_value = RULES_T1
         LocalForge.keys_value = DEPLOY_KEYS
-        LocalForge.db_commit = None
         fp.scan_gitleaks_added = lambda *a: True
 
     def tearDown(self):
@@ -203,26 +196,17 @@ class PushTests(PushBase):
         self.assertEqual((p["result"], p["readback"], p["old"], p["new"], p["key_fp"], p["public_key_id"]),
                          ("PUSHED", "MATCH", self.a, self.b, FP, 99))
         self.assertEqual((p["checks"]["client_terms"], p["checks"]["gitleaks"]), ("clean", "clean"))
-        self.assertEqual(p["readback_sql"], "MATCH")
+        self.assertNotIn("readback_sql", p)
         self.assertIn("K1a+K1b clean", p["checks"]["inventory"])
 
-    # K4 (wq-169): the independent SQL readback of branch.commit_id is required after every push
-    def test_k4_sql_readback_stale_row_is_mismatch(self):
-        LocalForge.db_commit = self.a                       # the DB still shows the old commit
-        self.assertEqual(self.push("main=" + self.b), 1, self.out)
-        p = self.lines()[0]["payload"]
-        self.assertEqual((p["readback"], p["readback_sql"], p["result"]),
-                         ("MATCH", "MISMATCH (%s)" % self.a, "PUSHED-READBACK-MISMATCH"))
-
-    def test_k4_sql_readback_error_is_not_a_match(self):
-        LocalForge.db_commit = RuntimeError("forge-pg switchover in flight")
-        self.assertEqual(self.push("main=" + self.b), 1, self.out)
-        p = self.lines()[0]["payload"]
-        self.assertEqual((p["readback_sql"], p["result"]), ("ERROR (RuntimeError)", "PUSHED-READBACK-MISMATCH"))
-
-    def test_k4_dry_run_does_not_read_back(self):
+    def test_dry_run_does_not_read_back(self):
         self.assertEqual(self.push("main=" + self.b, "--dry-run"), 0, self.out)
-        self.assertNotIn("readback_sql", self.lines()[0]["payload"])
+        self.assertNotIn("readback", self.lines()[0]["payload"])
+
+    def test_readback_other_commit_is_mismatch(self):
+        with mock.patch.object(LocalForge, "readback", lambda *a: self.a), mock.patch.object(fp.time, "sleep"):
+            self.assertEqual(self.push("main=" + self.b), 1, self.out)
+        self.assertEqual(self.lines()[0]["payload"]["result"], "PUSHED-READBACK-MISMATCH")
 
     # K1 a+b at push time (wq-169)
     def test_k1a_unregistered_write_key_on_repo_refused(self):
@@ -971,51 +955,6 @@ class RuleMatching(unittest.TestCase):
         self.assertNotIn("PRIVATE KEY", text)
 
 
-class ForgeSql(unittest.TestCase):
-    """Forge.deploy_keys / branch_commit compose read-only SQL (write flag never set) and parse the rows."""
-
-    def setUp(self):
-        self.calls = []
-        calls = self.calls
-
-        def sql(stmt, write=False, role="primary"):
-            calls.append((stmt, write))
-            if "from branch" in stmt:
-                return "a" * 40
-            return "5|6|1|vdhict/cluster-wires|1\n7|99|2|vdhict/target|2\n"
-        fake = SimpleNamespace(sql=sql, lit=lambda v: "'" + str(v).replace("'", "''") + "'")
-        self.mod = mock.patch.dict(sys.modules, {"forge_admin_token": fake})
-        self.mod.start()
-        self.forge = fp.Forge({"forge_ssh_host": "forge.invalid", "forge_ssh_port": 22}, "/nonexistent")
-
-    def tearDown(self):
-        self.mod.stop()
-
-    def test_deploy_keys_parse(self):
-        self.assertEqual(self.forge.deploy_keys()[1], {"deploy_key_id": 7, "public_key_id": 99, "repo_id": 2,
-                                                       "repo": "vdhict/target", "mode": 2})
-        self.assertFalse(any(w for _, w in self.calls))
-
-    def test_branch_commit_scoped_and_read_only(self):
-        self.assertEqual(self.forge.branch_commit("VDHICT/Print3d", "main"), "a" * 40)
-        stmt, write = self.calls[-1]
-        self.assertFalse(write)
-        for part in ("lower(r.owner_name) = 'vdhict'", "r.lower_name = 'print3d'", "b.name = 'main'",
-                     "not b.is_deleted"):
-            self.assertIn(part, stmt)
-
-    def test_sql_readback_retries_until_match(self):
-        seq = iter([None, "b" * 40, "a" * 40])
-        f = SimpleNamespace(branch_commit=lambda r, b: next(seq))
-        with mock.patch.object(fp.time, "sleep", lambda s: None):
-            self.assertEqual(fp.sql_readback(f, "VDHICT/print3d", "main", "a" * 40, tries=3), "MATCH")
-            self.assertEqual(fp.sql_readback(SimpleNamespace(branch_commit=lambda r, b: None), "x/y", "main",
-                                             "a" * 40, tries=2), "MISMATCH (absent)")
-
-
-@unittest.skipUnless(any(pathlib.Path(p, "client_filter.py").is_file() for p in (
-    os.environ.get("PKA_CHASE_BIN", "/nonexistent"), os.path.expanduser("~/pka-chase/bin"),
-    os.path.expanduser("~/Code/pka-wires/chase/bin"))), "real client_filter.py not on this host")
 class RealClientFilter(PushBase):
     """F1 with the real client_filter loader and a synthetic v2 keyed term file (random key, invented terms; the real
     term list is never read)."""
@@ -1067,6 +1006,107 @@ class RealClientFilter(PushBase):
         p = self.lines()[0]["payload"]
         self.assertEqual(p["checks"]["client_terms"], "HIT")
         self.assertNotIn("orbaclient", json.dumps(p).lower() + self.out.lower())
+
+
+
+def series(value, **labels):
+    return {"metric": labels, "value": [0, str(value)]}
+
+
+def vectors(keys, rules):
+    """What Prometheus returns for these rows."""
+    out = {fp.METRIC_DK: [series(k["mode"], deploy_key_id=str(k["deploy_key_id"]),
+                                 public_key_id=str(k["public_key_id"]), repo_id=str(k["repo_id"]), repo=k["repo"])
+                          for k in keys],
+           fp.COUNT_DK: [series(len(keys))], fp.COUNT_PB: [series(len(rules))]}
+    for col, field in fp.RULE_COLS.items():
+        out[fp.METRIC_PB + col] = [series(int(r[field]), rule_id=str(r["id"]), rule=r["name"], repo_id="2",
+                                          repo="vdhict/target") for r in rules]
+    return out
+
+
+class MetricForge(LocalForge):
+    """The real rules() and deploy_keys() on a faked query."""
+    rules = fp.Forge.rules
+    deploy_keys = fp.Forge.deploy_keys
+    data: dict = {}
+    ages: dict = {}
+
+    def query(self, promql):
+        if promql in self.data:
+            return self.data[promql]
+        metric = promql.removeprefix("max(time() - timestamp(").removesuffix("))")
+        return self.ages.get(metric, [series(45)])
+
+
+class MetricsTests(PushBase):
+    def setUp(self):
+        super().setUp()
+        MetricForge.data, MetricForge.ages = vectors(DEPLOY_KEYS, RULES_T1), {}
+
+    def refused(self, needle):
+        rc = fp.main(["chg-2026-11-13-002", "VDHICT/target", str(self.work), "main=" + self.b, "--key",
+                      str(self.key), "--ops-cli", str(self.t / "ops" / "ops"), "--client-filter-bin",
+                      str(self.t / "bin"), "--client-terms", str(self.t / "terms")],
+                     forge_factory=MetricForge, registry_path=self.reg_path)
+        self.assertEqual(rc, 1)
+        self.assertIn(needle, self.lines()[-1]["payload"]["reason"])
+        self.assertEqual(self.remote_main(), self.a)
+
+    def forge(self):
+        return MetricForge({}, "k")
+
+    def test_good_measurement_gives_the_rows(self):
+        f = self.forge()
+        self.assertEqual(f.deploy_keys(), DEPLOY_KEYS)
+        got = {r["id"]: r for r in f.rules("VDHict/Target")}
+        for r in RULES_T1:
+            self.assertEqual({k: got[r["id"]][k] for k in r}, r)
+
+    def test_duplicate_key_on_another_repo_refused(self):
+        dup = {"deploy_key_id": 9, "public_key_id": 99, "repo_id": 1, "repo": "vdhict/cluster-wires", "mode": 2}
+        MetricForge.data = vectors(DEPLOY_KEYS + [dup], RULES_T1)
+        self.refused("forge inventory K1b")
+
+    def test_empty_measurement_refused(self):
+        MetricForge.data = {m: [] for m in fp.METRICS}
+        self.refused("missing measurement")
+
+    def test_zero_rows_refused(self):
+        MetricForge.data = vectors([], [])
+        self.refused("empty measurement")
+
+    def test_stale_measurement_refused(self):
+        for metric in fp.METRICS:
+            with self.subTest(metric=metric):
+                MetricForge.ages = {metric: [series(fp.MAX_METRIC_AGE + 1)]}
+                self.refused("stale measurement")
+
+    def test_missing_age_refused(self):
+        MetricForge.ages = {fp.METRIC_DK: []}
+        self.refused("missing measurement")
+
+    def test_incomplete_series_refused(self):
+        for metric in (fp.METRIC_DK, *(fp.METRIC_PB + c for c in fp.RULE_COLS)):
+            with self.subTest(metric=metric):
+                MetricForge.data = vectors(DEPLOY_KEYS, RULES_T1)
+                MetricForge.data[metric] = MetricForge.data[metric][1:]
+                self.refused("incomplete measurement")
+
+    def test_duplicate_series_refused(self):
+        MetricForge.data[fp.METRIC_DK] = MetricForge.data[fp.METRIC_DK] * 2
+        self.refused("duplicate deploy_key_id")
+
+    def test_query_command_failures_refused(self):
+        for cmd in (["/usr/bin/false"], ["/nonexistent/gate"], ["/bin/echo", "not json"],
+                    ["/bin/echo", '{"status":"error"}']):
+            with self.subTest(cmd=cmd):
+                f = fp.Forge({}, "k")
+                f.prom_cmd = cmd
+                if cmd[0] == "/bin/echo":
+                    f.prom_cmd = ["/bin/sh", "-c", "printf %s \'" + cmd[1] + "\'"]
+                with self.assertRaises(fp.Refused):
+                    f.query("up")
 
 
 if __name__ == "__main__":

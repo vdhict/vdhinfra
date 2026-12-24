@@ -14,11 +14,14 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                the registry, and NOT loaded in ssh-agent.
   3 ref        refs/heads/<branch> only, full 40-hex sha present locally; deletions refused; tags refused (Forgejo
                protected tags have no deploy-key allowlist, T5); the branch must match the entry's allow_branches
-               AND the first matching live forge protection rule must allow deploy keys (read-only SQL on forge-pg).
+               AND the first matching live forge protection rule must allow deploy keys (rows from Prometheus, see 3b).
   4 fetch      the remote branches are fetched with the same key into refs/forge-push/<owner>/<repo>/*.
   5 ff         an existing branch must be an ancestor of <sha> (merge-base --is-ancestor); never a force push.
   3b inventory K1 a+b (Argus wq-140 delta): per registry repo the write deploy keys are exactly the registered one,
-               and each registered key is on one repo only (read-only SQL); any mismatch refuses.
+               and each registered key is on one repo only; any mismatch refuses. Rows come from the CNPG exporter
+               metrics cnpg_forgejo_* (no exec, no SQL; tsk-2026-09-15-014). A missing, incomplete (series count
+               differs from the row count), duplicated or older than 180 s measurement refuses. The rows can lag
+               the forge by about one scrape interval.
   6 scans      over the commits new to the forge: client terms 0 (AGR-073, boolean only, fail closed; the v2 keyed term
                file ~/.config/pka-chase/v2/client-terms.sha256 via client_filter.load_terms, as the handoff prescan;
                PKA_CHASE_TERMS_SCAN or --client-terms override) and gitleaks clean (default rules; gitleaks:allow,
@@ -34,9 +37,8 @@ Steps (any failure refuses, fail closed; exactly one changes.jsonl line per invo
                keys) MUST be refused by Forgejo with "Public (Deploy) Key: <id>" equal to the registered id.
                Accepted = the key writes outside its repo = L7 revoke trigger.
   8 push       plain `git push <sha>:refs/heads/<branch>` (no +, no tags). --dry-run stops at `git push --dry-run`.
-  9 readback   ls-remote (forge-read alias, else the push key) must show <sha>: MATCH; and (K4) an independent
-               read-only SQL readback of branch.commit_id on forge-pg must show <sha> too (all repos; it is the only
-               independent route for the push-key repos print3d and secure-access-mobile-app).
+  9 readback   ls-remote (forge-read alias, else the push key) must show <sha>: MATCH. For the push-key repos
+               (print3d, secure-access-mobile-app) this is the same credential as the push.
 SSH: ssh -F none, -i <key>, IdentitiesOnly, IdentityAgent none, pinned known_hosts (this directory), StrictHostKeyChecking.
 Nothing secret is printed: the key path, the public fingerprint and forge ids are public; a client hit is a boolean.
 Exit 0 = pushed (or dry run passed) and read back, 1 = refused or failed.
@@ -48,8 +50,10 @@ import codecs
 import datetime as dt
 import importlib.util
 import json
+import math
 import os
 import pathlib
+import pwd
 import re
 import shlex
 import stat
@@ -72,6 +76,17 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 PROBE_RE = re.compile(r"Forgejo: Public \(Deploy\) Key: (\d+):.* is not authorized to")
 ZERO = "0" * 40
+# The allowed read route to Prometheus on the Mini; from the password database, not from $HOME.
+PROM_CMD = (str(pathlib.Path(pwd.getpwuid(os.getuid()).pw_dir) / "pka-larry-session/bin/pka-gate-kube"),
+            "prom", "query")
+MAX_METRIC_AGE = 180        # seconds; an older sample refuses
+METRIC_DK = "cnpg_forgejo_deploy_key_mode"
+METRIC_PB = "cnpg_forgejo_protected_branch_"
+RULE_COLS = {"can_push": "can_push", "enable_whitelist": "enable_whitelist",
+             "deploy_keys": "whitelist_deploy_keys", "created_unix": "created"}
+COUNT_DK = "cnpg_forgejo_inventory_deploy_keys"
+COUNT_PB = "cnpg_forgejo_inventory_protected_branches"
+METRICS = (METRIC_DK, *(METRIC_PB + c for c in RULE_COLS), COUNT_DK, COUNT_PB)
 DEFAULT_CLIENT_TERMS = "~/.config/pka-chase/v2/client-terms.sha256"   # F1: same file as the handoff prescan
 INVENTORY = ROOT / "kubernetes/main/apps/observability/cluster-health/app/scripts/forge_inventory.py"
 GLOB_REFUSE = "[]\\!{}"   # F2: gobwas classes, escapes, negation and braces: refuse instead of guessing
@@ -137,6 +152,8 @@ class Forge:
     def __init__(self, registry: dict, key_path: str):
         self.reg = registry
         self.key = key_path
+        self.prom_cmd = list(PROM_CMD)      # tests inject their own
+        self._snapshot = None
 
     def url(self, repo: str) -> str:
         return "ssh://git@%s:%d/%s.git" % (self.reg["forge_ssh_host"], self.reg["forge_ssh_port"], repo)
@@ -152,51 +169,105 @@ class Forge:
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
         return env
 
-    @staticmethod
-    def _fat():
-        sys.path.insert(0, str(HERE.parent / "lib"))
-        import forge_admin_token as fat  # noqa: PLC0415 - read-only SQL on the forge-pg primary (fails closed)
-        return fat
+    # ── live forge rows from Prometheus (tsk-2026-09-15-014): no exec, no SQL ─────────────────────────────
+    # The CNPG exporter on the forge-pg primary publishes the rows (forge-pg-oidc-links-queries). Every reading is
+    # fail closed: a missing, incomplete, duplicated or stale measurement refuses the push.
 
-    def rules(self, repo: str) -> tuple[list[dict], list[str]]:
-        """Live protection rules, read-only SQL (default_transaction_read_only=on) on a forge-pg instance."""
-        fat = self._fat()
-        owner, name = (p.lower() for p in repo.split("/", 1))
-        rid = "(select r.id from repository r join \"user\" u on u.id=r.owner_id where u.lower_name=%s " \
-              "and r.lower_name=%s)" % (fat.lit(owner), fat.lit(name))
-        if not fat.sql("select count(*) from repository where id = " + rid).strip() == "1":
-            raise Refused("repo %s not found on the forge" % repo)
-        rows = fat.sql("select branch_name, can_push, enable_whitelist, whitelist_deploy_keys, created_unix, id "
-                       "from protected_branch where repo_id = " + rid).splitlines()
-        tags = fat.sql("select name_pattern from protected_tag where repo_id = " + rid).splitlines()
-        rules = []
-        for line in rows:
-            n, cp, ew, wd, cu, i = line.split("|")
-            rules.append({"name": n, "can_push": cp == "t", "enable_whitelist": ew == "t",
-                          "whitelist_deploy_keys": wd == "t", "created": int(cu), "id": int(i)})
-        return rules, [t for t in tags if t]
+    def query(self, promql: str) -> list:
+        """One instant query through the injectable command (self.prom_cmd + [promql]); returns the vector."""
+        try:
+            r = subprocess.run([*self.prom_cmd, promql], capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                raise Refused("metrics query failed (exit %d); fail closed" % r.returncode)
+            d = json.loads(r.stdout)
+            if d["status"] != "success" or d["data"]["resultType"] != "vector":
+                raise ValueError
+            return list(d["data"]["result"])
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            raise Refused("metrics query gave no usable answer; fail closed") from None
+
+    def snapshot(self) -> tuple[list[dict], list[dict]]:
+        """(deploy_keys, protected branch rules), site-wide, complete and fresh; read once per push."""
+        if self._snapshot is not None:
+            return self._snapshot
+        vec = {m: self.query(m) for m in METRICS}
+        for metric in METRICS:          # after the values, so the age is never understated
+            age = self._single(self.query("max(time() - timestamp(%s))" % metric), "age of " + metric)
+            if not 0 <= age <= MAX_METRIC_AGE:
+                raise Refused("stale measurement: %s is %.0f s old (limit %d)" % (metric, age, MAX_METRIC_AGE))
+        n_dk = self._single(vec[COUNT_DK], COUNT_DK)
+        n_pb = self._single(vec[COUNT_PB], COUNT_PB)
+        if n_dk < 1 or n_pb < 1:
+            raise Refused("empty measurement: the forge reports 0 deploy keys or 0 protection rules")
+        keys = {}
+        for series in vec[METRIC_DK]:
+            m, v = self._row(series)
+            try:
+                kid = int(m["deploy_key_id"])
+                row = {"deploy_key_id": kid, "public_key_id": int(m["public_key_id"]),
+                       "repo_id": int(m["repo_id"]), "repo": m.get("repo", ""), "mode": v}
+            except (KeyError, ValueError, TypeError):
+                raise Refused("malformed %s series" % METRIC_DK) from None
+            if kid in keys:
+                raise Refused("duplicate deploy_key_id %d in the measurement" % kid)
+            keys[kid] = row
+        if len(keys) != n_dk:
+            raise Refused("incomplete measurement: %d deploy key series, %d rows" % (len(keys), n_dk))
+        rules: dict[int, dict] = {}
+        for col, field in RULE_COLS.items():
+            metric, seen = METRIC_PB + col, set()
+            for series in vec[metric]:
+                m, v = self._row(series)
+                try:
+                    rid = int(m["rule_id"])
+                    ident = {"id": rid, "name": m["rule"], "repo": m.get("repo", "")}
+                except (KeyError, ValueError, TypeError):
+                    raise Refused("malformed %s series" % metric) from None
+                if rid in seen:
+                    raise Refused("duplicate rule_id %d in %s" % (rid, metric))
+                seen.add(rid)
+                rule = rules.setdefault(rid, dict(ident))
+                if any(rule[k] != ident[k] for k in ident):
+                    raise Refused("rule %d differs between metrics" % rid)
+                if field != "created" and v not in (0, 1):
+                    raise Refused("%s holds a value that is not 0 or 1" % metric)
+                rule[field] = v if field == "created" else bool(v)
+            if len(seen) != n_pb:
+                raise Refused("incomplete measurement: %d %s series, %d rows" % (len(seen), metric, n_pb))
+        if len(rules) != n_pb:
+            raise Refused("incomplete measurement: protection rule series do not line up per rule")
+        self._snapshot = (list(keys.values()), list(rules.values()))
+        return self._snapshot
+
+    @staticmethod
+    def _row(series) -> tuple[dict, int]:
+        try:
+            m = series["metric"]
+            if "***" in m.get("repo", ""):
+                raise ValueError
+            return m, int(float(series["value"][1]))
+        except (KeyError, IndexError, TypeError, ValueError, OverflowError, AttributeError):
+            raise Refused("malformed or masked series in the measurement") from None
+
+    @staticmethod
+    def _single(vector: list, what: str) -> float:
+        try:
+            if len(vector) != 1:
+                raise ValueError
+            v = float(vector[0]["value"][1])
+            if not math.isfinite(v):
+                raise ValueError
+            return v
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise Refused("missing measurement: %s" % what) from None
+
+    def rules(self, repo: str) -> list[dict]:
+        """Live protection rules of one repo, from the complete site-wide measurement."""
+        return [r for r in self.snapshot()[1] if r["repo"].lower() == repo.lower()]
 
     def deploy_keys(self) -> list[dict]:
-        """K1 a+b: every deploy_key row site-wide (ids, repo, mode; no key material). Read-only SQL."""
-        fat = self._fat()
-        out = []
-        for line in fat.sql("select dk.id, dk.key_id, dk.repo_id, coalesce(lower(r.owner_name) || '/' || "
-                            "r.lower_name, ''), dk.mode from deploy_key dk left join repository r on "
-                            "r.id = dk.repo_id").splitlines():
-            if line.strip():
-                d, k, rid, repo, mode = line.split("|")
-                out.append({"deploy_key_id": int(d), "public_key_id": int(k), "repo_id": int(rid), "repo": repo,
-                            "mode": int(mode)})
-        return out
-
-    def branch_commit(self, repo: str, branch: str) -> str | None:
-        """K4: independent readback, branch.commit_id on forge-pg (read-only SQL, not the push credential)."""
-        fat = self._fat()
-        owner, name = (p.lower() for p in repo.split("/", 1))
-        out = fat.sql("select b.commit_id from branch b join repository r on r.id = b.repo_id where "
-                      "lower(r.owner_name) = %s and r.lower_name = %s and b.name = %s and not b.is_deleted"
-                      % (fat.lit(owner), fat.lit(name), fat.lit(branch))).split()
-        return out[0] if len(out) == 1 else None
+        """K1 a+b: every deploy_key row site-wide (ids, repo, mode; no key material)."""
+        return self.snapshot()[0]
 
     def readback(self, repo: str, branch: str, method: str) -> str | None:
         if method == "forge-read":
@@ -448,7 +519,7 @@ def parse_ref(spec: str) -> tuple[str, str, str]:
     return "branch", ref, sha
 
 
-def check_branch_policy(entry: dict, branch: str, rules: list[dict], tag_patterns: list[str]) -> str:
+def check_branch_policy(entry: dict, branch: str, rules: list[dict]) -> str:
     if not any(glob_re(p).match(branch) for p in entry.get("allow_branches", [])):
         raise Refused("branch %s is not in allow_branches for %s" % (branch, entry["repo"]))
     rule = first_rule(rules, branch)
@@ -471,22 +542,6 @@ def check_inventory(forge: Forge, reg: dict) -> str:
         raise Refused("forge inventory %s: %s (revoke runbook docs/runbooks/forge-deploy-key-revoke.md)"
                       % (found[0]["check"], found[0]["evidence"][:200]))
     return "K1a+K1b clean (%d registry repos)" % len(reg["keys"])
-
-
-def sql_readback(forge: Forge, repo: str, branch: str, sha: str, tries: int = 10, wait: float = 3) -> str:
-    """K4: after a push, branch.commit_id on forge-pg must equal sha (Forgejo updates the row from post-receive,
-    so it is retried). Returns MATCH, MISMATCH (<sha|absent>) or ERROR (<class>)."""
-    got = None
-    for n in range(tries):
-        try:
-            got = forge.branch_commit(repo, branch)
-        except Exception as e:  # noqa: BLE001 - an unread row is not a match
-            return "ERROR (%s)" % e.__class__.__name__
-        if got == sha:
-            return "MATCH"
-        if n + 1 < tries:
-            time.sleep(wait)
-    return "MISMATCH (%s)" % (got or "absent")
 
 
 def scan_client_terms(text: str, filter_bin: str, terms_path: str) -> bool:
@@ -655,8 +710,7 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
             raise Refused("commit %s is not in %s" % (sha, a.gitdir))
         if git(a.gitdir, "config", "--get-regexp", r"^url\.", check=False).stdout.strip():
             raise Refused("git dir has url.*.insteadOf rewrites; refusing (the push URL must be the forge)")
-        rules, tag_patterns = forge.rules(a.repo)
-        c["rules"] = check_branch_policy(entry, branch, rules, tag_patterns)
+        c["rules"] = check_branch_policy(entry, branch, forge.rules(a.repo))
         c["inventory"] = check_inventory(forge, reg)
         ns = "refs/forge-push/%s" % a.repo.lower()
         f = git(a.gitdir, "fetch", "--no-tags", "--quiet", forge.url(a.repo), "+refs/heads/*:%s/*" % ns,
@@ -738,8 +792,7 @@ def run(a, forge_factory=Forge, registry_path=REGISTRY) -> tuple[dict, int]:
             time.sleep(3)
         payload["readback"] = "MATCH" if got == sha else "MISMATCH (%s)" % (got or "absent")
         payload["readback_via"] = entry.get("readback", "push-key")
-        payload["readback_sql"] = sql_readback(forge, a.repo, branch, sha)
-        ok = got == sha and payload["readback_sql"] == "MATCH"
+        ok = got == sha
         payload["result"] = "PUSHED" if ok else "PUSHED-READBACK-MISMATCH"
         return payload, 0 if ok else 1
     except Refused as e:
@@ -778,8 +831,7 @@ def main(argv=None, forge_factory=Forge, registry_path=REGISTRY) -> int:
     payload, rc = run(a, forge_factory, registry_path)
     payload["ts_end"] = now()
     print("%s %s %s %s" % (payload.get("result"), a.repo, payload.get("branch", a.ref),
-                           payload.get("reason") or ("%s sql %s" % (payload["readback"], payload["readback_sql"])
-                                                     if "readback_sql" in payload else "")))
+                           payload.get("reason") or payload.get("readback", "")))
     for k, v in payload["checks"].items():
         print("  %-14s %s" % (k, v))
     write_line(a.ops_cli, a.chg, a.actor, payload)
