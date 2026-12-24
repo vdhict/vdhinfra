@@ -63,8 +63,9 @@ def main():
         for kind, name in bs.KINDS.items():
             mc("admin", "cluster", kind, "import", "new", os.path.join(out, name))
     step("compare")
-    if bs.compare("old", "new"):
-        raise bs.Fail("settings differ")
+    names = []
+    if bs.compare("old", "new", names):
+        raise bs.Fail("settings differ: " + "; ".join(names))
     step("behaviour")
     for name, key in (("user", USER), ("svc", "drillsvc0001")):
         mc("alias", "set", name, "http://127.0.0.1:9100", key, USER_PW, "--api", "S3v4", "--path", "on")
@@ -86,5 +87,5 @@ if __name__ == "__main__":
         result = f"SETTINGS_DRILL=FAIL step={STEP} {e if isinstance(e, bs.Fail) else type(e).__name__}"
     print(result)
     with open("/dev/termination-log", "w") as f:
-        f.write(result[:600])
+        f.write(result[:4000])  # the kubelet keeps 4096 bytes; names are ASCII
     sys.exit(0 if result.endswith("PASS") else 1)

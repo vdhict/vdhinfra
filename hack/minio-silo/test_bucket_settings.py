@@ -82,6 +82,25 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.run_it("inventory", "old")[0], 2)
         self.assertEqual(self.run_it("compare", "old", "old")[0], 64)
 
+    def test_server_write_times_do_not_count(self):
+        for alias, stamp in (("old", "2026-01-01T00:00:00Z"), ("new", "2026-01-02T00:00:00Z")):
+            self.state(alias, "bucket", {**BUCKET, "alpha/lifecycle.xml":
+                       f"<L><D>7</D><ExpiryUpdatedAt>{stamp}</ExpiryUpdatedAt></L>"})
+            self.state(alias, "iam", {**IAM, "iam-assets/user_mappings.json":
+                       json.dumps({"demo": {"version": 1, "policy": "p", "updatedAt": stamp}})})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertEqual(code, 0, text)
+
+    def test_differences_name_the_fields_never_values_or_identities(self):
+        self.state("new", "bucket", {**BUCKET, "alpha/lifecycle.xml": "<L><D>8</D></L>"})
+        self.state("new", "iam", {"iam-assets/users.json": '{"demo": {"secretKey": "other-made-up"}}'})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertEqual(code, 1)
+        self.assertIn("bucket differs: alpha/lifecycle.xml [D]\n", text)
+        self.assertIn("iam differs: iam-assets/users.json [secretKey]\n", text)
+        for hidden in ("demo", "other-made-up"):
+            self.assertNotIn(hidden, text)
+
     def test_inventory_counts(self):
         code, text = self.run_it("inventory", "old")
         self.assertEqual(code, 0)

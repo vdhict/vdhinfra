@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from collections import Counter
+from xml.etree import ElementTree
 
 KINDS = {"bucket": "bucket-metadata.zip", "iam": "iam-info.zip"}
 MC = os.environ.get("MC", "mc")
@@ -45,12 +47,54 @@ def export(alias, out):
             os.chmod(dest, 0o600)
 
 
+# Bookkeeping the server stamps at write time (an import is a write), not a setting.
+WRITE_TIMES = ("updatedAt", "ExpiryUpdatedAt")
+
+
+def stripped(value):
+    if isinstance(value, dict):
+        return {k: stripped(v) for k, v in value.items() if k not in WRITE_TIMES}
+    if isinstance(value, list):
+        return [stripped(v) for v in value]
+    return value
+
+
 def normal(data):
-    """Order and layout do not count; every value does."""
+    """Order, layout and write times do not count; every other value does."""
     try:
-        return json.dumps(json.loads(data), sort_keys=True).encode()
+        return json.dumps(stripped(json.loads(data)), sort_keys=True).encode()
     except ValueError:
+        data = re.sub(rb"<ExpiryUpdatedAt>[^<]*</ExpiryUpdatedAt>", b"", data)
         return re.sub(rb">\s+<", b"><", data.strip())
+
+
+def json_fields(a, b, depth=0, skip=0):
+    """Names of the keys under which a and b differ. The first skip levels are identities, never named."""
+    if not (isinstance(a, dict) and isinstance(b, dict)):
+        return set()
+    found = set()
+    for key in a.keys() | b.keys():
+        if key in a and key in b and a[key] == b[key]:
+            continue
+        deeper = json_fields(a.get(key), b.get(key), depth + 1, skip)
+        if depth >= skip and not deeper:
+            deeper = {key}
+        found |= deeper
+    return found
+
+
+def fields(kind, a, b):
+    """Which settings differ, as key or tag names only, never a value."""
+    try:
+        return sorted(json_fields(json.loads(a), json.loads(b), skip=1 if kind == "iam" else 0))
+    except ValueError:
+        pass
+    try:
+        x, y = (Counter((e.tag.rsplit("}", 1)[-1], (e.text or "").strip(), tuple(sorted(e.attrib.items())))
+                        for e in ElementTree.fromstring(d).iter()) for d in (a, b))
+    except ElementTree.ParseError:
+        return []
+    return sorted({item[0] for item in (x - y) + (y - x)})
 
 
 def entries(path):
@@ -74,7 +118,8 @@ def inventory(alias):
                 print(f"{kind} {setting}: {len(per[setting])}{where}")
 
 
-def compare(src, dst):
+def compare(src, dst, names=None):
+    """1 on any difference; names, if given, collects one line per differing entry."""
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         export(src, os.path.join(tmp, "a"))
@@ -85,7 +130,12 @@ def compare(src, dst):
             diff += [("extra", n) for n in b.keys() - a.keys()]
             diff += [("differs", n) for n in a.keys() & b.keys() if a[n] != b[n]]
             for what, entry in sorted(diff, key=lambda d: d[1]):
-                print(f"{kind} {what}: {entry}")
+                line = f"{kind} {what}: {entry}"
+                if what == "differs" and fields(kind, a[entry], b[entry]):
+                    line += f" [{','.join(fields(kind, a[entry], b[entry]))}]"
+                print(line)
+                if names is not None:
+                    names.append(line)
             print(f"{kind}: {len(a)} source entries, {len(diff)} differences")
             bad += len(diff)
     print("SETTINGS=FAIL" if bad else "SETTINGS=PASS")
