@@ -1,9 +1,13 @@
 # nfs-guard (tsk-2026-12-21-137). The NAS exports are open to the cluster nodes, so any pod with an inline `nfs:`
 # volume, or any self-made PersistentVolume of type NFS, can read any share. These two policies say where NFS is meant.
 #
-# MODE: AUDIT. validationActions is [Audit, Warn] and failurePolicy Ignore: a violation is written to the API server
-# audit log and shown as a warning to the client; nothing is refused, and a broken expression never blocks a request.
-# Going to enforce: see "Enforce" at the end of this comment.
+# MODE: ENFORCE. validationActions is [Deny] and failurePolicy Fail: a violation is refused by the API server, and an
+# expression that cannot be evaluated refuses the request too. Running pods are not touched; admission only sees
+# changes. Back to audit: revert this commit (the policy objects are not matched by the policy itself, so the
+# revert is always accepted). If Flux itself is stuck (this corrects the command in the PR text: the
+# Kustomization is in flux-system): flux suspend ks nfs-admission -n flux-system, then kubectl delete
+# validatingadmissionpolicybinding nfs-guard-workloads nfs-guard-storage. A new NFS use must be added to the allow list below in the same change that adds it.
+# Proof: hack/ops/nfs-guard-proof.sh deny. Count before enforcing: hack/ops/nfs-guard-count.py.
 #
 # Allow list, matched on namespace + server + path (never on namespace alone). Source: every NFS use in git
 # (inventory 2026-12-21). `${NFS_SERVER}` is the cluster-settings value, substituted by Flux like minio's PV does.
@@ -38,12 +42,6 @@
 # `kubectl get pv -o json` before enforcing); a cluster admin who edits or deletes the policy; a PV that reuses an
 # allowed name, server and path from a different claim when it has no claimRef (minio-nfs, accepted: same share).
 #
-# After the first rollout: read status.typeChecking of both policies and create one canary pod that must give a
-# warning. failurePolicy Ignore hides a rejected expression, so without this the audit is unproven (Argus).
-# Enforce: (1) run audit for a few days and read the audit-log and warning hits; (2) list existing NFS PVs and pods
-# and confirm each is on the list; (3) Sander agrees
-# to the possible user impact (a refused deploy; named stop 7); (4) change validationActions to ["Deny"] and
-# failurePolicy to Fail in one commit, canary on a throwaway namespace first.
 # Test: python3 -m unittest hack/ci/test_nfs_guard.py
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
 apiVersion: admissionregistration.k8s.io/v1
@@ -51,7 +49,7 @@ kind: ValidatingAdmissionPolicy
 metadata:
   name: nfs-guard-workloads
 spec:
-  failurePolicy: Ignore
+  failurePolicy: Fail
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
@@ -103,7 +101,7 @@ metadata:
   name: nfs-guard-workloads
 spec:
   policyName: nfs-guard-workloads
-  validationActions: ["Audit", "Warn"]
+  validationActions: ["Deny"]
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
 apiVersion: admissionregistration.k8s.io/v1
@@ -111,7 +109,7 @@ kind: ValidatingAdmissionPolicy
 metadata:
   name: nfs-guard-storage
 spec:
-  failurePolicy: Ignore
+  failurePolicy: Fail
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
@@ -167,4 +165,4 @@ metadata:
   name: nfs-guard-storage
 spec:
   policyName: nfs-guard-storage
-  validationActions: ["Audit", "Warn"]
+  validationActions: ["Deny"]
