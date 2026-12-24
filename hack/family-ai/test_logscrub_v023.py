@@ -4,12 +4,18 @@ Run: python3 -m unittest hack/family-ai/test_logscrub_v023.py
 """
 import logging
 import os
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_logscrub as base
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRUB = Path(os.environ.get("LOGSCRUB_V023_FILE", ROOT / "kubernetes/main/apps/family-ai/hermes/components"
                             "/logscrub-v023/logscrub_sitecustomize.py"))
+PIN = Path.home() / "Code/pka-wires/_toolchains/hermes-agent-v0.23.6"
 SENTENCE = "paarse giraf telt kwartjes zq7"
 
 
@@ -42,6 +48,25 @@ class Records(unittest.TestCase):
     def test_length_only_lines_stay(self):
         out = self.render("[webhook] Response for %s (%d chars)", "webhook:p:1", 42)
         self.assertEqual(out, "[webhook] Response for webhook:p:1 (42 chars)")
+
+    # same rules as base/: run the base tests for them against this copy
+    test_model_error_text = base.Records.test_model_error_text
+    test_image_and_vision_prompts = base.Records.test_image_and_vision_prompts
+
+    def test_printed_status_lines(self):
+        with mock.patch.object(base, "SCRUB", SCRUB):
+            base.Records.test_printed_status_lines(self)
+
+
+@unittest.skipUnless((PIN / ".venv/bin/python").exists(), "pinned Hermes v0.23.6 checkout with .venv required")
+class Gateway(unittest.TestCase):
+    turn = base.Gateway.turn
+    test_model_error_that_echoes_the_question = base.Gateway.test_model_error_that_echoes_the_question
+
+    def setUp(self):
+        patch = mock.patch.multiple(base, SCRUB=SCRUB, PIN=PIN)
+        patch.start()
+        self.addCleanup(patch.stop)
 
 
 if __name__ == "__main__":
