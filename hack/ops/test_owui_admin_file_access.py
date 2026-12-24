@@ -104,6 +104,72 @@ class AdminFileAccess(unittest.TestCase):
         with mock.patch.object(R, 'ENABLE_ADMIN_FILE_ACCESS', True, create=True):
             self.assertIs(call(by_id, ADMIN), FILE)
 
+    def test_admin_list_search_count_only_own(self):
+        self.files.get_file_list = mock.AsyncMock(return_value=NS(items=[]))
+        self.files.search_files = mock.AsyncMock(return_value=[NS(data={})])
+        self.files.count_files_by_user_id = mock.AsyncMock(return_value=0)
+        calls = (
+            (R.list_files, dict(page=1, content=True), self.files.get_file_list),
+            (R.search_files, dict(filename='*', content=True, skip=0, limit=10), self.files.search_files),
+            (R.count_files, {}, self.files.count_files_by_user_id),
+        )
+        for fn, kw, store in calls:
+            with self.subTest(route=fn.__name__):
+                asyncio.run(fn(user=ADMIN, db=None, **kw))
+                self.assertEqual(store.call_args.kwargs['user_id'], 'admin-1')
+                with mock.patch.object(R, 'ENABLE_ADMIN_FILE_ACCESS', True, create=True):
+                    asyncio.run(fn(user=ADMIN, db=None, **kw))
+                self.assertIsNone(store.call_args.kwargs['user_id'])
+
+    def _maintenance(self, run):
+        # Real process_file up to its file lookup; 'found' records whether the file would be processed.
+        kb = NS(id='kb1', user_id='admin-1', meta={}, type=None, data={}, model_dump=lambda: {})
+        kbs = mock.MagicMock()
+        kbs.get_knowledge_bases = mock.AsyncMock(return_value=[kb])
+        kbs.get_knowledge_by_id = mock.AsyncMock(return_value=kb)
+        kbs.get_files_by_id = mock.AsyncMock(return_value=[FILE])
+        kbs.has_file = mock.AsyncMock(return_value=True)
+        kbs.get_file_metadatas_by_id = mock.AsyncMock(return_value=[])
+        files = mock.MagicMock()
+        files.get_file_by_id = mock.AsyncMock(return_value=FILE)
+        files.get_file_by_id_and_user_id = mock.AsyncMock(return_value=None)
+        found = []
+
+        class Stop(Exception):
+            pass
+
+        async def validate(names, user, access_type):
+            found.append(names)
+            raise Stop('lookup passed')
+
+        vdb = mock.AsyncMock()
+        with mock.patch.object(K, 'Knowledges', kbs), mock.patch.object(K, 'Files', files), mock.patch.object(
+            RT, 'Files', files
+        ), mock.patch.object(K, 'ASYNC_VECTOR_DB_CLIENT', vdb), mock.patch.object(
+            K, 'is_external_knowledge', lambda kb: False
+        ), mock.patch.object(K, 'publish_event', mock.AsyncMock()), mock.patch.object(
+            RT, 'get_retrieval_config', mock.AsyncMock()
+        ), mock.patch.object(RT, '_validate_collection_access', validate):
+            try:
+                asyncio.run(run())
+            except HTTPException:
+                pass
+            # Outside maintenance the same admin still gets 404 on the foreign file.
+            with self.assertRaises(HTTPException) as e:
+                asyncio.run(RT.process_file(request=None, form_data=NS(file_id='f1'), user=ADMIN, db=None))
+        self.assertEqual(e.exception.status_code, 404)
+        self.assertEqual(found, [['kb1']])
+
+    def test_admin_reindex_keeps_foreign_files(self):
+        self._maintenance(lambda: K.reindex_knowledge_files(request=None, user=ADMIN, db=None))
+
+    def test_admin_knowledge_file_update_keeps_foreign_file(self):
+        self._maintenance(
+            lambda: K.update_file_from_knowledge_by_id(
+                request=None, id='kb1', form_data=NS(file_id='f1'), user=ADMIN, db=None
+            )
+        )
+
     def test_admin_no_foreign_file_collection(self):
         async def access(file_id, access_type, user, **kw):
             return file_id == 'own'

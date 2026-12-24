@@ -131,6 +131,7 @@ from open_webui.utils.misc import (
     sanitize_text_for_db,
 )
 from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
+from contextvars import ContextVar
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1923,6 +1924,10 @@ def has_vector_results(result) -> bool:
     return bool(result and result.ids and result.ids[0])
 
 
+# Overlay (F11): the one file that admin knowledge maintenance may re-index without reading it. Not reachable over HTTP.
+MAINTENANCE_FILE_ID: ContextVar[str | None] = ContextVar('owui_maintenance_file_id', default=None)
+
+
 @router.post('/process/file')
 async def process_file(
     request: Request,
@@ -1936,7 +1941,7 @@ async def process_file(
     The session is committed before external API calls, and updates use a fresh session.
     """
     config = await get_retrieval_config()
-    if (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
+    if user.role == 'admin' and (ENABLE_ADMIN_FILE_ACCESS or MAINTENANCE_FILE_ID.get() == form_data.file_id):
         file = await Files.get_file_by_id(form_data.file_id, db=db)
     else:
         file = await Files.get_file_by_id_and_user_id(form_data.file_id, user.id, db=db)

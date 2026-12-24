@@ -40,6 +40,7 @@ from open_webui.routers.retrieval import (
     BatchProcessFilesForm,
     ProcessFileForm,
     process_file,
+    MAINTENANCE_FILE_ID,
     process_files_batch,
 )
 from open_webui.storage.provider import Storage
@@ -430,12 +431,16 @@ async def reindex_knowledge_files(
                     if await ASYNC_VECTOR_DB_CLIENT.has_collection(collection_name=file_collection):
                         await ASYNC_VECTOR_DB_CLIENT.delete_collection(collection_name=file_collection)
 
-                    await process_file(
-                        request,
-                        ProcessFileForm(file_id=file.id, collection_name=knowledge_base.id),
-                        user=user,
-                        db=db,
-                    )
+                    token = MAINTENANCE_FILE_ID.set(file.id)
+                    try:
+                        await process_file(
+                            request,
+                            ProcessFileForm(file_id=file.id, collection_name=knowledge_base.id),
+                            user=user,
+                            db=db,
+                        )
+                    finally:
+                        MAINTENANCE_FILE_ID.reset(token)
                 except Exception as e:
                     log.error(f'Error processing file {file.filename} (ID: {file.id}): {str(e)}')
                     failed_files.append({'file_id': file.id, 'error': str(e)})
@@ -1573,6 +1578,7 @@ async def update_file_from_knowledge_by_id(
     await ASYNC_VECTOR_DB_CLIENT.delete(collection_name=knowledge.id, filter={'file_id': form_data.file_id})
 
     # Add content to the vector database
+    token = MAINTENANCE_FILE_ID.set(form_data.file_id)
     try:
         await process_file(
             request,
@@ -1585,6 +1591,8 @@ async def update_file_from_knowledge_by_id(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+    finally:
+        MAINTENANCE_FILE_ID.reset(token)
 
     if knowledge:
         response = KnowledgeFilesResponse(
