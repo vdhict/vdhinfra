@@ -9825,3 +9825,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 12% < 15%: cleaned own temp data (brew,npm); now 12% free"},"ts":"2026-12-24T13:05:39Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"4 team wakes today already","reason":"cap_reached","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-24T13:12:42Z"},"ts":"2026-12-24T13:12:49Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"box up but a job has waited 4893s: runner not taking jobs","reason":"jobs_stuck_box_up","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-24T13:31:46Z"},"ts":"2026-12-24T13:31:47Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-24-007","event":"executed","payload":{},"ts":"2026-12-24T13:47:14Z"}
