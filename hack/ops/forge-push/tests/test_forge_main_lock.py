@@ -5,6 +5,7 @@ kubectl, no real token. Run: python3 -I hack/ops/forge-push/tests/test_forge_mai
 import importlib.util
 import json
 import os
+import shutil
 import pathlib
 import sys
 import tempfile
@@ -65,6 +66,7 @@ OLD = {"enable_push": True, "enable_push_whitelist": True, "push_whitelist_usern
 class T(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
         self.state = pathlib.Path(self.tmp) / "prior.json"
         self.p = [mock.patch.object(fml, "STATE", self.state)]
         for p in self.p:
@@ -158,6 +160,7 @@ class Hook(unittest.TestCase):
     def run_main(self, argv, lock_rc=0):
         m = self.load()
         tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
         kf = tmp / "k"
         reg = tmp / "reg.json"
         reg.write_text(json.dumps({"keys": [{"repo": "V/z", "status": "planned", "key_file": str(kf), "title": "t"}]}))
@@ -204,6 +207,27 @@ class Hook(unittest.TestCase):
     def test_failed_lock_fails_the_registration(self):
         rc, calls = self.run_main(["chg-x", "V/z", "--execute"], lock_rc=1)
         self.assertEqual(rc, 1)
+
+
+class Cleanup(unittest.TestCase):
+    """No scratch directory survives a test, pass or fail (tsk-2026-12-21-130)."""
+    def test_scratch_removed(self):
+        def boom(*a, **k):
+            raise AssertionError("expected")
+        for broken in (False, True):
+            with tempfile.TemporaryDirectory() as own, mock.patch.object(tempfile, "tempdir", own):
+                patches = [mock.patch.object(fml, "lock_main", boom)] if broken else []
+                for p in patches:
+                    p.start()
+                try:
+                    result = unittest.TestResult()
+                    T("test_no_token_value_in_log").run(result)
+                    Hook("test_registration_locks_main").run(result)
+                finally:
+                    for p in patches:
+                        p.stop()
+                self.assertEqual(bool(result.failures), broken)
+                self.assertEqual(os.listdir(own), [])
 
 
 if __name__ == "__main__":
