@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Alarms on the standby copy Silo to old MinIO (tsk-2026-12-20-121). The first two are those of gate point 7, proven in
+# minio-canary/mirror-alarm; the third watches the hourly full pass. Tests: hack/promtool-tests/silo-standby.test.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: silo-standby
+spec:
+  groups:
+    - name: silo-mirror
+      interval: 30s
+      rules:
+        - alert: SiloMirrorLagging
+          expr: |-
+            time() - max by (bucket) (silo_mirror_marker_timestamp_seconds{namespace="storage"}) > 180
+          for: 2m
+          labels:
+            severity: warning
+            component: silo-mirror
+            namespace: storage
+          annotations:
+            summary: "The standby copy of bucket {{ $labels.bucket }} is {{ $value | humanizeDuration }} behind"
+            description: "Nothing written to Silo since then is on old MinIO. A mirror that hangs does not recover by itself: delete its pod, it then copies what it missed. Check that Silo and old MinIO are up. Runbook: docs/runbooks/minio-to-silo-swap.md, Standby copy."
+        - alert: SiloMirrorUnmeasured
+          expr: |-
+            absent(silo_mirror_marker_timestamp_seconds{namespace="storage"})
+          for: 5m
+          labels:
+            severity: warning
+            component: silo-mirror
+            namespace: storage
+          annotations:
+            summary: "Nobody measures whether the standby copy of Silo keeps up"
+            description: "The marker exporter gives no metric, so SiloMirrorLagging cannot fire. Check its pod and the PodMonitor. Runbook: docs/runbooks/minio-to-silo-swap.md, Standby copy."
+        - alert: SiloMirrorFullPassStale
+          expr: |-
+            time() - max(silo_mirror_full_pass_timestamp_seconds{namespace="storage"}) > 7200
+          for: 15m
+          labels:
+            severity: warning
+            component: silo-mirror
+            namespace: storage
+          annotations:
+            summary: "No clean full pass of the standby copy of Silo for over 2 hours"
+            description: "Outside the WAL buckets old MinIO is older than its recovery point promises. Read the log of container hourly (pod silo-standby). A value of 0 means no pass was clean since the pod started. Runbook: docs/runbooks/minio-to-silo-swap.md, Standby copy."

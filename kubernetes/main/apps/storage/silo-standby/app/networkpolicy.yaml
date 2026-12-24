@@ -1,0 +1,48 @@
+---
+# The standby pod reaches Silo, old MinIO and DNS, nothing else; Prometheus reaches its metrics port.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: silo-standby
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: silo-standby
+  egress:
+    - toEndpoints:
+        - matchExpressions:
+            - {key: app.kubernetes.io/name, operator: In, values: [silo, minio]}
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports: [{port: "53", protocol: UDP}, {port: "53", protocol: TCP}]
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: kube-prometheus-stack
+      toPorts:
+        - ports: [{port: "9180", protocol: TCP}]
+---
+# Old MinIO is fenced (no s3-front label) while Silo is in charge; this adds the standby pod to what may still write to it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: s3-fence-minio-standby
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+    matchExpressions:
+      - {key: storage.vdhict.nl/s3-front, operator: DoesNotExist}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: silo-standby
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

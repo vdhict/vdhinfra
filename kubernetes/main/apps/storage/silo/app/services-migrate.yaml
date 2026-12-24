@@ -1,0 +1,21 @@
+---
+# One Service per server by its own name label, for the copy and the standby (runbook, "Which pod the Services select").
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-migrate
+spec:
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - {name: s3, port: 9000, targetPort: 9000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: silo-migrate
+spec:
+  selector:
+    app.kubernetes.io/name: silo
+  ports:
+    - {name: s3, port: 9000, targetPort: 9000}

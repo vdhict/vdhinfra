@@ -138,6 +138,15 @@ check that exactly one pod carries the label.
 - No `--remove`: a fault or wrong delete on Silo must not reach the copy. Pruned restic packs and expired barman
   backups stay behind; that costs space only. After a failover run `restic unlock` for stale locks.
 
+Built as `storage/silo-standby` (not wired in; `install.yaml` goes into `storage/kustomization.yaml` only AFTER the cut
+over, and needs `silo/install.yaml` with its two migration Services): containers `watch` (`watch.sh`), `hourly`
+(`pass.sh`) and `marker` (`marker.py`), source `silo-migrate`, destination `minio-migrate`, plus the policy that lets
+this pod into the fenced MinIO. Tests: `hack/minio-silo/test_standby.py` (fake `mc`, no server) and
+`hack/promtool-tests/silo-standby.test.yaml`. Not run against a real server. Before wiring: check that the `mc` image has
+`bash` and `date`, and Argus on the network policy. Way back: take the line out again.
+
+A mirror never removes, so the copy also keeps what was deleted on Silo (see above).
+
 ### Alarm on the standby copy (gate point 7)
 
 `marker.py` (`minio-canary/mirror-alarm/app/`) writes the time into every mirrored bucket on Silo each 15 seconds (object
@@ -149,7 +158,9 @@ check that exactly one pod carries the label.
 | `SiloMirrorUnmeasured` | the metric is gone for 5 minutes | check the exporter pod and the PodMonitor |
 
 It measures the copying, not the process: a mirror that hangs but lives is found too. It covers the watched WAL buckets
-only. The hourly full pass has no marker and needs its own alarm (time of the last clean pass); not built.
+only. The hourly full pass has its own alarm, `SiloMirrorFullPassStale`: no clean pass (empty bucket list, a failed
+mirror or an error line is not clean) for over 2 hours, for 15 minutes. It is tested with promtool only. For production
+the three alerts are in `storage/silo-standby/app/prometheusrule.yaml`.
 
 Canary, Job `mirror-alarm-1`, about 42 minutes, by day only: be done, line out again, before 23:00, because the morning
 summary counts every warning that starts at night, also one that is routed to nobody. It kills and restarts one of two
@@ -333,6 +344,53 @@ Steps before the swap, in order:
 4. In the write lock, Silo still empty: `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
    must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
    changed by any of this; drop the Silo share content and keep the Services on MinIO.
+
+## Proofs read against the barman-cloud plugin (2026-12-24)
+
+Production: plugin v0.16.0, whose sidecar pins barman 3.20.1 and boto3 1.43.126 (upstream
+`containers/sidecar-requirements.txt`). ObjectStores `postgres16`, `forge-pg`, `immich-pg`: endpoint the `minio`
+Service, gzip, no `encryption`, no tags, retention 7d, 120d, 7d. Calls read in `barman/cloud_providers/aws_s3.py` of
+that version (from the code, not from a trace):
+
+| S3 call | used for | covered on Silo |
+|---|---|---|
+| HeadBucket, ListObjectsV2 | connection test, backup list, restore | yes, older barman CLI (`canary/barman.yaml`) |
+| PutObject, multipart (create, part, complete) | WAL, backup data and info | yes for small data, older CLI and older boto3 |
+| AbortMultipartUpload | failed backup | no |
+| GetObject | restore, WAL restore | yes, older CLI |
+| PutObject with `If-None-Match: *` | only with fail-if-exists | no; whether the plugin path asks for it is not traced |
+| DeleteObjects, DeleteObject | retention (`barman-cloud-backup-delete`) | NO: no proof ever deleted; the operator drill took retentionPolicy away |
+| HeadObject (object lock) | delete with lock check | not used: no bucket has object lock |
+
+The plugin sends no server-side-encryption header, so encryption comes from the bucket default only: Silo needs the
+same default encryption per bucket BEFORE the first write.
+
+The table is what the code said before the sidecar canary ran; that run (Job `plugin-sidecar-2`, SIDECAR=PASS, night
+of 2026-12-24) has since proven multipart on the base backup, `barman-cloud-backup-delete` with DeleteObjects, abort,
+restore and SSE from the bucket default. WAL files went without multipart.
+
+## Production commits, prepared on branch `heph/silo-switch-prep` (not merged)
+
+One pull request per commit, in the order of this table (cherry-pick: in the branch the fence commit comes last); merge nothing before the GO. A merge of the whole branch would do all steps
+at once. Way back is `git revert` of that one commit, newest first.
+
+| step | commit | effect | way back |
+|---|---|---|---|
+| 1 | s3-front pod label | MinIO restarts, short S3 outage | revert: second restart. Only after steps 2 to 4 are reverted |
+| 2 | network policies on the label (10 files) | none while MinIO carries the label | revert, no restart |
+| 3 | both Services on the label | none; check both EndpointSlices | revert, no restart |
+| 4 | fence policies | none while the label is there; without it port 9000 is closed | revert first of all |
+| 5 | `storage/silo` manifests | nothing: not in `storage/kustomization.yaml` | revert |
+
+Step 2 found more than "Which pod the Services select" lists: `restore-proef`, `minio-iam-rest`,
+`minio-versioning-check`, `ntfy` and `vikunja`.
+
+Prepared since, also not wired in: `minio-migrate` and `silo-migrate` (`storage/silo/app/services-migrate.yaml`) and the
+standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
+
+Not prepared: the NAS share `/volume1/silo`; the line `silo/install.yaml` in `storage/kustomization.yaml`; the migration
+pod; the cut-over commit (label from MinIO to Silo). The Silo HelmRelease copies MinIO's environment, including the
+public URL and the audit webhook: review that before wiring.
 
 ## Before
 

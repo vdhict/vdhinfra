@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - volume.yaml
   - helmrelease.yaml
+  - services-migrate.yaml
