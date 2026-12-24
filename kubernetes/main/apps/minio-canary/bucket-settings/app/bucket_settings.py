@@ -105,11 +105,19 @@ def settle(entry, a, b):
     """Two target-side habits that are not loss: mapping format 0 is written back as 1, and the target may have its
     own extra policies (built in; they grant nothing until attached). Returns the pair and the number of those."""
     name = entry.rsplit("/", 1)[-1]
-    if not (name.endswith("_mappings.json") or name == "policies.json"):
+    if not (name.endswith("_mappings.json") or name in ("policies.json", "svcaccts.json")):
         return a, b, 0
     x, y = json.loads(a), json.loads(b)
     extra = 0
-    if name == "policies.json":
+    if name == "svcaccts.json":
+        # The old server exports no claims for internal users; the target writes the three it builds itself.
+        for who, account in x.items():
+            other = y.get(who, {})
+            kind = "embedded-policy" if account.get("sessionPolicy") else "inherited-policy"
+            built = {"accessKey": who, "parent": account.get("parent"), "sa-policy": kind}
+            if "claims" in account and account["claims"] is None and other.get("claims") == built:
+                other["claims"] = None
+    elif name == "policies.json":
         extra = len(y.keys() - x.keys())
         y = {k: v for k, v in y.items() if k in x}
     else:
