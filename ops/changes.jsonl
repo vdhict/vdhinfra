@@ -9781,3 +9781,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"jobs":1,"oldest_wait_s":117,"regime":"AGR-109: tests are the gate","result":"wake_sent","step":"vdhwslin01 wake","wakes_today":3},"ts":"2026-12-24T06:43:03Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"validated","payload":{"boot_id":"0abc285e-149f-4c51-b7ca-2b416c931bc4","jobs":1,"result":"up","ssh_rc":0,"step":"vdhwslin01 wake","team_boot_marker":true,"woke_at":"2026-12-24T06:42:57Z"},"ts":"2026-12-24T06:44:13Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-24T07:04:34Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-24T07:34:38Z"}
