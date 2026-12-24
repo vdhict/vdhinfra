@@ -168,7 +168,7 @@ class Restore(unittest.TestCase):
         self.script(DR / "15-pause-stateful.sh", COUNT="0")
         self.restore("esphome", COUNT="0")
         self.assertIn("--replicas=3", self.calls)
-        self.assertIn("rollout status deployment/esphome --timeout=600s", self.calls)
+        self.assertIn("rollout status deployment/esphome-web --timeout=600s", self.calls)
         self.restore("zwave-js-ui", COUNT="", TIMEOUT="statefulset/zwave-js-ui", fail=True)
         self.assertIn("wait --for=create statefulset/zwave-js-ui --timeout=600s", self.calls)
         self.assertNotIn("Restored", self.messages)
