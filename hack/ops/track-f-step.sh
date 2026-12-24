@@ -42,7 +42,7 @@ CPS="172.16.2.84 172.16.2.85 172.16.2.86"
 ALL_NODES="vdhclu01master01 vdhclu01master02 vdhclu01master03 vdhclu01node01 vdhclu01node02 vdhclu01node03"
 NIGHT_STATIC="vdhclu01node01 vdhclu01node03"           # plan §1.1; placement can add more, never remove
 HOME_PODS="home-assistant zigbee2mqtt mosquitto zwave-js-ui"
-HOME_RS="home-assistant zigbee2mqtt zwave-js-ui node-red esphome"   # VolSync sources, hourly schedule
+HOME_RS="home-assistant zigbee2mqtt zwave-js-ui esphome"   # VolSync sources, hourly schedule
 CEPH_OK_WARN="BLUESTORE_SLOW_OP_ALERT DB_DEVICE_STALLED_READ_ALERT"   # chronic, accepted
 FREEZE_FROM=""; FREEZE_TO=""   # date stop (YYYYMMDD, inclusive); both empty = no stop (owner withdrew the holiday stop 22-12-2026)
 
