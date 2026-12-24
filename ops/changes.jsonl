@@ -9805,3 +9805,6 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-24-005","event":"executed","payload":{},"ts":"2026-12-24T10:45:31Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-24-005","event":"validated","payload":{},"ts":"2026-12-24T10:45:36Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-24-005","event":"closed","payload":{},"ts":"2026-12-24T10:45:40Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"4 team wakes today already","reason":"cap_reached","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-24T10:49:15Z"},"ts":"2026-12-24T10:49:22Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"box at unlock prompt NOT caused by us, 14 job(s) waiting: leave it","reason":"foreign_prompt_jobs_waiting","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-24T10:51:23Z"},"ts":"2026-12-24T10:51:23Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"box up but a job has waited 3979s: runner not taking jobs","reason":"jobs_stuck_box_up","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-24T10:53:24Z"},"ts":"2026-12-24T10:53:25Z"}
