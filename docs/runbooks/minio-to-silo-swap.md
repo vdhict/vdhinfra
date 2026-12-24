@@ -343,7 +343,7 @@ plugin install or its WATCH_NAMESPACE is needed for that.
 
 ## Production commits, prepared on branch `heph/silo-switch-prep` (not merged)
 
-One pull request per commit, in this order; merge nothing before the GO. A merge of the whole branch would do all steps
+One pull request per commit, in the order of this table (cherry-pick: in the branch the fence commit comes last); merge nothing before the GO. A merge of the whole branch would do all steps
 at once. Way back is `git revert` of that one commit, newest first.
 
 | step | commit | effect | way back |
