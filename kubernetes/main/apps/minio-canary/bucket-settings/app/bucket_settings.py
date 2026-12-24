@@ -95,7 +95,29 @@ def describe(key, a, b):
         inner = sorted({k for k, _ in (p - q) + (q - p)})
         if inner:
             return f"{key} changed({','.join(inner)})"
+    if type(x) is not type(y):
+        inner = f"({','.join(sorted(y))})" if isinstance(y, dict) else ""
+        return f"{key} changed {type(x).__name__}>{type(y).__name__}{inner}"
     return f"{key} changed"
+
+
+def settle(entry, a, b):
+    """Two target-side habits that are not loss: mapping format 0 is written back as 1, and the target may have its
+    own extra policies (built in; they grant nothing until attached). Returns the pair and the number of those."""
+    name = entry.rsplit("/", 1)[-1]
+    if not (name.endswith("_mappings.json") or name == "policies.json"):
+        return a, b, 0
+    x, y = json.loads(a), json.loads(b)
+    extra = 0
+    if name == "policies.json":
+        extra = len(y.keys() - x.keys())
+        y = {k: v for k, v in y.items() if k in x}
+    else:
+        for who, mapping in x.items():
+            other = y.get(who, {})
+            if mapping.get("version") == 0 and other.get("version") == 1:
+                mapping["version"] = 1
+    return json.dumps(x, sort_keys=True).encode(), json.dumps(y, sort_keys=True).encode(), extra
 
 
 def json_fields(a, b, depth=0, skip=0):
@@ -158,6 +180,11 @@ def compare(src, dst, names=None):
         export(dst, os.path.join(tmp, "b"))
         for kind, name in KINDS.items():
             a, b = (entries(os.path.join(tmp, side, name), kind) for side in "ab")
+            for n in a.keys() & b.keys():
+                if kind == "iam":
+                    a[n], b[n], extra = settle(n, a[n], b[n])
+                    if extra:
+                        print(f"iam note: {extra} policies only in target")
             diff = [("missing", n) for n in a.keys() - b.keys()]
             diff += [("extra", n) for n in b.keys() - a.keys()]
             diff += [("differs", n) for n in a.keys() & b.keys() if a[n] != b[n]]
