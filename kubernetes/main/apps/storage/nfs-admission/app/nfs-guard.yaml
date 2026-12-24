@@ -128,6 +128,8 @@ spec:
         [
           'minio-nfs|-|${NFS_SERVER}|/volume1/minio',
           'minio-nfs|storage|${NFS_SERVER}|/volume1/minio',
+          'silo-nfs|-|${NFS_SERVER}|/volume1/silo',
+          'silo-nfs|storage|${NFS_SERVER}|/volume1/silo',
           'silo-uid-test-nfs|minio-canary|${NFS_SERVER}|/volume1/silo-uid-test',
           'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos',
           'nas-gezin-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-test',
