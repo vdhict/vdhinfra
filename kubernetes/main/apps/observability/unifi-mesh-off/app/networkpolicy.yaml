@@ -1,0 +1,16 @@
+---
+# The job talks to the UniFi controller and nothing else.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: unifi-mesh-off
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: unifi-mesh-off
+  egress:
+    - toCIDR:
+        - 172.16.2.1/32
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]
