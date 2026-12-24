@@ -17,6 +17,10 @@ spec:
   values:
     controllers:
       minio:
+        pod:
+          labels:
+            # Which server both S3 Services front (docs/runbooks/minio-to-silo-swap.md).
+            storage.vdhict.nl/s3-front: "true"
         containers:
           app:
             image:
