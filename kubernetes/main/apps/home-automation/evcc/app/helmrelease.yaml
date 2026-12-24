@@ -6,14 +6,9 @@ metadata:
   name: &app evcc
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: evcc
   maxHistory: 2
   install:
     remediation:
@@ -28,6 +23,11 @@ spec:
   values:
     controllers:
       evcc:
+        # app-template 4+ renames the pod label component to controller, and a
+        # Deployment selector is immutable. A new Deployment name (evcc-web)
+        # makes Helm create the new one and delete the old one, both on the
+        # upgrade and on a rollback (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -130,6 +130,9 @@ spec:
 
     service:
       app:
+        # app-template 5 suffixes every Service with -<id> when there is more than one ("primary" no longer
+        # counts). Route, Grafana and HA expect the name evcc; autodienst keeps evcc-autodienst by itself.
+        forceRename: *app
         primary: true
         controller: *app
         ports:
@@ -165,6 +168,9 @@ spec:
                 subPath: evcc.yaml
                 readOnly: true
       data:
+        # pin the existing claim name (docs/runbooks/app-template-3-to-5.md, kind 2). With the second
+        # claim (state) app-template 5 appends -<id> anyway; this keeps it fixed if state ever goes.
+        forceRename: evcc-data
         type: persistentVolumeClaim
         storageClass: rook-ceph-block
         accessMode: ReadWriteOnce
