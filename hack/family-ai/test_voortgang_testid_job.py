@@ -1,0 +1,112 @@
+"""tsk-2026-11-28-202: run the one-off Job script against a small stand-in for Open WebUI: install, rollback, and
+automatic undo when a family model changes underneath."""
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+DIR = Path(__file__).resolve().parents[2] / "kubernetes/main/apps/family-ai/teamtest/voortgang-testid"
+TEST = ("hermes-agent-profiel-test", "hermes-agent-profiel-test-kind")
+FAM = "hermes-agent-profiel-1"
+
+
+def model(mid):
+    return {"id": mid, "name": mid, "base_model_id": None, "params": {}, "meta": {"filterIds": ["gezin_voortgang"]},
+            "access_grants": [], "is_active": True}
+
+
+class Stand:
+    def __init__(self, bederf=False):
+        self.bederf, self.writes = bederf, []
+        self.models = {m: model(m) for m in (FAM,) + TEST}
+        self.functions = {"gezin_voortgang": {"id": "gezin_voortgang", "name": "g", "content": "x", "meta": {},
+                                              "is_active": True, "is_global": False}}
+
+    def handle(self, method, path, body):
+        f = "/api/v1/functions/id/gezin_voortgang_test"
+        if method == "POST" and path != "/api/v1/auths/signin":
+            self.writes.append(path)
+        if path == "/api/v1/auths/signin":
+            return {"token": "t"}
+        if path == "/api/v1/models/export":
+            return list(self.models.values())
+        if path == "/api/v1/functions/":
+            return [{"id": i} for i in self.functions]
+        if path.startswith("/api/v1/functions/id/") and method == "GET":
+            return self.functions[path.rsplit("/", 1)[1]]
+        if path == "/api/v1/functions/create":
+            self.functions[body["id"]] = dict(body, is_active=False, is_global=False)
+        elif path == f + "/toggle":
+            self.functions["gezin_voortgang_test"]["is_active"] ^= True
+        elif path == f + "/delete":
+            del self.functions["gezin_voortgang_test"]
+        elif path == "/api/v1/models/model/update":
+            self.models[body["id"]] = body
+            if self.bederf:
+                self.models[FAM]["name"], self.bederf = "anders", False
+        return None
+
+
+class Test(unittest.TestCase):
+    def run_job(self, stand, actie, **env):
+        class H(BaseHTTPRequestHandler):
+            def do(h):
+                n = int(h.headers.get("Content-Length") or 0)
+                uit = stand.handle(h.command, h.path, json.loads(h.rfile.read(n)) if n else None)
+                data = json.dumps(uit).encode()
+                h.send_response(200)
+                h.send_header("Content-Length", str(len(data)))
+                h.end_headers()
+                h.wfile.write(data)
+            do_GET = do_POST = do_DELETE = do
+
+            def log_message(h, *a):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        with tempfile.TemporaryDirectory() as t:   # the layout of the ConfigMap items in job.yaml
+            for src, dst in (("owui-voortgang-test.py", "bin/owui-voortgang-test.py"), ("run.py", "run.py"),
+                             ("voortgang.py", "owui/voortgang.py"), ("teksten.json", "content/teksten.json"),
+                             ("test-volwassen.json", "content/test-profielen/test-volwassen/profile.json"),
+                             ("test-kind.json", "content/test-profielen/test-kind/profile.json")):
+                Path(t, dst).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(DIR / src, Path(t, dst))
+            e = dict(os.environ, OWUI_URL=f"http://127.0.0.1:{srv.server_port}", JOB_DIR=t, ACTION=actie,
+                     STATE_FILE=str(Path(t, "state.json")), WEBUI_ADMIN_EMAIL="a@b", WEBUI_ADMIN_PASSWORD="p", **env)
+            return subprocess.run([sys.executable, "-I", "-B", str(Path(t, "run.py"))], env=e,
+                                  capture_output=True, text=True, timeout=60)
+
+    def test_install_then_rollback(self):
+        s = Stand()
+        voor = copy.deepcopy((s.models, s.functions))
+        r = self.run_job(s, "install")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(s.models[FAM], voor[0][FAM])
+        for m in TEST:
+            self.assertEqual(s.models[m]["meta"]["filterIds"], ["gezin_voortgang_test"])
+        staat = next(x for x in r.stdout.splitlines() if x.startswith("STATE "))[6:]
+        r = self.run_job(s, "rollback", ROLLBACK_STATE=staat)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((s.models, s.functions), voor)
+
+    def test_family_model_changes_so_own_changes_are_undone(self):
+        s = Stand(bederf=True)
+        r = self.run_job(s, "install")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("gezin_voortgang_test", s.functions)
+        for m in TEST:
+            self.assertEqual(s.models[m]["meta"]["filterIds"], ["gezin_voortgang"])
+
+
+if __name__ == "__main__":
+    unittest.main()
