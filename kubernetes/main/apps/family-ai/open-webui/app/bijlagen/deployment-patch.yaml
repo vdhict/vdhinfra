@@ -67,6 +67,7 @@ spec:
             - {name: owui-bijlagen-b, mountPath: /app/backend/open_webui/utils/access_control/__init__.py, subPath: open_webui--utils--access_control--__init__.py, readOnly: true}
             - {name: owui-bijlagen-b, mountPath: /app/backend/open_webui/utils/files.py, subPath: open_webui--utils--files.py, readOnly: true}
             - {name: owui-bijlagen-a, mountPath: /app/backend/open_webui/utils/middleware.py, subPath: open_webui--utils--middleware.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/models/chats.py, subPath: open_webui--models--chats.py, readOnly: true}
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/routers/models.py, subPath: open_webui--routers--models.py, readOnly: true}
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/builtin.py, subPath: open_webui--tools--builtin.py, readOnly: true}
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/knowledge_fs.py, subPath: open_webui--tools--knowledge_fs.py, readOnly: true}

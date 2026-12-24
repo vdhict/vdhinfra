@@ -42,6 +42,8 @@ os.environ.update(
     BYPASS_EMBEDDING_AND_RETRIEVAL='false',
     ENABLE_OLLAMA_API='false',
     ENABLE_OPENAI_API='false',
+    # without it POST /models/sync locks itself on SQLite and writes nothing (still answering 200)
+    DATABASE_ENABLE_SESSION_SHARING='true',
 )
 os.environ.pop('ENABLE_ADMIN_FILE_ACCESS', None)
 sys.path.insert(0, str(TMP))
@@ -50,6 +52,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from open_webui.main import app  # noqa: E402
+from open_webui.models.access_grants import AccessGrants  # noqa: E402
+from open_webui.models.chats import Chats  # noqa: E402
+from open_webui.models.config import Config  # noqa: E402
 from open_webui.models.files import FileForm, Files  # noqa: E402
 from open_webui.models.folders import FolderForm, Folders  # noqa: E402
 from open_webui.models.knowledge import KnowledgeForm, Knowledges  # noqa: E402
@@ -129,6 +134,60 @@ class RemainingWays(unittest.TestCase):
         own = [{'type': 'file', 'id': 'adminfile'}]
         self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-mine', own)).status_code, 200)
 
+    def test_2_models_sync_attach_foreign_file(self):
+        attach = [{'type': 'file', 'id': 'kidfile'}]
+        run(Models.insert_new_model(ModelForm(**model('m-stays')), 'admin-1'))
+        now = {'user_id': 'admin-1', 'created_at': 1, 'updated_at': 1, 'is_active': True}
+        body = {'models': [{**model('m-sync', attach), **now}]}
+        status = http('POST', '/api/v1/models/sync', json=body).status_code
+        got = http('GET', '/api/v1/files/kidfile')
+        self.assertEqual(got.status_code, 404)
+        self.assertNotIn(SECRET, got.text)
+        self.assertEqual(status, 403)
+        # refused as a whole: nothing written, and the models not in the list are not wiped
+        self.assertIsNone(run(Models.get_model_by_id('m-sync')))
+        self.assertIsNotNone(run(Models.get_model_by_id('m-stays')))
+
+    def test_2_models_sync_own_file_still_works(self):
+        current = http('GET', '/api/v1/models/export').json()
+        now = {'user_id': 'admin-1', 'created_at': 1, 'updated_at': 1, 'is_active': True}
+        body = {'models': current + [{**model('m-sync-own', [{'type': 'file', 'id': 'adminfile'}]), **now}]}
+        self.assertEqual(http('POST', '/api/v1/models/sync', json=body).status_code, 200)
+        self.assertIsNotNone(run(Models.get_model_by_id('m-sync-own')))
+
+    def test_5_admin_cannot_share_foreign_file_through_own_chat(self):
+        chat = self._shared_chat('admin-1', ['kidfile', 'adminfile'])
+        got = http('GET', '/api/v1/files/kidfile', uid='kid-2')
+        self.assertEqual(got.status_code, 404)
+        self.assertNotIn(SECRET, got.text)
+        self.assertEqual(run(Chats.get_shared_chat_ids_by_file_id('kidfile')), [])
+        # the admin's own file in the same message is still shared
+        self.assertEqual(run(Chats.get_shared_chat_ids_by_file_id('adminfile')), [chat])
+        self.assertEqual(http('GET', '/api/v1/files/adminfile', uid='kid-2').status_code, 200)
+
+    def test_5_owner_can_still_share_own_file_through_chat(self):
+        self._shared_chat('kid-1', ['ownshare'])
+        self.assertEqual(http('GET', '/api/v1/files/ownshare', uid='kid-2').status_code, 200)
+
+    def _shared_chat(self, owner, file_ids):
+        if not run(Users.get_user_by_id('kid-2')):
+            run(Users.insert_new_user('kid-2', 'kid-2', 'kid-2@example.invalid', '/user.png', 'user'))
+        if 'ownshare' in file_ids:
+            run(Files.insert_new_file(owner, FileForm(id='ownshare', filename='o.txt', path='',
+                                                      data={'content': 'own'}, meta={})))
+        res = http('POST', '/api/v1/chats/new', uid=owner, json={'chat': {'title': 't', 'messages': []}})
+        self.assertEqual(res.status_code, 200)
+        chat_id = res.json()['id']
+        # what /api/chat/completions does with the files of a user message
+        run(Chats.insert_chat_files(chat_id, 'msg-1', file_ids, owner))
+        self.assertEqual(run(Chats.get_shared_chat_ids_by_file_id(file_ids[0])), [])
+        if not run(Users.get_user_by_id(owner)).role == 'admin':
+            run(Config.upsert({'user.permissions': {'chat': {'share': True}}}))
+        self.assertEqual(http('POST', f'/api/v1/chats/{chat_id}/share', uid=owner).status_code, 200)
+        grants = {'access_grants': [{'principal_type': 'user', 'principal_id': 'kid-2', 'permission': 'read'}]}
+        run(AccessGrants.set_access_grants('shared_chat', chat_id, grants['access_grants']))
+        return chat_id
+
     def test_8_switch_on_restores_admin_access(self):
         mods = [AF, TB, KFS, RU, sys.modules['open_webui.routers.knowledge'], sys.modules['open_webui.routers.models']]
         patches = [mock.patch.object(m, 'ENABLE_ADMIN_FILE_ACCESS', True) for m in mods]
@@ -140,6 +199,10 @@ class RemainingWays(unittest.TestCase):
         attach = [{'type': 'file', 'id': 'kidfile'}]
         self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-on', attach)).status_code, 200)
         run(Models.delete_model_by_id('m-on'))
+        with mock.patch.object(sys.modules['open_webui.config'], 'ENABLE_ADMIN_FILE_ACCESS', True):
+            res = http('POST', '/api/v1/chats/new', json={'chat': {'title': 't', 'messages': []}})
+            self.assertTrue(run(Chats.insert_chat_files(res.json()['id'], 'msg-on', ['kidfile'], 'admin-1')))
+            run(Chats.delete_chat_file(res.json()['id'], 'kidfile'))
 
     def test_9_delete_all_and_resets_refused(self):
         for method, url in (('DELETE', '/api/v1/files/all'), ('POST', '/api/v1/retrieval/reset/uploads'),

@@ -38,6 +38,7 @@ configMapGenerator:
   - name: owui-bijlagen-c
     files:
       - open_webui--routers--models.py=./bijlagen/files/open_webui--routers--models.py
+      - open_webui--models--chats.py=./bijlagen/files/open_webui--models--chats.py
       - open_webui--tools--builtin.py=./bijlagen/files/open_webui--tools--builtin.py
       - open_webui--tools--knowledge_fs.py=./bijlagen/files/open_webui--tools--knowledge_fs.py
       - open_webui--utils--access_control--files.py=./bijlagen/files/open_webui--utils--access_control--files.py

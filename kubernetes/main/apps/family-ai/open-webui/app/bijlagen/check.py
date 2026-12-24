@@ -1,5 +1,5 @@
 # land 3 (chg-2026-10-20-010, Argus B1 shape b): init-container check before the overlay is used.
-# 1. the VENDOR files in the image equal source.json (the 19 files the overlay replaces, OWUI 0.11.4): a different
+# 1. the VENDOR files in the image equal source.json (the 20 files the overlay replaces, OWUI 0.11.4): a different
 #    image refuses to start, so the overlay can never land on code it was not built against;
 # 2. every overlay file mounted from the ConfigMaps equals overlay-sha256.json.
 # Exit 1 on any mismatch (the pod does not start). Prints file names and booleans only.

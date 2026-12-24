@@ -704,6 +704,8 @@ async def sync_models(
         previous = existing.get(model.id)
         if previous and 'background_image_url' not in model.meta.model_fields_set:
             model.meta.background_image_url = previous.meta.background_image_url
+        # one refused file refuses the whole sync, so nothing is written or removed (F11)
+        await _verify_knowledge_file_access(getattr(model.meta, 'knowledge', None), user, db)
         await _verify_background_image(
             model.meta.background_image_url, user, db, previous.meta.background_image_url if previous else None
         )

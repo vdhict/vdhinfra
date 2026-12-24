@@ -17,6 +17,7 @@
     "utils/access_control/__init__.py": "f0c4d033fcb1c6829b1d2506d0d54fab3061625db4c8e93b637b0ab8f01f0bd4",
     "routers/knowledge.py": "95e05f5c316bb03720dc82067c623084c99b31e0e4f882d6700fe6a5b9ab93bf",
     "utils/files.py": "4183622e47f152a0becd6cc2397e009750d14a30444c03ed50cd2c5f0d91711c",
+    "models/chats.py": "998eaf43cc643d20fe54ca220341371377c492a0c201b9b5ded2258b6b948dcd",
     "routers/models.py": "c66d63bfa72d6c24e97ddfd108c396321a8cfd49d7940a10c74c4ceb6d8ed4e6",
     "tools/builtin.py": "00d95643518b5cc1e390ab8bf56318ece68ba3b854576c7334196a2038e0f645",
     "tools/knowledge_fs.py": "f5a236d0f7434213f8574fdb8e886aaea78338666b34ae8f50f48123d7e458b2",
