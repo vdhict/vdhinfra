@@ -51,25 +51,55 @@ def export(alias, out):
 WRITE_TIMES = ("updatedAt", "ExpiryUpdatedAt")
 
 
-def stripped(value):
+# Lists that IAM and S3 policies define as sets: the server writes them in any order.
+SET_KEYS = ("Statement", "Action", "NotAction", "Resource", "NotResource", "AWS")
+
+
+def canonical(value, strip_at, depth=0):
+    """Write times go only as the item's own field (depth strip_at), never where the name could be an identity."""
     if isinstance(value, dict):
-        return {k: stripped(v) for k, v in value.items() if k not in WRITE_TIMES}
+        out = {}
+        for k, v in value.items():
+            if depth == strip_at and k in WRITE_TIMES:
+                continue
+            v = canonical(v, strip_at, depth + 1)
+            if k in SET_KEYS and isinstance(v, list):
+                v = sorted(v, key=lambda x: json.dumps(x, sort_keys=True))
+            out[k] = v
+        return out
     if isinstance(value, list):
-        return [stripped(v) for v in value]
+        return [canonical(v, strip_at, depth + 1) for v in value]
     return value
 
 
-def normal(data):
-    """Order, layout and write times do not count; every other value does."""
+def normal(data, kind):
+    """Layout, set order and write times do not count; every other value does."""
     try:
-        return json.dumps(stripped(json.loads(data)), sort_keys=True).encode()
+        return json.dumps(canonical(json.loads(data), 1 if kind == "iam" else 0), sort_keys=True).encode()
     except ValueError:
         data = re.sub(rb"<ExpiryUpdatedAt>[^<]*</ExpiryUpdatedAt>", b"", data)
         return re.sub(rb">\s+<", b"><", data.strip())
 
 
+def describe(key, a, b):
+    """One key that differs: what happened to it, with key names only (the version number is the one value shown)."""
+    if key not in a or key not in b:
+        side, value = ("added", b.get(key)) if key in b else ("removed", a.get(key))
+        return f"{key} {side}({','.join(sorted(value))})" if isinstance(value, dict) and value else f"{key} {side}"
+    x, y = a[key], b[key]
+    if key == "version" and type(x) is int and type(y) is int:
+        return f"{key} {x}>{y}"
+    if isinstance(x, list) and isinstance(y, list):
+        p, q = (Counter((k, json.dumps(v, sort_keys=True)) for e in side if isinstance(e, dict) for k, v in e.items())
+                for side in (x, y))
+        inner = sorted({k for k, _ in (p - q) + (q - p)})
+        if inner:
+            return f"{key} changed({','.join(inner)})"
+    return f"{key} changed"
+
+
 def json_fields(a, b, depth=0, skip=0):
-    """Names of the keys under which a and b differ. The first skip levels are identities, never named."""
+    """Which keys differ between a and b. The first skip levels are identities, never named."""
     if not (isinstance(a, dict) and isinstance(b, dict)):
         return set()
     found = set()
@@ -77,8 +107,10 @@ def json_fields(a, b, depth=0, skip=0):
         if key in a and key in b and a[key] == b[key]:
             continue
         deeper = json_fields(a.get(key), b.get(key), depth + 1, skip)
-        if depth >= skip and not deeper:
-            deeper = {key}
+        if not deeper and depth >= skip:
+            deeper = {describe(key, a, b)}
+        elif not deeper and (key not in a or key not in b):
+            deeper = {"item added" if key in b else "item removed"}
         found |= deeper
     return found
 
@@ -97,9 +129,9 @@ def fields(kind, a, b):
     return sorted({item[0] for item in (x - y) + (y - x)})
 
 
-def entries(path):
+def entries(path, kind):
     with zipfile.ZipFile(path) as z:
-        found = {n: normal(z.read(n)) for n in z.namelist() if not n.endswith("/")}
+        found = {n: normal(z.read(n), kind) for n in z.namelist() if not n.endswith("/")}
     if not found:
         raise Fail(f"{os.path.basename(path)}: empty")
     return found
@@ -109,7 +141,7 @@ def inventory(alias):
     with tempfile.TemporaryDirectory() as tmp:
         export(alias, tmp)
         for kind, name in KINDS.items():
-            found = entries(os.path.join(tmp, name))
+            found = entries(os.path.join(tmp, name), kind)
             per = {}
             for entry in found:
                 per.setdefault(entry.rsplit("/", 1)[-1], []).append(entry.split("/")[0])
@@ -125,7 +157,7 @@ def compare(src, dst, names=None):
         export(src, os.path.join(tmp, "a"))
         export(dst, os.path.join(tmp, "b"))
         for kind, name in KINDS.items():
-            a, b = (entries(os.path.join(tmp, side, name)) for side in "ab")
+            a, b = (entries(os.path.join(tmp, side, name), kind) for side in "ab")
             diff = [("missing", n) for n in a.keys() - b.keys()]
             diff += [("extra", n) for n in b.keys() - a.keys()]
             diff += [("differs", n) for n in a.keys() & b.keys() if a[n] != b[n]]
@@ -153,7 +185,7 @@ def main(argv):
         elif len(argv) == 3 and argv[0] == "import":
             for kind, name in KINDS.items():
                 path = os.path.abspath(os.path.join(argv[2], name))
-                entries(path)
+                entries(path, kind)
                 mc(["admin", "cluster", kind, "import", argv[1], path])
             print("imported; run compare, the import exit code proves nothing")
         elif len(argv) == 3 and argv[0] == "compare" and argv[1] != argv[2]:
