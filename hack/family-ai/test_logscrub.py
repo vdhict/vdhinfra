@@ -82,6 +82,39 @@ class Records(unittest.TestCase):
         self.assertIn("Final error: HTTP 400: [redacted]", r.stderr)
         self.assertIn("plain HTTP 200: kept", r.stdout)
 
+    def test_query_quote_cut_by_error_marker(self):  # Argus 590-1
+        for marker in ("HTTP 404: x", "summary=x", "Error code: 400 - x"):
+            for q in ("'", '"'):
+                out = self.render("zoeken mislukt voor query: %s", q + SENTENCE + " " + marker + q)
+                self.assertNotIn("giraf", out)
+                self.assertIn("zoeken mislukt voor query: ", out)
+
+    def test_error_without_status_code(self):  # Argus 590-2
+        out = self.render("Error during API call #%d: %s", 2, "weigering: " + SENTENCE)
+        self.assertEqual(out, "Error during API call #2: [redacted]")
+
+    def test_printed_lines_without_status_code(self):  # Argus 590-2
+        lines = ["   \U0001f4dd Provider message: ", "\u274c API failed after 3 retries \u2014 ",
+                 "\u274c Billing or credits exhausted \u2014 ", "\u274c The provider refused this request: ",
+                 "[p] \u274c Error during API call #2: ", "\u26a0 Auxiliary title failed: ",
+                 "\u26a0\ufe0f  Attempt 1/3 failed: ", "   \U0001f480 Final error: ", "   \U0001f4cb Details: ",
+                 "\u26a0\ufe0f  Invalid API response (attempt 1/3): ", "\u26a0 Compression summary failed: "]
+        keep = ["\u26a0\ufe0f  Max retries (3) reached", "\u274c Giving up.", "plain failed: kept",
+                "   \u23f1\ufe0f  Elapsed: 2s"]
+        code = ("import sys\n"
+                "exec(compile(open(sys.argv[1], encoding='utf-8').read(), 'scrub', 'exec'), {'__name__': 'scrub'})\n"
+                "n = int(sys.argv[2])\n"
+                "for line in sys.argv[3:3 + n]:\n"
+                "    print(line + sys.argv[-1] + '\\n' + sys.argv[-1])\n"
+                "for line in sys.argv[3 + n:-1]:\n"
+                "    print(line)\n")
+        r = subprocess.run([sys.executable, "-I", "-c", code, str(SCRUB), str(len(lines)), *lines, *keep, SENTENCE],
+                           capture_output=True, text=True, encoding="utf-8",
+                           env={"PYTHONIOENCODING": "utf-8"}, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("giraf", r.stdout)
+        self.assertEqual(r.stdout, "".join(x + "[redacted]\n" for x in lines) + "".join(x + "\n" for x in keep))
+
     def test_image_and_vision_prompts(self):
         for fmt, args, keep in (
                 ("User prompt: %s", (SENTENCE,), "User prompt: "),

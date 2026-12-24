@@ -37,7 +37,8 @@ import sys
 _URL = re.compile(r"""(?i)\b((?:https?|wss?)://[^/\s'"<>?#]+)[^\s'"<>]*""")
 _QS = re.compile(r"""(?i)\b(q|query|search|srsearch|text|wd|p)=(?!['"])[^&\s'"<>]*""")
 # a quoted bare value after query: / q: / query= (L12l): "for query: 'x'" -> "for query: '[redacted]'"
-_QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])[^'"\n]*\3""")
+# The closing quote may already be cut off by _ERR (Argus 590-1): an open quote that runs into [redacted] counts too.
+_QQ = re.compile(r"""(?i)\b(query|q)(\s*[:=]\s*)(['"])(?:(?!\3)[^\n])*(?:\3|(?=\[redacted\]))""")
 # tsk-2026-12-23-502 (same rules as base/): Hermes logs the first 80 characters of a user message as msg=%r
 # (agent.turn_context "conversation turn"; v0.22.5 also gateway.run "inbound message", with reply_to_text=%r), and the
 # v0.22.5 webhook adapter logs the start of a reply, which can repeat the message. v0.23.6 logs lengths in the last two;
@@ -49,11 +50,17 @@ _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
 _ERR = re.compile(
     r"(?s)(Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
     r"|\bFinal error: |API call failed after \d+ retries\. |Retrying API call [^\n]*? error=|\bHTTP \d{3}: "
-    r"|Error code: \d{3} - )"
+    r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: )"
     r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
     r".*?((?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
-# the same text is also print()ed, without a log record: status lines that start with one of Hermes' signs
-_PRINT = re.compile("(?s)^([^\\n]*?(?:\u26a0|\u274c|\U0001f480|\U0001f4dd|\U0001f50c)[^\\n]*?\\bHTTP \\d{3}: ).*?(\\n?)\\Z")
+# the same text is also print()ed, without a log record: lines with one of Hermes' signs. A cross-mark line is an error
+# line with a free label, so it is cut after its first ": " or dash; the other signs only after a known marker
+# (Argus 590-2: not every provider error carries a status code).
+_PRINT = re.compile(
+    "(?s)^([^\\n]*?(?:\u274c[^\\n]*?(?:: | \u2014 )"
+    "|(?:\u26a0|\U0001f480|\U0001f4dd|\U0001f50c|\U0001f4cb)[^\\n]*?(?:\\bHTTP \\d{3}: |Error code: \\d{3} - |Provider message: "
+    "|Final error: |Details: |Error: |\\bfailed(?: \\([^)\\n]*\\))?: |Invalid API response [^\\n]*?: ))"
+    "(?:Error code: \\d{3} - |HTTP \\d{3}: )?).*?(\\n?)\\Z")
 # Argus 524-3 / 582-3 (same rule as base/): the vision and image tools log the start of the prompt at INFO.
 _PROMPT = re.compile(r"(?s)^(User prompt: |(?:Generating|Editing) image with .*?\bprompt: ).*")
 _orig_factory = logging.getLogRecordFactory()
@@ -85,7 +92,7 @@ def _scrub_prints(stream):
     write = stream.write
 
     def scrubbed(text):
-        if isinstance(text, str) and "HTTP " in text:
+        if isinstance(text, str) and not text.isascii():  # every sign in _PRINT is non-ASCII
             write(_PRINT.sub(r"\1[redacted]\2", text))
             return len(text)
         return write(text)
