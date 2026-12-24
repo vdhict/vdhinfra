@@ -11,16 +11,6 @@
   ],
   "accepted": [
     {
-      "match": "docker.io/bitnamilegacy/kubectl",
-      "card": "tsk-2026-12-21-120",
-      "reason": "ha-twin reseed and export, e2e-dotnet: other image still to pick"
-    },
-    {
-      "match": "ghcr.io/onedr0p/postgres-init",
-      "card": "tsk-2026-12-21-120",
-      "reason": "Home Assistant postgres-init, first on the twin (AGR-126)"
-    },
-    {
       "match": "docker.io/nginxinc/nginx-unprivileged",
       "card": "tsk-2026-12-21-120",
       "reason": "moved to docker.io/nginx/nginx-unprivileged, swap per app"
@@ -28,12 +18,7 @@
     {
       "match": "oci://ghcr.io/bjw-s/helm/app-template",
       "card": "tsk-2026-12-21-120",
-      "reason": "app-template 3.7.3 to 5.x in groups, recipe in hack/ops/app-template-5-migration.md, rest after the freeze"
-    },
-    {
-      "match": "ghcr.io/jr0dd/network-ups-tools",
-      "card": "tsk-2026-12-21-120",
-      "reason": "instantlinux/nut-upsd tried 21-12 and rolled back (upsd Permission denied on ups.conf on Talos, PR 176 and 180); retry with a debug pod on node03 or a Debian nut image"
+      "reason": "app-template 3.7.3 to 5.x in groups, recipe in docs/runbooks/app-template-3-to-5.md"
     }
   ]
 }
