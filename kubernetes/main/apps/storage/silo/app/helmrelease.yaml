@@ -17,6 +17,10 @@ spec:
   values:
     controllers:
       silo:
+        pod:
+          labels:
+            # Silo fronts both S3 Services (runbook, "Cut over to Silo" step 6).
+            storage.vdhict.nl/s3-front: "true"
         containers:
           app:
             image:
