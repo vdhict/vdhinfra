@@ -1,0 +1,69 @@
+---
+# One-shot, read-only (tsk-2026-12-20-121): counts of buckets, settings and IAM of production MinIO, no names, no
+# values. Root comes key by key from minio-secret (never envFrom); no new secret or identity. The IAM export holds
+# secret keys and lives only in the memory volume of this pod. No ttlSecondsAfterFinished: Flux would recreate the Job
+# and run root again. Read the termination message of container inventory (describe pod), then remove the
+# install.yaml line from apps/storage/kustomization.yaml (that is also the rollback).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-swap-inventory
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio-swap-inventory
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: scripts, configMap: {name: minio-swap-inventory-script, defaultMode: 0555}}
+        - {name: bin, emptyDir: {sizeLimit: 128Mi}}
+        - {name: work, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+      initContainers:
+        - name: mc
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "-c", 'cp "$(command -v mc)" /bin-out/mc']
+          volumeMounts:
+            - {name: bin, mountPath: /bin-out}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+      containers:
+        - name: inventory
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "-B", "/scripts/inventory.py"]
+          env:
+            - {name: HOME, value: /work}
+            - {name: TMPDIR, value: /work}
+            - {name: MC, value: /tools/mc}
+            - {name: MC_CONFIG_DIR, value: /work/config}
+            - {name: ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: bin, mountPath: /tools, readOnly: true}
+            - {name: work, mountPath: /work}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
