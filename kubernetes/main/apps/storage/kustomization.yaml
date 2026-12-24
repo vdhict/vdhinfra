@@ -15,6 +15,5 @@ resources:
   - nfs-admission/install.yaml
   - minio-offsite-mirror/install.yaml
   - minio-iam-rest/install.yaml
-  - minio-swap-inventory/install.yaml
   - snapshot-controller/install.yaml
   - volsync/install.yaml
