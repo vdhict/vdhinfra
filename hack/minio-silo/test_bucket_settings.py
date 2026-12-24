@@ -125,11 +125,34 @@ class Settings(unittest.TestCase):
         self.state("old", "iam", {"iam-assets/svcaccts.json": '{"demo": {"status": "on"}}',
                                   "iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "p"}}'})
         self.state("new", "iam", {"iam-assets/svcaccts.json": '{"demo": {"status": "off", "claims": {"sa-policy": "made-up-secret-value"}}}',
-                                  "iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "p"}}'})
+                                  "iam-assets/user_mappings.json": '{"demo": {"version": 2, "policy": "p"}}'})
         code, text = self.run_it("compare", "old", "new")
         self.assertEqual(code, 1)
         self.assertIn("iam differs: iam-assets/svcaccts.json [claims added(sa-policy),status changed]\n", text)
-        self.assertIn("iam differs: iam-assets/user_mappings.json [version 0>1]\n", text)
+        self.assertIn("iam differs: iam-assets/user_mappings.json [version 0>2]\n", text)
+
+    def test_mapping_version_0_to_1_and_target_only_policies_pass(self):
+        self.state("new", "bucket", BUCKET)
+        self.state("old", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "p"}}',
+                                  "iam-assets/policies.json": '{"demo": {"Version": "1"}}'})
+        self.state("new", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "p"}}',
+                                  "iam-assets/policies.json": '{"demo": {"Version": "1"}, "built-in": {"Version": "1"}}'})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertEqual(code, 0, text)
+        self.assertIn("iam note: 1 policies only in target\n", text)
+        self.state("new", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 2, "policy": "p"}}',
+                                  "iam-assets/policies.json": '{}'})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertEqual(code, 1)
+        self.assertIn("policies.json [item removed]", text)
+        self.assertIn("user_mappings.json [version 0>2]", text)
+
+    def test_type_change_names_the_types(self):
+        self.state("new", "bucket", BUCKET)
+        self.state("old", "iam", {"iam-assets/svcaccts.json": '{"demo": {"claims": null}}'})
+        self.state("new", "iam", {"iam-assets/svcaccts.json": '{"demo": {"claims": {"sa-policy": "made-up-secret-value"}}}'})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertIn("[claims changed NoneType>dict(sa-policy)]", text)
 
     def test_inventory_counts(self):
         code, text = self.run_it("inventory", "old")
