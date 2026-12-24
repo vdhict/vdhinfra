@@ -64,19 +64,28 @@ def main():
             mc("admin", "cluster", kind, "import", "new", os.path.join(out, name))
     step("compare")
     names = []
-    if bs.compare("old", "new", names):
-        raise bs.Fail("settings differ: " + "; ".join(names))
+    differs = bs.compare("old", "new", names)
     step("behaviour")
+    try:
+        behaviour()
+    except bs.Fail as e:
+        raise bs.Fail("; ".join([str(e), *names]))
+    if differs:  # behaviour passed: the report says what still differs
+        step("compare")
+        raise bs.Fail("behaviour ok, settings differ: " + "; ".join(names))
+    step("control")
+    mc("encrypt", "clear", "new/alpha")
+    if bs.compare("old", "new") != 1:
+        raise bs.Fail("control not found")
+
+
+def behaviour():
     for name, key in (("user", USER), ("svc", "drillsvc0001")):
         mc("alias", "set", name, "http://127.0.0.1:9100", key, USER_PW, "--api", "S3v4", "--path", "on")
         mc("cp", "/etc/hostname", f"{name}/alpha/own/{name}")
         mc("cp", "/etc/hostname", f"{name}/alpha/other/{name}", ok=False)
     if "SSE-S3" not in mc("stat", "new/alpha/own/user"):
         raise bs.Fail("new object not encrypted")
-    step("control")
-    mc("encrypt", "clear", "new/alpha")
-    if bs.compare("old", "new") != 1:
-        raise bs.Fail("control not found")
 
 
 if __name__ == "__main__":

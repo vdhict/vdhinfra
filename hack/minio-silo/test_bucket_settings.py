@@ -97,9 +97,39 @@ class Settings(unittest.TestCase):
         code, text = self.run_it("compare", "old", "new")
         self.assertEqual(code, 1)
         self.assertIn("bucket differs: alpha/lifecycle.xml [D]\n", text)
-        self.assertIn("iam differs: iam-assets/users.json [secretKey]\n", text)
+        self.assertIn("iam differs: iam-assets/users.json [secretKey changed]\n", text)
         for hidden in ("demo", "other-made-up"):
             self.assertNotIn(hidden, text)
+
+    def test_policy_lists_are_sets_but_values_still_count(self):
+        one = {"Version": "1", "Statement": [{"Effect": "Allow", "Action": ["a", "b"], "Resource": ["r1", "r2"]},
+                                            {"Effect": "Deny", "Action": ["c"], "Resource": ["r1"]}]}
+        two = {"Version": "1", "Statement": [{"Effect": "Deny", "Action": ["c"], "Resource": ["r1"]},
+                                            {"Effect": "Allow", "Action": ["b", "a"], "Resource": ["r2", "r1"]}]}
+        for alias, doc in (("old", one), ("new", two)):
+            self.state(alias, "bucket", {**BUCKET, "beta/policy.json": json.dumps(doc)})
+            self.state(alias, "iam", {"iam-assets/policies.json": json.dumps({"demo": doc})})
+        self.assertEqual(self.run_it("compare", "old", "new")[0], 0)
+        two["Statement"][1]["Action"] = ["a"]
+        self.state("new", "iam", {"iam-assets/policies.json": json.dumps({"demo": two})})
+        self.assertEqual(self.run_it("compare", "old", "new")[0], 1)
+
+    def test_write_times_only_at_the_item_field(self):
+        for alias, stamp in (("old", "x"), ("new", "y")):
+            self.state(alias, "bucket", BUCKET)
+            self.state(alias, "iam", {"iam-assets/groups.json": json.dumps({"updatedAt": {"status": stamp}})})
+        self.assertEqual(self.run_it("compare", "old", "new")[0], 1)
+
+    def test_difference_says_added_removed_or_changed(self):
+        self.state("new", "bucket", BUCKET)
+        self.state("old", "iam", {"iam-assets/svcaccts.json": '{"demo": {"status": "on"}}',
+                                  "iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "p"}}'})
+        self.state("new", "iam", {"iam-assets/svcaccts.json": '{"demo": {"status": "off", "claims": {"sa-policy": "made-up-secret-value"}}}',
+                                  "iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "p"}}'})
+        code, text = self.run_it("compare", "old", "new")
+        self.assertEqual(code, 1)
+        self.assertIn("iam differs: iam-assets/svcaccts.json [claims added(sa-policy),status changed]\n", text)
+        self.assertIn("iam differs: iam-assets/user_mappings.json [version 0>1]\n", text)
 
     def test_inventory_counts(self):
         code, text = self.run_it("inventory", "old")
