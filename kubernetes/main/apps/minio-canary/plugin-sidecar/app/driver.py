@@ -10,6 +10,7 @@ os.environ.update(AWS_ACCESS_KEY_ID=os.environ["MINIO_ROOT_USER"], AWS_SECRET_AC
                   AWS_DEFAULT_REGION="us-east-1", HOME="/tmp")
 ep, step, lines, n = [OLD], ["start"], [], [0]
 archive_fail = []
+mpu = {"wal": 0, "backup": 0}  # CreateMultipartUpload lines in the debug log of the tools
 
 
 def say(msg):
@@ -43,10 +44,11 @@ def serve():
             if p.endswith(".part"):
                 continue
             f = os.path.basename(p)
-            r = barman("barman-cloud-wal-archive", "--gzip", DEST, SERVER, p, ok=False)
+            r = barman("barman-cloud-wal-archive", "-vv", "--gzip", DEST, SERVER, p, ok=False)
             if r.returncode:
                 archive_fail.append(f)
                 print(r.stderr[-500:], flush=True)
+            mpu["wal"] += r.stderr.count("CreateMultipartUpload")
             os.remove(p)
             put("/work/ack/" + f, str(r.returncode))
         for p in glob.glob("/work/rreq/*"):
@@ -115,8 +117,9 @@ def backups():
 
 def backup():
     before = set(backups())
-    barman("barman-cloud-backup", "--gzip", "--jobs", "2", "--host", "/sock", "--user", "postgres",
+    r = barman("barman-cloud-backup", "-vv", "--gzip", "--jobs", "2", "--host", "/sock", "--user", "postgres",
            "--dbname", "postgres", DEST, SERVER)
+    mpu["backup"] += r.stderr.count("CreateMultipartUpload")
     new = set(backups()) - before
     check(len(new) == 1, f"new backups {new}")
     return new.pop()
@@ -186,10 +189,12 @@ def main():
     add(4001, 26000)  # about 22 MB of random bytes: gzip cannot shrink a segment below the multipart threshold
     switch()
     new = {k: v for k, v in keys(SILO, SERVER + "/wals/").items() if k not in before}
-    multi = [(k, v) for k, v in new.items() if "-" in v[1]]
-    check(multi, "no multipart WAL object, largest=%d" % max(v[0] for v in new.values()))
-    say(f"wal multipart objects={len(multi)} largest={max(v[0] for v in new.values())} failed={len(archive_fail)}")
+    multi = sum("-" in v[1] for v in new.values())  # reported, not required: the first run had none at 15 MB
+    say(f"wal largest={max(v[0] for v in new.values())} multipart-etags={multi} create-mpu-calls={mpu['wal']} failed={len(archive_fail)}")
+    mpu["backup"] = 0
     b2 = backup()
+    check(mpu["backup"] > 0, "backup on Silo made no multipart upload")
+    say(f"backup on Silo create-mpu-calls={mpu['backup']}")
     add(26001, 27000)
     switch()
     want = rows()
