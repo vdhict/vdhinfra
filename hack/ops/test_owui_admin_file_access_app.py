@@ -188,13 +188,53 @@ class RemainingWays(unittest.TestCase):
         run(AccessGrants.set_access_grants('shared_chat', chat_id, grants['access_grants']))
         return chat_id
 
+    def _chat_shared_by_owner(self, fid):
+        run(Files.insert_new_file('kid-1', FileForm(id=fid, filename=f'{fid}.txt', path='',
+                                                    data={'content': SECRET}, meta={})))
+        chat = self._shared_chat('kid-1', [fid])
+        run(AccessGrants.set_access_grants('shared_chat', chat, []))
+        return chat
+
+    def test_6_admin_cannot_rewrite_grants_on_foreign_chat(self):
+        chat = self._chat_shared_by_owner('grantfile')
+        grants = {'access_grants': [{'principal_type': 'user', 'principal_id': 'admin-1', 'permission': 'read'}]}
+        status = http('POST', f'/api/v1/chats/shared/{chat}/access/update', json=grants).status_code
+        got = http('GET', '/api/v1/files/grantfile')
+        self.assertEqual(got.status_code, 404)
+        self.assertNotIn(SECRET, got.text)
+        self.assertEqual(status, 404)
+        self.assertEqual(run(AccessGrants.get_grants_by_resource('shared_chat', chat)), [])
+        self.assertEqual(http('GET', f'/api/v1/chats/shared/{chat}/access').status_code, 404)
+
+    def test_6_owner_still_manages_own_sharing(self):
+        chat = self._chat_shared_by_owner('ownerfile')
+        url = f'/api/v1/chats/shared/{chat}/access'
+        grants = {'access_grants': [{'principal_type': 'user', 'principal_id': 'kid-2', 'permission': 'read'}]}
+        self.assertEqual(http('POST', url + '/update', uid='kid-1', json=grants).status_code, 200)
+        self.assertEqual([g['principal_id'] for g in http('GET', url, uid='kid-1').json()], ['kid-2'])
+        self.assertEqual(http('GET', '/api/v1/files/ownerfile', uid='kid-2').status_code, 200)
+
+    def test_7_models_sync_unchanged_foreign_background(self):
+        now = {'user_id': 'kid-1', 'created_at': 1, 'updated_at': 1, 'is_active': True}
+        for mid, sent in (('m-bg-same', IMG), ('m-bg-omitted', None)):
+            with self.subTest(model=mid):
+                run(Models.insert_new_model(ModelForm(**model(mid, background=IMG)), 'kid-1'))
+                body = {'models': [{**model(mid, background=sent), **now}]}
+                status = http('POST', '/api/v1/models/sync', json=body).status_code
+                self.assertEqual(http('GET', f'/api/v1/files/{IMG}/content').status_code, 404)
+                self.assertEqual(status, 403)
+                self.assertEqual(run(Models.get_model_by_id(mid)).user_id, 'kid-1')
+
     def test_8_switch_on_restores_admin_access(self):
-        mods = [AF, TB, KFS, RU, sys.modules['open_webui.routers.knowledge'], sys.modules['open_webui.routers.models']]
+        mods = [AF, TB, KFS, RU, sys.modules['open_webui.routers.knowledge'], sys.modules['open_webui.routers.models'],
+                sys.modules['open_webui.routers.chats']]
         patches = [mock.patch.object(m, 'ENABLE_ADMIN_FILE_ACCESS', True) for m in mods]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
         self.assertEqual(http('GET', f"/api/v1/knowledge/{KBS['kid-1']}/export").status_code, 200)
+        chat = self._chat_shared_by_owner('onfile')
+        self.assertEqual(http('GET', f'/api/v1/chats/shared/{chat}/access').status_code, 200)
         self.assertIn(SECRET, run(TB.view_file('kidfile', __request__=_Request(), __user__=user_dict('admin-1'))))
         attach = [{'type': 'file', 'id': 'kidfile'}]
         self.assertEqual(http('POST', '/api/v1/models/create', json=model('m-on', attach)).status_code, 200)
