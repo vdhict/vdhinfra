@@ -147,6 +147,18 @@ class Settings(unittest.TestCase):
         self.assertIn("policies.json [item removed]", text)
         self.assertIn("user_mappings.json [version 0>2]", text)
 
+    def test_claims_the_old_server_never_exports_pass_only_when_built_in(self):
+        self.state("new", "bucket", BUCKET)
+        old = {"demo": {"parent": "u", "claims": None, "sessionPolicy": None}}
+        self.state("old", "iam", {"iam-assets/svcaccts.json": json.dumps(old)})
+        built_in = {"accessKey": "demo", "parent": "u", "sa-policy": "inherited-policy"}
+        for claims, want in ((built_in, 0), (dict(built_in, parent="other"), 1), (dict(built_in, accessKey="x"), 1),
+                             (dict(built_in, **{"sa-policy": "embedded-policy"}), 1), (dict(built_in, extra="y"), 1),
+                             ({"parent": "u"}, 1)):
+            self.state("new", "iam", {"iam-assets/svcaccts.json": json.dumps({"demo": dict(old["demo"], claims=claims)})})
+            code, text = self.run_it("compare", "old", "new")
+            self.assertEqual(code, want, text)
+
     def test_type_change_names_the_types(self):
         self.state("new", "bucket", BUCKET)
         self.state("old", "iam", {"iam-assets/svcaccts.json": '{"demo": {"claims": null}}'})
