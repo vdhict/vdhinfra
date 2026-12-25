@@ -94,7 +94,9 @@ B4_ENTITIES=(update.verlichting_schuur_firmware update.sonos_play_1_firmware upd
 #     2.2.1 (Shelly changelog: released 2026-11-13) passes the AGR-126 2-day rule, BUT on 24-11 HA offers 2.2.1 only to
 #     the canary (already on 2.1.1); the other 9 are offered 2.1.1 (Shelly policy: older firmware gets the
 #     intermediate 2.1.1 first), and 2.2.x on 1PM Mini Gen3 is a two-step repartition update. 2.2.1 = a later b4 run.
-B4_TARGET="2.1.1"
+#     25-12: nine relays are on 2.1.1 and are offered 2.2.2 (released 22-12, AGR-126 2-day rule passed). The kitchen
+#     relay is still on 2.0.0 (offered 2.1.1) and needs --skip update.sonos_keuken_firmware at this target.
+B4_TARGET="2.2.2"
 # <<< B4 TARGET
 B4_WAIT=300
 B5_ENTITY=update.0xa4c138935509f13a; B5_TARGET="423114373"; B5_WAIT=2400
