@@ -117,9 +117,9 @@ spec:
         group: kustomize.toolkit.fluxcd.io
         kind: Kustomization
         name: cilium
-    # tsk-2026-12-20-121, only during the Silo cut over: minio gets no rollback. A failed upgrade of the commit "fence
+    # tsk-2026-12-20-121, only during the Silo cut over: minio and silo get no rollback. A failed upgrade of the commit "fence
     # MinIO" would otherwise put the previous release back, with the s3-front label, and MinIO would accept writes
-    # during or after the last copy. RetryOnFailure tries the same upgrade again and never goes back. Same shape as
+    # during or after the last copy. Silo is the same case on the way back. RetryOnFailure tries the same upgrade again and never goes back. Same shape as
     # cilium above: this replaces the whole spec.patches list, so it repeats the defaults. Remove it once the standby
     # week is over (docs/runbooks/minio-to-silo-swap.md).
     - patch: |-
@@ -154,4 +154,4 @@ spec:
       target:
         group: kustomize.toolkit.fluxcd.io
         kind: Kustomization
-        name: minio
+        name: minio|silo

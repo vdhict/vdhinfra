@@ -23,6 +23,7 @@ import bucket_settings
 MC = os.environ.get("MC", "mc")
 SHOW = 20
 COPY_PASSES = 3
+FROM, TO = os.environ.get("FROM", "MinIO"), os.environ.get("TO", "Silo")  # swapped in the Job of the way back
 
 
 class Fail(Exception):
@@ -46,7 +47,7 @@ def lines(*args):
 def buckets():
     a, b = (sorted(o["key"].rstrip("/") for o in lines("ls", side)) for side in "ab")
     if not a:
-        raise Fail("no buckets on MinIO")
+        raise Fail(f"no buckets on {FROM}")
     return a, b
 
 
@@ -88,8 +89,8 @@ def check(pool):
     for bucket in a:
         x, y = keys("a", bucket), keys("b", bucket)
         if x != y:
-            show(f"{bucket} only on MinIO", sorted(x - y))
-            show(f"{bucket} only on Silo", sorted(y - x))
+            show(f"{bucket} only on {FROM}", sorted(x - y))
+            show(f"{bucket} only on {TO}", sorted(y - x))
             raise Fail(f"{bucket}: key lists differ")
         bad = differ(bucket, sorted(x), pool)
         for key in bad:
@@ -151,17 +152,17 @@ def run(phase):
                 raise Fail(f"{len(bad)} of {len(a)} buckets still have mirror errors after {COPY_PASSES} passes")
         elif phase == "final":
             if not fenced():
-                raise Fail("MinIO still answers on the Service minio: fence it first")
+                raise Fail(f"{FROM} still answers on the Service minio: fence it first")
             a, _ = buckets()
             for bucket in a:
-                show(f"{bucket} only on Silo before --remove", sorted(keys("b", bucket) - keys("a", bucket)))
+                show(f"{bucket} only on {TO} before --remove", sorted(keys("b", bucket) - keys("a", bucket)))
                 if not mirror(bucket, ["--remove"]):
                     raise Fail(f"{bucket}: final mirror")
             if bucket_settings.main(["compare", "a", "b"]):
                 raise Fail("settings differ")
             check(pool)
             if not fenced():
-                raise Fail("MinIO opened again during this phase: fence it and run a new final")
+                raise Fail("a server opened on the Service minio during this phase: fence it and run a new final")
         elif phase == "check":
             check(pool)
         else:
