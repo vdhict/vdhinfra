@@ -1,0 +1,13 @@
+---
+# One new base backup on Silo, right after "open Silo" (docs/runbooks/minio-to-silo-swap.md). Remove with the wrap up:
+# this deletes the object only, the data in the bucket follows the retention of the ObjectStore.
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: immich-pg-silo-1
+spec:
+  cluster:
+    name: immich-pg
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

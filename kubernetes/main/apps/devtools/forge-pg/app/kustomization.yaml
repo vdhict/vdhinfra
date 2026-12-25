@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./cluster.yaml
   - ./objectstore.yaml
+  - ./silo-base-backup.yaml
   - ./secrets.yaml
   - ./oidc-links-queries.yaml
   - ./prometheusrule.yaml

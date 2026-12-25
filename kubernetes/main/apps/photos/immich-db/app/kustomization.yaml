@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./cluster.yaml
   - ./objectstore.yaml
+  - ./silo-base-backup.yaml
   - ./secret.sops.yaml
 # Backup of the database PVC immich-pg-1 to MinIO (restic). Variables come
 # from postBuild in ../install.yaml. The namespace enforces PSA restricted:

@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ./cluster.yaml
   - ./objectstore.yaml
+  - ./silo-base-backup.yaml
   - ./secrets.yaml
   - ./backup-key.yaml
   - ./service.yaml
