@@ -136,10 +136,10 @@ class Settings(unittest.TestCase):
         self.state("old", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "p"}}',
                                   "iam-assets/policies.json": '{"demo": {"Version": "1"}}'})
         self.state("new", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "p"}}',
-                                  "iam-assets/policies.json": '{"demo": {"Version": "1"}, "built-in": {"Version": "1"}}'})
+                                  "iam-assets/policies.json": '{"demo": {"Version": "1"}, "iamAdmin": {"Version": "1"}}'})
         code, text = self.run_it("compare", "old", "new")
         self.assertEqual(code, 0, text)
-        self.assertIn("iam note: 1 policies only in target\n", text)
+        self.assertIn("iam note: 1 Silo built-in policies on one side only\n", text)
         self.state("new", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 2, "policy": "p"}}',
                                   "iam-assets/policies.json": '{}'})
         code, text = self.run_it("compare", "old", "new")
@@ -165,6 +165,52 @@ class Settings(unittest.TestCase):
         self.state("new", "iam", {"iam-assets/svcaccts.json": '{"demo": {"claims": {"sa-policy": "made-up-secret-value"}}}'})
         code, text = self.run_it("compare", "old", "new")
         self.assertIn("[claims changed NoneType>dict(sa-policy)]", text)
+
+    # The way back: source is Silo (writes mapping format 1, has its own built-ins), target is the old MinIO.
+    def back(self, silo, minio):
+        self.state("new", "bucket", BUCKET)
+        self.state("new", "iam", silo)
+        self.state("old", "iam", minio)
+        return self.run_it("compare", "new", "old")
+
+    def test_way_back_format_1_to_0_and_silo_built_ins_pass(self):
+        doc = {"Version": "1"}
+        built_ins = ("consolereadonly", "iamAdmin", "infraAdmin", "tablesAdmin", "tablesReadOnly", "tablesReadWrite")
+        silo = {"iam-assets/policies.json": json.dumps({n: doc for n in ("demo", "readonly", *built_ins)}),
+                "iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "demo"}}'}
+        minio = {"iam-assets/policies.json": json.dumps({"demo": doc, "readonly": doc}),
+                 "iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "demo"}}'}
+        code, text = self.back(silo, minio)
+        self.assertEqual(code, 0, text)
+        self.assertIn("iam note: 6 Silo built-in policies on one side only\n", text)
+
+    def test_way_back_real_loss_still_fails(self):
+        doc = {"Version": "1"}
+        minio = {"iam-assets/policies.json": json.dumps({"demo": doc}),
+                 "iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "demo"}}'}
+        same = dict(minio, **{"iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "demo"}}'})
+        for name, value, want in (
+                # made on Silo after the switch, not on MinIO: any name that is not a Silo built-in
+                ("policies.json", {"demo": doc, "made-after-switch": doc}, "policies.json [item removed]"),
+                ("policies.json", {"demo": doc, "iamadmin": doc}, "policies.json [item removed]"),
+                ("policies.json", {"demo": doc, "readwrite": doc}, "policies.json [item removed]"),
+                ("policies.json", {}, "policies.json [item added]"),
+                ("user_mappings.json", {"demo": {"version": 1, "policy": "iamAdmin"}}, "[policy changed]"),
+                ("user_mappings.json", {"demo": {"version": 2, "policy": "demo"}}, "[version 2>0]"),
+                ("user_mappings.json", {"demo": {"version": True, "policy": "demo"}}, "[version changed"),
+                ("user_mappings.json", {"demo": {"version": 1, "policy": "demo"}, "late": {"policy": "demo"}},
+                 "user_mappings.json [item removed]")):
+            code, text = self.back(dict(same, **{f"iam-assets/{name}": json.dumps(value)}), minio)
+            self.assertEqual(code, 1, text)
+            self.assertIn(want, text)
+
+    def test_way_back_claims_silo_builds_pass_only_when_exact(self):
+        account = {"parent": "u", "claims": None, "sessionPolicy": None}
+        built_in = {"accessKey": "demo", "parent": "u", "sa-policy": "inherited-policy"}
+        for claims, want in ((built_in, 0), (dict(built_in, parent="other"), 1), (dict(built_in, extra="y"), 1)):
+            code, text = self.back({"iam-assets/svcaccts.json": json.dumps({"demo": dict(account, claims=claims)})},
+                                   {"iam-assets/svcaccts.json": json.dumps({"demo": account})})
+            self.assertEqual(code, want, text)
 
     def test_inventory_counts(self):
         code, text = self.run_it("inventory", "old")
