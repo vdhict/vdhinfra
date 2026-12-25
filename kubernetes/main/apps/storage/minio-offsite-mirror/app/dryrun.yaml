@@ -6,7 +6,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: minio-offsite-mirror-dryrun-1
+  name: minio-offsite-mirror-dryrun-2
   namespace: storage
 spec:
   backoffLimit: 0
