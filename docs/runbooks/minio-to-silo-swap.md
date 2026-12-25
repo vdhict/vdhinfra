@@ -76,7 +76,7 @@ settings.
 
 Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNPG clusters).
 
-Writer commits, prepared on branch `heph/silo-writers-prep` (not merged), both part of order line 3 below:
+Writer commits, prepared on branch `heph/silo-writers-prep` (not merged), both part of line 9 of "The list for the night":
 `volsync: pause all 21 ReplicationSources` (component plus 7 own manifests) and `ha-twin: suspend the export`. Resume
 goes in groups, after "open Silo" (below). For the export: wait until no export Job is active.
 
@@ -251,6 +251,13 @@ FAIL. The route may stay for a repeat; it matches nothing else. No production da
 
 ## If Silo dies
 
+Without `kubectl`, through commits only: branch `heph/silo-dead` has them in order (mirror and standby out, retention
+off, open MinIO, new base backups). Taking an `install.yaml` out makes Flux prune the CronJob or Deployment with its
+running pods, so step 1 and 2 below need no `kubectl delete`. Restic locks: set `spec.restic.unlock` of the
+ReplicationSource to a new value in git; the next round runs `restic unlock` first and shows that value in
+`status.restic.lastUnlocked` (read in the CRD that is live, 2026-12-25). What is not copied yet is lost (steps 5 and 6).
+
+
 1. First: suspend the off-site mirror in git (`spec.suspend: true` in `minio-offsite-mirror/app/cronjob.yaml`), wait
    until Flux applied it, and delete any running mirror Job. Otherwise `rclone sync` deletes in Azure exactly the
    files that are missing locally.
@@ -271,6 +278,12 @@ FAIL. The route may stay for a repeat; it matches nothing else. No production da
    that Azure has and MinIO lacks are copied back first (`rclone copy`).
 
 ## Way back with a healthy Silo
+
+Prepared as commits on branch `heph/silo-way-back`, one pull request per commit, in the order of that branch:
+stop writers and mirror; standby copy out; fence Silo; Job `silo-migrate-return` (phase `final`, source and destination
+swapped); open MinIO; writers on again; mirror on again last, after a trial run. Writes made on Silo come along. The same checks as in the
+other direction: `MIGRATE=PASS phase=final` before opening, exactly one pod with the label after it, and here it is
+MinIO. The canary proved the method (gate point 3), `migrate.py` itself has not run in this direction on a real server.
 
 1. Suspend the off-site mirror, stop the standby workers and wait, fence Silo.
 2. NAS snapshot of both shares.
@@ -366,9 +379,9 @@ Point 5 passed, so the eight points are proven. NO-GO stays until:
 - The proofs are read against the barman-cloud plugin, which production uses now; the drills used the in-tree
   `barmanObjectStore`.
 - Argus gives a verdict on the production change itself (the earlier NO-GO covers the switch, the GO was for the design).
-- Prepared and reviewed, days before: the `s3-front` label and selectors, the fence policy, the Silo Deployment, PV,
+- Reviewed, days before (prepared, see "The list for the night"): the `s3-front` label and selectors, the fence policy, the Silo Deployment, PV,
   Services and new NAS share, the standby workers, the mirror alarm for namespace `storage`, the alarm for the hourly
-  pass (not built).
+  pass.
 - Export and import of bucket settings (encryption, lifecycle, policies) tried; not proven by any point.
 - On the day: the hard stops above, the writer list, NAS snapshot, DSM login, free space, room for WAL.
 
@@ -391,7 +404,7 @@ Steps before the swap, in order:
    wants the allow list equal to the volumes in git, so either half alone is red. No `silo-nfs|-` line: the volume has a
    claimRef in git from the start. Back: revert, then `remove`.
 3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
-4. In the write lock, Silo still empty: `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
+4. Before the first copy, Silo still empty (phase `settings`): `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
    must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
    changed by any of this; drop the Silo share content and keep the Services on MinIO.
 
@@ -425,16 +438,41 @@ restore and SSE from the bucket default. WAL files went without multipart.
 `hack/minio-silo/test_migrate.py` (fake server). Not run against a real server: before production it needs a canary run
 and Argus. Next phase = change the Job name and `PHASE` together. Result line: `MIGRATE=PASS phase=...`.
 
-Order (one pull request per line, GO first). The settings go BEFORE the first copy, so default encryption is there before
-the first object; `final` compares them again inside the write lock:
+### The list for the night
 
-1. Share `/volume1/silo`. Then ONE pull request with three commits: "Silo manifests on its own share" (6f2f5548),
-   "allow the silo share" (600e4076) and "one silo-nfs line" (the commit that dropped the `-` line). Then commit "wire
-   silo and migration Services".
-2. Commit "wire migration pod": phase `settings`. Then phase `copy` (upload limit 60MiB, by night).
-3. Commit "suspend off-site mirror"; stop the other writers ("Writers").
-4. Commit "fence MinIO"; prove it from the Mini. Then phase `final` (it refuses while `minio` still answers).
-5. Commit "open Silo"; resume writers, read back, then the standby copy and last the off-site mirror.
+The only order that counts. One pull request per line, made from the commits named by title on `heph/silo-writers-prep`.
+Never merge the branch as a whole: that switches every step on at once. After every merge wait until Flux shows that
+revision before the next one; `deploy` always jumps to the newest `main`, so nobody else merges during lines 7 to 15.
+"Back" is what undoes the switch from that line. Durations are estimates, not measured, unless it says so.
+
+| line | when | pull request (commits) | read before going on | back |
+|---|---|---|---|---|
+| 1 | days before | "s3-front pod label" with "memory limit 2Gi" of minio | MinIO Ready, label on its pod (one restart) | revert |
+| 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod, a backup round passes | revert |
+| 3 | days before | "fence policies" | MinIO still serves | revert |
+| 4 | days before, share exists | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp"; then "wire silo and migration Services" | Silo Ready, no label on it | revert |
+| 5 | days before | "migration pod ... not wired in" with "final checks the fence again", "keep the pod off", "wire the migration pod, phase settings" | `MIGRATE=PASS phase=settings` | revert, empty the share |
+| 6 | night before | "phase copy" | `MIGRATE=PASS phase=copy`, last error count 0 | revert |
+| 7 | evening | "no Helm rollback for minio" with "no rollback for silo either" | strategy `RetryOnFailure` on both HelmReleases; fresh NAS snapshot | revert |
+| 8 | evening | "minio-offsite-mirror: suspend" | no active mirror Job | revert |
+| 9 | quiet moment | "pause all 21" with "ha-twin: suspend"; Mac Mini job out | "Pausing VolSync", no export Job active | revert |
+| 10 | write stop starts | "fence MinIO" | both addresses refuse, also from the Mini | revert lines 10, 9, 8: MinIO is unchanged |
+| 11 | write stop | "phase final"; when it fails: read why, then "reserve Job final-2" | `MIGRATE=PASS phase=final`, checks before "open Silo" | as line 10 |
+| 12 | write stop ends | "open Silo" | exactly one pod with the label, and it is Silo; WAL archiving works | **from here only the way back below** |
+| 13 | directly after | "one new base backup each" | three Backups `*-silo-1` completed | way back |
+| 14 | directly after | "wire the standby copy" | markers move, a full pass ends clean | way back |
+| 15 | after that | "resume group 1", then 2, then 3, then "ha-twin: resume"; Mac Mini job back in | per group a complete round | way back |
+| 16 | last | "trial run without writes" | `MIRROR_DRYRUN=PASS`, every delete explainable | way back |
+| 17 | last | "minio-offsite-mirror: resume" | next nightly round passes | way back |
+
+The point of no simple return is the merge of line 12, not the resuming of the writers: the databases cannot be paused
+and archive to Silo the moment it opens. Up to line 11 going back is opening MinIO again, nothing is lost.
+
+If line 11 has no PASS at the agreed end time, go back; do not stretch the write stop. The length of the write stop is not
+measured: `migrate.py` starts `mc` four times per object, over 130,000 processes for production. Measure phase `check`
+on a large, quiet bucket first. The daily database backups start at 02:30, so aim to be past line 12 before that.
+The settings go before the first copy, so default encryption is there before the first object; `final` compares them
+again. No changes to MinIO users, keys or buckets between lines 5 and 12.
 
 `mc` image (measured 2026-12-24, file list of the pinned digest): `bash`, `sh`, `date`, `sha256sum`, `sleep`, `mv` present.
 
