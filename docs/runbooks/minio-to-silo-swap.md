@@ -465,6 +465,10 @@ revision before the next one; `deploy` always jumps to the newest `main`, so nob
 | 16 | last | "trial run without writes" | `MIRROR_DRYRUN=PASS`, every delete explainable | way back |
 | 17 | last | "minio-offsite-mirror: resume" | next nightly round passes | way back |
 
+Making the pull requests: line 1 also brings this runbook as a whole from the branch. Later commits touch it too and
+conflict there; keep the version of the branch. Tried on 2026-12-25 on `main` of that morning, all 17 lines in this
+order: no other conflict, and after each line `test_nfs_guard.py`, `test_migrate.py` and `kustomize build` of `storage` pass.
+
 The point of no simple return is the merge of line 12, not the resuming of the writers: the databases cannot be paused
 and archive to Silo the moment it opens. Up to line 11 going back is opening MinIO again, nothing is lost.
 
