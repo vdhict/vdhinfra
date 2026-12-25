@@ -101,16 +101,65 @@ def describe(key, a, b):
     return f"{key} changed"
 
 
-# Built in by Silo 2026-12-16 and unknown to MinIO 2024-09 (silo-pkg v3.17.5, policy/constants.go). By exact name:
-# any other policy on one side only is loss.
-SILO_BUILT_IN = frozenset(("consolereadonly", "iamAdmin", "infraAdmin", "tablesAdmin", "tablesReadOnly",
-                           "tablesReadWrite"))
+# Built in by Silo 2026-12-16 and unknown to MinIO 2024-09: names, actions and resource as in silo-pkg v3.17.5,
+# policy/constants.go. One on one side only is left out of the comparison only when no mapping attaches it and its
+# document is still this one; any other policy on one side only is loss.
+_TABLES = "arn:aws:s3tables:::*"
+_TABLES_READ = ("s3tables:", "GetWarehouse GetWarehouseEncryption GetWarehouseMaintenanceConfiguration "
+                "GetWarehousePolicy ListWarehouses GetNamespace ListNamespaces GetTable ListTables GetTableData "
+                "GetTableEncryption GetTableMaintenanceConfiguration GetTableMaintenanceJobStatus "
+                "GetTableMetadataLocation GetTablePolicy GetView ListViews GetConfig TableMetrics")
+_TABLES_WRITE = ("s3tables:", "UpdateNamespaceProperties PutTableData CreateTable UpdateTable "
+                 "UpdateTableMetadataLocation RenameTable RegisterTable CreateView UpdateView RenameView DeleteView "
+                 "RegisterView")
 
 
-def settle(entry, a, b):
+def _document(resource, *groups):
+    statement = {"Effect": "Allow", "Action": sorted(p + a for p, names in groups for a in names.split())}
+    if resource:
+        statement["Resource"] = [resource]
+    return {"Version": "2012-10-17", "Statement": [statement]}
+
+
+SILO_BUILT_IN = {
+    "consolereadonly": _document("arn:aws:s3:::*", ("s3:", "GetBucketLocation GetObject ListBucket")),
+    "iamAdmin": _document(None, ("admin:", "CreateUser DeleteUser ListUsers EnableUser DisableUser GetUser "
+        "AddUserToGroup RemoveUserFromGroup GetGroup ListGroups EnableGroup DisableGroup CreatePolicy DeletePolicy "
+        "GetPolicy AttachUserOrGroupPolicy UpdatePolicyAssociation ListUserPolicies CreateServiceAccount "
+        "UpdateServiceAccount RemoveServiceAccount ListServiceAccounts ListTemporaryAccounts ExportIAM ImportIAM")),
+    "infraAdmin": _document(None, ("admin:", "ServerUpdate ServiceRestart ServiceStop ServiceFreeze ServiceCordon "
+        "ServerInfo StorageInfo ConfigUpdate Heal ForceUnlock Decommission Rebalance SetBucketQuota GetBucketQuota "
+        "SetTier ListTier LicenseInfo DataUsageInfo ImportBucketMetadata ExportBucketMetadata StartBatchJob "
+        "ListBatchJobs DescribeBatchJob CancelBatchJob GenerateBatchJob InventoryControl ClusterInfo PoolList "
+        "PoolInfo NodeList NodeInfo SetInfo DriveList DriveInfo")),
+    "tablesAdmin": _document(_TABLES, ("s3tables:", "*")),
+    "tablesReadOnly": _document(_TABLES, _TABLES_READ),
+    "tablesReadWrite": _document(_TABLES, _TABLES_READ, _TABLES_WRITE),
+}
+
+
+def attached(*sides):
+    """Every policy name that a user, group or STS mapping on either side points at."""
+    found = set()
+    for side in sides:
+        for entry, data in side.items():
+            if entry.endswith("_mappings.json"):
+                for item in json.loads(data).values():
+                    found.update(n.strip() for n in item.get("policy", "").split(","))
+    return found
+
+
+def as_built_in(document):
+    """Without the empty fields a server may write (Sid, Resource, Condition)."""
+    if not isinstance(document, dict) or not isinstance(document.get("Statement"), list):
+        return document
+    return dict(document, Statement=[{k: v for k, v in s.items() if v not in ("", [], {}, None)}
+                                     if isinstance(s, dict) else s for s in document["Statement"]])
+
+
+def settle(entry, a, b, in_use):
     """Known server habits that are not loss, in either direction (there: MinIO to Silo, back: Silo to MinIO):
-    mapping format 0 (MinIO) against 1 (Silo), the policies only Silo has built in (they grant nothing until
-    attached, and an attachment shows in the mappings), and the claims Silo builds for internal users where MinIO
+    mapping format 0 (MinIO) against 1 (Silo), the unchanged, unattached policies only Silo has built in, and the claims Silo builds for internal users where MinIO
     exports none. Returns the pair and the number of built-in policies left out."""
     name = entry.rsplit("/", 1)[-1]
     if not (name.endswith("_mappings.json") or name in ("policies.json", "svcaccts.json")):
@@ -125,7 +174,8 @@ def settle(entry, a, b):
                 if "claims" in old and old["claims"] is None and new.get("claims") == built:
                     new["claims"] = None
     elif name == "policies.json":
-        only = (x.keys() ^ y.keys()) & SILO_BUILT_IN
+        only = {n for n in (x.keys() ^ y.keys()) & SILO_BUILT_IN.keys() - in_use
+                if as_built_in({**x, **y}[n]) == SILO_BUILT_IN[n]}
         extra = len(only)
         x, y = ({k: v for k, v in side.items() if k not in only} for side in (x, y))
     else:
@@ -196,9 +246,10 @@ def compare(src, dst, names=None):
         export(dst, os.path.join(tmp, "b"))
         for kind, name in KINDS.items():
             a, b = (entries(os.path.join(tmp, side, name), kind) for side in "ab")
+            in_use = attached(a, b) if kind == "iam" else set()
             for n in a.keys() & b.keys():
                 if kind == "iam":
-                    a[n], b[n], extra = settle(n, a[n], b[n])
+                    a[n], b[n], extra = settle(n, a[n], b[n], in_use)
                     if extra:
                         print(f"iam note: {extra} Silo built-in policies on one side only")
             diff = [("missing", n) for n in a.keys() - b.keys()]

@@ -30,6 +30,40 @@ BUCKET = {"alpha/bucket-encryption.xml": "<S><A>AES256</A></S>", "alpha/lifecycl
 IAM = {"iam-assets/users.json": '{"demo": {"secretKey": "made-up-secret-value"}}'}
 
 
+def policy(actions, resource=None):
+    statement = {"Effect": "Allow", "Action": actions.split()}
+    if resource:
+        statement["Resource"] = [resource]
+    return {"Version": "2012-10-17", "Statement": [statement]}
+
+
+# The six as silo-pkg v3.17.5 defines them, written out here so the script is not tested against itself.
+TABLES = "arn:aws:s3tables:::*"
+BUILT_INS = {
+    "consolereadonly": policy("s3:GetBucketLocation s3:GetObject s3:ListBucket", "arn:aws:s3:::*"),
+    "tablesAdmin": policy("s3tables:*", TABLES),
+    "iamAdmin": policy(" ".join("admin:" + a for a in (
+        "CreateUser DeleteUser ListUsers EnableUser DisableUser GetUser AddUserToGroup RemoveUserFromGroup GetGroup "
+        "ListGroups EnableGroup DisableGroup CreatePolicy DeletePolicy GetPolicy AttachUserOrGroupPolicy "
+        "UpdatePolicyAssociation ListUserPolicies CreateServiceAccount UpdateServiceAccount RemoveServiceAccount "
+        "ListServiceAccounts ListTemporaryAccounts ExportIAM ImportIAM").split())),
+    "infraAdmin": policy(" ".join("admin:" + a for a in (
+        "ServerUpdate ServiceRestart ServiceStop ServiceFreeze ServiceCordon ServerInfo StorageInfo ConfigUpdate Heal "
+        "ForceUnlock Decommission Rebalance SetBucketQuota GetBucketQuota SetTier ListTier LicenseInfo DataUsageInfo "
+        "ImportBucketMetadata ExportBucketMetadata StartBatchJob ListBatchJobs DescribeBatchJob CancelBatchJob "
+        "GenerateBatchJob InventoryControl ClusterInfo PoolList PoolInfo NodeList NodeInfo SetInfo DriveList "
+        "DriveInfo").split())),
+}
+READ = ("GetWarehouse GetWarehouseEncryption GetWarehouseMaintenanceConfiguration GetWarehousePolicy ListWarehouses "
+        "GetNamespace ListNamespaces GetTable ListTables GetTableData GetTableEncryption "
+        "GetTableMaintenanceConfiguration GetTableMaintenanceJobStatus GetTableMetadataLocation GetTablePolicy GetView "
+        "ListViews GetConfig TableMetrics")
+WRITE = ("UpdateNamespaceProperties PutTableData CreateTable UpdateTable UpdateTableMetadataLocation RenameTable "
+         "RegisterTable CreateView UpdateView RenameView DeleteView RegisterView")
+BUILT_INS["tablesReadOnly"] = policy(" ".join("s3tables:" + a for a in READ.split()), TABLES)
+BUILT_INS["tablesReadWrite"] = policy(" ".join("s3tables:" + a for a in (READ + " " + WRITE).split()), TABLES)
+
+
 class Settings(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -136,7 +170,7 @@ class Settings(unittest.TestCase):
         self.state("old", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "p"}}',
                                   "iam-assets/policies.json": '{"demo": {"Version": "1"}}'})
         self.state("new", "iam", {"iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "p"}}',
-                                  "iam-assets/policies.json": '{"demo": {"Version": "1"}, "iamAdmin": {"Version": "1"}}'})
+                                  "iam-assets/policies.json": json.dumps({"demo": {"Version": "1"}, "iamAdmin": BUILT_INS["iamAdmin"]})})
         code, text = self.run_it("compare", "old", "new")
         self.assertEqual(code, 0, text)
         self.assertIn("iam note: 1 Silo built-in policies on one side only\n", text)
@@ -175,8 +209,7 @@ class Settings(unittest.TestCase):
 
     def test_way_back_format_1_to_0_and_silo_built_ins_pass(self):
         doc = {"Version": "1"}
-        built_ins = ("consolereadonly", "iamAdmin", "infraAdmin", "tablesAdmin", "tablesReadOnly", "tablesReadWrite")
-        silo = {"iam-assets/policies.json": json.dumps({n: doc for n in ("demo", "readonly", *built_ins)}),
+        silo = {"iam-assets/policies.json": json.dumps({"demo": doc, "readonly": doc, **BUILT_INS}),
                 "iam-assets/user_mappings.json": '{"demo": {"version": 1, "policy": "demo"}}'}
         minio = {"iam-assets/policies.json": json.dumps({"demo": doc, "readonly": doc}),
                  "iam-assets/user_mappings.json": '{"demo": {"version": 0, "policy": "demo"}}'}
@@ -211,6 +244,42 @@ class Settings(unittest.TestCase):
             code, text = self.back({"iam-assets/svcaccts.json": json.dumps({"demo": dict(account, claims=claims)})},
                                    {"iam-assets/svcaccts.json": json.dumps({"demo": account})})
             self.assertEqual(code, want, text)
+
+    def built_in_case(self, silo_policies, mappings=None, kind="user_mappings.json"):
+        """Way back: Silo has the built-ins, MinIO does not; the same mappings on both sides."""
+        files = {kind: json.dumps(mappings)} if mappings else {}
+        doc = {"Version": "1"}
+        silo = {"policies.json": json.dumps({"demo": doc, **silo_policies}), **files}
+        minio = {"policies.json": json.dumps({"demo": doc}), **files}
+        return self.back(*({f"iam-assets/{n}": v for n, v in side.items()} for side in (silo, minio)))
+
+    def test_changed_built_in_on_one_side_fails(self):
+        for name, document in BUILT_INS.items():
+            actions = document["Statement"][0]["Action"]
+            for changed in (dict(document, Statement=[dict(document["Statement"][0], Action=actions + ["s3:*"])]),
+                            dict(document, Statement=[dict(document["Statement"][0], Effect="Deny")]),
+                            dict(document, Statement=document["Statement"] * 2),
+                            dict(document, Statement=[dict(document["Statement"][0], Resource=["arn:aws:s3:::x"])])):
+                code, text = self.built_in_case({name: changed})
+                self.assertEqual(code, 1, f"{name}: {text}")
+                self.assertIn("policies.json [item removed]", text)
+
+    def test_built_in_as_the_server_may_write_it_passes(self):
+        document = BUILT_INS["infraAdmin"]
+        statement = dict(document["Statement"][0], Sid="", Resource=[],
+                         Action=list(reversed(document["Statement"][0]["Action"])))
+        code, text = self.built_in_case({**BUILT_INS, "infraAdmin": dict(document, Statement=[statement])})
+        self.assertEqual(code, 0, text)
+
+    def test_attached_built_in_on_one_side_fails(self):
+        for kind in ("user_mappings.json", "group_mappings.json", "stsuser_mappings.json"):
+            for attached in ("iamAdmin", "demo,iamAdmin"):
+                code, text = self.built_in_case(BUILT_INS, {"who": {"version": 1, "policy": attached}}, kind)
+                self.assertEqual(code, 1, f"{kind} {attached}: {text}")
+                self.assertIn("policies.json [item removed]", text)
+                self.assertNotIn("who", text)
+            code, text = self.built_in_case(BUILT_INS, {"who": {"version": 1, "policy": "demo"}}, kind)
+            self.assertEqual(code, 0, text)
 
     def test_inventory_counts(self):
         code, text = self.run_it("inventory", "old")
