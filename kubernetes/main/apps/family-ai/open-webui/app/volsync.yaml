@@ -52,7 +52,6 @@ kind: ReplicationSource
 metadata:
   name: open-webui
 spec:
-  paused: true  # Silo cut over; revert to resume
   sourcePVC: open-webui-data
   trigger:
     # :20 - staggered from the estate's :00 sources, forgejo :15 and the

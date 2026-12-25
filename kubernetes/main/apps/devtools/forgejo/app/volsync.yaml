@@ -98,7 +98,6 @@ kind: ReplicationSource
 metadata:
   name: forgejo
 spec:
-  paused: true  # Silo cut over; revert to resume
   sourcePVC: forgejo-data
   trigger:
     # Hourly, matching every other ReplicationSource on the estate. :15 so

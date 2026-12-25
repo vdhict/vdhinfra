@@ -10,7 +10,6 @@ metadata:
   name: keukenbord
   namespace: mypka
 spec:
-  paused: true  # Silo cut over; revert to resume
   sourcePVC: keukenbord-data
   trigger:
     schedule: 55 * * * *

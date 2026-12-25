@@ -36,7 +36,6 @@ kind: ReplicationSource
 metadata:
   name: hermes-profiel
 spec:
-  paused: true  # Silo cut over; revert to resume
   sourcePVC: hermes-profiel-data-4
   trigger:
     schedule: 45 * * * *
