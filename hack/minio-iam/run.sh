@@ -39,7 +39,7 @@ case "$IAM_SET" in
     WANT=('"accessKey":"family-ai-volsync","policyName":"family-ai-volsync-rw","userStatus":"enabled"') ;;
   # Per-app sets (inc-2026-09-20-002, docs/design/minio-per-app-users-20261216.md),
   # rendered by sets/gen.py. Order: volsync-canary -> volsync-apps -> backup-infra.
-  volsync-canary|volsync-apps|volsync-thread|volsync-photos|volsync-family|volsync-mypka|backup-infra)
+  volsync-canary|volsync-apps|volsync-thread|volsync-photos|volsync-family|volsync-mypka|backup-infra|cnpg|mirror)
     KDIR="$DIR/sets/$IAM_SET"; KFLAGS=(--load-restrictor LoadRestrictionsNone)
     WANT=()
     for _ak in $(yq '.spec.template.spec.initContainers[0].env[] | select(.name == "IDENTITIES") | .value' "$KDIR/job.yaml"); do
@@ -47,7 +47,7 @@ case "$IAM_SET" in
       WANT+=("\"accessKey\":\"$_a\",\"policyName\":\"$_pol\",\"userStatus\":\"enabled\"")
     done
     WAIT_STEPS=360 ;;   # 360 x 5s = the set Jobs' 1800s activeDeadline
-  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai|volsync-canary|volsync-apps|volsync-thread|volsync-photos|volsync-family|volsync-mypka|backup-infra)" >&2; exit 1 ;;
+  *) echo "run.sh: unknown IAM_SET '$IAM_SET' (forge|family-ai|volsync-canary|volsync-apps|volsync-thread|volsync-photos|volsync-family|volsync-mypka|backup-infra|cnpg|mirror)" >&2; exit 1 ;;
 esac
 JOB="minio-iam-$IAM_SET"
 

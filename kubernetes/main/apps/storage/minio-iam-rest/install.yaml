@@ -1,8 +1,8 @@
 ---
-# One-shot (tsk-2026-12-16-104): the MinIO user of postgres16 (set cnpg), then proofs with the scoped key.
-# Read the result with `get jobs -n storage` (minio-iam-cnpg) and its logs, then remove the line from
-# apps/storage/kustomization.yaml (also the rollback; the user goes with
-# `IAM_SET=cnpg hack/minio-iam/run.sh remove <file>`).
+# One-shot (tsk-2026-12-16-104): the read-only MinIO user of the offsite mirror (set mirror), then proofs with
+# the scoped key. Read the result with `get jobs -n storage` (minio-iam-mirror) and its logs, then remove the
+# line from apps/storage/kustomization.yaml (also the rollback; the user goes with
+# `IAM_SET=mirror hack/minio-iam/run.sh remove <file>`).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

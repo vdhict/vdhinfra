@@ -9,9 +9,10 @@
 # Positive (each own bucket): list. On volsync: stat + get the esphome restic
 #   `config` object to /dev/null (encrypted, never printed) - what rclone
 #   --checksum does (HEAD + GET).
-# Negative (each own bucket): put + delete of a key that does NOT exist -> 403.
-#   S3 authorises before it looks up the key, so a broken policy cannot remove
-#   real data here; an unexpected put is removed and reported FAIL.
+# Negative (each own bucket): put of a new key, delete of the canary object
+#   _iam-verify/ro-delete-canary (CANARY_BUCKETS in iam-apply.sh). Put: 403 on the
+#   PUT itself. Delete: mc says Access Denied and the canary survives. A broken policy can only remove the canary; an
+#   unexpected put is removed and reported FAIL. No canary = no DELETE = FAIL.
 # Negative (each foreign bucket, admin API, mb): 403.
 # Denial asserted at the HTTP layer, same method as iam-verify.sh.
 # bash builtins + coreutils + mc only.
@@ -35,17 +36,20 @@ redact() { local s="$1"; s="${s//"${S3_SECRET_KEY}"/<redacted>}"; printf '%s' "$
 mkdir -p "$MC_CONFIG_DIR"
 mc alias set "$A" "$MINIO_ENDPOINT" "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null 2>&1 || { echo "FATAL: alias set"; exit 2; }
 echo "identity=$S3_ACCESS_KEY own=[${OWN[*]}] foreign=[$*] ts=$TS"
-OUT=""; RC=0; HTTP=""; ERRLINE=""
+OUT=""; RC=0; HTTP=""; WHTTP=""; ERRLINE=""
 call() { RC=0; OUT=$(mc --json "$@" 2>&1) || RC=$?; }
 ok()  { PASS=$((PASS+1)); echo "PASS[$1] $2"; }
 bad() { FAILN=$((FAILN+1)); echo "FAIL[$1] $2"; }
 call_http() {
-  RC=0; HTTP=""; ERRLINE=""
-  local out line
+  RC=0; HTTP=""; WHTTP=""; ERRLINE=""
+  local out line method=""
   out=$(mc --debug "$@" 2>&1) || RC=$?
   while IFS= read -r line; do
     case "$line" in
-      *"<DEBUG> HTTP/1.1 "[0-9][0-9][0-9]*) line="${line#*HTTP/1.1 }"; HTTP="$HTTP${HTTP:+,}${line%% *}";;
+      *"<DEBUG> "[A-Z]*" /"*" HTTP/1.1"*) method="${line#*<DEBUG> }"; method="${method%% *}";;
+      *"<DEBUG> HTTP/1.1 "[0-9][0-9][0-9]*)
+        line="${line#*HTTP/1.1 }"; line="${line%% *}"; HTTP="$HTTP${HTTP:+,}$line"
+        case "$method" in PUT|POST|DELETE) WHTTP="$WHTTP${WHTTP:+,}$line";; esac;;
       "mc: <ERROR>"*) ERRLINE="$line";;
     esac
   done <<<"$out"
@@ -54,10 +58,40 @@ expect_denied() {
   local id="$1" d="$2"; shift 2
   call_http "$@"
   echo "RAW[$id] rc=$RC http=[$HTTP] $(redact "$ERRLINE")"
-  case ",$HTTP," in
-    *,2[0-9][0-9],*) bad "$id" "$d -> a 2xx response was returned";;
+  # Leading 2xx = the bucket-level GetBucketLocation that the policy allows and mc sends
+  # first on an own bucket (as in iam-verify.sh). Any 2xx after that, or no 403, fails.
+  local H=",$HTTP,"
+  while case "$H" in ,2[0-9][0-9],*) true;; *) false;; esac; do H=",${H#,*,}"; done
+  case "$H" in
+    *,2[0-9][0-9],*) bad "$id" "$d -> a 2xx response was returned (http=[$HTTP])";;
     *,403,*) ok "$id" "$d -> 403 AccessDenied";;
     *) bad "$id" "$d -> no 403 seen (http=[$HTTP])";;
+  esac
+}
+# mc deletes an existing key with a bulk DeleteObjects, which answers 200 and names the
+# refusal in the body: PASS = mc reports Access Denied AND the canary is still there.
+expect_rm_denied() {
+  local id="$1" d="$2" t="$3" still=0
+  call_http rm --force "$t"
+  local rrc=$RC err="$ERRLINE"
+  call stat "$t"; still=$RC
+  echo "RAW[$id] rc=$rrc stat-after=$still $(redact "$err")"
+  case "$rrc:$still:$err" in
+    0:*) bad "$id" "$d -> the delete succeeded";;
+    *:0:*"Access Denied"*) ok "$id" "$d -> AccessDenied, canary still there";;
+    *) bad "$id" "$d -> not proven (rm rc=$rrc, stat rc=$still)";;
+  esac
+}
+# Writes to an own bucket: mc also reads it (allowed, so 200s before AND after the
+# refusal), so only the answers to PUT/POST/DELETE requests count.
+expect_write_denied() {
+  local id="$1" d="$2"; shift 2
+  call_http "$@"
+  echo "RAW[$id] rc=$RC http=[$HTTP] write=[$WHTTP] $(redact "$ERRLINE")"
+  case ",$WHTTP," in
+    *,2[0-9][0-9],*) bad "$id" "$d -> the write request got a 2xx";;
+    *,403,*) ok "$id" "$d -> 403 AccessDenied";;
+    *) bad "$id" "$d -> no write request answered 403 (write=[$WHTTP])";;
   esac
 }
 WORK=$(mktemp -d)
@@ -65,9 +99,11 @@ printf 'iam-verify-ro %s\n' "$TS" > "$WORK/small"
 for b in "${OWN[@]}"; do
   call ls "$A/$b/"; echo "RAW[P-$b-list] rc=$RC"
   [ $RC -eq 0 ] && ok "P-$b-list" "list $b" || bad "P-$b-list" "list $b rc=$RC"
-  expect_denied "N-$b-put" "put into own bucket $b" cp "$WORK/small" "$A/$b/_iam-verify-ro-$TS"
-  case ",$HTTP," in *,2[0-9][0-9],*) call rm --force "$A/$b/_iam-verify-ro-$TS"; echo "RAW[N-$b-put-cleanup] rc=$RC";; esac
-  expect_denied "N-$b-rm" "delete (absent key) in own bucket $b" rm --force "$A/$b/_iam-verify-ro-absent-$TS"
+  expect_write_denied "N-$b-put" "put into own bucket $b" cp "$WORK/small" "$A/$b/_iam-verify-ro-$TS"
+  case ",$WHTTP," in *,2[0-9][0-9],*) call rm --force "$A/$b/_iam-verify-ro-$TS"; echo "RAW[N-$b-put-cleanup] rc=$RC";; esac
+  # The canary is written by iam-apply (root): a plain rm only sends a DELETE for a key
+  # that exists, and a working delete right then removes nothing but the canary.
+  expect_rm_denied "N-$b-rm" "delete the canary in own bucket $b" "$A/$b/_iam-verify/ro-delete-canary"
 done
 call stat "$A/volsync/esphome/config"; echo "RAW[P-stat] rc=$RC"
 [ $RC -eq 0 ] && ok "P-stat" "stat volsync/esphome/config" || bad "P-stat" "stat rc=$RC"

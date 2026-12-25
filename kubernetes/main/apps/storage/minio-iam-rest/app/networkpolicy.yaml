@@ -9,7 +9,7 @@ metadata:
 spec:
   endpointSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-cnpg]}
+      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-mirror]}
   egress:
     - toEndpoints:
         - matchLabels:
