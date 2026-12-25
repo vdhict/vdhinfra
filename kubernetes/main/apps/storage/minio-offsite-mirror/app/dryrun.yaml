@@ -1,0 +1,100 @@
+---
+# Trial run of the off-site mirror against Silo (docs/runbooks/minio-to-silo-swap.md): same flags as cronjob.yaml plus
+# --dry-run, so nothing is written or deleted in Azure. Merge before the mirror is resumed; remove with the wrap up.
+# Result line: MIRROR_DRYRUN=PASS with per bucket the number of files it would copy and delete. FAIL: rclone error.
+# The numbers are read by a person or agent, a high delete count is NOT judged here.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-offsite-mirror-dryrun-1
+  namespace: storage
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 256Mi } }
+      containers:
+        - name: rclone
+          image: rclone/rclone:1.69.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              for bucket in cnpg-backups volsync; do
+                if ! rclone sync "local-minio:$bucket" "azure:$AZURE_CONTAINER/$bucket" \
+                  --dry-run \
+                  --checksum \
+                  --exclude "/immich-db/**" \
+                  --exclude "/immich-pg/**" \
+                  --transfers 4 \
+                  --checkers 8 \
+                  --stats 0 \
+                  --use-server-modtime >/tmp/out 2>&1; then
+                  tail -5 /tmp/out
+                  echo "MIRROR_DRYRUN=FAIL bucket=$bucket"
+                  exit 1
+                fi
+                grep "Skipped delete" /tmp/out | head -20
+                echo "bucket=$bucket copies=$(grep -c 'Skipped copy' /tmp/out) deletes=$(grep -c 'Skipped delete' /tmp/out)"
+              done
+              echo "MIRROR_DRYRUN=PASS"
+          env:
+            - name: TZ
+              value: Europe/Amsterdam
+            # ---- source: in-cluster MinIO over S3 API ----
+            - name: RCLONE_CONFIG_LOCAL-MINIO_TYPE
+              value: s3
+            - name: RCLONE_CONFIG_LOCAL-MINIO_PROVIDER
+              value: Minio
+            - name: RCLONE_CONFIG_LOCAL-MINIO_ENDPOINT
+              value: http://minio.storage.svc.cluster.local:9000
+            - name: RCLONE_CONFIG_LOCAL-MINIO_ENV_AUTH
+              value: "false"
+            # User offsite-mirror-ro: list and get on cnpg-backups and volsync only (tsk-2026-12-16-104).
+            - name: RCLONE_CONFIG_LOCAL-MINIO_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: minio-iam-keys-backup-infra
+                  key: MIRROR_RO_ACCESS_KEY
+            - name: RCLONE_CONFIG_LOCAL-MINIO_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-iam-keys-backup-infra
+                  key: MIRROR_RO_SECRET_KEY
+            # ---- destination: Azure Blob Storage ----
+            - name: RCLONE_CONFIG_AZURE_TYPE
+              value: azureblob
+            - name: RCLONE_CONFIG_AZURE_ACCOUNT
+              valueFrom:
+                secretKeyRef:
+                  name: minio-offsite-mirror-secret
+                  key: AZURE_STORAGE_ACCOUNT
+            - name: RCLONE_CONFIG_AZURE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-offsite-mirror-secret
+                  key: AZURE_STORAGE_KEY
+            # The container name is templated into the script body
+            - name: AZURE_CONTAINER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-offsite-mirror-secret
+                  key: AZURE_CONTAINER
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
