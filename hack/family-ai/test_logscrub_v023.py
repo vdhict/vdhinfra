@@ -51,6 +51,7 @@ class Records(unittest.TestCase):
 
     # same rules as base/: run the base tests for them against this copy
     test_model_error_text = base.Records.test_model_error_text
+    test_stream_died_text = base.Records.test_stream_died_text
     test_image_and_vision_prompts = base.Records.test_image_and_vision_prompts
     test_query_quote_cut_by_error_marker = base.Records.test_query_quote_cut_by_error_marker
     test_error_without_status_code = base.Records.test_error_without_status_code
@@ -68,6 +69,7 @@ class Records(unittest.TestCase):
 class Gateway(unittest.TestCase):
     turn = base.Gateway.turn
     test_model_error_that_echoes_the_question = base.Gateway.test_model_error_that_echoes_the_question
+    test_error_in_the_middle_of_the_stream = base.Gateway.test_error_in_the_middle_of_the_stream
 
     def setUp(self):
         patch = mock.patch.multiple(base, SCRUB=SCRUB, PIN=PIN)

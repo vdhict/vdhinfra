@@ -68,6 +68,17 @@ class Records(unittest.TestCase):
             self.assertNotIn("giraf", out)
             self.assertIn(keep, out)
 
+    def test_stream_died_text(self):  # an error event after the answer started
+        for head in ("Stream died after deltas but before any visible text was delivered (0 chars, no tool call in "
+                     "flight); treating as an undelivered stream failure: ",
+                     "Streaming failed after partial delivery, not retrying: ",
+                     "Partial stream dropped tool call(s) ['x'] after 3 chars of text; surfaced warning to user: ",
+                     "Partial stream ended on a context-overflow error after 3 chars; NOT seeding a continuation stub "
+                     "(transcript is already over budget): ",
+                     "Partial stream delivered before error; returning length-truncated stub with 3 chars of recovered "
+                     "content so the loop can continue from where the stream died: "):
+            self.assertEqual(self.render("%s%s", head, "failed on prompt:\n" + SENTENCE), head + "[redacted]")
+
     def test_printed_status_lines(self):
         code = ("import sys\n"
                 "exec(compile(open(sys.argv[1]).read(), 'scrub', 'exec'), {'__name__': 'scrub'})\n"
@@ -148,6 +159,13 @@ class _Model(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if self.server.status == "mid":  # the answer starts, then an error event that echoes the question
+            start = {"id": "x", "model": "m", "object": "chat.completion.chunk",
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Je zei: "},
+                                  "finish_reason": None}]}
+            error = {"error": {"message": "failed on prompt: " + SENTENCE, "code": 500}}
+            self._send("text/event-stream", f"data: {json.dumps(start)}\n\ndata: {json.dumps(error)}\n\n".encode())
+            return
         if self.server.status != 200:  # a model error that echoes the question
             self.send_response(self.server.status)
             self.send_header("content-type", "application/json")
@@ -175,6 +193,10 @@ class Gateway(unittest.TestCase):
             text = self.turn(status)
             self.assertIn(f"HTTP {status}: [redacted]", text["agent.log"])
             self.assertIn(f"HTTP {status}: [redacted]", text["stdout.log"])
+
+    def test_error_in_the_middle_of_the_stream(self):
+        text = self.turn("mid")
+        self.assertIn("undelivered stream failure: [redacted]", text["agent.log"])
 
     def turn(self, status):
         with tempfile.TemporaryDirectory() as t:
@@ -214,10 +236,13 @@ class Gateway(unittest.TestCase):
                         req = urllib.request.Request(url, json.dumps(data).encode(),
                                                      {"content-type": "application/json", **headers})
                         try:
-                            with urllib.request.urlopen(req, timeout=90) as r:
+                            with urllib.request.urlopen(req, timeout=20 if status == "mid" else 90) as r:
                                 return r.status
                         except urllib.error.HTTPError as e:
                             return e.code
+                        except OSError:
+                            if status != "mid":  # Hermes keeps retrying a broken stream, the caller gives up first
+                                raise
                     answer = post(f"http://127.0.0.1:{ap}/v1/chat/completions", {
                         "model": "hermes-agent", "messages": [{"role": "user", "content": SENTENCE}]},
                         {"authorization": "Bearer " + key})
@@ -227,7 +252,11 @@ class Gateway(unittest.TestCase):
                     time.sleep(8 if status == 200 else 20)
                 finally:
                     gw.terminate()
-                    gw.wait(30)
+                    try:
+                        gw.wait(30)
+                    except subprocess.TimeoutExpired:
+                        gw.kill()
+                        gw.wait(30)
             files = [f for f in (h / "stdout.log", *(h / "logs").rglob("*")) if f.is_file()]
             text = {f.name: f.read_text(errors="replace") for f in files}
             self.assertIn("inbound message: platform=webhook", text["agent.log"])  # the turn really was logged

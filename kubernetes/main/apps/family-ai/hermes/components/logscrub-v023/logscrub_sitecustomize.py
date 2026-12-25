@@ -50,7 +50,10 @@ _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
 _ERR = re.compile(
     r"(?s)(Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
     r"|\bFinal error: |API call failed after \d+ retries\. |Retrying API call [^\n]*? error=|\bHTTP \d{3}: "
-    r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: )"
+    r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: "
+    # an error event after the answer has started (chat_completion_helpers / stream monitor): no status code at all
+    r"|undelivered stream failure: |after partial delivery, not retrying: |surfaced warning to user: "
+    r"|transcript is already over budget\): |where the stream died: )"
     r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
     r".*?((?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
 # the same text is also print()ed, without a log record: lines with one of Hermes' signs. A cross-mark line is an error
