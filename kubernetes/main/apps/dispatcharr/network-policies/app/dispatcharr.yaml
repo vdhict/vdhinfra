@@ -11,9 +11,9 @@ kind: CiliumNetworkPolicy
 metadata:
   name: dispatcharr
 spec:
-  # app-template 3.7.3 pod labels (helm template, 2026-10-25): name,
-  # instance, component. There is NO app.kubernetes.io/controller label in
-  # this chart version (vikunja's CNP uses it with a newer chart).
+  # app-template 5.x sets `controller`, not `component`. The HelmRelease keeps
+  # `component` on the pod until this selector moves to `controller` (later PR,
+  # docs/runbooks/app-template-3-to-5.md, kind 3).
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: dispatcharr
