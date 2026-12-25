@@ -252,7 +252,7 @@ FAIL. The route may stay for a repeat; it matches nothing else. No production da
 ## If Silo dies
 
 Without `kubectl`, through commits only: branch `heph/silo-dead` has them in order (mirror and standby out, retention
-off, open MinIO, new base backups). Taking an `install.yaml` out makes Flux prune the CronJob or Deployment with its
+off, fence Silo so it cannot come back next to MinIO, open MinIO, new base backups). Taking an `install.yaml` out makes Flux prune the CronJob or Deployment with its
 running pods, so step 1 and 2 below need no `kubectl delete`. Restic locks: set `spec.restic.unlock` of the
 ReplicationSource to a new value in git; the next round runs `restic unlock` first and shows that value in
 `status.restic.lastUnlocked` (read in the CRD that is live, 2026-12-25). What is not copied yet is lost (steps 5 and 6).
