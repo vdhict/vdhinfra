@@ -24,6 +24,9 @@ spec:
     controllers:
       main:
         type: daemonset
+        # app-template 4+ renames the pod label component to controller; a DaemonSet selector is immutable, so a
+        # new name (suffix) makes Helm create the new one and delete the old one (docs/runbooks/app-template-3-to-5.md).
+        suffix: web
         containers:
           app:
             image:
