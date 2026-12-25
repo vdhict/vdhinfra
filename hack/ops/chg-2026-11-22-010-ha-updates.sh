@@ -53,7 +53,7 @@ TRASH_ROOT="/config/.trash-$CHG"
 GATE_SECONDS=600
 ENT_GATE_SECONDS=900
 HA_TARGET="2026.11"
-HACS_LINE="2026.12"   # running line the b1 pins are checked against (hacs.json minimum)
+HACS_LINE="2026.11"   # hacs.json minimum is checked against this; ha_preflight sets it to the running line
 BACKUP_MAX_H=26
 PVC_NAME=home-assistant-config
 SNAP_CLASS=csi-ceph-blockpool
@@ -399,6 +399,7 @@ ha_preflight() {
   local cfg ver state
   cfg="$(api "$HA_BASE/api/config")"; ver="$(jq -r .version <<<"$cfg")"; state="$(jq -r .state <<<"$cfg")"
   log "HA version $ver state $state"
+  HACS_LINE="${ver%.*}"
   ha_line_ok "$BATCH" "$ver" || die "HA is $ver, not a line batch $BATCH was reviewed for ($HA_TARGET.x)"
   [ "$state" = RUNNING ] || die "HA not RUNNING"
 }
@@ -536,14 +537,19 @@ sys.exit(0 if 0 <= int(sys.argv[2])-t <= int(sys.argv[3])*3600 else 1)' "$1" "$2
 ha_backup_gate() { # b1: HA's own automatic backup is the whole-system way back (unattended runs may not make a VolumeSnapshot)
   local last; last="$(st sensor.backup_last_successful_automatic_backup)"
   backup_fresh "$last" "$(date -u +%s)" || die "last successful automatic backup '$last' is older than ${BACKUP_MAX_H}h or unreadable"
-  SNAP="HA-backup-$last"; log "backup gate OK: last successful automatic backup $last"
+  local f; f="$(KX find /config/backups -maxdepth 1 -name '*.tar' -mmin "-$((BACKUP_MAX_H * 60))" | sort | tail -1)"
+  [ -n "$f" ] || die "no backup file younger than ${BACKUP_MAX_H}h in /config/backups - make one in HA first"
+  SNAP="$f"; log "backup gate OK: last successful automatic backup $last, local file $f"
 }
 print_backup_restore() {
   cat <<EOF
-==== HA BACKUP RESTORE (manual) - a .storage / config-entry version moved, so no code-only rollback ====
-  1. In HA: Settings > System > Backups > $SNAP > Restore > configuration only (HA restarts; needs the backup key).
-  2. Old component dirs are also in the config volume: $PODRUN/old and $PODRUN/precopy.
-  3. gate: /api/config 200 + RUNNING, config entries loaded, check_config valid
+==== HA BACKUP RESTORE (manual) - a .storage / config-entry version moved, or HA did not come back ====
+  Backup file in the config volume: $SNAP   Old component dirs: $PODRUN/old and $PODRUN/precopy.
+  A. HA UI reachable: Settings > System > Backups > that backup > Restore > configuration only (needs the backup key).
+  B. HA UI not reachable (the pod still takes exec): in $NS $DEPLOY, container $CTR, for each swapped dir
+       mv /config/custom_components/<name> $PODRUN/failed/<name> ; mv $PODRUN/old/<name> /config/custom_components/<name>
+     and for .storage unpack homeassistant.tar.gz from the backup file (encrypted: needs the backup key), then restart the pod.
+  gate: /api/config 200 + RUNNING, config entries loaded, check_config valid
 EOF
 }
 
@@ -932,11 +938,16 @@ calendar_card_json() { # first calendar-card-pro card config from the two dashbo
     | jq -c -s '[.[].result|..|objects|select(.type? == "custom:calendar-card-pro")][0] // empty' >| "$PRIV/calendar-card.json"
   [ -s "$PRIV/calendar-card.json" ] || die "no calendar-card-pro card found in keuken/tsv"
 }
+clock_cards_v3() { # stdin: lovelace/config results -> 0 when there is >=1 clock-weather card and all have the v3 "sections"
+  jq -s -e '[.[].result|..|objects|select(.type? == "custom:clock-weather-card")] | length > 0 and all(has("sections"))' >/dev/null
+}
 run_b2() {
   window_guard; ha_preflight
   local pin DIR B ARGS=() SL=() v view els
   for pin in "${B2_PINS[@]}"; do fetch_cardset "$pin"; done
   calendar_card_json
+  ws '[{"type":"lovelace/config","url_path":"dashboard-keuken"},{"type":"lovelace/config","url_path":"dashboard-tsv"}]' \
+    | clock_cards_v3 || die "clock-weather cards are not all v3 config: run batch b3 first"
   for pin in "${B2_PINS[@]}"; do IFS='|' read -r DIR _ _ _ _ _ _ B _ <<<"$pin"
     [ -n "$B" ] && ARGS+=(--expect-console="$B"); SL+=(--serve-local="/local/community/$DIR/=$WORK/cards/$DIR/x")
   done
@@ -1774,6 +1785,8 @@ LINES
 unknown no
 unavailable no
 BK
+  if printf '%s' '{"result":{"cards":[{"type":"custom:clock-weather-card","sections":{}}]}}' | clock_cards_v3; then st_ok "clock v3 accepted"; else st_bad "clock v3 refused"; fi
+  if printf '%s' '{"result":{"cards":[{"type":"custom:clock-weather-card","forecast_rows":3}]}}' | clock_cards_v3; then st_bad "clock v2 accepted"; else st_ok "clock v2 refused"; fi
   [ "$ST_BAD" = 0 ] || { log "GUARDSELFTEST FAIL: $ST_BAD of $ST_N"; log "RESULT selftest=FAIL"; exit 1; }
   log "GUARDSELFTEST PASS: $ST_N of $ST_N"; log "RESULT selftest=PASS (offline: no token, no kubectl, no network)"
 }
