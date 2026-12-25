@@ -351,7 +351,9 @@ Steps before the swap, in order:
 1. Real-server proof, made-up data: add `./bucket-settings/install.yaml` to `minio-canary/kustomization.yaml` (Argus on
    that head), read `SETTINGS_DRILL=PASS` from the termination message of container `drill`, remove the line again.
 2. Share, attended team session: `python3 hack/minio-silo/silo_share.py create`, then `read` (exit 0). Then merge the
-   two `silo-nfs` lines of `nfs-guard.yaml` (prepared on `heph/silo-switch-prep`). Back: revert, then `remove`.
+   Silo manifests and the one `silo-nfs|storage` line of `nfs-guard.yaml` in ONE pull request: `hack/ci/test_nfs_guard.py`
+   wants the allow list equal to the volumes in git, so either half alone is red. No `silo-nfs|-` line: the volume has a
+   claimRef in git from the start. Back: revert, then `remove`.
 3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
 4. In the write lock, Silo still empty: `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
    must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
@@ -390,7 +392,9 @@ and Argus. Next phase = change the Job name and `PHASE` together. Result line: `
 Order (one pull request per line, GO first). The settings go BEFORE the first copy, so default encryption is there before
 the first object; `final` compares them again inside the write lock:
 
-1. Share `/volume1/silo` and its `nfs-guard` lines, then commit "wire silo and migration Services".
+1. Share `/volume1/silo`. Then ONE pull request with three commits: "Silo manifests on its own share" (6f2f5548),
+   "allow the silo share" (600e4076) and "one silo-nfs line" (the commit that dropped the `-` line). Then commit "wire
+   silo and migration Services".
 2. Commit "wire migration pod": phase `settings`. Then phase `copy` (upload limit 60MiB, by night).
 3. Commit "suspend off-site mirror"; stop the other writers ("Writers").
 4. Commit "fence MinIO"; prove it from the Mini. Then phase `final` (it refuses while `minio` still answers).
