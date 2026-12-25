@@ -26,7 +26,10 @@ spec:
   values:
     controllers:
       minio:
-        # Fenced: no storage.vdhict.nl/s3-front pod label (runbook, "Fence a server").
+        pod:
+          labels:
+            # MinIO fronts both S3 Services again (runbook, "Way back with a healthy Silo").
+            storage.vdhict.nl/s3-front: "true"
         containers:
           app:
             image:
