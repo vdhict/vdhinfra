@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./postgres-secret.yaml
   - ./dispatcharr-data-pvc.yaml
+  - ./ocirepository.yaml
   - ./helmrelease.yaml
 # Backup of dispatcharr-data: the shared component, s3://volsync/dispatcharr
 # on MinIO (restic, shared repo password). THAT BUCKET LEAVES THE HOUSE:

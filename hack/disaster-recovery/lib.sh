@@ -94,7 +94,7 @@ VOLSYNC_APPS=(
   "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome-web 1Gi helm deployment 1"
   "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm deployment 1"
   "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm deployment 1"
-  "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr 10Gi git deployment 1"
+  "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr-web 10Gi git deployment 1"
   "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git deployment 1"
   "family-ai hermes-profiel-2 hermes-profiel-data-2 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-2 5Gi git deployment 1"
   "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git deployment 1"

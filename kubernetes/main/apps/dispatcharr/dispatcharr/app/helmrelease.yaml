@@ -7,14 +7,11 @@ metadata:
 spec:
   interval: 30m
   maxHistory: 2
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: dispatcharr
+  # The new pod may have to pull the image on another node and waits for the volume (see affinity below).
+  timeout: 10m
   install:
     remediation:
       retries: 3
@@ -31,6 +28,27 @@ spec:
       dispatcharr:
         # One pod owns /data (RWO, its own postgres): never two at once.
         strategy: Recreate
+        # chart 5.x selects on the controller label; a new name makes Helm replace the Deployment.
+        suffix: web
+        pod:
+          labels:
+            # chart 5.x drops this label; the Cilium policy still selects on it (switch in a later PR).
+            app.kubernetes.io/component: dispatcharr
+          # Helm starts the new Deployment before it removes the old one, and an RWO volume can be
+          # mounted twice on one node: two postgres on one /data. Never share a node with a pod
+          # without the controller label (the 3.7.3 pod), so the RWO attach blocks until it is gone.
+          # Kubernetes applies this in both directions, so it also covers a rollback.
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: dispatcharr
+                      app.kubernetes.io/instance: dispatcharr
+                    matchExpressions:
+                      - key: app.kubernetes.io/controller
+                        operator: DoesNotExist
         containers:
           app:
             image:
