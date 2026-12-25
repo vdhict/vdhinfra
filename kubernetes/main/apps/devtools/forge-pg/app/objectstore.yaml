@@ -50,7 +50,6 @@ kind: ObjectStore
 metadata:
   name: forge-pg
 spec:
-  retentionPolicy: "120d"
   instanceSidecarConfiguration:
     resources:
       requests: {cpu: 50m, memory: 128Mi}

@@ -6,7 +6,6 @@ kind: ObjectStore
 metadata:
   name: immich-pg
 spec:
-  retentionPolicy: "7d"
   instanceSidecarConfiguration:
     resources:
       requests: {cpu: 50m, memory: 128Mi}
