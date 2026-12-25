@@ -6,6 +6,7 @@ resources:
   - ./postgres-secret.yaml
   - ./dispatcharr-data-pvc.yaml
   - ./helmrelease.yaml
+  - ./snapshot.yaml
 # Backup of dispatcharr-data: the shared component, s3://volsync/dispatcharr
 # on MinIO (restic, shared repo password). THAT BUCKET LEAVES THE HOUSE:
 # storage/minio-offsite-mirror rclone-syncs the whole volsync bucket to Azure
