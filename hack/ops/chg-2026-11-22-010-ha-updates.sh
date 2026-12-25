@@ -98,7 +98,7 @@ B4_ENTITIES=(update.verlichting_schuur_firmware update.sonos_play_1_firmware upd
 #     relay is still on 2.0.0 (offered 2.1.1) and needs --skip update.sonos_keuken_firmware at this target.
 B4_TARGET="2.2.2"
 # <<< B4 TARGET
-B4_WAIT=300
+B4_WAIT=600 # 25-12: the 2.2.2 two-step update on the shed relay came back after about 300 s
 B5_ENTITY=update.0xa4c138935509f13a; B5_TARGET="423114373"; B5_WAIT=2400
 UPS_FEED=(update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65)   # cluster/server UPS feed: NEVER install
 SKIP_ENTITIES=(update.0xa4c138909e11e8e9 update.0xa4c138bdc1d57e65 update.powercalc_update update.flightradar24_update)
