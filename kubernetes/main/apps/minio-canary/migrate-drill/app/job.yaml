@@ -1,13 +1,14 @@
-# Proof (tsk-2026-12-20-121): all phases of the migration pod, old MinIO to Silo, made-up data, one pod.
+# Proof (tsk-2026-12-20-121): all phases of the migration pod, old MinIO to Silo and back, made-up data, one pod.
+# Also times each phase; 3000 small objects give the cost per object of phase check.
 # Read: termination message of container drill: MIGRATE_DRILL=PASS or MIGRATE_DRILL=FAIL step=...
 # No ttlSecondsAfterFinished on purpose: Flux would re-create the Job and run it again.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: migrate-drill-1
+  name: migrate-drill-2
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 900
+  activeDeadlineSeconds: 2400
   template:
     metadata:
       labels:
@@ -15,6 +16,8 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      # fenced() in migrate.py resolves the name minio. Nothing listens on 127.0.0.3 unless drill.py does.
+      hostAliases: [{ip: 127.0.0.3, hostnames: [minio]}]
       enableServiceLinks: false
       affinity:
         podAntiAffinity:
@@ -99,4 +102,4 @@ spec:
             capabilities: {drop: ["ALL"]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            limits: {memory: 1Gi}
