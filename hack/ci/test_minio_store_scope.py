@@ -87,9 +87,21 @@ class MinioStoreScope(unittest.TestCase):
 
     def test_every_readable_set_is_delivered(self):
         delivered = docs(MINIO / "kustomization.yaml")[0]["resources"]
+        # A set is a SOPS file, or a Secret an ExternalSecret in this folder writes from one.
+        copied = {d["spec"]["target"]["name"] for r in delivered if not r.endswith(".sops.yaml")
+                  for d in docs(MINIO / r) if d.get("kind") == "ExternalSecret"}
         for name, (secrets, _) in stores().items():
             for secret in secrets:
-                self.assertIn(f"{secret}.sops.yaml", delivered, f"{name} may read {secret}")
+                self.assertTrue(f"{secret}.sops.yaml" in delivered or secret in copied, f"{name} may read {secret}")
+
+    def test_database_cannot_read_mirror_or_mini_keys(self):
+        known = stores()
+        for name, (secrets, namespaces) in known.items():
+            if "database" in namespaces:
+                self.assertNotIn("minio-iam-keys-backup-infra", secrets, name)
+        for doc in docs(MINIO / "keys-cnpg.yaml"):
+            self.assertEqual({e["secretKey"] for e in doc["spec"]["data"]},
+                             {"CNPG_PG16_ACCESS_KEY", "CNPG_PG16_SECRET_KEY"})
 
     def test_every_consumer_is_served(self):
         known = stores()

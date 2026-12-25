@@ -11,6 +11,7 @@ resources:
   - fence.yaml
   - httproute-keukenbord.yaml
   - keystore.yaml
+  - keys-cnpg.yaml
   - minio-iam-keys-volsync-canary.sops.yaml
   - minio-iam-keys-volsync-apps.sops.yaml
   - minio-iam-keys-volsync-photos.sops.yaml

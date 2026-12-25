@@ -19,6 +19,6 @@ spec:
           cnpg.io/reload: "true"
   data:
     - secretKey: AWS_ACCESS_KEY_ID
-      remoteRef: {key: minio-iam-keys-backup-infra, property: CNPG_PG16_ACCESS_KEY}
+      remoteRef: {key: minio-iam-keys-cnpg, property: CNPG_PG16_ACCESS_KEY}
     - secretKey: AWS_SECRET_ACCESS_KEY
-      remoteRef: {key: minio-iam-keys-backup-infra, property: CNPG_PG16_SECRET_KEY}
+      remoteRef: {key: minio-iam-keys-cnpg, property: CNPG_PG16_SECRET_KEY}
