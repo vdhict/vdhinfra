@@ -23,6 +23,28 @@ rest:
       - name: "Auto wekken maand"
         unique_id: autodienst_wekken_maand
         value_template: "{{ value_json.wekken_maand }}"
+      - name: "Auto accu"
+        unique_id: autodienst_accu
+        unit_of_measurement: "%"
+        device_class: battery
+        availability: "{{ value_json.accu is not none }}"
+        value_template: "{{ value_json.accu }}"
+      - name: "Auto bereik"
+        unique_id: autodienst_bereik
+        unit_of_measurement: "km"
+        device_class: distance
+        availability: "{{ value_json.bereik_km is not none }}"
+        value_template: "{{ value_json.bereik_km }}"
+      - name: "Auto laadgrens"
+        unique_id: autodienst_grens
+        unit_of_measurement: "%"
+        availability: "{{ value_json.grens is not none }}"
+        value_template: "{{ value_json.grens }}"
+      - name: "Auto gezien"
+        unique_id: autodienst_gezien
+        device_class: timestamp
+        availability: "{{ value_json.gezien is not none }}"
+        value_template: "{{ value_json.gezien }}"
     binary_sensor:
       - name: "Auto voorverwarmt"
         unique_id: autodienst_voorverwarmt
@@ -35,6 +57,14 @@ rest:
         unique_id: autodienst_thuis
         availability: "{{ value_json.thuis is not none }}"
         value_template: "{{ value_json.thuis }}"
+      - name: "Auto laadt"
+        unique_id: autodienst_laadt
+        availability: "{{ value_json.laadt is not none }}"
+        value_template: "{{ value_json.laadt }}"
+      - name: "Auto kabel"
+        unique_id: autodienst_kabel
+        availability: "{{ value_json.kabel is not none }}"
+        value_template: "{{ value_json.kabel }}"
       - name: "Auto kap bereikt"
         unique_id: autodienst_kap
         value_template: "{{ value_json.kap }}"
@@ -46,7 +76,8 @@ rest_command:
     content_type: application/json
     headers:
       Authorization: !env_var HA_AUTODIENST_AUTH geen
-    payload: '{{ {"home_lat": state_attr("zone.home","latitude"), "home_lon": state_attr("zone.home","longitude")} | tojson }}'
+    payload: >-
+      {% set p = {"home_lat": state_attr("zone.home","latitude"), "home_lon": state_attr("zone.home","longitude")} %}{{ dict(p, reden=reden) | tojson if reden is defined and reden else p | tojson }}
   autodienst_klimaat_aan:
     url: http://evcc-autodienst.home-automation.svc.cluster.local:8787/klimaat_aan
     method: post
@@ -162,13 +193,36 @@ automation:
     actions:
       - action: script.auto_voorverwarmen
   - id: autodienst_ververs
-    alias: Auto uitlezen na wisseling van wifi of kabel
-    mode: single
+    alias: Auto uitlezen bij aankomst, vertrek, kabel, laden en af en toe
+    mode: queued
+    max: 10
     triggers:
       - trigger: state
-        entity_id: [sensor.vdhtesla_clients, binary_sensor.evcc_garage_connected]
+        id: wifi
+        entity_id: sensor.vdhtesla_clients
+        for: {minutes: 1}
+      - trigger: state
+        id: wifi_na
+        entity_id: sensor.vdhtesla_clients
+        for: {minutes: 15}
+      - trigger: state
+        id: kabel
+        entity_id: [binary_sensor.evcc_garage_connected, binary_sensor.evcc_garage_charging]
         for: {minutes: 2}
+      - trigger: state
+        id: km
+        entity_id: sensor.evcc_garage_vehicle_odometer
+      - trigger: time_pattern
+        id: klok
+        hours: "/3"
+        minutes: 20
+    variables:
+      reden: >-
+        {% if trigger.id == 'klok' %}klok{% elif trigger.id == 'km' %}km{% elif trigger.id in ['wifi', 'wifi_na'] and trigger.from_state and trigger.to_state and trigger.to_state.state | int(0) < trigger.from_state.state | int(0) %}{{ 'wifi_weg' if trigger.id == 'wifi' else 'wifi_weg_na' }}{% endif %}
     conditions:
-      - "{{ trigger.from_state.state not in ['unknown', 'unavailable'] and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+      - >-
+        {% if trigger.id == 'klok' %}true{% elif trigger.from_state is none or trigger.to_state is none or trigger.from_state.state in ['unknown', 'unavailable'] or trigger.to_state.state in ['unknown', 'unavailable'] %}false{% elif trigger.id == 'km' %}{{ trigger.to_state.state | float(0) > trigger.from_state.state | float(0) + 0.2 > 0.2 }}{% elif trigger.id == 'wifi_na' %}{{ trigger.to_state.state | int(0) < trigger.from_state.state | int(0) }}{% else %}{{ trigger.to_state.state != trigger.from_state.state }}{% endif %}
     actions:
       - action: rest_command.autodienst_ververs
+        data:
+          reden: "{{ reden }}"
