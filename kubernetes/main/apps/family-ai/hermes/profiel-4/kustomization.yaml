@@ -16,6 +16,7 @@ labels:
 components:
   - ../components/start-robust   # tsk-2026-12-20-993, canary on the owner's profile first
   - ../components/logscrub-rev
+  - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
   - ./externalsecret.yaml
@@ -62,3 +63,16 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 2Gi
+  # tsk-2026-11-13-108: Hermes v0.23.6 on profiel-4 first (Argus 23-12 condition 6). Needs the rebuilt bundle in the
+  # same PR (condition 5). Revert: git revert of the merge.
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/initContainers/1/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
