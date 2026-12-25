@@ -7,15 +7,9 @@ metadata:
 spec:
   interval: 30m
   maxHistory: 2
-  chart:
-    spec:
-      # Same chart and version as media/plex.
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: jellyfin
   install:
     remediation:
       retries: 3
@@ -32,6 +26,12 @@ spec:
   values:
     controllers:
       jellyfin:
+        # chart 5.x selects on the controller label; a new name makes Helm replace the Deployment.
+        suffix: web
+        pod:
+          labels:
+            # chart 5.x drops this label; the Cilium policy still selects on it (switch in a later PR).
+            app.kubernetes.io/component: jellyfin
         containers:
           app:
             image:
