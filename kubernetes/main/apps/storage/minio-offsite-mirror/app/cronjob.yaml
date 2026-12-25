@@ -23,7 +23,6 @@ metadata:
   name: minio-offsite-mirror
   namespace: storage
 spec:
-  suspend: true  # Silo cut over: resumed last, after a dry run (runbook, "Cut over to Silo")
   schedule: "30 4 * * *"
   timeZone: Europe/Amsterdam
   concurrencyPolicy: Forbid
