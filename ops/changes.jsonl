@@ -9910,3 +9910,5 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 12% < 15%: cleaned own temp data (brew,npm); now 12% free"},"ts":"2026-12-25T06:39:14Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"jobs":1,"oldest_wait_s":-2,"regime":"AGR-109: tests are the gate","result":"wake_sent","step":"vdhwslin01 wake","wakes_today":3},"ts":"2026-12-25T06:41:04Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"validated","payload":{"boot_id":"489a4c1a-1185-4045-a5dd-e7226c9c2a03","jobs":1,"result":"up","ssh_rc":0,"step":"vdhwslin01 wake","team_boot_marker":true,"woke_at":"2026-12-25T06:40:58Z"},"ts":"2026-12-25T06:42:13Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 12% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 12% free"},"ts":"2026-12-25T07:09:17Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 12% < 15%: cleaned own temp data (brew,npm); now 12% free"},"ts":"2026-12-25T07:09:19Z"}
