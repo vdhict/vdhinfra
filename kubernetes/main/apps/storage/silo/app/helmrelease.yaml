@@ -27,6 +27,7 @@ spec:
               repository: docker.io/pgsty/silo
               tag: RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
             env:
+              HOME: /tmp  # as in the canary: the root filesystem is read only
               MINIO_API_CORS_ALLOW_ORIGIN: https://minio.${SECRET_DOMAIN},https://s3.${SECRET_DOMAIN}
               MINIO_BROWSER_REDIRECT_URL: https://minio.${SECRET_DOMAIN}
               MINIO_PROMETHEUS_JOB_ID: minio
@@ -65,7 +66,7 @@ spec:
               requests:
                 cpu: 100m
               limits:
-                memory: 1Gi
+                memory: 2Gi  # full-size proof 2026-12-24: old MinIO peaked at 1137 MiB, Silo at 912 MiB
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true
@@ -88,3 +89,8 @@ spec:
         existingClaim: silo-nfs
         globalMounts:
           - path: /data
+      tmp:
+        type: emptyDir
+        sizeLimit: 1Gi
+        globalMounts:
+          - path: /tmp
