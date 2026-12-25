@@ -83,3 +83,4 @@ spec:
   interval: 30m
   retryInterval: 2m
   timeout: 5m
+  # One-off voetbal shadow run of 2026-12-25 removed again (tsk-2026-09-25-006).
