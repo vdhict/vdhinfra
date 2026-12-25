@@ -186,6 +186,8 @@ def auto(hass, bronnen, nu=None):
         resultaat[veld] = n
     if "gezien" in bronnen:
         uit_de_auto(sensoren, resultaat)
+    elif not resultaat["aangesloten"]:
+        resultaat.pop("tijd", None)  # los van de kabel is het tijdstip van evcc geen meting
     return resultaat
 
 

@@ -443,6 +443,8 @@ class Dienst:
                 self.slot.notify()
             if self.taak:
                 if a != "klimaat_uit":
+                    if a == "ververs":
+                        self.geen_zicht(p.get("reden"))  # overgeslagen: een vertrek mag niet verloren gaan
                     return False
                 self.stop_wacht = True
             else:
