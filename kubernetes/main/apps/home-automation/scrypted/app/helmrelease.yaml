@@ -6,14 +6,9 @@ metadata:
   name: &app scrypted
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: app-template
-      version: 3.7.3
-      sourceRef:
-        kind: HelmRepository
-        name: bjw-s
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: scrypted
   install:
     remediation:
       retries: 3
@@ -25,6 +20,8 @@ spec:
   values:
     controllers:
       scrypted:
+        # chart 5.x selects on the controller label; a new name makes Helm replace the Deployment.
+        suffix: web
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
@@ -85,6 +82,8 @@ spec:
 
     persistence:
       config:
+        # chart 5.x drops the identifier from a single claim; keep the existing volume.
+        forceRename: scrypted-config
         type: persistentVolumeClaim
         storageClass: rook-ceph-block
         accessMode: ReadWriteOnce
