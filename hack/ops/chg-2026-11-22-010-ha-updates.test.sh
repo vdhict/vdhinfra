@@ -60,7 +60,8 @@ M = [
  ("F5 restart batch check off", "case \"$BATCH\" in b1|remove) ;; *) die \"REFUSED: homeassistant.restart outside b1/remove\";; esac ;;", ";;"),
  ("F6 lv_wait does not poll (single read)", "    [ $((SECONDS - t0)) -ge \"$max\" ] && break\n    sleep 3\n", "    break\n"),
  ("F6 LV_SAVED marking removed", "    LV_SAVED=\"$LV_SAVED $d\"\n    ws \"[", "    ws \"["),
- ("HA line pin off for the code batches", "2026.12.*) [ \"$1\" = b4 ] ;;", "2026.12.*) return 0 ;;"),
+ ("HA line pin off for b3/b5/remove", "2026.12.*) case \"$1\" in b1|b2|b4) return 0 ;; *) return 1 ;; esac ;;", "2026.12.*) return 0 ;;"),
+ ("backup gate accepts any age", "sys.exit(0 if 0 <= int(sys.argv[2])-t <= int(sys.argv[3])*3600 else 1)", "sys.exit(0)"),
  ("F10 rollback regex loosened", "RB_DIR_RE=\x27^/config/\\.trash-chg-2026-11-22-010/[0-9]{8}T[0-9]{6}Z-[0-9]+$\x27", "RB_DIR_RE=\x27^/config/\x27"),
 ]
 for i, (name, old, new) in enumerate(M, 1):
