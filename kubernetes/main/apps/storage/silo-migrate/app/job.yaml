@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: silo-migrate-settings
+  name: silo-migrate-copy
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 16200
@@ -60,7 +60,7 @@ spec:
           image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
           command: ["python3", "-B", "/scripts/migrate.py"]
           env:
-            - {name: PHASE, value: settings}
+            - {name: PHASE, value: copy}
             - {name: LIMIT, value: 60MiB}  # copy phase only: the full-size proof loaded a node to 51 (card, 24-12 05:26)
             - {name: SOURCE, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
             - {name: DESTINATION, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
