@@ -68,7 +68,7 @@ settings.
 
 | writer | endpoint | how it stops |
 |---|---|---|
-| VolSync/restic (21 ReplicationSources) | `minio` | `spec.paused: true` via git, wait for running movers |
+| VolSync/restic (21 ReplicationSources) | `minio` | `spec.paused: true` via git, merged while no mover runs ("Pausing VolSync") |
 | CNPG `database/postgres16`, `devtools/forge-pg`, `photos/immich-pg` | `minio` | cannot be paused: archiving fails and queues locally |
 | `ha-twin/ha-twin-export` | `minio` | suspend, wait for active Job |
 | Mac Mini backup, rclone (`com.sheijden.claude-backup`) | `minio-lb` 172.16.2.245 | boot the launchd job out on the Mini (below); the fence closes the path |
@@ -78,7 +78,25 @@ Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNP
 
 Writer commits, prepared on branch `heph/silo-writers-prep` (not merged), both part of order line 3 below:
 `volsync: pause all 21 ReplicationSources` (component plus 7 own manifests) and `ha-twin: suspend the export`. Resume
-is `git revert` of that commit, after "open Silo". Afterwards wait for running movers and the export Job.
+goes in groups, after "open Silo" (below). For the export: wait until no export Job is active.
+
+### Pausing VolSync
+
+Read in the source of VolSync v0.13.1, the version that runs: pausing sets the running mover Job to zero pods. It cuts a
+round off, it does not let it finish. So:
+
+- Never wait for "running movers" AFTER the pause: such a Job completes only after resuming. On the hour VolSync still
+  makes snapshots and Jobs while paused, without pods; that is normal.
+- Choose the moment BEFORE the merge: no pod with label `app.kubernetes.io/created-by=volsync` in phase Running. On
+  2026-12-25 rounds started between the hour and 55 minutes after it, so the quiet window is short. Read it again right
+  before Flux applies the commit; a round that is cut off is not lost data, it runs again after resuming.
+- Paused is proven by: Flux shows the revision, all 21 ReplicationSources have `spec.paused: true`, and no pod with that
+  label is Running (`pka-gate-kube get pod -A -l app.kubernetes.io/created-by=volsync`). Pods in phase Succeeded do not
+  count.
+- A cut-off round can leave a restic lock in its repository. A lock from a cut-off backup stops a later prune, a
+  lock from a cut-off prune also stops backups. The mover log then says the repository is locked: `restic unlock` for that repository, after its writers are idle.
+- Resume in groups, never all 21 at once: every source that missed its hour starts immediately on a Silo that has just
+  opened. First one small source, read a complete round, then the rest.
 
 Mac Mini (launchd, not in git), on `vdhmini01`:
 
@@ -123,12 +141,30 @@ Removing endpoints is not enough: open connections and accepted uploads keep run
 Opening a server is the reverse in a second commit: its pod template gets the label. Never both servers in one state:
 check that exactly one pod carries the label.
 
+A failed Helm upgrade must not open the fence again. By default (`kubernetes/main/cluster/cluster-apps.yaml`) Helm puts
+the previous release back when the pod is not Ready in time, and the previous release has the label. So the commit
+"no Helm rollback for minio" is merged BEFORE "fence MinIO". Check first: `spec.upgrade.strategy.name` of HelmRelease
+`minio` is `RetryOnFailure` and there is no `remediation`. It stays until the standby week is over, then `git revert`.
+A patch in the HelmRelease itself does not work, the default is applied over it. Before fencing Silo (way back) the
+HelmRelease `silo` needs the same.
+
+Before "open Silo", all of these, else do not merge:
+
+- `MIGRATE=PASS phase=final` of the last run. `final` tests the fence at the start and again after the content check.
+- HelmRelease `minio` is Ready on the revision of "fence MinIO", not on an older one and not retrying.
+- No pod in `storage` carries `storage.vdhict.nl/s3-front=true`, and both Services have no endpoint.
+
+After "open Silo": exactly one pod carries the label, it is the Silo pod, and both Services show its address. Two pods, or
+the MinIO pod: fence again at once, writes were split.
+
 ## Cut over to Silo
 
 1. Prepare: new NAS shared folder (not inside `/volume1/minio`), own PV, Deployment and Services, same root
    credentials and KMS key. Buckets with the same encryption, lifecycle and policies, `mc admin cluster iam
    export` and `import`.
-2. Copy while production runs (`mc mirror --preserve --overwrite`), repeat until the delta is small. No `--remove`.
+2. Copy while production runs (`mc mirror --preserve --overwrite`), repeat until the delta is small. No `--remove`. The
+   phase `copy` tries a bucket with errors three times and is FAIL as long as one bucket has errors. Go on only at PASS
+   with `buckets with mirror errors: 0` as the last count, otherwise the copy work moves into the write stop.
 3. Suspend the off-site mirror. Fence MinIO.
 4. Last `mc mirror --preserve --overwrite --remove`, after listing the keys that exist only on Silo (`mc diff`): there
    should be only objects that were deleted on MinIO during the copy.
@@ -136,7 +172,7 @@ check that exactly one pod carries the label.
    flag present where it was. Counts and sizes are not enough: a missed same-size overwrite passes them. A read or
    list error fails the check. Keys that differ are copied one by one (`mc cp`) and the whole check runs again: a mirror
    pass can miss an object that was overwritten while it was being copied. Shape: `differ` in
-   `minio-canary/return-path/app/lib.sh`.
+   `minio-canary/return-path/app/lib.sh`. After it the fence is tested once more.
 6. Give the Silo pod template the `s3-front` label (MinIO stays without it), resume the writers, read back a restic check, a WAL archive and a new base
    backup. Resume the off-site mirror last, after `rclone sync --dry-run` shows no unexpected deletions.
 7. Old MinIO: never gets the label back while Silo is in charge.
