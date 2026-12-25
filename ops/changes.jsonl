@@ -9960,3 +9960,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"executed","payload":{"detail":"4 team wakes today already","reason":"cap_reached","regime":"AGR-109: tests are the gate","result":"wake_failed","step":"vdhwslin01 wake","ts_measured":"2026-12-25T22:05:41Z"},"ts":"2026-12-25T22:05:48Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-25-002","event":"executed","payload":{},"ts":"2026-12-25T22:18:26Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-25-002","event":"validated","payload":{},"ts":"2026-12-25T22:18:31Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-25-002","event":"closed","payload":{},"ts":"2026-12-25T22:18:36Z"}
