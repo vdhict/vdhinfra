@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: silo-migrate-final-2
+  name: silo-migrate-return
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 16200
@@ -62,8 +62,10 @@ spec:
           env:
             - {name: PHASE, value: final}
             - {name: LIMIT, value: 60MiB}  # copy phase only: the full-size proof loaded a node to 51 (card, 24-12 05:26)
-            - {name: SOURCE, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
-            - {name: DESTINATION, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
+            - {name: SOURCE, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
+            - {name: DESTINATION, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
+            - {name: FROM, value: Silo}  # way back: source and destination are swapped
+            - {name: TO, value: MinIO}
             - {name: MC, value: /work/mc}
             - {name: MC_CONFIG_DIR, value: /tmp/mc}
             - {name: MC_NO_COLOR, value: "1"}
