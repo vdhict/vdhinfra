@@ -83,11 +83,4 @@ spec:
   interval: 30m
   retryInterval: 2m
   timeout: 5m
-  # TEMPORARY (tsk-2026-09-25-006, Mack 2026-12-25): one shadow run of CronJob voetbal on the pinned image, to compare
-  # with the Mini run. WIRE_MODE stays shadow, the cluster-wires pin is unchanged, the other wires are untouched.
-  # Removed by the follow-up revert PR as soon as the Job exists (rollback = that revert).
-  patches:
-    - target: {kind: CronJob, name: voetbal}
-      patch: |-
-        - {op: replace, path: /spec/suspend, value: false}
-        - {op: replace, path: /spec/schedule, value: "30 7 25 12 *"}
+  # One-off voetbal shadow run of 2026-12-25 removed again (tsk-2026-09-25-006).
