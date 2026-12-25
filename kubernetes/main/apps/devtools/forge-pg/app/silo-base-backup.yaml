@@ -1,10 +1,10 @@
 ---
-# One new base backup on Silo, right after "open Silo" (docs/runbooks/minio-to-silo-swap.md). Remove with the wrap up:
+# One new base backup on MinIO after Silo died (docs/runbooks/minio-to-silo-swap.md). Remove with the wrap up:
 # this deletes the object only, the data in the bucket follows the retention of the ObjectStore.
 apiVersion: postgresql.cnpg.io/v1
 kind: Backup
 metadata:
-  name: forge-pg-silo-1
+  name: forge-pg-minio-1
 spec:
   cluster:
     name: forge-pg
