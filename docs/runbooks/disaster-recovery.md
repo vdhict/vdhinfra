@@ -304,6 +304,11 @@ PVC delete, see the component header):
 ```bash
 # 1. Render ExternalSecret + RD + PVC from the components for one app
 export APP=esphome VOLSYNC_CLAIM=esphome-config-drill   # real restore: the app's claim
+# S3 key for the ExternalSecret; set it, the component's defaults are not to be relied on.
+# Drill: root, because the per-app key stores do not admit the scratch namespace.
+# Real restore in the app namespace: use the app's own VOLSYNC_S3_STORE, _ITEM,
+# _AK_FIELD and _SK_FIELD from its install.yaml instead.
+export VOLSYNC_S3_ITEM=minio VOLSYNC_S3_AK_FIELD=MINIO_ROOT_USER VOLSYNC_S3_SK_FIELD=MINIO_ROOT_PASSWORD
 for f in kubernetes/main/components/volsync/secrets.yaml \
          kubernetes/main/components/volsync-restore/replicationdestination.yaml \
          kubernetes/main/components/volsync-restore/pvc.yaml; do
