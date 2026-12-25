@@ -4,8 +4,9 @@
 #
 #   usage: chg-2026-11-22-010-ha-updates.sh <batch> [--dry-run] [options]
 #
-#   b1      integrations evcc_intg, zonneplan_one, afvalbeheer, auto_backup, mass_queue (one HA restart)
-#   b2      frontend cards kiosk-mode, calendar-card-pro, mushroom, bubble-card, simple-tabs, sonos-card (no restart)
+#   b1      integrations evcc_intg, zonneplan_one, afvalbeheer, mass_queue, flightradar24, webrtc (one HA restart;
+#           gate: HA automatic backup <26 h old, rollback: old dirs back + restart)
+#   b2      cards apexcharts, button-card, timer-bar, kiosk-mode, mushroom, sonos-card, clock-weather (no restart)
 #   b3      clock-weather-card v2.9.6 -> v3.1.0 + v3 config of its two cards (keuken, tsv) via WS lovelace/config/save
 #           (live presses ONLY button.pixel_tablet_start_url_laden afterwards; --no-tablet-reload to skip)
 #   b4      Shelly 2.1.1 stable on the 10 Shelly 1PM Mini Gen3, one at a time, stop on first failure
@@ -52,6 +53,8 @@ TRASH_ROOT="/config/.trash-$CHG"
 GATE_SECONDS=600
 ENT_GATE_SECONDS=900
 HA_TARGET="2026.11"
+HACS_LINE="2026.11"   # hacs.json minimum is checked against this; ha_preflight sets it to the running line
+BACKUP_MAX_H=26
 PVC_NAME=home-assistant-config
 SNAP_CLASS=csi-ceph-blockpool
 KIOSK_PERSONA=keuken-kiosk     # kantoor-kiosk LLAT entry is not a valid JWT (2026-11-22); the TSV dashboard is
@@ -62,22 +65,24 @@ TABLET_PAGE=sensor.pixel_tablet_huidige_pagina
 # ---- pinned values, recorded 2026-11-22 ~14:00Z from the GitHub release API ------------------------------------
 # B1  name|repo|tag|asset(or @tarball)|sha256 of asset/tarball|tag commit|component tree hash (files)|expected manifest version
 B1_PINS=(
-  "evcc_intg|marq24/ha-evcc|2026.11.2|evcc_intg.zip|346ad55a96b3e1353676e52df2df8ab60c6756eed74dd9c5e2f4d1e88bcde369|55485146554e7f9d7490745163ba431046bc9c04|45c82bed170623b3104529db96e8a57ca791c89eddcf7cb38b56a49426584108 28|2026.11.2"
-  "zonneplan_one|fsaris/home-assistant-zonneplan-one|2026.10.0|@tarball|c44a623df8df25e4fd5138e201083c37b465a5da3bcb3ad663359a54a2c517b6|0abe3865353723d1bbcf4afba7ece492260de142|15ff50381ecbe81b5fba78abbc1431817948730b3b8c946ac60d389ebcd29c5b 42|2026.10.0"
-  "afvalbeheer|pippyn/Home-Assistant-Sensor-Afvalbeheer|v6.5.41|@tarball|404642422c80f1a1a617d07067005c57c20c54a81b19e7ec6f6f4064f28e9bc9|f01795f639787bb2b4bce63807aa933c1993d983|feb7ddc7edc772e73f47886a3ad7646b8b122e3905eef173869722f756a189ae 49|6.5.41"
-  "auto_backup|jcwillox/hass-auto-backup|v1.9.1|auto_backup.zip|e224c1eee87d56626987036e5826c3bce9a61849fc4229603efb1aec67eca495|0badb372ef4897a8f4b552ebae147cab06fdc8ca|961bef78d5686f47882c732206c033ab7582b19506c09c8b06e77270fb3b7ff0 18|1.9.1"
-  "mass_queue|droans/mass_queue|0.11.0|@tarball|f68a6e3a9e705fa4fb3f1d6e4d996d41023f0981101dd806eb5dc33acd5a3bfd|f38481fc9f2dcdf9e075d4583ab4037437721f1a|10836e514a7da239660d1607fd4d137dfca3d3e5c7e8b106c8e741a91de6862b 21|0.11.0"
+  "evcc_intg|marq24/ha-evcc|2026.12.4|evcc_intg.zip|e07f611d655687ce088429b9a8ece84056239a6abcc4240b5e6407a1b8a51f10|d229268b7204aba9940390a85fe43226b6087352|ef27004e3b8ea8cb623f4ed749e19267960fdab5218ed516bf439d0438293dc3 28|2026.12.4"
+  "zonneplan_one|fsaris/home-assistant-zonneplan-one|2026.12.0|@tarball|8bd3d84a6ab7b073dcdb6a3daefde3c7848b2597d68300525759406999b16b35|b456c7af4d6611b40cbafd92cc949e24e3566de6|2fc55ae16685797ae1a0de9dda44a0fb69dfb26c70f9497fd63374582148afea 45|2026.12.0"
+  "afvalbeheer|pippyn/Home-Assistant-Sensor-Afvalbeheer|v6.5.42|@tarball|52d8e000280f9055a3cbd63b4e5f6087022c672404cabed8b11798e6a5983d9b|118ec138293e2aecfdbd5c25a2cc6c5d30ae6da2|3becb74983b047138ffb328b56f4e692a4edef551139ab011ec840493061ee3e 49|6.5.42"
+  "mass_queue|droans/mass_queue|1.0.0|@tarball|3a066b94f62cc4104edf73ad93092d4f18e71d8f01b1719b172eb7f8eb03e463|b391efc07065ccb41c7c46993f3567b814d9b321|7723f8ed67100914aa3c292ef58e3118bf160529a929cc57a84d50b61987caa7 26|1.0.0"
+  "flightradar24|AlexandrErohin/home-assistant-flightradar24|v2.9.0|flightradar24.zip|1cbe765391d5afb3be3790cce0e81293cc5b5f80d06df339762bda1953c14b63|c47859a668055a190c3182237863fad77b7b3722|b759a9090d1522511c8c88327a336bc37e0c6db8b11b6b80b579ccef6c066d39 320|v2.9.0"
+  "webrtc|AlexxIT/WebRTC|v3.7.1|@tarball|bd33f329fae3d7995d80080c66c2700077518b1d3342c25bc17f5ef0f06a78e8|e78a80594060018ef76073c7c75b9b42415b4d8f|9c5e8ba6bebf6f95e783ea40347575f3278e81d442507f0efc1e701735259c1f 16|v3.7.1"
 )
 # brief's registry sizes (informational; the gate uses the live baseline)
-B1_REG_HINT="evcc_intg=221 zonneplan_one=69 afvalbeheer=7 auto_backup=9 mass_queue=0"
+B1_REG_HINT="none for the 25-12 batch"
 # Cards  dir|repo|tag|asset-set sha256 (sha256 of sorted 'sha256  name' lines of ALL release assets)|asset count|tag commit|main js|console banner regex|resource-url version token
 B2_PINS=(
-  "kiosk-mode|NemesisRE/kiosk-mode|v16.0.0|99039e607606a8ae85f869d5c67aac12b32bbf92a6911f8f2004f9f3a73920b1|2|62e96f7aebf7df17eddf8358d41d312ac0dfff5a|kiosk-mode.js|kiosk-mode[\\s\\S]{0,120}version v?16\\.0\\.0|16.0.0"
-  "calendar-card-pro|alexpfau/calendar-card-pro|v5.3.0|59cb945c4812558f757e1e8592bf16fad29dd575a20fecc278d6378f66276c54|2|cdaf9f0b3e9a4a1ef7f3522339aa7a34f7c69e43|calendar-card-pro.js|Calendar Card Pro[\\s\\S]{0,8}v5\\.3\\.0|5.3.0"
-  "lovelace-mushroom|piitaya/lovelace-mushroom|v5.3.0|3b8826231d545a3287574f18b239f5d135fb9b756459fd0b789ba8ab5b057b45|1|68bc1ba6d3e480caedae28635bec24701c3a26e2|mushroom.js|Mushroom[\\s\\S]{0,8}- v?5\\.3\\.0|5.3.0"
-  "Bubble-Card|Clooos/Bubble-Card|v3.4.3|79819b8c7929f8515dad0debae6c29335441d41c166e00c08c74930a6436f04d|66|2c3b43d1168ca05701be15fd96e416609601ecfa|bubble-card.js|Bubble Card[\\s\\S]{0,8}v3\\.4\\.3|3.4.3"
-  "home-assistant-simple-tabs|agoberg85/home-assistant-simple-tabs|v1.6.0|b553db120fdcf82802e192b72158cbc949dacb05b7e637c3a8ce54a6393579b8|1|7a5208f33bd4b29e8717d665a18d8147da6ab6e2|simple-tabs.js||1.6.0"
-  "custom-sonos-card|punxaphil/custom-sonos-card|v10.10.3|db7edd734db6ff48dbc46ee547c82e5d35dd0940a576d9bdf77945a61c0d80d6|1|938d7150287d36388deac051e6e26d61806fc489|custom-sonos-card.js||10.10.3"
+  "apexcharts-card|RomRider/apexcharts-card|v3.2.0|f562142f286f9b8837ff28cc0ddca874024aafcdfd9ac89b6457c7de731ba55a|1|42d0de7336ef2b7c62e74ab562d2fe692047c1bb|apexcharts-card.js||3.2.0"
+  "button-card|custom-cards/button-card|v7.1.1|0f07e21cf7b35ef2475061682224b2d18cc09ce92d7535f8d116f973b5602bfa|1|d37e6fcb212ffe22deab7d09a82dd863e4a581ef|button-card.js||7.1.1"
+  "timer-bar-card|rianadon/timer-bar-card|v1.32.0|911d657bb89c73d167a97402d78ea88b6b8066e27323e48ba76502cedea0c177|1|e4d08badeb5bac7f0321efee92471bbe5491985a|timer-bar-card.js||1.32.0"
+  "kiosk-mode|NemesisRE/kiosk-mode|v16.1.0|a80bd4050065a7608a7f2d09a8e5b3870d4d32bbf6cf42fecc55a860fdfd3b29|2|32662479076ed31b17172aeb9e2f7d0f0dad780a|kiosk-mode.js|kiosk-mode[\\s\\S]{0,120}version v?16\\.1\\.0|16.1.0"
+  "lovelace-mushroom|piitaya/lovelace-mushroom|v5.5.0|4b7195a1724c52eaaa6a882c334290acd6d3a7e9f9b5718bda7cf0ddbdafe5fa|2|6f8d558619137cfcc04ddcb34580704523969a06|mushroom.js|Mushroom[\\s\\S]{0,8}- v?5\\.5\\.0|5.5.0"
+  "custom-sonos-card|punxaphil/custom-sonos-card|v10.19.0|22365d09455f796113779a8274feef842c3d54cb78789b875217f05836e9e337|1|0c094ce6b929e83b02baf9904c0670142898461e|custom-sonos-card.js||10.19.0"
+  "clock-weather-card|pkissling/clock-weather-card|v3.2.1|9416f13d861f6fa6fb93936029210461b6088e2373e3700b884b15b3383c6eec|169|43659f59d18dfcd8065de6561f801a625af98be2|clock-weather-card.js|CLOCK-WEATHER-CARD[\\s\\S]{0,30}Version: v?3\\.2\\.1|3.2.1"
 )
 B3_PIN="clock-weather-card|pkissling/clock-weather-card|v3.1.0|331d12a0822496aac423d27d3f235753b3f023e3db9c5a0e145de6015503b493|169|88b50d8bdc8ecad68112d9318ba14ef9a7ea320e|clock-weather-card.js|CLOCK-WEATHER-CARD[\\s\\S]{0,30}Version: v?3\\.1\\.0|3.1.0"
 B3_OLD_BANNER='CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v?2\.9\.6'
@@ -388,12 +393,13 @@ ha_started() { st sensor.uptime; }
 # device firmware through update.install and does not depend on the HA line, so it also runs on 2026.12.x
 # (night 21-12 stopped here after the core update of 12-12).
 ha_line_ok() { # ha_line_ok <batch> <ha version>
-  case "$2" in "$HA_TARGET".*) return 0 ;; 2026.12.*) [ "$1" = b4 ] ;; *) return 1 ;; esac
+  case "$2" in "$HA_TARGET".*) return 0 ;; 2026.12.*) case "$1" in b1|b2|b4) return 0 ;; *) return 1 ;; esac ;; *) return 1 ;; esac
 }
 ha_preflight() {
   local cfg ver state
   cfg="$(api "$HA_BASE/api/config")"; ver="$(jq -r .version <<<"$cfg")"; state="$(jq -r .state <<<"$cfg")"
   log "HA version $ver state $state"
+  HACS_LINE="${ver%.*}"
   ha_line_ok "$BATCH" "$ver" || die "HA is $ver, not a line batch $BATCH was reviewed for ($HA_TARGET.x)"
   [ "$state" = RUNNING ] || die "HA not RUNNING"
 }
@@ -522,6 +528,31 @@ YAML
 EOF
 }
 
+backup_fresh() { # backup_fresh <ISO time of the last successful backup> <now epoch> -> 0 when 0..BACKUP_MAX_H hours old
+  python3 -I -c 'import sys,datetime
+try: t=datetime.datetime.fromisoformat(sys.argv[1]).timestamp()
+except ValueError: sys.exit(1)
+sys.exit(0 if 0 <= int(sys.argv[2])-t <= int(sys.argv[3])*3600 else 1)' "$1" "$2" "$BACKUP_MAX_H"
+}
+ha_backup_gate() { # b1: HA's own automatic backup is the whole-system way back (unattended runs may not make a VolumeSnapshot)
+  local last; last="$(st sensor.backup_last_successful_automatic_backup)"
+  backup_fresh "$last" "$(date -u +%s)" || die "last successful automatic backup '$last' is older than ${BACKUP_MAX_H}h or unreadable"
+  local f; f="$(KX find /config/backups -maxdepth 1 -name '*.tar' -mmin "-$((BACKUP_MAX_H * 60))" | sort | tail -1)"
+  [ -n "$f" ] || die "no backup file younger than ${BACKUP_MAX_H}h in /config/backups - make one in HA first"
+  SNAP="$f"; log "backup gate OK: last successful automatic backup $last, local file $f"
+}
+print_backup_restore() {
+  cat <<EOF
+==== HA BACKUP RESTORE (manual) - a .storage / config-entry version moved, or HA did not come back ====
+  Backup file in the config volume: $SNAP   Old component dirs: $PODRUN/old and $PODRUN/precopy.
+  A. HA UI reachable: Settings > System > Backups > that backup > Restore > configuration only (needs the backup key).
+  B. HA UI not reachable (the pod still takes exec): in $NS $DEPLOY, container $CTR, for each swapped dir
+       mv /config/custom_components/<name> $PODRUN/failed/<name> ; mv $PODRUN/old/<name> /config/custom_components/<name>
+     and for .storage unpack homeassistant.tar.gz from the backup file (encrypted: needs the backup key), then restart the pod.
+  gate: /api/config 200 + RUNNING, config entries loaded, check_config valid
+EOF
+}
+
 # ---- download + verify ---------------------------------------------------------------------------------------
 tag_commit() { # deref lightweight or annotated tag to a commit sha
   local repo="$1" tag="$2" t s
@@ -606,7 +637,7 @@ fetch_integration() { # pin line -> $WORK/b1/<name>/x (verified)
   log "[$NAME] component tree hash OK ($TREE files)"
   python3 -I -c "$MANIFEST_PY" "$D/x/manifest.json" "$NAME" "$VER" | sed "s/^/[$NAME] /"
   if gh api "repos/$REPOSLUG/contents/hacs.json?ref=$TAG" --jq .content 2>/dev/null | base64 -d >| "$D/hacs.json" 2>/dev/null && [ -s "$D/hacs.json" ]; then
-    python3 -I -c "$HACSMIN_PY" "$D/hacs.json" "$HA_TARGET" | sed "s/^/[$NAME] /" || die "[$NAME] needs newer HA"
+    python3 -I -c "$HACSMIN_PY" "$D/hacs.json" "$HACS_LINE" | sed "s/^/[$NAME] /" || die "[$NAME] needs newer HA"
   fi
 }
 fetch_cardset() { # pin line -> $WORK/cards/<dir>/x (assets + .js.gz, verified)
@@ -690,7 +721,7 @@ url_bytes_check() { # url_bytes_check <url-path?query> <expected sha256> : plain
 # ================================================================================================================
 # B1 integrations
 # ================================================================================================================
-B1_DOMS="evcc_intg,zonneplan_one,afvalbeheer,auto_backup,mass_queue"
+B1_DOMS="evcc_intg,zonneplan_one,afvalbeheer,mass_queue,flightradar24,webrtc"
 b1_entity_counts() { # one line per domain: dom registry available ; and loaded entry ids
   ws1 '{"type":"config/entity_registry/list"}' | jq -c --arg d "$B1_DOMS" '[.result[]|select(.platform as $p|($d|split(","))|index($p))|{e:.entity_id,p:.platform}]' >| "$WORK/reg.json"
   api "$HA_BASE/api/states" | jq -r --slurpfile r "$WORK/reg.json" --arg d "$B1_DOMS" '
@@ -721,7 +752,7 @@ b1_rollback() {
     log "ROLLBACK b1 STOPPED: versions moved - code rollback would leave newer data for older code"
     [ -n "$moved" ] && echo "$moved" | sed 's/^/  .storage moved: /'
     diff "$WORK/entryv.before" "$WORK/entryv.after" | sed 's/^/  entry versions: /' || true
-    print_snapshot_restore; log "RESULT b1 live=FAIL needs-snapshot-restore"; exit 1
+    print_backup_restore; log "RESULT b1 live=FAIL needs-backup-restore"; exit 1
   fi
   local n
   for n in $B1_SWAPPED; do
@@ -733,7 +764,7 @@ b1_rollback() {
   done
   if [ "$RESTART_ISSUED" = 1 ]; then
     restart_ha || log "ROLLBACK b1: restart did not happen"
-    gate_running || { log "ROLLBACK b1: RUNNING gate failed - manual action; snapshot $SNAP"; print_snapshot_restore; exit 1; }
+    gate_running || { log "ROLLBACK b1: RUNNING gate failed - manual action; backup $SNAP"; print_backup_restore; exit 1; }
     sleep 60; b1_entries >| "$WORK/entries.rb"; b1_entity_counts >| "$WORK/counts.rb"
     b1_eval "$WORK/counts.before" "$WORK/counts.rb" "$WORK/entries.before" "$WORK/entries.rb" | sed 's/^/[after rollback]/' || log "ROLLBACK b1: post-rollback entity gate not met yet (report)"
   fi
@@ -757,7 +788,7 @@ run_b1() {
   local rm_pending=0
   if KX test -e "$TRASH_ROOT/restart-pending" 2>/dev/null; then rm_pending=1; log "REMOVE integrations are pending a restart: this b1 restart covers them"; fi
   restart_guard
-  snapshot
+  ha_backup_gate
   for pin in "${B1_PINS[@]}"; do IFS='|' read -r NAME _ <<<"$pin"
     precopy "$CC/$NAME" "$NAME"; push_dir "$WORK/b1/$NAME/x" "$PODRUN/stage/$NAME"
   done
@@ -806,7 +837,7 @@ run_b1() {
     else log "REMOVE deferred check FAILED: run '$0 remove --rollback <trash run dir from restart-pending>' (b1 itself passed)"; fi
   fi
   LIVE_OK=1; CHANGE_STARTED=0
-  log "RESULT b1 live=PASS (snapshot $SNAP; old dirs $PODRUN/old; pre-copies $PODRUN/precopy)"
+  log "RESULT b1 live=PASS ($SNAP; old dirs $PODRUN/old; pre-copies $PODRUN/precopy)"
 }
 
 # ================================================================================================================
@@ -907,11 +938,16 @@ calendar_card_json() { # first calendar-card-pro card config from the two dashbo
     | jq -c -s '[.[].result|..|objects|select(.type? == "custom:calendar-card-pro")][0] // empty' >| "$PRIV/calendar-card.json"
   [ -s "$PRIV/calendar-card.json" ] || die "no calendar-card-pro card found in keuken/tsv"
 }
+clock_cards_v3() { # stdin: lovelace/config results -> 0 when there is >=1 clock-weather card and all have the v3 "sections"
+  jq -s -e '[.[].result|..|objects|select(.type? == "custom:clock-weather-card")] | length > 0 and all(has("sections"))' >/dev/null
+}
 run_b2() {
   window_guard; ha_preflight
   local pin DIR B ARGS=() SL=() v view els
   for pin in "${B2_PINS[@]}"; do fetch_cardset "$pin"; done
   calendar_card_json
+  ws '[{"type":"lovelace/config","url_path":"dashboard-keuken"},{"type":"lovelace/config","url_path":"dashboard-tsv"}]' \
+    | clock_cards_v3 || die "clock-weather cards are not all v3 config: run batch b3 first"
   for pin in "${B2_PINS[@]}"; do IFS='|' read -r DIR _ _ _ _ _ _ B _ <<<"$pin"
     [ -n "$B" ] && ARGS+=(--expect-console="$B"); SL+=(--serve-local="/local/community/$DIR/=$WORK/cards/$DIR/x")
   done
@@ -925,7 +961,7 @@ run_b2() {
     log "canary: NEW card files served to a headless browser only (server untouched)"
     for v in "${VIEWS[@]}"; do view="${v%%|*}"; els="${v#*|}"
       # shellcheck disable=SC2046
-      kv canary "$view" --check-no-card-errors "${SL[@]}" "${ARGS[@]}" --render-card="$PRIV/calendar-card.json" $(view_elements_args "$els") \
+      kv canary "$view" --check-no-card-errors "${SL[@]}" ${ARGS[@]+"${ARGS[@]}"} --render-card="$PRIV/calendar-card.json" $(view_elements_args "$els") \
         || die "canary failed on $view"
     done
     log "negative self-test: block the mushroom bundle -> the gate must FAIL"
@@ -937,7 +973,7 @@ run_b2() {
   fe_bytes_gate "${B2_PINS[@]}" || fail_and_rollback "resource bytes"
   for v in "${VIEWS[@]}"; do view="${v%%|*}"; els="${v#*|}"
     # shellcheck disable=SC2046
-    kv after "$view" --check-no-card-errors "${ARGS[@]}" --render-card="$PRIV/calendar-card.json" $(view_elements_args "$els") \
+    kv after "$view" --check-no-card-errors ${ARGS[@]+"${ARGS[@]}"} --render-card="$PRIV/calendar-card.json" $(view_elements_args "$els") \
       || fail_and_rollback "kiosk check $view"
   done
   LIVE_OK=1; CHANGE_STARTED=0
@@ -1732,10 +1768,25 @@ b4 2027.1.0 no
 b4 2026.10.4 no
 b4 2026.120.1 no
 b1 2026.11.3 yes
-b1 2026.12.2 no
+b1 2026.12.2 yes
+b2 2026.12.2 yes
+b3 2026.12.2 no
 b5 2026.12.2 no
 remove 2026.12.2 no
 LINES
+  local bn=1798171200 bl bw   # 2026-12-25T04:00:00Z
+  while read -r bl bw; do
+    if backup_fresh "$bl" "$bn"; then lg=yes; else lg=no; fi
+    if [ "$lg" = "$bw" ]; then st_ok "backup $bl: $lg"; else st_bad "backup $bl: $lg, want $bw"; fi
+  done <<'BK'
+2026-12-24T03:51:59+00:00 yes
+2026-12-23T03:51:59+00:00 no
+2026-12-26T03:51:59+00:00 no
+unknown no
+unavailable no
+BK
+  if printf '%s' '{"result":{"cards":[{"type":"custom:clock-weather-card","sections":{}}]}}' | clock_cards_v3; then st_ok "clock v3 accepted"; else st_bad "clock v3 refused"; fi
+  if printf '%s' '{"result":{"cards":[{"type":"custom:clock-weather-card","forecast_rows":3}]}}' | clock_cards_v3; then st_bad "clock v2 accepted"; else st_ok "clock v2 refused"; fi
   [ "$ST_BAD" = 0 ] || { log "GUARDSELFTEST FAIL: $ST_BAD of $ST_N"; log "RESULT selftest=FAIL"; exit 1; }
   log "GUARDSELFTEST PASS: $ST_N of $ST_N"; log "RESULT selftest=PASS (offline: no token, no kubectl, no network)"
 }
