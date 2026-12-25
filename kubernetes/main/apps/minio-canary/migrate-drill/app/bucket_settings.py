@@ -101,30 +101,38 @@ def describe(key, a, b):
     return f"{key} changed"
 
 
+# Built in by Silo 2026-12-16 and unknown to MinIO 2024-09 (silo-pkg v3.17.5, policy/constants.go). By exact name:
+# any other policy on one side only is loss.
+SILO_BUILT_IN = frozenset(("consolereadonly", "iamAdmin", "infraAdmin", "tablesAdmin", "tablesReadOnly",
+                           "tablesReadWrite"))
+
+
 def settle(entry, a, b):
-    """Two target-side habits that are not loss: mapping format 0 is written back as 1, and the target may have its
-    own extra policies (built in; they grant nothing until attached). Returns the pair and the number of those."""
+    """Known server habits that are not loss, in either direction (there: MinIO to Silo, back: Silo to MinIO):
+    mapping format 0 (MinIO) against 1 (Silo), the policies only Silo has built in (they grant nothing until
+    attached, and an attachment shows in the mappings), and the claims Silo builds for internal users where MinIO
+    exports none. Returns the pair and the number of built-in policies left out."""
     name = entry.rsplit("/", 1)[-1]
     if not (name.endswith("_mappings.json") or name in ("policies.json", "svcaccts.json")):
         return a, b, 0
     x, y = json.loads(a), json.loads(b)
     extra = 0
     if name == "svcaccts.json":
-        # The old server exports no claims for internal users; the target writes the three it builds itself.
-        for who, account in x.items():
-            other = y.get(who, {})
-            kind = "embedded-policy" if account.get("sessionPolicy") else "inherited-policy"
-            built = {"accessKey": who, "parent": account.get("parent"), "sa-policy": kind}
-            if "claims" in account and account["claims"] is None and other.get("claims") == built:
-                other["claims"] = None
+        for who in x.keys() & y.keys():
+            for old, new in ((x[who], y[who]), (y[who], x[who])):
+                kind = "embedded-policy" if old.get("sessionPolicy") else "inherited-policy"
+                built = {"accessKey": who, "parent": old.get("parent"), "sa-policy": kind}
+                if "claims" in old and old["claims"] is None and new.get("claims") == built:
+                    new["claims"] = None
     elif name == "policies.json":
-        extra = len(y.keys() - x.keys())
-        y = {k: v for k, v in y.items() if k in x}
+        only = (x.keys() ^ y.keys()) & SILO_BUILT_IN
+        extra = len(only)
+        x, y = ({k: v for k, v in side.items() if k not in only} for side in (x, y))
     else:
-        for who, mapping in x.items():
-            other = y.get(who, {})
-            if mapping.get("version") == 0 and other.get("version") == 1:
-                mapping["version"] = 1
+        for who in x.keys() & y.keys():
+            versions = [x[who].get("version"), y[who].get("version")]
+            if all(type(v) is int for v in versions) and sorted(versions) == [0, 1]:
+                x[who]["version"] = y[who]["version"] = 1
     return json.dumps(x, sort_keys=True).encode(), json.dumps(y, sort_keys=True).encode(), extra
 
 
@@ -192,7 +200,7 @@ def compare(src, dst, names=None):
                 if kind == "iam":
                     a[n], b[n], extra = settle(n, a[n], b[n])
                     if extra:
-                        print(f"iam note: {extra} policies only in target")
+                        print(f"iam note: {extra} Silo built-in policies on one side only")
             diff = [("missing", n) for n in a.keys() - b.keys()]
             diff += [("extra", n) for n in b.keys() - a.keys()]
             diff += [("differs", n) for n in a.keys() & b.keys() if a[n] != b[n]]
