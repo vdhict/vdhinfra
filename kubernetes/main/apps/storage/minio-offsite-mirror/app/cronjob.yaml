@@ -85,16 +85,17 @@ spec:
                   value: http://minio.storage.svc.cluster.local:9000
                 - name: RCLONE_CONFIG_LOCAL-MINIO_ENV_AUTH
                   value: "false"
+                # User offsite-mirror-ro: list and get on cnpg-backups and volsync only (tsk-2026-12-16-104).
                 - name: RCLONE_CONFIG_LOCAL-MINIO_ACCESS_KEY_ID
                   valueFrom:
                     secretKeyRef:
-                      name: minio-offsite-mirror-secret
-                      key: MINIO_ROOT_USER
+                      name: minio-iam-keys-backup-infra
+                      key: MIRROR_RO_ACCESS_KEY
                 - name: RCLONE_CONFIG_LOCAL-MINIO_SECRET_ACCESS_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: minio-offsite-mirror-secret
-                      key: MINIO_ROOT_PASSWORD
+                      name: minio-iam-keys-backup-infra
+                      key: MIRROR_RO_SECRET_KEY
                 # ---- destination: Azure Blob Storage ----
                 - name: RCLONE_CONFIG_AZURE_TYPE
                   value: azureblob
