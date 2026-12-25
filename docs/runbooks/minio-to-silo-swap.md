@@ -443,27 +443,29 @@ and Argus. Next phase = change the Job name and `PHASE` together. Result line: `
 The only order that counts. One pull request per line, made from the commits named by title on `heph/silo-writers-prep`.
 Never merge the branch as a whole: that switches every step on at once. After every merge wait until Flux shows that
 revision before the next one; `deploy` always jumps to the newest `main`, so nobody else merges during lines 7 to 15.
-"Back" is what undoes the switch from that line. Durations are estimates, not measured, unless it says so.
+"Back" is what undoes the switch from that line. Each duration says where it comes from: measured (read on 2026-12-25 or in a proof), derived
+(calculated from a measurement) or est. (a guess, including merge and the wait for Flux). Write stop, lines 10 to 12:
+est. 30 to 50 min.
 
-| line | when | pull request (commits) | read before going on | back |
-|---|---|---|---|---|
-| 1 | days before | "s3-front pod label" with "memory limit 2Gi" of minio | MinIO Ready, label on its pod (one restart) | revert |
-| 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod, a backup round passes | revert |
-| 3 | days before | "fence policies" | MinIO still serves | revert |
-| 4 | days before, share exists | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp"; then "wire silo and migration Services" | Silo Ready, no label on it | revert |
-| 5 | days before | "migration pod ... not wired in" with "final checks the fence again", "keep the pod off", "wire the migration pod, phase settings" | `MIGRATE=PASS phase=settings` | revert, empty the share |
-| 6 | night before | "phase copy" | `MIGRATE=PASS phase=copy`, last error count 0 | revert |
-| 7 | evening | "no Helm rollback for minio" with "no rollback for silo either" | strategy `RetryOnFailure` on both HelmReleases; fresh NAS snapshot | revert |
-| 8 | evening | "minio-offsite-mirror: suspend" | no active mirror Job | revert |
-| 9 | quiet moment | "pause all 21" with "ha-twin: suspend"; Mac Mini job out | "Pausing VolSync", no export Job active | revert |
-| 10 | write stop starts | "fence MinIO" | both addresses refuse, also from the Mini | revert lines 10, 9, 8: MinIO is unchanged |
-| 11 | write stop | "phase final"; when it fails: read why, then "reserve Job final-2" | `MIGRATE=PASS phase=final`, checks before "open Silo" | as line 10 |
-| 12 | write stop ends | "open Silo" | exactly one pod with the label, and it is Silo; WAL archiving works | **from here only the way back below** |
-| 13 | directly after | "one new base backup each" | three Backups `*-silo-1` completed | way back |
-| 14 | directly after | "wire the standby copy" | markers move, a full pass ends clean | way back |
-| 15 | after that | "resume group 1", then 2, then 3, then "ha-twin: resume"; Mac Mini job back in | per group a complete round | way back |
-| 16 | last | "trial run without writes" | `MIRROR_DRYRUN=PASS`, every delete explainable | way back |
-| 17 | last | "minio-offsite-mirror: resume" | next nightly round passes | way back |
+| line | when | pull request (commits) | read before going on | back | duration |
+|---|---|---|---|---|---|
+| 1 | days before | "s3-front pod label" with "memory limit 2Gi" of minio | MinIO Ready, label on its pod (one restart) | revert | est. 10 min |
+| 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod, a backup round passes | revert | est. 15 min |
+| 3 | days before | "fence policies" | MinIO still serves | revert | est. 5 min |
+| 4 | days before, share exists | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp"; then "wire silo and migration Services" | Silo Ready, no label on it | revert | est. 15 min |
+| 5 | days before | "migration pod ... not wired in" with "final checks the fence again", "keep the pod off", "wire the migration pod, phase settings" | `MIGRATE=PASS phase=settings` | revert, empty the share | est. 10 min |
+| 6 | night before | "phase copy" | `MIGRATE=PASS phase=copy`, last error count 0 | revert | derived 20 min (68.8 GB at 60 MiB/s; measured 654 s without limit in the full-size proof) |
+| 7 | evening | "no Helm rollback for minio" with "no rollback for silo either" | strategy `RetryOnFailure` on both HelmReleases; fresh NAS snapshot | revert | est. 10 min |
+| 8 | evening | "minio-offsite-mirror: suspend" | no active mirror Job | revert | est. 5 min; a running mirror took 80 s to 5 min 49 s (measured) |
+| 9 | quiet moment | "pause all 21" with "ha-twin: suspend"; Mac Mini job out | "Pausing VolSync", no export Job active | revert | est. 10 min; longest VolSync round 3 min (measured) |
+| 10 | write stop starts | "fence MinIO" | both addresses refuse, also from the Mini | revert lines 10, 9, 8: MinIO is unchanged | est. 5 min; canary switch with fence 139 s (measured) |
+| 11 | write stop | "phase final"; when it fails: read why, then "reserve Job final-2" | `MIGRATE=PASS phase=final`, checks before "open Silo" | as line 10 | est. 20 to 40 min, `migrate.py` check not measured (another script took 737 s, measured) |
+| 12 | write stop ends | "open Silo" | exactly one pod with the label, and it is Silo; WAL archiving works | **from here only the way back below** | est. 5 min |
+| 13 | directly after | "one new base backup each" | three Backups `*-silo-1` completed | way back | derived 20 min (last `forge-pg` backup 1014 s, the other two under 20 s, measured) |
+| 14 | directly after | "wire the standby copy" | markers move, a full pass ends clean | way back | est. 20 min |
+| 15 | after that | "resume group 1", then 2, then 3, then "ha-twin: resume"; Mac Mini job back in | per group a complete round | way back | est. 60 min (hourly schedules) |
+| 16 | last | "trial run without writes" | `MIRROR_DRYRUN=PASS`, every delete explainable | way back | est. 10 min |
+| 17 | last | "minio-offsite-mirror: resume" | next nightly round passes | way back | est. 5 min, result next night |
 
 Making the pull requests: line 1 also brings this runbook as a whole from the branch. Later commits touch it too and
 conflict there; keep the version of the branch. Tried on 2026-12-25 on `main` of that morning, all 17 lines in this
