@@ -154,6 +154,11 @@ do_apply() {
     case "$info" in *'"userStatus":"enabled"'*) ;; *) fail "post-check: $ak not enabled";; esac
     echo "  POSTCHECK OK: $ak policyName=$pol userStatus=enabled"
   done
+  # Target for the read-only identity's delete test (iam-verify-ro.sh).
+  for b in ${CANARY_BUCKETS:-}; do
+    printf 'delete canary\n' | mc pipe "$A/$b/_iam-verify/ro-delete-canary" >/dev/null 2>&1 || fail "canary in $b"
+    echo "  canary present in $b"
+  done
   inventory after
   echo "APPLY: OK"
 }
