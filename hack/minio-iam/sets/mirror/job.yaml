@@ -53,6 +53,7 @@ spec:
             - {name: MC_CONFIG_DIR, value: /tmp/mc-apply}
             - {name: IDENTITIES, value: "offsite-mirror-ro:volsync:MIRROR_RO:offsite-mirror-ro"}
             - {name: RB_IF_EMPTY, value: ""}
+            - {name: CANARY_BUCKETS, value: "cnpg-backups volsync"}
             - name: MINIO_ROOT_USER
               valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
             - name: MINIO_ROOT_PASSWORD
