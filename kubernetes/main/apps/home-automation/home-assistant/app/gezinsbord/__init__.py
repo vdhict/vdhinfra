@@ -45,7 +45,7 @@ def controleer(c):
         a = c["auto"]
         eis(isinstance(a, dict) and {"accu", "aangesloten"} <= a.keys() <=
             {"accu", "bereik", "grens", "aangesloten", "laadt", "vermogen", "thuis", "binnen", "voorverwarmt",
-             "status", "klaar"})
+             "status", "klaar", "gezien", "auto_accu", "auto_bereik", "auto_grens"})
         for veld, naam in a.items():
             entiteit(naam, "binary_sensor" if veld in ("aangesloten", "laadt", "thuis", "voorverwarmt")
                      else "input_datetime" if veld == "klaar" else "sensor")
@@ -146,7 +146,14 @@ def extra_auto(hass, sensoren, nu):
     return uit
 
 
+# De uitlezing van de autodienst heeft vaste namen; een regel in de lijst mag ze vervangen.
+AUTO_LEZING = {"gezien": "sensor.auto_gezien", "auto_accu": "sensor.auto_accu",
+               "auto_bereik": "sensor.auto_bereik", "auto_grens": "sensor.auto_laadgrens"}
+
+
 def auto(hass, bronnen, nu=None):
+    if "status" in bronnen:  # de autodienst is ingesteld
+        bronnen = {**AUTO_LEZING, **bronnen}
     sensoren = {k: staat(hass, naam) for k, naam in bronnen.items()}
     kabel = sensoren.get("aangesloten")
     if not kabel or kabel.state not in ("on", "off"):
@@ -177,7 +184,33 @@ def auto(hass, bronnen, nu=None):
         elif eenheid not in (None, "km" if veld == "bereik" else "%"):
             continue
         resultaat[veld] = n
+    if "gezien" in bronnen:
+        uit_de_auto(sensoren, resultaat)
+    elif not resultaat["aangesloten"]:
+        resultaat.pop("tijd", None)  # los van de kabel is het tijdstip van evcc geen meting
     return resultaat
+
+
+def uit_de_auto(sensoren, resultaat):
+    """Aan de kabel mag evcc (een lopende meting); anders de laatste echte uitlezing van de auto, met dat tijdstip."""
+    if resultaat["aangesloten"] and resultaat.get("accu"):
+        return
+    # Los van de kabel meldt evcc 0 of iets ouds: dat is geen meting.
+    for veld in ("accu", "bereik", "grens", "tijd"):
+        resultaat.pop(veld, None)
+    gezien = sensoren.get("gezien")
+    try:
+        tijd = datetime.fromisoformat(gezien.state)
+    except (AttributeError, ValueError):
+        return
+    if tijd.utcoffset() is None:
+        return
+    for veld in ("accu", "bereik", "grens"):
+        s = sensoren.get("auto_" + veld)
+        n = getal(s.state, 0, 2000 if veld == "bereik" else 100) if s else None
+        if n is not None and (n or veld == "accu"):
+            resultaat[veld] = n
+            resultaat["tijd"] = tijd.isoformat()
 
 
 def kamer(hass, bronnen):

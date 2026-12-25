@@ -13,14 +13,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-GRENZEN = {"vandaag": 60, "maand": 600, "wekken_vandaag": 8, "wekken_maand": 60}
+GRENZEN = {"vandaag": 60, "maand": 1000, "wekken_vandaag": 8, "wekken_maand": 60}
 STOELEN = ("bestuurder", "bijrijder")
 SCHAKELAARS = {"ontdooien": "set_preconditioning_max",
                "stuur": "remote_steering_wheel_heater_request"}
 ACTIES = {"ververs", "klimaat_aan", "klimaat_uit", "temperatuur", "stoel", *SCHAKELAARS}
 STOP = {"klimaat_uit", "autostop"}
 MISLUKT = "Stoppen is niet gelukt, kijk in de Tesla-app"
-VERS_KLIMAAT, VERS_BINNEN, VERS_THUIS = 35 * 60, 60 * 60, 12 * 3600  # ouder is onbekend
+VERS_KLIMAAT, VERS_BINNEN = 35 * 60, 60 * 60  # ouder is onbekend
+VERS_THUIS = 7 * 86400  # thuis geparkeerd blijft thuis; dit is alleen de uiterste houdbaarheid
+TUSSEN, KLOK, TWIJFEL = 600, 3 * 3600, 20 * 60
+LEESRUIMTE = {"vandaag": 45, "maand": 900}  # daarboven niet meer uitlezen: de rest is voor voorverwarmen
+REDENEN = ("wifi_weg", "wifi_weg_na", "km", "klok")
 OPGEVEN = 3 * 3600  # harde eindtijd voor stoppogingen na de stoptijd
 
 
@@ -39,8 +43,11 @@ def geldig(actie, p):
     if type(p) is not dict:
         return False
     if actie == "ververs":
-        return not p or (len(p) == 2 and getal("home_lat", -90, 90)
-                         and getal("home_lon", -180, 180))
+        rest = {k: w for k, w in p.items() if k != "reden"}
+        if "reden" in p and p["reden"] not in REDENEN:
+            return False
+        return not rest or (set(rest) == {"home_lat", "home_lon"} and getal("home_lat", -90, 90)
+                            and getal("home_lon", -180, 180))
     if actie in ("klimaat_aan", "temperatuur"):
         return (actie == "klimaat_aan" and not p) or (len(p) == 1 and getal("graden", 18, 24))
     if actie == "stoel":
@@ -125,10 +132,11 @@ class Dienst:
         self.locatie = False
         self.stop_wacht = False
         self.s = dict(accu=None, bereik_km=None, binnen_c=None, klimaat=None, kabel=None,
-                      gezien=None, doel_c=22, stopt_om=None, stoel_bestuurder=0,
+                      gezien=None, laadt=None, grens=None, doel_c=22, stopt_om=None, stoel_bestuurder=0,
                       stoel_bijrijder=0, ontdooien=False, stuur=False, thuis=None, melding="", stop_mislukt=False)
         self.meta = dict(poging=0, opnieuw=0, fouten=0, evcc=0, km=None,
-                         klimaat_tijd=0, binnen_tijd=0, thuis_tijd=0)
+                         klimaat_tijd=0, binnen_tijd=0, thuis_tijd=0,
+                         gelezen=0, twijfel=0, thuis_km=None)
         self.stoppen, self.codes = False, []
         try:
             data = json.loads(self.bestand.read_text())
@@ -243,8 +251,10 @@ class Dienst:
         if type(accu) is not int or not 0 <= accu <= 100 or not isinstance(laden, str) or not laden:
             raise Fout("Accu of kabel onbekend")
         bereik, binnen = l.get("battery_range"), k.get("inside_temp")
-        aan = k.get("is_climate_on")
-        self.bewaar(accu=accu, kabel=laden != "Disconnected", gezien=iso(time.time()),
+        aan, grens = k.get("is_climate_on"), l.get("charge_limit_soc")
+        self.meta["gelezen"] = time.time()
+        self.bewaar(accu=accu, kabel=laden != "Disconnected", gezien=iso(time.time()), laadt=laden == "Charging",
+                    grens=grens if type(grens) is int and 0 <= grens <= 100 else None,
                     bereik_km=round(bereik * 1.609344) if type(bereik) in (float, int) else None,
                     binnen_c=float(binnen) if type(binnen) in (float, int) else None,
                     klimaat=("aan" if aan else "uit") if type(aan) is bool else None)
@@ -253,12 +263,26 @@ class Dienst:
             self.bewaar(stop_mislukt=False)
         # thuis (ja), weg (nee) of onbekend (None). Zonder recht altijd onbekend; een uitlezing zonder
         # thuisadres (na een herstart) laat de laatste stand staan. Positie van de auto wordt niet bewaard.
+        km = (data.get("vehicle_state") or {}).get("odometer")
+        km = km if type(km) in (int, float) else None
         if not self.locatie:
             self.bewaar(thuis=None)
         elif self.huis:
-            self.meta["thuis_tijd"] = time.time()
+            self.meta.update(thuis_tijd=time.time(), twijfel=0, thuis_km=km)
             self.bewaar(thuis=thuis(self.huis, data.get("drive_state")))
+        elif (self.s["thuis"] is True and km is not None and self.meta["thuis_km"] is not None
+              and km - self.meta["thuis_km"] > 0.1):
+            self.bewaar(thuis=None)  # gereden en geen thuisadres om mee te vergelijken
         return data
+
+    def geen_zicht(self, reden):
+        """We konden niet kijken. Alleen een teken van vertrek of aankomst maakt de oude plek ongeldig."""
+        if reden == "wifi_weg" and self.s["thuis"] is True:
+            self.meta["twijfel"] = time.time()  # slaapt hij zo blijken, dan stond hij gewoon thuis
+            self.bewaar(thuis=None)
+        elif reden == "km" or (reden is None and self.s["thuis"] is False):
+            self.meta["twijfel"] = 0
+            self.bewaar(thuis=None)
 
     def klaar(self, melding):
         """Einde van onze verwarmsessie, met of zonder opdracht."""
@@ -306,14 +330,22 @@ class Dienst:
         return self.klaar("Verwarming uit")
 
     def actie(self, a, p):
+        reden = p.get("reden") if a == "ververs" else None
         if a == "ververs":
-            if p:
+            if "home_lat" in p:
                 self.huis = (p["home_lat"], p["home_lon"])
-            if time.time() - self.meta["poging"] < 600:
-                # er is iets gewisseld en we kunnen niet kijken: de oude plek geldt niet meer
-                self.bewaar(thuis=None)
-                return "Kort geleden al geprobeerd"
-            self.meta["poging"] = time.time()
+            nu = time.time()
+            # de nacontrole en de klok doen alleen iets als er iets na te kijken is
+            if reden == "wifi_weg_na" and not nu - self.meta["twijfel"] < TWIJFEL:
+                return self.s["melding"]
+            if reden == "klok" and nu - self.meta["gelezen"] < KLOK:
+                return self.s["melding"]
+            self.dagwissel()
+            krap = any(self.s[k] >= n for k, n in LEESRUIMTE.items())
+            if krap or nu - self.meta["poging"] < TUSSEN:
+                self.geen_zicht(reden)
+                return "Uitlezen overgeslagen: bijna aan de kap" if krap else "Kort geleden al geprobeerd"
+            self.meta["poging"] = nu
             self.bewaar()
         aan = a == "klimaat_aan" or p.get("stand", 0) > 0 or p.get("aan", False)
         eind = self.s["stopt_om"]
@@ -325,12 +357,19 @@ class Dienst:
                 self.bewaar(stopt_om=None, stop_mislukt=True)
                 return MISLUKT
         staat = self.tesla()["state"]
-        if staat not in ("online", "asleep"):
-            self.bewaar(thuis=None)  # onderweg of buiten bereik
         if self.stoppen:
             if staat not in ("online", "asleep"):
                 raise Fout("Auto onbereikbaar")
             return self.stop(staat == "asleep", a == "autostop")
+        if a == "ververs" and staat == "asleep":
+            if reden == "km":
+                self.geen_zicht(reden)
+            elif self.s["thuis"] is None and time.time() - self.meta["twijfel"] < TWIJFEL:
+                # binnen twintig minuten na het wegvallen van de wifi in slaap: hij is niet weggereden
+                self.meta.update(twijfel=0, thuis_tijd=time.time())
+                self.bewaar(thuis=True)
+        elif a == "ververs" and staat != "online":
+            self.geen_zicht(reden)
         if staat == "asleep" and a == "ververs" and not self.s["stopt_om"]:
             # een slapende auto verwarmt niet: daarmee is een oude mislukte stop ook opgelost
             self.meta["klimaat_tijd"] = time.time()
@@ -387,14 +426,14 @@ class Dienst:
             resultaat = "mislukt"
             melding = str(fout) if isinstance(fout, Fout) else "Uitvoeren mislukt"
             if a == "ververs":
-                self.s["thuis"] = None  # niet kunnen kijken: de oude plek geldt niet meer
+                self.geen_zicht(p.get("reden"))
             if a in STOP:
                 self.s["stop_mislukt"] = True  # meteen zichtbaar, niet pas na de laatste poging
                 if a == "autostop":
                     self.meta["fouten"] += 1
                     # eerst elke minuut, daarna elke tien minuten, tot de harde eindtijd
                     self.meta["opnieuw"] = time.time() + (60 if self.meta["fouten"] <= 5 else 600)
-        logging.info("%s %s %s", a, resultaat, " ".join(self.codes))
+        logging.info("%s %s %s", " ".join(filter(None, (a, p.get("reden")))), resultaat, " ".join(self.codes))
         self.bewaar(melding=melding)
 
     def plan(self, a, p):
@@ -404,6 +443,8 @@ class Dienst:
                 self.slot.notify()
             if self.taak:
                 if a != "klimaat_uit":
+                    if a == "ververs":
+                        self.geen_zicht(p.get("reden"))  # overgeslagen: een vertrek mag niet verloren gaan
                     return False
                 self.stop_wacht = True
             else:
