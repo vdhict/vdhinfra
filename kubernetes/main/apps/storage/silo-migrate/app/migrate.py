@@ -2,8 +2,9 @@
 """Migration pod, MinIO (a) to Silo (b) (docs/runbooks/minio-to-silo-swap.md, "Cut over to Silo"). One phase per Job.
 
   settings  Silo still empty: bucket settings and IAM export, import, compare
-  copy      while production runs: mirror without --remove (errors are normal, the final phase settles them)
-  final     after the fence on MinIO: list what only Silo has, mirror with --remove, compare settings, content check
+  copy      while production runs: mirror without --remove; a bucket with errors gets two more passes, then FAIL
+  final     after the fence on MinIO: list what only Silo has, mirror with --remove, compare settings, content check,
+            then the fence again: MinIO that opened in between makes this a FAIL
   check     content check only: SHA-256 and encryption flag of every object on both sides
 
 Fails closed: any read or list error is MIGRATE=FAIL. Prints counts, bucket names and object keys, never a credential.
@@ -21,6 +22,7 @@ import bucket_settings
 
 MC = os.environ.get("MC", "mc")
 SHOW = 20
+COPY_PASSES = 3
 
 
 class Fail(Exception):
@@ -111,7 +113,10 @@ def mirror(bucket, extra):
 
 
 def fenced(host="minio", port=9000):
-    """The Service minio must have no server behind it (the egress policy allows the MinIO pod, so this is real)."""
+    """The Service minio must have no server behind it (the egress policy allows the MinIO pod, so this is real).
+
+    The name must resolve first: a DNS fault raises (MIGRATE=FAIL) instead of looking like a closed fence."""
+    socket.getaddrinfo(host, port)
     try:
         socket.create_connection((host, port), timeout=10).close()
     except OSError:
@@ -136,10 +141,14 @@ def run(phase):
                 raise Fail("buckets missing on Silo: run the settings phase first")
             limit = os.environ.get("LIMIT", "")
             extra = ["--limit-upload", limit] if limit else []
-            bad = [bucket for bucket in a if not mirror(bucket, extra)]
-            show("buckets with mirror errors", bad)
-            if len(bad) == len(a):
-                raise Fail("every mirror failed")
+            bad = a
+            for _ in range(COPY_PASSES):
+                bad = [bucket for bucket in bad if not mirror(bucket, extra)]
+                show("buckets with mirror errors", bad)
+                if not bad:
+                    break
+            if bad:
+                raise Fail(f"{len(bad)} of {len(a)} buckets still have mirror errors after {COPY_PASSES} passes")
         elif phase == "final":
             if not fenced():
                 raise Fail("MinIO still answers on the Service minio: fence it first")
@@ -151,6 +160,8 @@ def run(phase):
             if bucket_settings.main(["compare", "a", "b"]):
                 raise Fail("settings differ")
             check(pool)
+            if not fenced():
+                raise Fail("MinIO opened again during this phase: fence it and run a new final")
         elif phase == "check":
             check(pool)
         else:
