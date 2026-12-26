@@ -1,0 +1,16 @@
+---
+# tsk-2026-11-13-108: one-off measurement Job. Remove after reading the log: this directory and its Flux
+# Kustomization in ../install.yaml. It changes nothing, so there is nothing to undo.
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./job.yaml
+configMapGenerator:
+  - name: hermes-profiel-4-logmeting
+    files:
+      - ./meting.py
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
