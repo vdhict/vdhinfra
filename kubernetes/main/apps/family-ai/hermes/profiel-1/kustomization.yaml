@@ -12,6 +12,7 @@ labels:
 components:
   - ../components/start-robust   # tsk-2026-12-20-993, after canary on profiel-4 and test
   - ../components/logscrub-rev
+  - ../components/logscrub-v023   # tsk-2026-11-13-108
 resources:
   - ../base
   - ./externalsecret.yaml
@@ -50,7 +51,7 @@ patches:
       # this value must equal containers[0].image of this same pod spec (hack/family-ai/check-cloud-wiring.py --cloud).
       - op: add
         path: /spec/template/spec/containers/0/env/-
-        value: {name: HERMES_IMAGE, value: "docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d"}
+        value: {name: HERMES_IMAGE, value: "docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b"}
       # W2c: the ONE shared spend ledger (../cloud-spend, hermes-cloud-spend-shared)
       - op: add
         path: /spec/template/spec/containers/0/env/-
@@ -74,7 +75,7 @@ patches:
         path: /spec/template/spec/initContainers/-
         value:
           name: cloud-spend-init
-          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
           command: ["/opt/hermes/.venv/bin/python", "-I", "/cloud-spend-init/cloud-spend-init.py"]
           securityContext:
             runAsUser: 10000
@@ -110,3 +111,16 @@ patches:
                     value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com,portal.nousresearch.com,openrouter.ai"
                   - name: no_proxy
                     value: "localhost,127.0.0.1,api.bluejungle.net,172.16.2.200,gezinsdienst,searxng,web-extract,.family-ai.svc.cluster.local,.svc,.cluster.local,models.dev,hermes-agent.nousresearch.com,raw.githubusercontent.com,portal.nousresearch.com,openrouter.ai"
+  # tsk-2026-11-13-108: Hermes v0.23.6 (bundle rebuilt in the same change). logclean stays on v0.22.5, as on profiel-4.
+  # Revert: git revert of the merge.
+  - target: {kind: Deployment, name: hermes-profiel}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/initContainers/1/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
