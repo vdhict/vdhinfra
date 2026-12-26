@@ -79,6 +79,57 @@ class Records(unittest.TestCase):
                      "content so the loop can continue from where the stream died: "):
             self.assertEqual(self.render("%s%s", head, "failed on prompt:\n" + SENTENCE), head + "[redacted]")
 
+    def test_other_model_call_lines(self):  # Argus 639-1: error text after a model call, without a status code
+        echo = "failed on prompt:\n" + SENTENCE
+        same = [(f + "%s", ()) for f in (
+            "Failed to get summary response: ", "Non-streaming unmask probe surfaced the underlying error: ",
+            "Non-streaming unmask probe response could not be replayed: ", "Codex auxiliary Responses API call failed: ",
+            "Background memory/skill review failed: ", "Session hygiene auto-compress failed: ",
+            "Manual compress failed: ", "micro-summarization call failed: ", "Micro-compaction failed: ",
+            "Title generation failed: ", "Memory query rewrite failed: ", "Vision auto-analysis error: ",
+            "Background task vision enrichment failed: ", "/btw side question failed: ",
+            "Agent turn failed; reply sanitized for chat. Detail: ",
+            "Agent turn ended partially; reply sanitized for chat. Detail: ",
+            "Error running agent for streaming responses: ",
+            "Auto-title failed (harmless; if this started after an update, restart the running Hermes process): ")]
+        same += [
+            ("MoA reference model %s failed: %s", ("m",)), ("MoA aggregator model %s failed: %s", ("m",)),
+            ("Gateway auto-title failure suppressed (not user-visible): %s: %s", ("title",)),
+            ("computer_use: auxiliary.vision pre-analysis failed (%s", ()), ("goal draft: API call failed (%s", ()),
+            ("goal judge: API call failed (%s", ()), ("Subagent %d schema-retry turn failed: %s", (1,)),
+            ("%s audio tag rewrite failed; using %s: %s", ("tts", "plain")),
+            ("Auxiliary %s: transient transport error; retrying once on the same provider before fallback: %s", ("t",)),
+            ("Auxiliary %s%s: timeout on the critical path; skipping same-provider retry and falling back: %s",
+             ("t", "")),
+            ("Error running agent for %s: %s", ("/v1/chat/completions",)),
+            ("Agent task %s failed during SSE streaming: %s", ("chatcmpl-1",)),
+            ("Agent crashed mid-stream for %s: %s", ("chatcmpl-1",))]
+        for fmt, args in same:
+            with self.subTest(fmt=fmt):
+                self.assertEqual(self.render(fmt, *args, echo), fmt[:fmt.rindex("%s")] % args + "[redacted]")
+        for fmt, args, want in (
+                ("Failed to generate context summary: %s. Further summary attempts paused for %d seconds.", (echo, 60),
+                 "Failed to generate context summary: [redacted]. Further summary attempts paused for 60 seconds."),
+                ("Context compression failed: auxiliary LLM returned a non-JSON response. provider=%s summary_model=%s "
+                 "main_model=%s base_url=%s err=%s", ("custom", "s", "m", "default", echo),
+                 "Context compression failed: auxiliary LLM returned a non-JSON response. provider=custom "
+                 "summary_model=s main_model=m base_url=default err=[redacted]"),
+                ("Smart approvals: LLM call failed after %.1fs (%s: %s), escalating", (2.5, "APIError", echo),
+                 "Smart approvals: LLM call failed after 2.5s (APIError: [redacted]), escalating"),
+                ("Auxiliary %s: streamed request failed (%s); retrying non-streaming", ("title", echo),
+                 "Auxiliary title: streamed request failed ([redacted]); retrying non-streaming"),
+                ("Auxiliary %s: streamed async request failed (%s); retrying non-streaming", ("title", echo),
+                 "Auxiliary title: streamed async request failed ([redacted]); retrying non-streaming")):
+            with self.subTest(fmt=fmt):
+                self.assertEqual(self.render(fmt, *args), want)
+        counters = ("http_status=- bytes=%d chunks=%d elapsed=%.2fs ttfb=%s serving_provider=%s "
+                    "finish_reason_seen=%s upstream=[%s]")
+        out = self.render("Stream %s on attempt %s/%s \u2014 retrying. error_type=%s error=%s chain=%s " + counters,
+                          "drop", 1, 3, "APIError", echo, "APIError(" + echo + ")", 10, 2, 1.5, "0.2s", "-", "no", "")
+        self.assertEqual(out, "Stream drop on attempt 1/3 \u2014 retrying. error_type=APIError error=[redacted] "
+                              "http_status=- bytes=10 chunks=2 elapsed=1.50s ttfb=0.2s serving_provider=- "
+                              "finish_reason_seen=no upstream=[]")
+
     def test_printed_status_lines(self):
         code = ("import sys\n"
                 "exec(compile(open(sys.argv[1]).read(), 'scrub', 'exec'), {'__name__': 'scrub'})\n"
