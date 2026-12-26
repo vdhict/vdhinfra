@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: owui-gebruiksgeval-meting
+  name: owui-gebruiksgeval-meting-2 # a new name makes Flux run the one-off again
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 2700
