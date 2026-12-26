@@ -55,9 +55,26 @@ _ERR = re.compile(
     r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: "
     # an error event after the answer has started (chat_completion_helpers / stream monitor): no status code at all
     r"|undelivered stream failure: |after partial delivery, not retrying: |surfaced warning to user: "
-    r"|transcript is already over budget\): |where the stream died: )"
+    r"|transcript is already over budget\): |where the stream died: "
+    # Argus 639-1: other lines that log the exception of a model call or agent turn, without a status code
+    r"|Failed to get summary response: |unmask probe surfaced the underlying error: "
+    r"|unmask probe response could not be replayed: |auxiliary Responses API call failed: "
+    r"|streamed (?:async )?request failed \(|retrying once on the same provider before fallback: "
+    r"|skipping same-provider retry and falling back: |Background memory/skill review failed: "
+    r"|Failed to generate context summary: |non-JSON response\. provider=[^\n]*? err="
+    r"|Session hygiene auto-compress failed: |Manual compress failed: |micro-summarization call failed: "
+    r"|Micro-compaction failed: |MoA (?:reference|aggregator) model [^\n]*? failed: |Title generation failed: "
+    r"|Auto-title failed \([^\n]*?\): |auto-title failure suppressed \(not user-visible\): [^\n:]*: "
+    r"|LLM call failed after [\d.]+s \(\w+: |goal (?:judge|draft): API call failed \("
+    r"|Memory query rewrite failed: |audio tag rewrite failed; using [^\n]*?: |schema-retry turn failed: "
+    r"|vision pre-analysis failed \(|Vision auto-analysis error: |vision enrichment failed: "
+    r"|/btw side question failed: |reply sanitized for chat\. Detail: |Error running agent for [^\n]*?: "
+    r"|failed during SSE streaming: |Agent crashed mid-stream for [^\n]*?: |\berror_type=\w+ error=)"
     r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
-    r".*?((?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
+    r".*?((?:\. Further summary attempts paused for \d+ seconds\.|\), escalating|\); retrying non-streaming"
+    r"| http_status=[\w-]+ bytes=\d+ chunks=\d+ elapsed=[\d.]+s ttfb=\S+ serving_provider=\S+"
+    r" finish_reason_seen=\S+ upstream=\[[^\]\n]*\])?"
+    r"(?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
 # the same text is also print()ed, without a log record: lines with one of Hermes' signs. A cross-mark line is an error
 # line with a free label, so it is cut after its first ": " or dash; the other signs only after a known marker
 # (Argus 590-2: not every provider error carries a status code).

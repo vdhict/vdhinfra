@@ -52,6 +52,7 @@ class Records(unittest.TestCase):
     # same rules as base/: run the base tests for them against this copy
     test_model_error_text = base.Records.test_model_error_text
     test_stream_died_text = base.Records.test_stream_died_text
+    test_other_model_call_lines = base.Records.test_other_model_call_lines
     test_image_and_vision_prompts = base.Records.test_image_and_vision_prompts
     test_query_quote_cut_by_error_marker = base.Records.test_query_quote_cut_by_error_marker
     test_error_without_status_code = base.Records.test_error_without_status_code
