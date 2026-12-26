@@ -9,6 +9,7 @@ resources:
   - ./oidc-vikunja-secret.yaml      # chg-2026-09-28-003
   - ./httproute-gezin.yaml          # chg-2026-11-20-060
   - ./referencegrant-flux-system.yaml  # Flux Web UI behind Authelia
+  - ./referencegrant-media.yaml  # tsk-2026-12-23-505
 configMapGenerator:
   - name: authelia-configmap
     files:
