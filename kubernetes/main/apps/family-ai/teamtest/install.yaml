@@ -86,12 +86,12 @@ spec:
   retryInterval: 10m
   timeout: 12m
 ---
-# tsk-2026-11-13-108: one-off, read-only check of profile 4 (plugins, toolsets, skill names). Remove after use.
+# tsk-2026-11-13-108: one-off test turn on profile 4 only. wait: false, a failed Job is the result. Remove after use.
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app family-ai-teamtest-profiel4-meting
+  name: &app family-ai-teamtest-profiel4-beurt
   namespace: flux-system
 spec:
   targetNamespace: family-ai
@@ -102,13 +102,13 @@ spec:
   dependsOn:
     - name: family-ai-hermes
     - name: family-ai-network-policies
-  path: ./kubernetes/main/apps/family-ai/teamtest/profiel4-meting
+  path: ./kubernetes/main/apps/family-ai/teamtest/profiel4-beurt
   sourceRef:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
   prune: true
-  wait: true
+  wait: false
   interval: 30m
   retryInterval: 10m
-  timeout: 8m
+  timeout: 5m
