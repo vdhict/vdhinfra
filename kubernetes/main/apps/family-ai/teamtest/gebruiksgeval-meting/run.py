@@ -2,7 +2,7 @@
 # (1) adult test model: invented Word and PDF attachment, 6 turns each, count answers that use the attachment.
 # (2) child test model: time to first token and total for a simple question.
 # (3) child test model: long answer with a concrete subject: finish_reason and seconds.
-# Prints only counts, booleans, seconds and fixed error types, in the probe_run shape that the family log filter lets
+# Prints only counts, booleans, seconds, the response shape (_vorm) and fixed error types, in the probe_run shape that the family log filter lets
 # through (result and class are code words, probe_exit carries the number). Never answer text, token, password, ids.
 # Exits non-zero when the clean-up is not proven: both invented files gone (leftovers of an earlier run included) and
 # the group membership as it was before.
@@ -134,39 +134,74 @@ def upload(token, naam, ctype, data):
         return json.load(r)["id"]
 
 
-def chat(token, model, messages, files=None):
-    """One streamed completion. Returns (answer, finish_reason, seconds to first content, total seconds)."""
+def chat(token, label, model, messages, files=None):
+    """One completion, streamed or plain JSON (a model with stream_response off answers in one JSON body).
+    Returns (answer, finish_reason, seconds to first content or None without a stream, total seconds).
+    Prints only the shape of the response under `label`, never any of its text."""
     if time.monotonic() - START > BUDGET:
         raise Fout("budget")
     body = {"model": model, "messages": messages, "stream": True}
     if files:
         body["files"] = files
-    t0, eerste, stukken, reden, klaar = time.monotonic(), None, [], "none", False
+    t0 = time.monotonic()
     with open_url("POST", "/api/chat/completions", token, json.dumps(body).encode(), timeout=BEURT_S) as r:
-        for raw in r:
-            if time.monotonic() - t0 > BEURT_S:
-                raise Fout("timeout")
-            regel = raw.decode("utf-8", "replace").strip()
-            if not regel.startswith("data:"):
-                continue
-            regel = regel[5:].strip()
-            if regel == "[DONE]":
-                klaar = True
-                break
-            j = json.loads(regel)
-            if j.get("error"):
-                raise Fout("stream_error")
-            for c in j.get("choices") or []:
-                stuk = (c.get("delta") or {}).get("content")
-                if stuk:
-                    eerste = time.monotonic() - t0 if eerste is None else eerste
-                    stukken.append(stuk)
-                if c.get("finish_reason"):
-                    f = c["finish_reason"]
-                    reden = f if f in ("stop", "length", "tool_calls", "content_filter") else "other"
+        ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype == "application/json":
+            stukken, reden, eerste = lees_json(r, label)
+        else:
+            say(f"{label}_vorm", "sse" if ctype == "text/event-stream" else "ander")
+            stukken, reden, eerste = lees_stream(r, t0)
+    return "".join(stukken), reden, None if eerste is None else round(eerste, 1), round(time.monotonic() - t0, 1)
+
+
+def einde_reden(waarde):
+    return waarde if waarde in ("stop", "length", "tool_calls", "content_filter") else "other"
+
+
+def lees_json(r, label):
+    try:
+        j = json.load(r)
+    except ValueError:
+        say(f"{label}_vorm", "json_onleesbaar")
+        raise
+    j = j if isinstance(j, dict) else {}
+    vorm = next((k for k in ("error", "choices", "detail") if j.get(k)), "anders")
+    say(f"{label}_vorm", "json_" + vorm)
+    if vorm == "error":
+        raise Fout("response_error")
+    keuze = (j.get("choices") or [{}])[0]
+    stuk = (keuze.get("message") or {}).get("content")
+    if not isinstance(stuk, str) or not stuk:
+        raise Fout("empty_answer")
+    f = keuze.get("finish_reason")
+    return [stuk], einde_reden(f) if f else "none", None
+
+
+def lees_stream(r, t0):
+    eerste, stukken, reden, klaar = None, [], "none", False
+    for raw in r:
+        if time.monotonic() - t0 > BEURT_S:
+            raise Fout("timeout")
+        regel = raw.decode("utf-8", "replace").strip()
+        if not regel.startswith("data:"):
+            continue
+        regel = regel[5:].strip()
+        if regel == "[DONE]":
+            klaar = True
+            break
+        j = json.loads(regel)
+        if j.get("error"):
+            raise Fout("stream_error")
+        for c in j.get("choices") or []:
+            stuk = (c.get("delta") or {}).get("content")
+            if stuk:
+                eerste = time.monotonic() - t0 if eerste is None else eerste
+                stukken.append(stuk)
+            if c.get("finish_reason"):
+                reden = einde_reden(c["finish_reason"])
     if not stukken:
         raise Fout("empty_answer" if klaar else "no_stream")
-    return "".join(stukken), reden, round(eerste, 1), round(time.monotonic() - t0, 1)
+    return stukken, reden, eerste
 
 
 def gebruikt(antwoord, feit):
@@ -211,7 +246,7 @@ def bijlage(token, soort_naam, ctype, data, vragen):
         for nr, (vraag, feit) in enumerate(vragen, 1):
             berichten.append({"role": "user", "content": vraag})
             try:
-                a, _, _, totaal = chat(token, VOLWASSEN, berichten, [{"type": "file", "id": fid}])
+                a, _, _, totaal = chat(token, f"{soort_naam}_beurt{nr}", VOLWASSEN, berichten, [{"type": "file", "id": fid}])
             except Exception as e:
                 fouten += 1
                 berichten.pop()
@@ -273,10 +308,13 @@ def deel_bijlagen(token, uid):
 def deel_kind(token):
     for deel, vraag in (("kind_simpel", SIMPEL), ("kind_lang", LANG)):
         try:
-            a, reden, eerste, totaal = chat(token, KIND, [{"role": "user", "content": vraag}])
+            a, reden, eerste, totaal = chat(token, deel, KIND, [{"role": "user", "content": vraag}])
             say(f"{deel}_klaar", ja(reden == "stop"))
             say(f"{deel}_finish", reden)
-            say(f"{deel}_eerste_token_ms", "ms", round(eerste * 1000))
+            if eerste is None:   # no stream, so there is no first token to time
+                say(f"{deel}_eerste_token", "geen_stream")
+            else:
+                say(f"{deel}_eerste_token_ms", "ms", round(eerste * 1000))
             say(f"{deel}_totaal_s", "s", round(totaal))
             say(f"{deel}_woorden", "aantal", len(a.split()))
         except Exception as e:

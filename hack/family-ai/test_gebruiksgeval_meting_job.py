@@ -14,7 +14,8 @@ ANTWOORD = "GEHEIMANTWOORD Zilvermeeuw 47 donderdag oranje 1.385 Brouwershof"
 
 
 class Stand:
-    def __init__(self, fail_chat=False, fail_delete=False, fail_remove=False):
+    def __init__(self, fail_chat=False, fail_delete=False, fail_remove=False, plain=None):
+        self.plain = plain   # a JSON body: answer chat requests without a stream, as with stream_response off
         self.fail_chat, self.fail_delete, self.fail_remove = fail_chat, fail_delete, fail_remove
         self.members, self.files, self.chats, self.count = [], {}, [], 0
 
@@ -47,7 +48,7 @@ class Stand:
         if path == "/api/chat/completions":
             body = json.loads(raw)
             self.chats.append((body, list(self.members)))
-            return (500, {}) if self.fail_chat else (200, None)
+            return (500, {}) if self.fail_chat else (200, self.plain)
         return 200, {}
 
 
@@ -57,12 +58,14 @@ class Test(unittest.TestCase):
             def do(h):
                 n = int(h.headers.get("Content-Length") or 0)
                 code, uit = stand.handle(h.command, h.path, h.rfile.read(n))
+                ctype = "text/event-stream; charset=utf-8" if uit is None else "application/json"
                 if uit is None:
                     chunks = [{"choices": [{"delta": {"content": ANTWOORD}}]}, {"choices": [{"finish_reason": "stop"}]}]
                     data = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks).encode() + b"data: [DONE]\n\n"
                 else:
                     data = json.dumps(uit).encode()
                 h.send_response(code)
+                h.send_header("Content-Type", ctype)
                 h.send_header("Content-Length", str(len(data)))
                 h.end_headers()
                 h.wfile.write(data)
@@ -99,10 +102,28 @@ class Test(unittest.TestCase):
         self.assertEqual([m[k][0] for k in ("word_na_bestand_weg", "pdf_na_bestand_weg", "groepslid_voor",
                                             "groepslid_na", "opruimen_bewezen")], ["ja", "ja", "nee", "nee", "ja"])
         self.assertEqual(len(s.chats), 14)
+        self.assertEqual(m["pdf_beurt6_vorm"][0], "sse")
         self.assertTrue(all(body["model"].startswith("hermes-agent-profiel-test") and "chat_id" not in body
                             for body, _ in s.chats))
         self.assertTrue(all(members == ["admin-id"] for body, members in s.chats if "files" in body))
         self.assertEqual((s.members, s.files), ([], {}))
+
+    def test_plain_json_answer_is_used_and_shape_is_recorded(self):
+        plain = {"choices": [{"message": {"content": ANTWOORD}, "finish_reason": "stop"}]}
+        r, m = self.run_job(Stand(plain=plain))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([m[k][1] for k in ("word_antwoorden", "word_gebruikt", "word_fouten")], [6, 6, 0])
+        self.assertEqual([m[k][0] for k in ("word_beurt1_vorm", "kind_lang_vorm", "kind_lang_finish")],
+                         ["json_choices", "json_choices", "stop"])
+        self.assertEqual(m["kind_simpel_eerste_token"][0], "geen_stream")
+        self.assertNotIn("kind_simpel_eerste_token_ms", m)
+
+    def test_plain_json_without_an_answer_is_a_fixed_error_type(self):
+        for plain, vorm, fout in (({"error": {"message": "GEHEIMFOUT"}}, "json_error", "response_error"),
+                                  ({"detail": "GEHEIMDETAIL"}, "json_detail", "empty_answer"),
+                                  ({"GEHEIMSLEUTEL": 1}, "json_anders", "empty_answer")):
+            r, m = self.run_job(Stand(plain=plain))
+            self.assertEqual((m["word_beurt1_vorm"][0], m["word_beurt1_fout"][0], r.returncode), (vorm, fout, 0))
 
     def test_chat_errors_still_clean_up(self):
         s = Stand(fail_chat=True)
