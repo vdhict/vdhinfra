@@ -86,7 +86,7 @@ spec:
             - {name: ca-bundle, mountPath: /out}
         # Native sidecar (restartPolicy Always): up before the app starts.
         - name: oidc-proxy
-          image: docker.io/nginxinc/nginx-unprivileged:1.29.2-alpine@sha256:031d8c8ab79d2d171a2a383aa50a06f527791c05ba1aeae9ca05d7b9779caf8e
+          image: docker.io/nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
           restartPolicy: Always
           command: ["nginx", "-c", "/etc/oidc-proxy/nginx.conf", "-g", "daemon off;"]
           securityContext:
