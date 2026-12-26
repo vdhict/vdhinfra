@@ -25,14 +25,15 @@ INFO reaches logs/agent.log on the PVC (backed up). Here, without touching the b
     "... for query: %r" at WARNING - ddgs is not an active backend here) becomes
     '[redacted]' (L12l, land-12f residual);
   * every log record, any logger/level: URLs are cut to scheme://host/[redacted] and
-    q=/query=/search= values become [redacted]; exception tracebacks are reduced to the
-    exception class name (httpx puts the URL into the exception text).
+    q=/query=/search= values become [redacted]; exception arguments and tracebacks retain only
+    class names, HTTP status, OS error numbers and paths, and frame locations.
 Shadows Debian's /usr/lib/python3.13/sitecustomize.py, whose only job (apport hook) is
 chained below.
 """
 import logging
 import re
 import sys
+from collections.abc import Mapping
 
 _URL = re.compile(r"""(?i)\b((?:https?|wss?)://[^/\s'"<>?#]+)[^\s'"<>]*""")
 _QS = re.compile(r"""(?i)\b(q|query|search|srsearch|text|wd|p)=(?!['"])[^&\s'"<>]*""")
@@ -48,7 +49,7 @@ _REPLY = re.compile(r"(?s)(\[webhook\] Response for [^\n]*?): .*")
 # tsk-2026-12-23-502 (Argus 524-2): a model-server error can echo the question, in any shape. Hermes logs that provider
 # text after these markers; the marker, the status, the trailing counters and the exception class stay, the text goes.
 _ERR = re.compile(
-    r"(?s)(Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
+    r"(?s)(?P<head>Streaming failed before delivery: |Non-retryable client error: |unmask probe failed: |\bsummary="
     r"|\bFinal error: |API call failed after \d+ retries\. |Retrying API call [^\n]*? error=|\bHTTP \d{3}: "
     r"|Error code: \d{3} - |Error during (?:local message processing after )?API call #\d+: "
     # an error event after the answer has started (chat_completion_helpers / stream monitor): no status code at all
@@ -67,11 +68,12 @@ _ERR = re.compile(
     r"|Memory query rewrite failed: |audio tag rewrite failed; using [^\n]*?: |schema-retry turn failed: "
     r"|vision pre-analysis failed \(|Vision auto-analysis error: |vision enrichment failed: "
     r"|/btw side question failed: |reply sanitized for chat\. Detail: |Error running agent for [^\n]*?: "
-    r"|failed during SSE streaming: |Agent crashed mid-stream for [^\n]*?: |\berror_type=\w+ error=)"
-    r"((?:Error code: \d{3} - |HTTP \d{3}: )?)"
-    r".*?((?:\. Further summary attempts paused for \d+ seconds\.|\), escalating|\); retrying non-streaming"
-    r"| http_status=[\w-]+ bytes=\d+ chunks=\d+ elapsed=[\d.]+s ttfb=\S+ serving_provider=\S+"
-    r" finish_reason_seen=\S+ upstream=\[[^\]\n]*\])?"
+    r"|failed during SSE streaming: |Agent crashed mid-stream for [^\n]*?: |(?P<retry>\berror_type=\w+ error=))"
+    r"(?P<status>(?:Error code: \d{3} - |HTTP \d{3}: )?)"
+    r".*?(?P<tail>(?:\. Further summary attempts paused for \d+ seconds\.|\), escalating|\); retrying non-streaming"
+    # Only the retry marker owns these counters. Other errors can echo arbitrary upstream text.
+    r"|(?(retry) http_status=[\w-]+ bytes=\d+ chunks=\d+ elapsed=[\d.]+s ttfb=\S+ serving_provider=\S+"
+    r" finish_reason_seen=\S+ upstream=\[[^\]\n]*\]))?"
     r"(?: \| provider=\S+ model=\S+ msgs=\S+ tokens=\S+)?(?: \[\w+(?:Error|Exception|Timeout)\])?)\Z")
 # the same text is also print()ed, without a log record: lines with one of Hermes' signs. A cross-mark line is an error
 # line with a free label, so it is cut after its first ": " or dash; the other signs only after a known marker
@@ -88,24 +90,78 @@ _orig_factory = logging.getLogRecordFactory()
 
 def _redact(text: str) -> str:
     text = _PROMPT.sub(r"\1[redacted]", text)
-    text = _ERR.sub(r"\1\2[redacted]\3", text)
+    text = _ERR.sub(r"\g<head>\g<status>[redacted]\g<tail>", text)
     text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
     text = _QQ.sub(r"\1\2\3[redacted]\3", _URL.sub(r"\1/[redacted]", text))
     return _QS.sub(r"\1=[redacted]", text)
 
 
-def _factory(*args, **kwargs):
-    record = _orig_factory(*args, **kwargs)
+def _exception_label(error):
+    name = type(error).__name__
+    response = None
     try:
-        msg = record.getMessage()
-    except Exception:  # never break logging
-        msg = str(record.msg)
-    if record.exc_info and record.exc_info[0] is not None:
-        msg += f" [{record.exc_info[0].__name__}]"
-    record.msg, record.args = _redact(msg), ()
-    record.exc_info, record.exc_text, record.stack_info = None, None, None
-    return record
+        response = getattr(error, "response", None)
+    except Exception:
+        pass
+    for source in (error, response):
+        for attr in ("status_code", "status", "code"):
+            try:
+                status = getattr(source, attr, None)
+                if isinstance(status, int):
+                    status = str(int(status))
+                if type(status) is str and re.fullmatch(r"[1-5][0-9]{2}", status):
+                    return f"{name} HTTP {status}"
+            except Exception:  # provider properties can fail
+                continue
+    if isinstance(error, OSError):
+        if type(error.errno) is int:
+            name += f" [Errno {error.errno}]"
+        for path in (error.filename, error.filename2):
+            if type(path) in (str, bytes):
+                name += f" {path!r}"
+    return name
 
+
+def _safe_arg(value):
+    if isinstance(value, BaseException):
+        return _exception_label(value)
+    if isinstance(value, Mapping):
+        return {_safe_arg(k): _safe_arg(v) for k, v in value.items()}
+    if isinstance(value, tuple):
+        return tuple(_safe_arg(v) for v in value)
+    if isinstance(value, list):
+        return [_safe_arg(v) for v in value]
+    return value
+
+
+# Formatter appends exc_text and stack_info after getMessage(). Keep only frame
+# locations, never source lines, exception chains, notes or cached exception text.
+_STACK_FRAME = re.compile(r'^  File "[^"\n]+", line [0-9]+, in (?:\w+|<\w+>)$', re.MULTILINE)
+
+
+def _factory(*args, **kwargs):
+    try:
+        record = _orig_factory(*args, **kwargs)
+        record.msg = _safe_arg(record.msg)
+        record.args = _safe_arg(record.args)
+        msg = _redact(record.getMessage())
+        record.exc_text = None
+        if record.exc_info and record.exc_info[0] is not None:
+            cls, error, tb = record.exc_info
+            label = _exception_label(error) if isinstance(error, BaseException) else cls.__name__
+            msg += f" [{_redact(label)}]"
+            frames = []
+            while tb is not None:
+                code = tb.tb_frame.f_code
+                frames.append(f'  File "{code.co_filename}", line {tb.tb_lineno}, in {code.co_name}')
+                tb = tb.tb_next
+            record.exc_text = _redact("\n".join(frames)) or None
+        if record.stack_info:
+            record.stack_info = _redact("\n".join(_STACK_FRAME.findall(record.stack_info))) or None
+        record.msg, record.args, record.exc_info = msg, (), None
+        return record
+    except Exception:  # cyclic containers, broken formatters or record factories
+        return logging.LogRecord("logscrub", logging.ERROR, "", 0, "[redacted]", (), None)
 
 
 def _scrub_prints(stream):

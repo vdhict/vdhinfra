@@ -27,13 +27,67 @@ SENTENCE = "paarse giraf telt kwartjes zq7"
 
 
 class Records(unittest.TestCase):
-    def render(self, fmt, *args):
+    def render(self, fmt, *args, name="x", exc_info=None, stack_info=None):
         before = logging.getLogRecordFactory()
         try:
             exec(compile(SCRUB.read_text(), str(SCRUB), "exec"), {"__name__": "scrub"})
-            return logging.getLogRecordFactory()("x", logging.INFO, "f", 1, fmt, args, None).getMessage()
+            record = logging.getLogRecordFactory()(name, logging.INFO, "f", 1, fmt, args, exc_info, sinfo=stack_info)
+            return logging.Formatter().format(record)
         finally:
             logging.setLogRecordFactory(before)
+
+    def test_exception_arguments(self):
+        error = RuntimeError(SENTENCE)
+        error.status_code = 429
+        self.assertEqual(self.render("worker %s", error), "worker RuntimeError HTTP 429")
+        self.assertEqual(self.render("%(err)s", {"err": error}), "RuntimeError HTTP 429")
+        self.assertEqual(self.render("%r", [({"err": error},)]), "[({'err': 'RuntimeError HTTP 429'},)]")
+        self.assertEqual(self.render(error), "RuntimeError HTTP 429")
+
+    def test_response_status(self):
+        error = ValueError(SENTENCE)
+        error.response = type("Response", (), {"status_code": 503})()
+        self.assertEqual(self.render("%s", error), "ValueError HTTP 503")
+        error.status_code = SENTENCE
+        self.assertNotIn(SENTENCE, self.render("%r", error))
+
+    def test_os_error(self):
+        out = self.render("%s", OSError(2, SENTENCE, "/tmp/missing"))
+        self.assertNotIn(SENTENCE, out)
+        for part in ("FileNotFoundError", "2", "/tmp/missing"):
+            self.assertIn(part, out)
+
+    def test_bad_exception_and_arguments(self):
+        class Broken(Exception):
+            @property
+            def status_code(self):
+                raise ValueError(SENTENCE)
+
+            def __str__(self):
+                raise ValueError(SENTENCE)
+
+        self.assertEqual(self.render(Broken()), "Broken")
+        cycle = [ValueError(SENTENCE)]
+        cycle.append(cycle)
+        self.assertNotIn(SENTENCE, self.render("%r", cycle))
+        self.assertNotIn(SENTENCE, self.render("%d", Broken()))
+
+    def test_traceback_and_stack(self):
+        stack = 'Stack (most recent call last):\n  File "worker.py", line 7, in run\n    ' + SENTENCE
+        try:
+            raise RuntimeError(SENTENCE) from ValueError(SENTENCE)
+        except RuntimeError:
+            out = self.render("worker", exc_info=sys.exc_info(), stack_info=stack)
+        self.assertNotIn(SENTENCE, out)
+        self.assertIn("RuntimeError", out)
+        self.assertIn("in test_traceback_and_stack", out)
+        self.assertIn('File "worker.py", line 7, in run', out)
+
+    def test_retry_tail_on_other_errors(self):
+        tail = (" http_status=- bytes=10 chunks=2 elapsed=1.50s ttfb=0.2s serving_provider=- "
+                "finish_reason_seen=no upstream=[" + SENTENCE + "]")
+        for head in ("Title generation failed: ", "HTTP 400: ", "summary="):
+            self.assertEqual(self.render("%s%s", head, tail), head + "[redacted]")
 
     def test_inbound_message(self):
         for quoted in (SENTENCE, "it's " + SENTENCE, 'zeg "hoi" ' + SENTENCE):
