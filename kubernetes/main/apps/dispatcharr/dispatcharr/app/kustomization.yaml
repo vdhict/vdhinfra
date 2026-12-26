@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./postgres-secret.yaml
   - ./dispatcharr-data-pvc.yaml
+  - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./snapshot.yaml
 # Backup of dispatcharr-data: the shared component, s3://volsync/dispatcharr
