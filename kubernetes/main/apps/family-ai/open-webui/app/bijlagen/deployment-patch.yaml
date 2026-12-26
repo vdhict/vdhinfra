@@ -32,6 +32,7 @@ spec:
             - {name: owui-bijlagen-check, mountPath: /bijlagen-check, readOnly: true}
             - {name: owui-bijlagen-a, mountPath: /overlay/a, readOnly: true}
             - {name: owui-bijlagen-b, mountPath: /overlay/b, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /overlay/c, readOnly: true}
             - {name: owui-bijlagen-svc-flat, mountPath: /overlay/svc, readOnly: true}
       containers:
         - name: app
@@ -66,6 +67,12 @@ spec:
             - {name: owui-bijlagen-b, mountPath: /app/backend/open_webui/utils/access_control/__init__.py, subPath: open_webui--utils--access_control--__init__.py, readOnly: true}
             - {name: owui-bijlagen-b, mountPath: /app/backend/open_webui/utils/files.py, subPath: open_webui--utils--files.py, readOnly: true}
             - {name: owui-bijlagen-a, mountPath: /app/backend/open_webui/utils/middleware.py, subPath: open_webui--utils--middleware.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/models/chats.py, subPath: open_webui--models--chats.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/routers/chats.py, subPath: open_webui--routers--chats.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/routers/models.py, subPath: open_webui--routers--models.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/builtin.py, subPath: open_webui--tools--builtin.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/knowledge_fs.py, subPath: open_webui--tools--knowledge_fs.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/utils/access_control/files.py, subPath: open_webui--utils--access_control--files.py, readOnly: true}
             - {name: owui-bijlagen-svc, mountPath: /app/backend/service, readOnly: true}
             # Argus C4: multipart spool in RAM, never on node disk
             - {name: attachment-tmp, mountPath: /tmp}
@@ -74,6 +81,8 @@ spec:
           configMap: {name: owui-bijlagen-a}
         - name: owui-bijlagen-b
           configMap: {name: owui-bijlagen-b}
+        - name: owui-bijlagen-c
+          configMap: {name: owui-bijlagen-c}
         - name: owui-bijlagen-svc
           configMap:
             name: owui-bijlagen-svc
