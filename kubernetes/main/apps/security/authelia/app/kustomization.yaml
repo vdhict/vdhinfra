@@ -10,6 +10,7 @@ resources:
   - ./httproute-gezin.yaml          # chg-2026-11-20-060
   - ./referencegrant-flux-system.yaml  # Flux Web UI behind Authelia
   - ./referencegrant-home-automation.yaml  # tsk-2026-12-23-505
+  - ./referencegrant-media.yaml  # tsk-2026-12-23-505
 configMapGenerator:
   - name: authelia-configmap
     files:
