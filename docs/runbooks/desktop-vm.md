@@ -34,6 +34,9 @@ has the higher priority: if it can only fit on the VM's node, the scheduler shut
 With `runStrategy: Manual` the VM then stays off until it is started by hand. The rule is checked at scheduling
 time only, which is enough: in both directions the second pod is the one being scheduled.
 
+This is also why Home Assistant wins CPU without changing it: the two never share a node. Its own request is only
+10m against 93m in use (one reading, 2026-12-27); raising it helps against other pods and is a separate change.
+
 ## Backup and restore
 The backup stays in the house: `minio-offsite-mirror` excludes `volsync/desktop-vm`.
 VolSync, daily 04:35 UTC, 7 daily and 4 weekly, crash consistent. Restore: stop the VM, suspend the Flux
