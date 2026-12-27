@@ -50,7 +50,7 @@ class Manifests(unittest.TestCase):
         script = load_script()
         rows = script.checks({'file': 'F', 'chat': 'C', 'note': 'N', 'knowledge': 'K'}, 'marker', 'f.txt')
         for name, method, path, _, _ in rows:
-            self.assertTrue(method == 'GET' or path == '/api/v1/retrieval/query/collection', name)
+            self.assertTrue(method == 'GET' or path.startswith('/api/v1/retrieval/query/'), name)
 
 
 if HAS_APP:
@@ -173,6 +173,31 @@ class RealApp(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertEqual(results['cleanup'], 'pass', out)
         self.assertNotIn('Traceback', out)
+        self.assert_clean()
+
+    def test_cleans_up_when_an_answer_is_lost(self):
+        real = self.transport
+
+        def lose_note(method, url, headers, body):
+            answer = real(method, url, headers, body)
+            if url.endswith('/api/v1/notes/create'):
+                raise OSError('synthetic: made on the server, answer lost')
+            return answer
+
+        self.script.transport = lose_note
+        code, results, out = self.job()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(results['cleanup'], 'pass', out)
+        self.assert_clean()
+
+    def test_server_error_on_knowledge_is_not_a_skip(self):
+        real = self.transport
+        self.script.transport = lambda method, url, headers, body: (
+            (500, b'{}') if url.endswith('/api/v1/knowledge/create') else real(method, url, headers, body))
+        code, results, out = self.job()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(results['run'], 'invalid', out)
+        self.assertEqual(results['cleanup'], 'pass', out)
         self.assert_clean()
 
     def test_removes_what_a_killed_run_left(self):

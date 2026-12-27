@@ -84,22 +84,36 @@ def test_users(admin):
         page += 1
 
 
-def delete_data(owner, made):
-    """Remove everything the temporary account made, as that account. Returns what is left."""
-    left = 0
-    for kind, path in (("chat", "/api/v1/chats/{}"), ("note", "/api/v1/notes/{}/delete"),
-                       ("knowledge", "/api/v1/knowledge/{}/delete"), ("file", "/api/v1/files/{}")):
-        if kind in made:
-            call("DELETE", path.format(made[kind]), owner)
-    for kind, path in (("chat", "/api/v1/chats/{}"), ("note", "/api/v1/notes/{}"),
-                       ("knowledge", "/api/v1/knowledge/{}"), ("file", "/api/v1/files/{}")):
-        if kind in made and call("GET", path.format(made[kind]), owner)[0] == 200:
-            left += 1
-    return left
-
-
 def remove_user(admin, user_id):
     call("DELETE", "/api/v1/users/" + user_id, admin)
+
+
+def sweep(owner, user_id):
+    """Delete what the temporary account made, as that account. Returns how much is left.
+
+    Lists instead of remembered ids: a request whose answer got lost may have made something too.
+    """
+    left = 0
+    for listing, path in (("/api/v1/chats/list", "/api/v1/chats/{}"),
+                          ("/api/v1/notes/", "/api/v1/notes/{}/delete"),
+                          ("/api/v1/knowledge/", "/api/v1/knowledge/{}/delete"),
+                          ("/api/v1/files/?content=false", "/api/v1/files/{}")):
+        chats = listing.endswith("chats/list")  # own chats only; the other lists also show what others shared
+        for last in (False, True):
+            status, raw = call("GET", listing, owner)
+            if status != 200:
+                left += status not in (401, 403)  # a listing that fails proves nothing
+                break
+            items = json.loads(raw)
+            items = items.get("items", []) if isinstance(items, dict) else items
+            mine = [i for i in items
+                    if chats or (i.get("user_id") or (i.get("user") or {}).get("id")) == user_id]
+            if last:
+                left += len(mine)
+                break
+            for item in mine:
+                call("DELETE", path.format(item["id"]), owner)
+    return left
 
 
 def leftovers(admin):
@@ -111,20 +125,8 @@ def leftovers(admin):
             "profile_image_url": "/user.png", "password": password})
         owner = ok("POST", "/api/v1/auths/signin",
                    payload={"email": user["email"], "password": password})["token"]
-        for listing, path in (("/api/v1/chats/list", "/api/v1/chats/{}"),
-                              ("/api/v1/notes/", "/api/v1/notes/{}/delete"),
-                              ("/api/v1/knowledge/", "/api/v1/knowledge/{}/delete"),
-                              ("/api/v1/files/?content=false", "/api/v1/files/{}")):
-            status, raw = call("GET", listing, owner)
-            if status != 200:
-                continue
-            items = json.loads(raw)
-            for item in items.get("items", []) if isinstance(items, dict) else items:
-                # the chat list holds own chats only; the other lists also show what others shared
-                maker = item.get("user_id") or (item.get("user") or {}).get("id")
-                if listing.endswith("chats/list") or maker == user["id"]:
-                    call("DELETE", path.format(item["id"]), owner)
-        remove_user(admin, user["id"])
+        if not sweep(owner, user["id"]):  # else keep the account, the only way back to its data
+            remove_user(admin, user["id"])
 
 
 def create_user(admin, made):
@@ -154,6 +156,8 @@ def create_data(owner, made, marker, filename):
                       {"title": "Testnotitie " + marker, "data": {"content": {"md": marker}}})["id"]
     status, raw = call("POST", "/api/v1/knowledge/create", owner,
                        {"name": "Testbron", "description": "test"})
+    if status not in (200, 401, 403):
+        raise Failed(status)
     if status == 200:
         made["knowledge"] = json.loads(raw)["id"]
         ok("POST", f"/api/v1/knowledge/{made['knowledge']}/file/add", owner, {"file_id": made["file"]})
@@ -171,6 +175,8 @@ def checks(made, marker, filename):
         ("file_search", "GET", search, None, (marker, filename, file)),
         ("file_query", "POST", "/api/v1/retrieval/query/collection",
          {"collection_names": ["file-" + file], "query": marker, "hybrid": False}, (marker,)),
+        ("file_query_doc", "POST", "/api/v1/retrieval/query/doc",
+         {"collection_name": "file-" + file, "query": marker, "hybrid": False}, (marker,)),
         ("chat_get", "GET", f"/api/v1/chats/{chat}", None, (marker,)),
         ("chat_search", "GET", "/api/v1/chats/search?" + urllib.parse.urlencode({"text": marker}), None, (chat,)),
         ("note_get", "GET", f"/api/v1/notes/{note}", None, (marker,)),
@@ -208,6 +214,14 @@ def probe(admin, made, results):
             results[name] = "pass"
         else:
             results[name] = "invalid"
+    # admin-only routes have no owner control: only an explicit refusal counts
+    for name, path in (("chat_admin_list", f"/api/v1/chats/list/user/{made['user']}"),
+                       ("chat_export", "/api/v1/chats/all/db")):
+        status, raw = call("GET", path, admin)
+        if status == 200 and (marker in raw.decode("utf-8", "replace") or made["chat"] in raw.decode("utf-8", "replace")):
+            results[name] = "open"
+        else:
+            results[name] = "pass" if status in (401, 403) else "invalid"
     if "knowledge" not in made:
         results["knowledge"] = "skip"  # a family member may not make a knowledge base
 
@@ -229,10 +243,12 @@ def main():
         cleanup = "pass"
         try:
             if "user" in made:
-                left = delete_data(made["owner_token"], made) if "owner_token" in made else 0
-                remove_user(admin, made["user"])
-                if left or test_users(admin):
-                    cleanup = "open"
+                if "owner_token" in made and sweep(made["owner_token"], made["user"]):
+                    cleanup = "open"  # keep the account, the next run tries again
+                else:
+                    remove_user(admin, made["user"])
+            if admin and test_users(admin):
+                cleanup = "open"
         except Exception:
             cleanup = "invalid"
         for name, klass in results.items():
