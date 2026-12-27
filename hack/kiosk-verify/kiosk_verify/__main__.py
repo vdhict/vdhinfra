@@ -350,7 +350,11 @@ def _build_ha_init_script(access_token: str, ha_local_url: str) -> str:
         "refresh_token": "",
     }
 
+    # The init script runs in every frame and after every navigation: install nothing
+    # outside the HA origin. The token is literal text in the replaced function, so a
+    # check inside that function would still leak it through toString().
     return (
+        "if (window.location.origin === " + json.dumps(ha_local_url) + ") {\n"
         "const _origGetItem = Storage.prototype.getItem;\n"
         "Storage.prototype.getItem = function(key) {\n"
         "    if (key === 'hassTokens' && this === window.localStorage) {\n"
@@ -361,6 +365,7 @@ def _build_ha_init_script(access_token: str, ha_local_url: str) -> str:
         "    }\n"
         "    return _origGetItem.call(this, key);\n"
         "};\n"
+        "}\n"
     )
 
 
@@ -422,6 +427,12 @@ def run_verify(
     wait_ms: int,
     service_spec: Optional[ServiceSpec] = None,
     extra_headers: Optional[dict[str, str]] = None,
+    check_card_errors: bool = False,
+    expect_elements: Optional[list[str]] = None,
+    block_urls: Optional[list[str]] = None,
+    expect_console: Optional[list[str]] = None,
+    serve_local: Optional[list[tuple[str, str]]] = None,
+    render_cards: Optional[list[str]] = None,
 ) -> int:
     """Run the verification. Returns exit code (0=pass, 1=fail, 2=error)."""
     from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
@@ -477,10 +488,45 @@ def run_verify(
                 extra_http_headers=merged_headers if merged_headers else {},
             )
             page = context.new_page()
+            console_errors: list[str] = []
+            # Negative self-test: abort matching requests in THIS browser only (no server change)
+            for pat in block_urls or []:
+                page.route(pat, lambda route: route.abort())
+                lines.append(f"selftest:  blocking requests matching {pat}")
+            console_all: list[str] = []
+            page.on(
+                "console",
+                lambda m: console_errors.append(m.text) if m.type == "error" else None,
+            )
+            page.on("console", lambda m: console_all.append(m.text))
+            # Dry-run canary: serve new frontend files from a local dir to THIS browser only
+            for prefix, ldir in serve_local or []:
+                root = Path(ldir).resolve()
+                ctypes = {".js": "application/javascript", ".mjs": "application/javascript",
+                          ".json": "application/json", ".svg": "image/svg+xml",
+                          ".css": "text/css", ".txt": "text/plain"}
+
+                def _make_handler(prefix: str, root: Path, ctypes: dict):
+                    def _handler(route) -> None:
+                        from urllib.parse import urlparse, unquote
+                        path = unquote(urlparse(route.request.url).path)
+                        rel = path.split(prefix, 1)[1] if prefix in path else ""
+                        target = (root / rel).resolve()
+                        if not rel or root not in target.parents or not target.is_file():
+                            route.fulfill(status=404, body="not in local dir")
+                            return
+                        route.fulfill(status=200, body=target.read_bytes(),
+                                      headers={"Content-Type": ctypes.get(target.suffix, "application/octet-stream"),
+                                               "Cache-Control": "no-store"})
+                    return _handler
+                page.route(f"**{prefix}**", _make_handler(prefix, root, ctypes))
+                lines.append(f"selftest:  serving {prefix} from local dir {root.name}")
 
             # Inject hassTokens for HA URLs before any JS runs
+            # Only for the port-forwarded HA: a persona token never goes to a direct URL.
             if llat and pf_target and not service_spec:
-                init_script = _build_ha_init_script(llat, f"http://localhost:{PF_LOCAL_PORT}")
+                ha_origin = f"http://localhost:{PF_LOCAL_PORT}"
+                init_script = _build_ha_init_script(llat, ha_origin)
                 page.add_init_script(init_script)
 
             t0 = time.monotonic()
@@ -506,9 +552,115 @@ def run_verify(
             if "/auth/authorize" in current_url or "/auth/login" in current_url:
                 lines.append(f"warning:   auth redirect: {current_url[:70]}")
                 lines.append("           auth may have failed; CSS checks reflect login page")
+                if llat:
+                    failures.append("auth redirect despite --as (login page, not the dashboard)")
 
-            if css_checks or check_bg:
+            for i, cfile in enumerate(render_cards or []):
+                cfg = json.loads(Path(cfile).read_text())
+                res = page.evaluate("""async ([cfg, idx]) => {
+                    const helpers = await window.loadCardHelpers();
+                    const el = helpers.createCardElement(cfg);
+                    const ha = document.querySelector('home-assistant');
+                    el.hass = ha && ha.hass;
+                    const box = document.createElement('div');
+                    box.id = 'kv-render-' + idx;
+                    box.style.cssText = 'position:fixed;z-index:9999;top:' + (10 + idx * 330) + 'px;right:10px;width:460px;' +
+                        'background:var(--primary-background-color,#111);outline:3px solid #f0f;padding:6px';
+                    box.appendChild(el);
+                    document.body.appendChild(box);
+                    await new Promise(r => setTimeout(r, 4000));
+                    return {tag: box.firstElementChild ? box.firstElementChild.localName : null};
+                }""", [cfg, i])
+                ok = res.get("tag") == cfg.get("type", "").replace("custom:", "")
+                lines.append(
+                    f"  {'render-card ' + Path(cfile).name:<36}  expected {cfg.get('type','')[:20]:<12}  got {str(res.get('tag')):<12}  {'✓' if ok else '✗ FAIL'}"
+                )
+                if not ok:
+                    failures.append(f"render-card {Path(cfile).name}: element {res.get('tag')}")
+
+            if css_checks or check_bg or check_card_errors or expect_elements or expect_console:
                 lines.append("checks:")
+
+            for rx in expect_console or []:
+                got_n = sum(1 for c in console_all if re.search(rx, c, re.I | re.S))
+                ok = got_n > 0
+                lines.append(
+                    f"  {'console /' + rx[:40] + '/':<36}  expected >=1        got {got_n:<12}  {'✓' if ok else '✗ FAIL'}"
+                )
+                if not ok:
+                    failures.append(f"console banner /{rx}/ not seen")
+
+            if check_card_errors or expect_elements:
+                # Deep walk of every shadow root: HA renders error cards (hui-error-card /
+                # hui-warning, 'Custom element doesn't exist') inside nested shadow DOM.
+                dom: dict = page.evaluate("""(tags) => {
+                    const out = {tags: {}, error_cards: 0, warnings: 0, error_texts: [], hui_root: 0};
+                    tags.forEach(t => out.tags[t] = 0);
+                    const pat = /(Custom element doesn't exist|Custom element not found|Configuration error|Invalid configuration)/i;
+                    const deepText = (n) => {
+                        let t = '';
+                        if (n.nodeType === 3) return n.textContent;
+                        if (n.shadowRoot) for (const c of n.shadowRoot.childNodes) t += deepText(c);
+                        for (const c of n.childNodes || []) t += deepText(c);
+                        return t;
+                    };
+                    const walk = (root) => {
+                        const els = root.querySelectorAll('*');
+                        for (const el of els) {
+                            const n = el.localName;
+                            if (n in out.tags) out.tags[n] += 1;
+                            if (n === 'hui-root') out.hui_root += 1;
+                            if (n === 'hui-error-card') {
+                                out.error_cards += 1;
+                                const t = deepText(el) || '';
+                                const m = t.match(pat);
+                                out.error_texts.push((m ? m[0] + ': ' : '') + t.replace(/\\s+/g, ' ').trim().slice(0, 160));
+                            }
+                            if (n === 'hui-warning' || n === 'hui-warning-element') {
+                                out.warnings += 1;
+                                const t = deepText(el) || '';
+                                out.error_texts.push('warning: ' + t.replace(/\\s+/g, ' ').trim().slice(0, 160));
+                            }
+                            if (el.shadowRoot) walk(el.shadowRoot);
+                        }
+                    };
+                    walk(document);
+                    return out;
+                }""", list(expect_elements or []))
+                if check_card_errors:
+                    on_login = "/auth/authorize" in page.url or "/auth/login" in page.url
+                    ok = (not on_login) and dom["hui_root"] > 0
+                    lines.append(
+                        f"  {'dashboard rendered (hui-root)':<36}  expected >=1        got {dom['hui_root']:<12}  {'✓' if ok else '✗ FAIL'}"
+                    )
+                    if not ok:
+                        failures.append("dashboard not rendered (login page or no hui-root)")
+                    n_err = dom["error_cards"] + dom["warnings"]
+                    ok = n_err == 0
+                    lines.append(
+                        f"  {'error/warning cards':<36}  expected 0           got {n_err:<12}  {'✓' if ok else '✗ FAIL'}"
+                    )
+                    for t in dom["error_texts"][:10]:
+                        lines.append(f"    card: {t}")
+                    if not ok:
+                        failures.append(f"{n_err} error/warning card(s)")
+                    ce = [c for c in console_errors if re.search(r"custom element|is not defined|failed to fetch dynamically", c, re.I)]
+                    ok = not ce
+                    lines.append(
+                        f"  {'console custom-element errors':<36}  expected 0           got {len(ce):<12}  {'✓' if ok else '✗ FAIL'}"
+                    )
+                    for c in ce[:5]:
+                        lines.append(f"    console: {c[:160]}")
+                    if not ok:
+                        failures.append(f"{len(ce)} console custom-element error(s)")
+                for tag in expect_elements or []:
+                    got_n = dom["tags"].get(tag, 0)
+                    ok = got_n > 0
+                    lines.append(
+                        f"  {'element ' + tag:<36}  expected >=1        got {got_n:<12}  {'✓' if ok else '✗ FAIL'}"
+                    )
+                    if not ok:
+                        failures.append(f"element {tag} not rendered")
 
             for var, expected in css_checks:
                 got: str = page.evaluate(
@@ -654,6 +806,51 @@ def main() -> None:
         help="Save a full-page PNG screenshot to PATH",
     )
     parser.add_argument(
+        "--check-no-card-errors",
+        action="store_true",
+        help="Fail on any hui-error-card / hui-warning in the (shadow) DOM, a login page, or "
+        "console custom-element errors",
+    )
+    parser.add_argument(
+        "--expect-element",
+        metavar="TAG",
+        action="append",
+        default=[],
+        help="Require at least one element with this tag name anywhere in the shadow DOM (repeatable)",
+    )
+    parser.add_argument(
+        "--expect-console",
+        metavar="REGEX",
+        action="append",
+        default=[],
+        help="Require a browser console message matching REGEX (case-insensitive, repeatable), "
+        "e.g. a card's version banner",
+    )
+    parser.add_argument(
+        "--serve-local",
+        metavar="URLPREFIX=DIR",
+        action="append",
+        default=[],
+        help="Dry-run canary: answer browser requests under URLPREFIX from local DIR (repeatable); "
+        "the server is untouched",
+    )
+    parser.add_argument(
+        "--render-card",
+        metavar="JSON_FILE",
+        action="append",
+        default=[],
+        help="Render this card config (JSON) via HA's card helpers in an overlay; it is then covered "
+        "by --check-no-card-errors and the screenshot (repeatable)",
+    )
+    parser.add_argument(
+        "--block-url",
+        metavar="GLOB",
+        action="append",
+        default=[],
+        help="Negative self-test: abort browser requests matching GLOB (repeatable); "
+        "the server is untouched",
+    )
+    parser.add_argument(
         "--wait",
         type=int,
         default=4000,
@@ -707,6 +904,12 @@ def main() -> None:
             wait_ms=args.wait,
             service_spec=service_spec,
             extra_headers=extra_headers,
+            check_card_errors=args.check_no_card_errors,
+            expect_elements=args.expect_element,
+            block_urls=args.block_url,
+            expect_console=args.expect_console,
+            serve_local=[tuple(x.split("=", 1)) for x in args.serve_local],
+            render_cards=args.render_card,
         )
     except KeyboardInterrupt:
         sys.exit(2)
