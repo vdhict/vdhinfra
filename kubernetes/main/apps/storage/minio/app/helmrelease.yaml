@@ -17,6 +17,10 @@ spec:
   values:
     controllers:
       minio:
+        pod:
+          labels:
+            # Which server both S3 Services front (docs/runbooks/minio-to-silo-swap.md).
+            storage.vdhict.nl/s3-front: "true"
         containers:
           app:
             image:
@@ -61,7 +65,7 @@ spec:
               requests:
                 cpu: 100m
               limits:
-                memory: 1Gi
+                memory: 2Gi  # full-size proof 2026-12-24: old MinIO peaked at 1137 MiB, Silo at 912 MiB
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true
