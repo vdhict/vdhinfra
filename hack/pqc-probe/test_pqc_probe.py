@@ -50,6 +50,62 @@ def METRICS(hi=0, hr=0, ci=0, cr=0, drop=None):
 
 
 class Tailnet(unittest.TestCase):
+    OLD = [("vdhnblin01", "1.104.7")]
+
+    def test_versions(self):
+        for version in ("1.106.4", "1.106.6-1-tbd219a182", "1.106.10", "2.0.0"):
+            self.assertTrue(P.hybrid_capable(version))
+        for version in ("1.104.7", "1.106.3-1-build", "1.99.9", "1.106", "unknown"):
+            self.assertFalse(P.hybrid_capable(version))
+
+    def test_canary_inside_measurement_before_metrics(self):
+        calls = []
+        def start():
+            calls.append("start")
+            return "same"
+
+        def run(cmd, timeout, **kwargs):
+            calls.append(cmd[1:])
+            return {"ping": (1, ""), "debug": (0, METRICS(hi=1)), "status": (0, '{"Peer":{}}')}[cmd[1]]
+
+        with patch.object(P, "tailscaled_start", start), patch.object(P, "tailscale_bin", return_value="/ts"), \
+                patch.object(P, "checked_cmd", run):
+            r = P.probe_tailnet(canary="hs-canary")
+        self.assertEqual(calls[:4], ["start", ["ping", "--tsmp", "-c", "1", "--timeout", "10s", "hs-canary"],
+                                     ["debug", "metrics"], "start"])
+        self.assertEqual(r["verdict"], P.PASS)
+        self.assertIn("ping to hs-canary failed", r["observed"])
+
+    def test_peer_exception(self):
+        peers = {"a": {"TailscaleIPs": ["100.64.0.1"]}, "b": {"TailscaleIPs": ["100.64.0.2"]}}
+        def whois(name, version):
+            return 0, json.dumps({"Node": {"Name": name + ".example.", "Hostinfo": {"IPNVersion": version}}})
+
+        for version, classic, want in (("1.106.6-1-tbd219a182", 1, P.PASS), ("1.104.7", 1, P.FAIL),
+                                       (None, 1, P.FAIL), (None, 0, P.PASS)):
+            replies = [(0, METRICS(hi=1, ci=classic)), (0, json.dumps({"Peer": peers})),
+                       whois("old", "1.104.7"), whois("other", version)]
+            with self.subTest(version=version, classic=classic), patch.object(P, "tailscaled_start", return_value="same"), \
+                    patch.object(P, "tailscale_bin", return_value="/ts"), patch.object(P, "checked_cmd", side_effect=replies):
+                r = P.probe_tailnet(P.parse_allow_classic("old@2099-01-01"))
+                self.assertEqual(r["verdict"], want)
+                self.assertIn("old 1.104.7", r["observed"])
+                if version == "1.106.6-1-tbd219a182":
+                    self.assertNotIn("other", r["observed"])
+                else:
+                    self.assertIn("other " + (version or "unreadable"), r["observed"])
+
+    def test_unreadable_list_and_restart(self):
+        allow = P.parse_allow_classic("old@2099-01-01")
+        for reply in ((1, ""), (0, "bad"), (0, '{}'), (0, '{"Peer":{"a":{}}}')):
+            with patch.object(P, "checked_cmd", return_value=reply):
+                self.assertIsNone(P.old_peers("/ts"))
+        for restarted in (False, True):
+            for old, reason in ((None, "peer list unreadable"), ([("other", "unreadable")], "outside exception")):
+                v, o = P.judge_tailnet(0, METRICS(hi=1, ci=1), allow, prev={}, restarted=restarted, old=old)
+                self.assertEqual(v, P.FAIL)
+                self.assertIn(reason, o)
+
     def test_hybrid(self):
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, hr=3))[0], P.PASS)
         self.assertTrue(P.judge_tailnet(0, METRICS(hi=1, hr=3))[1].startswith("hybrid"))
@@ -57,14 +113,14 @@ class Tailnet(unittest.TestCase):
     def test_allow_classic_named_timeboxed(self):
         al = P.parse_allow_classic("vdhnblin01@2027-01-04")
         d = datetime.date
-        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2026, 12, 21))
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2026, 12, 21), old=self.OLD)
         self.assertEqual(v, P.PASS)
         self.assertIn("vdhnblin01", o)
-        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 5))[0], P.FAIL)
-        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1), al, d(2026, 12, 21))[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 5), old=self.OLD)[0], P.FAIL)
+        self.assertEqual(P.judge_tailnet(0, METRICS(ci=1), al, d(2026, 12, 21), old=self.OLD)[0], P.FAIL)
         self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), None, d(2026, 12, 21))[0], P.FAIL)
         # the end date itself is still tolerated
-        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 4))[0], P.PASS)
+        self.assertEqual(P.judge_tailnet(0, METRICS(hi=5, ci=1), al, d(2027, 1, 4), old=self.OLD)[0], P.PASS)
         for bad in ("", "vdhnblin01", "x@2027-13-01", "@2027-01-04", "x@", "x@20270104", "x@2027-W01-1",
                     "x@2027-1-4", "x@2027-01-04T00:00", "x@2027-01-04\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -159,7 +215,8 @@ class TailnetDelta(unittest.TestCase):
 
     def test_allow_applies_to_the_increase(self):
         al = ("vdhnblin01", datetime.date(2027, 1, 4))
-        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=4), al, datetime.date(2026, 12, 23), prev=self.C(hi=1, ci=3))
+        v, o = P.judge_tailnet(0, METRICS(hi=5, ci=4), al, datetime.date(2026, 12, 23),
+                               prev=self.C(hi=1, ci=3), old=Tailnet.OLD)
         self.assertEqual(v, P.PASS)
         self.assertIn("tolerated", o)
 
@@ -217,7 +274,7 @@ class TailnetRestart(unittest.TestCase):
             with patch.object(P, "tcp_open", return_value=True), patch.object(P, "load_endpoints", return_value=[]), \
                     patch.object(P, "check_tooling", return_value={"openssl": True, "ssh_mlkem": True, "openssl_text": "t"}), \
                     patch.object(P, "tailscale_bin", return_value="/x/tailscale"), \
-                    patch.object(P, "checked_cmd", return_value=(0, metrics)), \
+                    patch.object(P, "checked_cmd", return_value=(0, metrics)), patch.object(P, "old_peers", return_value=[("old", "1.104.7")]), \
                     patch.object(P, "tailscaled_start", side_effect=list(starts)), \
                     patch.object(P, "post_card", return_value=(True, "ok")) as post, \
                     contextlib.redirect_stdout(io.StringIO()) as out:
@@ -267,7 +324,7 @@ class TailnetRestart(unittest.TestCase):
     def test_allow_does_not_turn_a_restart_into_pass(self):
         al = ("vdhnblin01", datetime.date(2027, 1, 4))
         v, _ = P.judge_tailnet(0, METRICS(hi=2, cr=3), al, datetime.date(2026, 12, 28),
-                               prev=self.state()["tailnet"]["counters"], restarted=True)
+                               prev=self.state()["tailnet"]["counters"], restarted=True, old=Tailnet.OLD)
         self.assertEqual(v, P.RESTART)
 
     def test_unreadable_start_time_keeps_the_baseline(self):
@@ -327,6 +384,7 @@ class Plist(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "com.sander.pka-pqc-probe.plist"), "rb") as f:
             argv = shlex.split(plistlib.load(f)["ProgramArguments"][-1])
         self.assertIn("--tailnet", argv)
+        self.assertEqual(argv[argv.index("--tailnet-canary") + 1], "hs-canary")
         self.assertIn("--tailnet-allow-classic", argv)
         P.parse_allow_classic(argv[argv.index("--tailnet-allow-classic") + 1])
 

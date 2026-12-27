@@ -18,8 +18,9 @@ build (Pax, 2026-12-20), so it is not used. UniFi has no native PQ VPN.
 
 ## Check commands
 
-- Tailnet pair: `tailscale status --json | jq '.Peer[] | {HostName, Protocol}'` on a node with Tailscale 1.106.4 or
-  newer: `Protocol` is `wg-v1-ts-pqh-v1` for a hybrid pair.
+- On Tailscale 1.106.7, `tailscale status --json` showed no `Protocol` field. The probe measures the increase in
+  `wireguard_handshake_hybrid_{initiator,responder}_completed` and `wireguard_handshake_{initiator,responder}_completed`
+  from `tailscale debug metrics`. These counters cover the whole daemon and cannot identify the peer.
 - Versions: cluster pods `kubectl -n network get deploy headscale-canary headscale-gezin-router -o wide` (image tag),
   Mini `tailscale version` (client) and the first line of `tailscale status` warnings (daemon), headscale
   `kubectl -n network exec deploy/headscale -- headscale version`.
