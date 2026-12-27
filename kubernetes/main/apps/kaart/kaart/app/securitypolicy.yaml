@@ -1,0 +1,23 @@
+---
+# Authelia in front of every path (pattern of pka-overzicht); failOpen false. Authelia rule for the host: two_factor
+# group:teamregie (owner only), then deny, BEFORE the *.domain rule.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: kaart-authelia
+  namespace: kaart
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: kaart
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [cookie, authorization, x-forwarded-proto, x-forwarded-host, accept, user-agent]
+    http:
+      backendRefs:
+        - name: authelia
+          namespace: security
+          port: 8888
+      path: /api/authz/ext-authz/

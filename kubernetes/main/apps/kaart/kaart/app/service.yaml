@@ -1,0 +1,12 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/service_v1.json
+apiVersion: v1
+kind: Service
+metadata:
+  name: kaart
+  namespace: kaart
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: kaart}
+  ports:
+    - {name: http, port: 80, targetPort: 8080, protocol: TCP}

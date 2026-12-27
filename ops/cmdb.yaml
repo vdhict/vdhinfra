@@ -1132,3 +1132,13 @@ components:
     sla_tier: nice-to-have
     group: tools
     health_source: k8s://deployment/tools/tour
+
+  tools.kaart:
+    type: k8s-app
+    owner_agent: k8s-engineer
+    description: "Owner-only map app (ns kaart): envoy-internal behind Authelia two_factor; volume not in volsync (stays in the house), nightly restic to NAS share cluster"
+    depends_on: [k8s.cluster]
+    sensitive: true
+    sla_tier: nice-to-have
+    group: tools
+    health_source: k8s://deployment/kaart/kaart

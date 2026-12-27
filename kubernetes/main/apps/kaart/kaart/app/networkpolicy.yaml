@@ -1,0 +1,36 @@
+---
+# App: in from envoy-internal on 8080 only, out nothing. Backup pod: nothing in, nothing out (NFS is mounted by the node).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kaart
+  namespace: kaart
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: kaart}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+  egressDeny:
+    - toEntities: [all]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kaart-backup
+  namespace: kaart
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: kaart-backup}
+  ingress:
+    - {}
+  egressDeny:
+    - toEntities: [all]

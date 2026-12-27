@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The code travels as a SOPS Secret (private repo of its own; written by its bin/kaart-release). This repo never holds
+# the map's contents: they live on the volume only. The volume has NO volsync on purpose: the volsync bucket is mirrored
+# off-site (storage/minio-offsite-mirror). Backup: backup.yaml, NAS only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./code.sops.yaml
+  - ./pvc.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+  - ./networkpolicy.yaml
+  - ./httproute.yaml
+  - ./securitypolicy.yaml
+  - ./referencegrant.yaml
+  - ./backup.yaml
