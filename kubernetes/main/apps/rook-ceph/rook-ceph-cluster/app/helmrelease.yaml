@@ -45,6 +45,12 @@ spec:
           bdev_enable_discard: "true"
           bdev_async_discard_threads: "1"
           osd_class_update_on_start: "false"
+        osd:
+          # Ceph tracker 70390: an OSD created on 19.2.x with elastic shared blobs can
+          # crash and may corrupt data. Read at mkfs only (BlueStore keeps it in the OSD's
+          # own metadata), so running OSDs are untouched. Rook never unsets a removed key:
+          # to undo, set "true" here.
+          bluestore_elastic_shared_blobs: "false"
       crashCollector:
         disable: false
       csi:
