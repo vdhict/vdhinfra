@@ -111,9 +111,26 @@ class AutomergeBoundary(unittest.TestCase):
             self.assertTrue(any(re.search(x, name) for x in pats), name)
 
     def test_caps_stay_low(self):
-        c = code(RC.read_text())
+        c = code(RC.read_text()).split("packageRules: [")[0]
         for line in ("prHourlyLimit: 2,", "prConcurrentLimit: 10,", "branchConcurrentLimit: 10,"):
             self.assertIn(line, c)
+
+    def test_only_automerge_gets_higher_concurrency(self):
+        allow = self.r.index(self.allow[0])
+        for i, rule in enumerate(self.r):
+            for key in ("prConcurrentLimit", "branchConcurrentLimit"):
+                with self.subTest(rule=i, key=key):
+                    values = re.findall(rf"\b{key}\s*:\s*([^,\s}}]+)", rule)
+                    if i < allow:
+                        self.assertEqual(values, [])
+                    elif i == allow:
+                        self.assertEqual(len(values), 1)
+                        self.assertTrue(10 < int(values[0]) <= 20)
+                    elif "automerge: false" in rule:
+                        self.assertEqual(values, ["10"])
+                    else:
+                        for value in values:
+                            self.assertLessEqual(int(value), 10)
 
 
 class HomeAutomationReleaseAge(unittest.TestCase):
