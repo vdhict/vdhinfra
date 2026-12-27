@@ -40,6 +40,7 @@ from open_webui.routers.retrieval import (
     BatchProcessFilesForm,
     ProcessFileForm,
     process_file,
+    MAINTENANCE_FILE_ID,
     process_files_batch,
 )
 from open_webui.storage.provider import Storage
@@ -47,6 +48,7 @@ from open_webui.utils.access_control import filter_allowed_access_grants, has_pe
 from open_webui.utils.access_control.files import has_access_to_file
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.json_codec import JSONCodec
+from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -429,12 +431,16 @@ async def reindex_knowledge_files(
                     if await ASYNC_VECTOR_DB_CLIENT.has_collection(collection_name=file_collection):
                         await ASYNC_VECTOR_DB_CLIENT.delete_collection(collection_name=file_collection)
 
-                    await process_file(
-                        request,
-                        ProcessFileForm(file_id=file.id, collection_name=knowledge_base.id),
-                        user=user,
-                        db=db,
-                    )
+                    token = MAINTENANCE_FILE_ID.set(file.id)
+                    try:
+                        await process_file(
+                            request,
+                            ProcessFileForm(file_id=file.id, collection_name=knowledge_base.id),
+                            user=user,
+                            db=db,
+                        )
+                    finally:
+                        MAINTENANCE_FILE_ID.reset(token)
                 except Exception as e:
                     log.error(f'Error processing file {file.filename} (ID: {file.id}): {str(e)}')
                     failed_files.append({'file_id': file.id, 'error': str(e)})
@@ -1470,7 +1476,7 @@ async def add_file_to_knowledge_by_id(
         )
 
     # KB write-access alone is not enough — caller must also be able to read the file.
-    if file.user_id != user.id and user.role != 'admin':
+    if file.user_id != user.id and not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
         if not await has_access_to_file(file.id, 'read', user, db=db):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1572,6 +1578,7 @@ async def update_file_from_knowledge_by_id(
     await ASYNC_VECTOR_DB_CLIENT.delete(collection_name=knowledge.id, filter={'file_id': form_data.file_id})
 
     # Add content to the vector database
+    token = MAINTENANCE_FILE_ID.set(form_data.file_id)
     try:
         await process_file(
             request,
@@ -1584,6 +1591,8 @@ async def update_file_from_knowledge_by_id(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+    finally:
+        MAINTENANCE_FILE_ID.reset(token)
 
     if knowledge:
         response = KnowledgeFilesResponse(
@@ -1671,7 +1680,7 @@ async def remove_file_from_knowledge_by_id(
         pass
 
     # Anyone with write permission or higher can delete files
-    if delete_file and (file.user_id == user.id or user.role == 'admin'):
+    if delete_file and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)):
         await delete_file_resource(file, db)
 
     if knowledge:
@@ -1831,7 +1840,7 @@ async def reset_knowledge_by_id(
         pass
 
     for file in files:
-        if file.user_id == user.id or user.role == 'admin':
+        if file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
             await delete_file_resource(file, db)
 
     knowledge = await Knowledges.reset_knowledge_by_id(id=id, include_directories=include_directories, db=db)
@@ -2013,7 +2022,7 @@ async def sync_knowledge_cleanup(
         if (
             not ENABLE_KNOWLEDGE_FILE_RETENTION
             and not linked_knowledges
-            and (file.user_id == user.id or user.role == 'admin')
+            and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS))
         ):
             await delete_file_resource(file, db)
 
@@ -2087,7 +2096,7 @@ async def add_files_to_knowledge_batch(
         )
 
     # Per-file read-access check — same gate as the single-file endpoint.
-    if user.role != 'admin':
+    if not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
         for file in files:
             if file.user_id != user.id and not await has_access_to_file(file.id, 'read', user, db=db):
                 raise HTTPException(
@@ -2172,6 +2181,10 @@ async def export_knowledge_by_id(id: str, user=Depends(get_admin_user), db: Asyn
             status_code=status.HTTP_404_NOT_FOUND,
             detail=ERROR_MESSAGES.NOT_FOUND,
         )
+    # Overlay (F11): the export carries file text; without the switch the admin needs his own or a granted base.
+    if not (ENABLE_ADMIN_FILE_ACCESS or await Knowledges.check_access_by_user_id(id, user.id, 'read', db=db)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
+
     if is_external_knowledge(knowledge):
         external_knowledge_error()
 
@@ -2359,7 +2372,7 @@ async def delete_knowledge_directory(
         if (
             not ENABLE_KNOWLEDGE_FILE_RETENTION
             and not await Knowledges.get_knowledges_by_file_id(file.id, db=db)
-            and (file.user_id == user.id or user.role == 'admin')
+            and (file.user_id == user.id or (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS))
         ):
             await delete_file_resource(file, db)
 

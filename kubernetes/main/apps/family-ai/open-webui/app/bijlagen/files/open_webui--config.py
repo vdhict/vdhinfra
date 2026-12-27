@@ -2091,6 +2091,9 @@ BYPASS_ADMIN_ACCESS_CONTROL = (
     == 'true'
 )
 
+# Overlay (F11): role admin opens, changes or deletes another user's file by id only with this on. Off by default.
+ENABLE_ADMIN_FILE_ACCESS = os.getenv('ENABLE_ADMIN_FILE_ACCESS', 'False').lower() == 'true'
+
 ENABLE_ADMIN_ANALYTICS = os.getenv('ENABLE_ADMIN_ANALYTICS', 'True').lower() == 'true'
 
 ENABLE_COMMUNITY_SHARING = os.getenv('ENABLE_COMMUNITY_SHARING', 'True').lower() == 'true'

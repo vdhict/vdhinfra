@@ -124,6 +124,8 @@ spec:
             - {name: DEFAULT_USER_ROLE, value: "pending"}
             - {name: ENABLE_ADMIN_CHAT_ACCESS, value: "false"}
             - {name: ENABLE_ADMIN_EXPORT, value: "false"}
+            # F11: role admin does not open, change or delete another user's file by id (overlay switch, off is also the default)
+            - {name: ENABLE_ADMIN_FILE_ACCESS, value: "false"}
             - {name: ENABLE_COMMUNITY_SHARING, value: "false"}
             - {name: ENABLE_MESSAGE_RATING, value: "false"}
             - {name: ENABLE_MEMORIES, value: "false"}

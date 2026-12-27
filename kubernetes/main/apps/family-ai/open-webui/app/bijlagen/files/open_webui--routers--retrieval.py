@@ -130,6 +130,8 @@ from open_webui.utils.misc import (
     calculate_sha256_string,
     sanitize_text_for_db,
 )
+from open_webui.config import ENABLE_ADMIN_FILE_ACCESS
+from contextvars import ContextVar
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1922,6 +1924,10 @@ def has_vector_results(result) -> bool:
     return bool(result and result.ids and result.ids[0])
 
 
+# Overlay (F11): the one file that admin knowledge maintenance may re-index without reading it. Not reachable over HTTP.
+MAINTENANCE_FILE_ID: ContextVar[str | None] = ContextVar('owui_maintenance_file_id', default=None)
+
+
 @router.post('/process/file')
 async def process_file(
     request: Request,
@@ -1935,7 +1941,7 @@ async def process_file(
     The session is committed before external API calls, and updates use a fresh session.
     """
     config = await get_retrieval_config()
-    if user.role == 'admin':
+    if user.role == 'admin' and (ENABLE_ADMIN_FILE_ACCESS or MAINTENANCE_FILE_ID.get() == form_data.file_id):
         file = await Files.get_file_by_id(form_data.file_id, db=db)
     else:
         file = await Files.get_file_by_id_and_user_id(form_data.file_id, user.id, db=db)
@@ -3268,6 +3274,8 @@ async def reset_vector_db(
     user=Depends(get_admin_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
     await ASYNC_VECTOR_DB_CLIENT.reset()
     await Knowledges.delete_all_knowledge(db=db)
     await publish_event(
@@ -3280,6 +3288,8 @@ async def reset_vector_db(
 
 @router.post('/reset/uploads')
 async def reset_upload_dir(request: Request, user=Depends(get_admin_user)) -> bool:
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
     folder = f'{UPLOAD_DIR}'
     try:
         # Check if the directory exists
@@ -3376,7 +3386,7 @@ async def process_files_batch(
                     )
                 )
                 continue
-            if db_file.user_id != user.id and user.role != 'admin':
+            if db_file.user_id != user.id and not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS):
                 file_errors.append(
                     BatchProcessFilesResult(
                         file_id=file.id,
