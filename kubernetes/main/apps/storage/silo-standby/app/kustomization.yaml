@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: storage
+resources:
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+  - ./podmonitor.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  - name: silo-standby-scripts
+    files: [./marker.py, ./pass.sh, ./watch.sh]
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
