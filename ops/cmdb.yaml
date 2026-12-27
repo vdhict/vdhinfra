@@ -787,7 +787,7 @@ components:
   ceph.osd.0:
     type: daemon
     owner_agent: k8s-engineer
-    description: "Ceph OSD 0 — runs on vdhclu01node02 (172.16.2.82), device: PNY 1TB SATA SSD S/N PNF24235017670900277"
+    description: "Ceph OSD 0 — runs on vdhclu01node02 (172.16.2.82), device: WD Red SA500 1TB SATA SSD S/N 255051800834"
     depends_on: [k8s.node.worker02, hw.ssd.osd0, k8s.storage.rook-ceph]
     sensitive: true
     tier: 4
@@ -797,7 +797,7 @@ components:
   ceph.osd.1:
     type: daemon
     owner_agent: k8s-engineer
-    description: "Ceph OSD 1 — runs on vdhclu01node01 (172.16.2.81), device: PNY 1TB SATA SSD S/N PNF24235017670900877"
+    description: "Ceph OSD 1 — runs on vdhclu01node01 (172.16.2.81), device: WD Red SA500 1TB SATA SSD S/N 255051805143"
     depends_on: [k8s.node.worker01, hw.ssd.osd1, k8s.storage.rook-ceph]
     sensitive: true
     tier: 4
@@ -807,7 +807,7 @@ components:
   ceph.osd.2:
     type: daemon
     owner_agent: k8s-engineer
-    description: "Ceph OSD 2 — runs on vdhclu01node03 (172.16.2.83), device: PNY 1TB SATA SSD S/N PNF24235017670900879"
+    description: "Ceph OSD 2 — runs on vdhclu01node03 (172.16.2.83), device: WD Red SA500 1TB SATA SSD S/N 255051802441"
     depends_on: [k8s.node.worker03, hw.ssd.osd2, k8s.storage.rook-ceph]
     sensitive: true
     tier: 4
@@ -894,39 +894,40 @@ components:
     physical_link_to: []
 
   # ── Physical OSD drives ───────────────────────────────────────────────
-  # Verified via `ceph device ls` from rook-ceph-tools, 2026-05-14
+  # Swapped under chg-2026-06-14-001; model and serial measured 2026-12-27
+  # (Prometheus ceph_disk_occupation and node_disk_info)
   hw.ssd.osd0:
     type: physical-disk
     owner_agent: k8s-engineer
-    description: "PNY 1TB SATA SSD S/N PNF24235017670900277 — /dev/sda on vdhclu01node02; Ceph device id: PNY_1TB_SATA_SSD_PNF24235017670900277; wear 66%"
+    description: "WD Red SA500 1TB SATA SSD (WDC WDS100T1R0A-68A4W0) S/N 255051800834 — /dev/sda on vdhclu01node02; Ceph device id: WDC_WDS100T1R0A-68A4W0_255051800834; replaced PNY S/N PNF24235017670900277 (chg-2026-06-14-001)"
     depends_on: []
     sensitive: false
     tier: 4
     group: block-storage
     sla_tier: family-critical
-    health_source: ceph://device/PNY_1TB_SATA_SSD_PNF24235017670900277
+    health_source: ceph://device/WDC_WDS100T1R0A-68A4W0_255051800834
     physical_link_to: [k8s.node.worker02]
   hw.ssd.osd1:
     type: physical-disk
     owner_agent: k8s-engineer
-    description: "PNY 1TB SATA SSD S/N PNF24235017670900877 — /dev/sda on vdhclu01node01; Ceph device id: PNY_1TB_SATA_SSD_PNF24235017670900877; wear 68%"
+    description: "WD Red SA500 1TB SATA SSD (WDC WDS100T1R0A-68A4W0) S/N 255051805143 — /dev/sda on vdhclu01node01; Ceph device id: WDC_WDS100T1R0A-68A4W0_255051805143; replaced PNY S/N PNF24235017670900877 (chg-2026-06-14-001)"
     depends_on: []
     sensitive: false
     tier: 4
     group: block-storage
     sla_tier: family-critical
-    health_source: ceph://device/PNY_1TB_SATA_SSD_PNF24235017670900877
+    health_source: ceph://device/WDC_WDS100T1R0A-68A4W0_255051805143
     physical_link_to: [k8s.node.worker01]
   hw.ssd.osd2:
     type: physical-disk
     owner_agent: k8s-engineer
-    description: "PNY 1TB SATA SSD S/N PNF24235017670900879 — /dev/sda on vdhclu01node03; Ceph device id: PNY_1TB_SATA_SSD_PNF24235017670900879; wear 84%"
+    description: "WD Red SA500 1TB SATA SSD (WDC WDS100T1R0A-68A4W0) S/N 255051802441 — /dev/sda on vdhclu01node03; Ceph device id: WDC_WDS100T1R0A-68A4W0_255051802441; replaced PNY S/N PNF24235017670900879 (chg-2026-06-14-001)"
     depends_on: []
     sensitive: false
     tier: 4
     group: block-storage
     sla_tier: family-critical
-    health_source: ceph://device/PNY_1TB_SATA_SSD_PNF24235017670900879
+    health_source: ceph://device/WDC_WDS100T1R0A-68A4W0_255051802441
     physical_link_to: [k8s.node.worker03]
 
   # ── Services tier (HelmReleases not yet in CMDB) ──────────────────────
