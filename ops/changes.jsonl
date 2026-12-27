@@ -10092,3 +10092,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-27-005","event":"requested","payload":{"reason":"","requested_by":"sander","summary":"Keukenbord: tijd van de echte autolezing en vier autosensoren in de instelling (vdhinfra#669), een herstart van HA, wacht op ga"},"resource":"ha.integ.core","risk":"low","ts":"2026-12-27T15:59:11Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-27-005","event":"executed","payload":{},"ts":"2026-12-27T16:21:26Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-27-005","event":"validated","payload":{},"ts":"2026-12-27T16:21:31Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2026-12-27T16:16:44Z"}
