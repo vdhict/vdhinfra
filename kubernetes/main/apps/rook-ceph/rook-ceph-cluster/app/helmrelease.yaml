@@ -34,9 +34,12 @@ spec:
 
     # Pin Ceph so chart bumps never move it (v1.20 chart default is v20 Tentacle).
     # rook-ceph-cluster v1.19+ renders spec.cephVersion from cephImage only.
+    # v19.2.5, not newer (tsk-2026-12-27-103): 19.2.6 and later carry the
+    # peering stall of tracker 80327 and the CephX change that needs key
+    # rotation. Ceph does not support going back to 19.2.1.
     cephImage:
       repository: quay.io/ceph/ceph
-      tag: v19.2.1
+      tag: v19.2.5
       allowUnsupported: false
 
     cephClusterSpec:
