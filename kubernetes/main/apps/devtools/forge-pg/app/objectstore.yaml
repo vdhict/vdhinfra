@@ -1,6 +1,6 @@
 ---
 # Object store of forge-pg for the barman-cloud plugin (tsk-2026-12-21-960). Same bucket path and same scoped Secret
-# as the in-tree config it replaces; the server name stays the cluster name, so old backups stay visible.
+# as the in-tree config it replaces; the plugin selects the encrypted chain via serverName in cluster.yaml.
 # Team decision (tsk-2026-12-19-132, wq-181): retain 120d. The barman-cloud plugin
 # can prune the first recovery points from 2027-01-22. Daily base backups provide newer copies.
 # Carried over from the in-tree backup block (cluster.yaml):
@@ -17,12 +17,11 @@
 # copying of client repos; the default is NO. `forge-backups` is not in
 # that loop, so this data stays on-prem.
 #
-# KNOWN GAP, accepted deliberately and not silently: barman compresses
-# with gzip and does NOT encrypt. CNPG only offers server-side
-# encryption (encryption: AES256 == S3 SSE-S3) and our MinIO has no KMS
-# configured, so that option is unavailable here. The backups sit
-# gzip-only on the Synology NFS volume. postgres16 has the identical
-# gap today. Closing it needs MinIO KES/KMS, which is a separate change.
+# New WAL and base backups request SSE-S3 (AES256) under forge-pg-enc1.
+# The static key comes from storage/minio-kms. Keep it for every restore.
+# KNOWN GAP: the old forge-pg chain and its NAS snapshots remain plaintext
+# gzip until explicitly retired. The new chain's retention cannot prune them.
+# Authorised S3 readers still receive decrypted data (hack/forge-sse).
 #
 # SECOND CONSEQUENCE: honouring "no off-site" means the forge has NO
 # off-site backup at all. A house fire takes Ceph, the Synology and the
@@ -55,8 +54,10 @@ spec:
         key: AWS_SECRET_ACCESS_KEY
     wal:
       compression: gzip
+      encryption: AES256
       maxParallel: 4
     data:
       compression: gzip
+      encryption: AES256
       immediateCheckpoint: false
       jobs: 2
