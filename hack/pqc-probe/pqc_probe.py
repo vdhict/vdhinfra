@@ -546,7 +546,12 @@ def old_peers(exe):
         if not isinstance(version, str) or not version:
             version = "unreadable"
         if not hybrid_capable(version):
-            old.append((name or "?" + ips[0], version))
+            name = name or "?" + ips[0]
+            # Only unchanged labels can match parse_allow_classic, which forbids '?'.
+            if len(name) > 63:
+                name = name[:62] + "?"
+            old.append((re.sub(r"[^A-Za-z0-9._+-]", "?", name),
+                        re.sub(r"[^A-Za-z0-9._+-]", "?", version[:40])))
     return sorted(old)
 
 
