@@ -95,6 +95,21 @@ class Tailnet(unittest.TestCase):
                 else:
                     self.assertIn("other " + (version or "unreadable"), r["observed"])
 
+    def test_hostile_peer_fields(self):
+        allowed = "a" * 63
+        prefix = "1.106.4-" + "b" * 32
+        attack = "\n**[]" * 100
+        for name, version, shown in (
+                (allowed + attack, prefix + attack, (allowed[:62] + "?", prefix)),
+                ("x" + attack, "1.0+" + attack, ("x" + "?" * 62, "1.0+" + "?" * 36))):
+            replies = [{"Peer": {"a": {"TailscaleIPs": ["100.64.0.1"]}}},
+                       {"Node": {"Name": name, "Hostinfo": {"IPNVersion": version}}}]
+            with patch.object(P, "tailnet_json", side_effect=replies):
+                old = P.old_peers("/ts")
+            self.assertEqual(old, [shown])
+            allow = P.parse_allow_classic(allowed + "@2099-01-01")
+            self.assertEqual(P.judge_tailnet(0, METRICS(hi=1, ci=1), allow, old=old)[0], P.FAIL)
+
     def test_unreadable_list_and_restart(self):
         allow = P.parse_allow_classic("old@2099-01-01")
         for reply in ((1, ""), (0, "bad"), (0, '{}'), (0, '{"Peer":{"a":{}}}')):
