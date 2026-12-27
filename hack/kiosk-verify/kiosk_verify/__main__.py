@@ -350,13 +350,14 @@ def _build_ha_init_script(access_token: str, ha_local_url: str) -> str:
         "refresh_token": "",
     }
 
-    # The init script runs in every frame and after every navigation: hand out the token
-    # only to the HA origin itself.
+    # The init script runs in every frame and after every navigation: install nothing
+    # outside the HA origin. The token is literal text in the replaced function, so a
+    # check inside that function would still leak it through toString().
     return (
+        "if (window.location.origin === " + json.dumps(ha_local_url) + ") {\n"
         "const _origGetItem = Storage.prototype.getItem;\n"
         "Storage.prototype.getItem = function(key) {\n"
-        "    if (key === 'hassTokens' && this === window.localStorage\n"
-        "            && window.location.origin === " + json.dumps(ha_local_url) + ") {\n"
+        "    if (key === 'hassTokens' && this === window.localStorage) {\n"
         "        const existing = _origGetItem.call(this, key);\n"
         "        if (!existing) { return JSON.stringify("
         + json.dumps(tokens)
@@ -364,6 +365,7 @@ def _build_ha_init_script(access_token: str, ha_local_url: str) -> str:
         "    }\n"
         "    return _origGetItem.call(this, key);\n"
         "};\n"
+        "}\n"
     )
 
 

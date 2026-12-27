@@ -70,8 +70,11 @@ class TokenOriginTest(unittest.TestCase):
             page.goto(self.ha.origin + "/", wait_until="networkidle")
             self.assertIn(FAKE_TOKEN, page.title())
             self.assertEqual(page.frames[1].title(), "null")
+            source = "Storage.prototype.getItem.toString()"
+            self.assertNotIn(FAKE_TOKEN, page.frames[1].evaluate(source))
             page.goto(self.other.origin + "/", wait_until="networkidle")
             self.assertEqual(page.title(), "null")
+            self.assertNotIn(FAKE_TOKEN, page.evaluate(source))
             browser.close()
 
     def test_direct_url_gets_no_token(self) -> None:
