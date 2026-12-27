@@ -29,7 +29,10 @@ Repo mode (default, used by CI):
   R6 the rendered output (kustomize build) of the wires source directory still
      holds GitRepository cluster-wires with a 40-hex spec.ref.commit (G1, rendered).
      No renderer available = red (fail closed); --no-render skips R6 for tests only.
+  R2, R3 and R5 also look inside the items of *List documents.
   Any manifest that mentions cluster-wires and does not parse is red (fail closed).
+  A non-string kind with apiVersion or a cluster-wires url is red; without both it is plain data (R4 and R5
+  still apply to it).
 
 Live mode (--live, or --live-json FILE with `kubectl get gitrepositories -A -o json`):
   V1 at least one GitRepository points at cluster-wires.
@@ -136,6 +139,23 @@ def _load_docs(text: str) -> list[dict]:
 
 def _mentions(text: str) -> bool:
     return bool(re.search(r"cluster" + _DASH + r"wires", text, re.IGNORECASE))
+
+
+def _with_list_items(docs: list[dict]) -> list[dict]:
+    """The documents plus, recursively, the items of every *List document (each object once: YAML aliases)."""
+    out: list[dict] = []
+    seen: set[int] = set()
+    todo = list(docs)
+    while todo:
+        d = todo.pop(0)
+        if not isinstance(d, dict) or id(d) in seen:
+            continue
+        seen.add(id(d))
+        out.append(d)
+        kind, items = d.get("kind"), d.get("items")
+        if isinstance(kind, str) and kind.endswith("List") and isinstance(items, list):
+            todo.extend(items)
+    return out
 
 
 def _patch_entries(doc: dict) -> list:
@@ -284,16 +304,20 @@ def check_repo(root: pathlib.Path, render=render_dir) -> list[str]:
                     red.append(f"R0 {rel}: mentions cluster-wires but does not parse ({e.__class__.__name__}); "
                                "fail closed")
                 docs = []
-            for d in docs:
+            for d in _with_list_items(docs):
                 kind = d.get("kind")
                 url = (d.get("spec") or {}).get("url") if isinstance(d.get("spec"), dict) else None
+                # A plain data file may use "kind" as its own key (a list of examples). With apiVersion or a
+                # cluster-wires url it is meant as a manifest, and a non-string kind there is red, not skipped.
+                if kind is not None and not isinstance(kind, str) and ("apiVersion" in d or _points_at_wires(url)):
+                    red.append(f"R0 {rel}: kind is not a string in a manifest-shaped document; fail closed")
                 if kind == "GitRepository" and _points_at_wires(url):
                     if SHA_RE.match(_commit(d)):
                         pinned_urls.add(_decode(url))
                     else:
                         red.append(f"R2 {rel}: GitRepository {_name(d)} follows a branch head "
                                    "(no 40-hex spec.ref.commit)")
-                elif kind in OTHER_SOURCE_KINDS and _points_at_wires(url):
+                elif isinstance(kind, str) and kind in OTHER_SOURCE_KINDS and _points_at_wires(url):
                     red.append(f"R3 {rel}: {kind} {_name(d)} points at cluster-wires (not commit-pinned by this guard)")
                 for entry in _patch_entries(d):
                     if _patch_red(entry, path.parent):
