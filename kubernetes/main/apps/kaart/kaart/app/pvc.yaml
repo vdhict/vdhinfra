@@ -1,0 +1,15 @@
+---
+# Never add volsync here (off-site mirror). Prune disabled: removing the app keeps the data.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/v1/persistentvolumeclaim_v1.json
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kaart
+  namespace: kaart
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  storageClassName: rook-ceph-block
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}

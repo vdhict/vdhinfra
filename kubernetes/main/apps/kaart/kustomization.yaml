@@ -1,0 +1,8 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Sander's dependency map (tsk-2026-12-26-501). Platform-owned namespace, envoy-internal only, Authelia owner only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./kaart/install.yaml
