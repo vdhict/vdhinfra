@@ -1,0 +1,27 @@
+# Herstel na een herstart (tsk-2026-12-27-105, Hestia). De OpenTherm Gateway kan bij het opstarten op een leesfout in
+# pyotgw stuklopen (IndexError). Home Assistant zet de integratie dan op setup_error en probeert nooit meer.
+# Deze automatisering herlaadt hem, hoogstens drie keer. Geen melding: blijft hij weg, dan maakt
+# HAConfigEntryNotLoaded na een uur een kaart. Stelt niets aan de verwarming bij.
+# Rollback: dit bestand uit /config/packages halen en HA herstarten.
+automation:
+  - id: herstart_herstel_opentherm
+    alias: Na een herstart de OpenTherm Gateway herladen als hij niet opkomt
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - delay: "00:03:00"
+      - repeat:
+          while:
+            - condition: state
+              entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
+              state: unavailable
+            - condition: template
+              value_template: "{{ repeat.index <= 3 }}"
+          sequence:
+            - action: homeassistant.reload_config_entry
+              continue_on_error: true
+              data:
+                entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
+            - delay: "00:03:00"
