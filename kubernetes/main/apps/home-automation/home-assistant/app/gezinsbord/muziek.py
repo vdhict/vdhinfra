@@ -290,7 +290,10 @@ class Muziek:
         # Tv-geluid overnemen kan alleen met een bevestiging, net als geluid in de nacht.
         if (bezet := tv_bezet(self.hass, self.c)) and not x.get("tv"):
             leden = {k, *(self.ids[v] for v in groep)}
-            if (actie == "groep" and bezet in (k, *ook) and not {k, *ook} <= leden
+            vraag = {k, *ook}
+            # Bij groeperen raakt de woonkamer de tv kwijt als ze een (nieuwe) leider of kamers krijgt, of eraf gaat.
+            if (actie == "groep" and (bezet in ook and not vraag < leden or bezet == k and not vraag <= leden
+                                      or bezet in leden - vraag)
                     or actie in ("speel", "plaat", "verder", "volgende", "vorige") and bezet in leden):
                 return 412
         weg = []
