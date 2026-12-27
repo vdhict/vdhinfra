@@ -116,8 +116,17 @@ and date here; a new finding that is reachable over the network reopens this acc
 
 ## Retention
 
-The plugin ships barman 3.20.1 and applies `ObjectStore.spec.retentionPolicy` on its own interval. forge-pg keeps the
-120d no-prune guard (first deletable 2027-01-22). postgres16 and immich-pg keep 7d, which they already have today.
+The team chose **120d** for forge-pg (tsk-2026-12-19-132, wq-181). The first recovery points become
+eligible for deletion on 2027-01-22. Daily base backups already provide newer copies. postgres16 and
+immich-pg each retain 7d.
+
+The barman-cloud plugin ships barman 3.20.1 and applies `ObjectStore.spec.retentionPolicy` on its own
+interval, independently of the PostgreSQL operand image. On the current MinIO, bulk deletion fails with
+`MissingContentMD5` and barman successfully falls back to deleting individual files. The A3 dry run
+passed with zero deletions under the 120d policy (`ops/changes.jsonl`, chg-2026-11-28-106).
+
+`CNPGRetentionNotPruning` fires when the oldest recovery point exceeds the policy by more than two days
+for six hours. Keep the thresholds in forge-pg's `prometheusrule.yaml` in sync with each ObjectStore.
 
 ## Disaster recovery
 

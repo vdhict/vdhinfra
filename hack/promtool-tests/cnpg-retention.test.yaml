@@ -1,0 +1,52 @@
+---
+rule_files: [rules.yaml]
+evaluation_interval: 1h
+
+# The recovery point is at day 1 (86400 seconds). With hourly evaluations,
+# the first breach is one hour past the threshold, then the alert waits 6h.
+tests:
+  - interval: 1h
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_first_recoverability_point{namespace="devtools",job="devtools/forge-pg"}'
+        values: '86400x2960'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 112d
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 123d6h
+        alertname: CNPGRetentionNotPruning
+        exp_alerts: []
+      - eval_time: 123d7h
+        alertname: CNPGRetentionNotPruning
+        exp_alerts:
+          - exp_labels: {namespace: devtools, job: devtools/forge-pg, severity: warning}
+
+  - interval: 1h
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_first_recoverability_point{namespace="database",job="database/postgres16"}'
+        values: '86400x248'
+      - series: 'barman_cloud_cloudnative_pg_io_first_recoverability_point{namespace="photos",job="photos/immich-pg"}'
+        values: '86400x248'
+    alert_rule_test:
+      - eval_time: 9d
+        alertname: CNPGRetentionNotPruning
+        exp_alerts: []
+      - eval_time: 10d6h
+        alertname: CNPGRetentionNotPruning
+        exp_alerts: []
+      - eval_time: 10d7h
+        alertname: CNPGRetentionNotPruning
+        exp_alerts:
+          - exp_labels: {namespace: database, job: database/postgres16, severity: warning}
+          - exp_labels: {namespace: photos, job: photos/immich-pg, severity: warning}
+
+  # A primary would mask the zero under max(), so test the replica alone.
+  - interval: 1h
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_first_recoverability_point{namespace="photos",job="photos/immich-pg",pod="immich-pg-2"}'
+        values: '0x240'
+    alert_rule_test:
+      - eval_time: 10d
+        alertname: CNPGRetentionNotPruning
+        exp_alerts: []
