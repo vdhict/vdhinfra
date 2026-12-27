@@ -100,7 +100,7 @@ VOLSYNC_APPS=(
   "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git deployment 1"
   "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git deployment 1"
   "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git deployment 1"
-  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git deployment 1"
+  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin-web 10Gi git deployment 1"
   "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git deployment 1"
   "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr-web 2Gi helm deployment 1"
   # tenant: the workload is applied from cluster-wires, so restore is by hand (hack/ops/keukenbord-restore-proof.sh shows the ReplicationDestination).
