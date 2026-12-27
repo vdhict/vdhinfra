@@ -122,6 +122,14 @@ access_control:
     - domain:
         - gezin.${SECRET_DOMAIN}
       policy: deny
+    # Dependency map (kaart/kaart, tsk-2026-12-26-501): owner only, two_factor, then deny. Same order rule as above.
+    - domain:
+        - kaart.${SECRET_DOMAIN}
+      policy: two_factor
+      subject: [group:teamregie]
+    - domain:
+        - kaart.${SECRET_DOMAIN}
+      policy: deny
     # One factor auth for LAN
     - domain:
         - "*.${SECRET_DOMAIN}"
