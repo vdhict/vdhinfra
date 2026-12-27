@@ -73,6 +73,8 @@ spec:
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/builtin.py, subPath: open_webui--tools--builtin.py, readOnly: true}
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/tools/knowledge_fs.py, subPath: open_webui--tools--knowledge_fs.py, readOnly: true}
             - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/utils/access_control/files.py, subPath: open_webui--utils--access_control--files.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/routers/notes.py, subPath: open_webui--routers--notes.py, readOnly: true}
+            - {name: owui-bijlagen-c, mountPath: /app/backend/open_webui/socket/main.py, subPath: open_webui--socket--main.py, readOnly: true}
             - {name: owui-bijlagen-svc, mountPath: /app/backend/service, readOnly: true}
             # Argus C4: multipart spool in RAM, never on node disk
             - {name: attachment-tmp, mountPath: /tmp}

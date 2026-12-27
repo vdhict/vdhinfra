@@ -1375,7 +1375,10 @@ async def replace_note_content(
             return JSONCodec.dumps({'error': 'Note not found', 'code': 'not_found'})
 
         user_id = __user__.get('id')
-        if __user__.get('role') != 'admin' and not await _has_write_access_to_note(note, user_id):
+        if (
+            not (__user__.get('role') == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
+            and not await _has_write_access_to_note(note, user_id)
+        ):
             return JSONCodec.dumps({'error': 'Write access denied', 'code': 'write_access_denied'})
 
         current_content = ((note.data or {}).get('content') or {}).get('md') or ''
