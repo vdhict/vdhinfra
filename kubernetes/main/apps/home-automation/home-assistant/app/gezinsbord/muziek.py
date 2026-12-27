@@ -1,6 +1,6 @@
 """Muziek voor het keukenbord. Alleen Home Assistant kent de adressen en de bronnen."""
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from itertools import zip_longest
 import json
@@ -16,6 +16,7 @@ TOETSEN = {"verder": "media_play", "pauze": "media_pause", "volgende": "media_ne
 VELDEN = {**dict.fromkeys((*TOETSEN, "plaat"), {"id"}), "groep": {"id", "ook"}, "volume": {"id", "volume"},
           "speel": {"id", "sleutel"}}
 MAX_BEELD = 700 * 1024
+STILTE = timedelta(minutes=5)  # zo lang blijft een gepauzeerde plaat "de plaat", voor het omdraaien
 
 
 class Nacht(Exception):
@@ -92,6 +93,18 @@ async def haal_beeld(sessie, url):
         return bytes(inhoud), r.content_type
 
 
+def tv_bezet(hass, c):
+    """De id van de speaker waar nu tv-geluid uit komt. De bron blijft ook op TV staan als de tv uit is."""
+    t = ((c or {}).get("platenspeler") or {}).get("tv")
+    if not t:
+        return None
+    sonos = next(s["sonos"] for s in c["spelers"] if s["id"] == t["id"])
+    s, tv = staat(hass, sonos), staat(hass, t["entiteit"])
+    aan = (s and s.state == "playing" and s.attributes.get("source") == "TV"
+           and tv and tv.state not in ("off", "standby"))
+    return t["id"] if aan else None
+
+
 class Muziek:
     def __init__(self, hass, c):
         self.hass = hass
@@ -151,11 +164,23 @@ class Muziek:
     def groep(self, s):
         return (s.attributes.get("group_members") or []) if s else []
 
+    def lijn(self):
+        """De stroom van de lijningang van de Port, herkenbaar aan zijn Sonos-nummer uit het register."""
+        try:
+            from homeassistant.helpers.entity_registry import async_get
+            uid = async_get(self.hass).async_get(self.spelers[self.plaat["id"]]["sonos"]).unique_id
+            return "x-rincon-stream:" + uid if uid else None
+        except Exception:
+            return None
+
     def op_plaat(self, k, s):
         if not s or not self.plaat:
             return False
         bron = self.plaat["bron"]
-        return (bron in (s.attributes.get("source"), s.attributes.get("media_title")) or
+        # Sonos start de plaat ook zelf (autoplay): dan speelt een kamer de stroom van de Port, die zelf idle blijft.
+        stroom = str(s.attributes.get("media_content_id") or "").removesuffix(":0")  # Sonos zet er ":0" achter
+        return (bool(lijn := self.lijn()) and stroom == lijn or
+                bron in (s.attributes.get("source"), s.attributes.get("media_title")) or
                 k == self.plaat["id"] and s.attributes.get("source") == "Line-in")
 
     def favorieten(self):
@@ -170,13 +195,7 @@ class Muziek:
         return []
 
     def tv_aan(self):
-        """Komt er nu tv-geluid uit de speaker? De bron blijft ook op TV staan als de tv uit is."""
-        t = (self.plaat or {}).get("tv")
-        if not t:
-            return False
-        s, tv = self.speler(t["id"]), staat(self.hass, t["entiteit"])
-        return bool(s and s.state == "playing" and s.attributes.get("source") == "TV"
-                    and tv and tv.state not in ("off", "standby"))
+        return bool(tv_bezet(self.hass, self.c))
 
     async def hoes(self, ma):
         try:
@@ -194,13 +213,15 @@ class Muziek:
             a = s.attributes if s else {}
             speelt = bool(s and s.state == "playing")
             leden = self.groep(s)
-            titel = "Platenspeler" if speelt and self.op_plaat(k, s) else naam(a.get("media_title"))
+            stil = (s is not None and s.state == "paused" and (sinds := getattr(s, "last_changed", None)) is not None
+                    and datetime.now(ZONE) - sinds < STILTE)
+            titel = "Platenspeler" if (speelt or stil) and self.op_plaat(k, s) else naam(a.get("media_title"))
             return dict(id=k, naam=m["naam"], waar=m["waar"], beschikbaar=bool(s), speelt=speelt,
                         volume=round(100 * (getal(a.get("volume_level"), 0, 1) or 0)),
                         titel=titel, artiest=naam(a.get("media_artist")),
                         ook=[i for v, i in self.ids.items() if i != k and v in leden],
                         verderop=any(v not in self.ids for v in leden),
-                        hoes=await self.hoes(m["ma"]) if speelt else None)
+                        hoes=await self.hoes(m["ma"]) if speelt and titel != "Platenspeler" else None)
 
         spelers = await asyncio.gather(*(lees(k, m) for k, m in self.spelers.items()))
         plaat = None
@@ -224,7 +245,8 @@ class Muziek:
             eigen = self.favorieten() if x["welke"] == "favorieten" else []
             return dict(items=eigen + [i for v in rijen if (i := self.item(v))])
 
-        if actie not in VELDEN or x.keys() - {"nacht"} != VELDEN[actie] | {"actie"} or x.get("nacht", True) is not True:
+        if (actie not in VELDEN or x.keys() - {"nacht", "tv"} != VELDEN[actie] | {"actie"}
+                or x.get("nacht", True) is not True or x.get("tv", True) is not True):
             return 400
         def nacht():
             tijd = nu.astimezone(ZONE) if nu else datetime.now(ZONE)
@@ -265,6 +287,24 @@ class Muziek:
         groep = self.groep(s)
         if any(v not in self.ids for v in groep):
             return 403
+        # Tv-geluid overnemen kan alleen met een bevestiging, net als geluid in de nacht.
+        if (bezet := tv_bezet(self.hass, self.c)) and not x.get("tv"):
+            leden = {k, *(self.ids[v] for v in groep)}
+            vraag = {k, *ook}
+            # Bij groeperen raakt de woonkamer de tv kwijt als ze een (nieuwe) leider of kamers krijgt, of eraf gaat.
+            if (actie == "groep" and (bezet in ook and not vraag < leden or bezet == k and not vraag <= leden
+                                      or bezet in leden - vraag)
+                    or actie in ("speel", "plaat", "verder", "volgende", "vorige") and bezet in leden):
+                return 412
+        weg = []
+        if actie == "groep" and len(groep) > 1:
+            leider, leden = self.ids[groep[0]], [self.ids[v] for v in groep]
+            if {k, *ook} < set(leden):
+                # Alleen kamers eraf: de rest blijft zoals hij is en speelt door, ook als de leider eraf gaat.
+                weg = [i for i in leden[1:] + leden[:1] if i not in (k, *ook)]
+            elif leider in (k, *ook) and leider != k and self.op_plaat(leider, self.speler(leider)):
+                # Bij een plaat nooit van leider wisselen: dat onderbreekt hem.
+                k, ook, s = leider, [i for i in (k, *ook) if i != leider], self.speler(leider)
         if actie == "plaat":
             bron = "Line-in" if k == p["id"] else p["bron"]
             bronnen = s.attributes.get("source_list")
@@ -289,7 +329,10 @@ class Muziek:
                     zachter.append(i)
         for i in zachter:
             await stuur(i, "volume_set", volume_level=.4)
-        if actie == "groep":
+        if weg:
+            for i in weg:
+                await stuur(i, "unjoin")
+        elif actie == "groep":
             for i in huidig:
                 if i not in ook:
                     await stuur(i, "unjoin")
