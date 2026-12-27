@@ -30,12 +30,11 @@ spec:
               Device {{ $labels.device_id }} on {{ $labels.host }} ({{ $labels.osd }})
               gained more than 5 reallocated sectors in the last 24 hours
               (delta={{ $value | printf "%.0f" }}).
-              Current totals: osd.0=180 osd.1=36 osd.2=228 — rising reallocs on PNY
-              SSDs typically precede read errors. Plan Samsung 870 EVO 1TB replacement.
+              Rising reallocations typically precede read errors. Check the SMART
+              data of this disk and plan its replacement.
 
         # ── Wear level critical threshold ───────────────────────────────────
         # Fires when the Ceph mgr device wear_level (0.0-1.0) exceeds 0.90.
-        # Already at 0.84 for osd.2; this gives ~2-4 weeks lead time.
         - alert: CephOsdSsdWearCritical
           expr: |
             ceph_device_wear_level > 0.90
@@ -48,7 +47,7 @@ spec:
             description: |
               Device {{ $labels.device_id }} on {{ $labels.host }} ({{ $labels.osd }})
               has wear_level={{ $value | printf "%.2f" }} (>90%).
-              Order Samsung 870 EVO 1TB replacement immediately.
+              Arrange a replacement disk immediately (ordering is Sander's call).
               Replace before wear_level reaches 1.0 or reallocated sectors cause EIO.
 
         # ── Wear level warning threshold ────────────────────────────────────
@@ -64,7 +63,7 @@ spec:
             description: |
               Device {{ $labels.device_id }} on {{ $labels.host }} ({{ $labels.osd }})
               has wear_level={{ $value | printf "%.2f" }} (>80%).
-              Monitor closely. osd.2 (vdhclu01node03) is already at 0.84.
+              Monitor closely.
 
         # ── Exporter health ─────────────────────────────────────────────────
         - alert: CephSmartExporterDown
