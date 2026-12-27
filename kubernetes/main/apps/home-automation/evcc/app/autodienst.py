@@ -315,7 +315,8 @@ class Dienst:
 
     def volgende_nakijk(self):
         with self.slot:
-            if not self.meta["nakijk"] or time.time() < self.meta["nakijk"]:
+            # na een herstart is het thuisadres er nog niet (dat bewaren we niet): dan wachten tot HA het meegeeft
+            if not self.huis or not self.meta["nakijk"] or time.time() < self.meta["nakijk"]:
                 return None
             self.meta["nakijken"] -= 1
             self.meta["nakijk"] = time.time() + NAKIJK[1] if self.meta["nakijken"] > 0 else 0
