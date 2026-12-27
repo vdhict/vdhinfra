@@ -1,0 +1,36 @@
+---
+# Fence (docs/runbooks/minio-to-silo-swap.md, "Fence a server"): a server pod WITHOUT the s3-front label accepts port 9000
+# from the migration pod only. Merge ONLY after the label is verified on the MinIO pod, or MinIO is cut off at once.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: s3-fence-minio
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+    matchExpressions:
+      - {key: storage.vdhict.nl/s3-front, operator: DoesNotExist}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: silo-migrate
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: s3-fence-silo
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: silo
+    matchExpressions:
+      - {key: storage.vdhict.nl/s3-front, operator: DoesNotExist}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: silo-migrate
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
