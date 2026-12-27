@@ -6,5 +6,6 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./snapshot.yaml
+  - ./securitypolicy.yaml
 components:
   - ../../../../components/volsync
