@@ -25,6 +25,6 @@ spec:
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: storage
-            app.kubernetes.io/name: minio
+            storage.vdhict.nl/s3-front: "true"
       toPorts:
         - ports: [{port: "9000", protocol: TCP}]
