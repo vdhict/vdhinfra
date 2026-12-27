@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - pvc.yaml
   - externalsecret.yaml
+  - kms-externalsecret.yaml
   - helmrelease.yaml
   - image-hold.yaml
   - loadbalancer.yaml

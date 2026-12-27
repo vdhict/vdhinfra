@@ -1,0 +1,10 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Store for the MinIO static KMS key (G1 row a, Argus C2). Applied by its OWN Flux Kustomization
+# (external-secrets-stores-kms), like -mypka and -devtenant: until the owner has created vault home-infra-kms
+# and the token item, this store is not Ready, and that must never hold external-secrets-stores' dependents.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./onepassword-kms.yaml

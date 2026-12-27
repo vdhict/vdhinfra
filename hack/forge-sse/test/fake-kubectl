@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Fake kubectl for the offline tests. exec: runs the command locally with /data mapped to $FAKE_DATA. get: canned values
+# from env. Anything else: refuse, so a test can never reach a cluster.
+a="$*"
+case "$a" in
+  "-n devtools get cluster.postgresql.cnpg.io forge-pg -o json") cat "${FAKE_CLUSTER:?}" ;;
+  "-n devtools get objectstore.barmancloud.cnpg.io forge-pg -o json") cat "${FAKE_STORE:?}" ;;
+  "-n devtools get backup.postgresql.cnpg.io forge-pg-enc1-first") test -s "${FAKE_BACKUP:?}" ;;
+  "create -f -") cat > "${FAKE_BACKUP:?}" ;;
+  *" exec "*)
+    cmd="${a#*-- sh -c }"; cmd="${cmd//\/data\//$FAKE_DATA/}"; exec sh -c "$cmd" ;;
+  *"get deploy minio -o jsonpath={.spec.template.spec.containers[0].image}"*) printf '%s' "${FAKE_IMG:?}" ;;
+  *"get deploy minio -o jsonpath={.status.readyReplicas}"*) printf '1' ;;
+  *"get externalsecret minio-kms -o jsonpath={.status.conditions"*) printf '%s' "${FAKE_ES_READY:-True}" ;;
+  *"get externalsecret minio-kms -o jsonpath={.spec.target.deletionPolicy}"*) printf '%s' "${FAKE_POLICY:-Retain}" ;;
+  *"get externalsecret minio-kms -o jsonpath={.spec.target.creationPolicy}"*) printf '%s' "${FAKE_CPOLICY:-Orphan}" ;;
+  *"get secret minio-kms -o jsonpath={.metadata.ownerReferences"*) printf '%s' "${FAKE_OWNER-}" ;;
+  *"get secret minio-kms -o jsonpath"*) printf '%s' "${FAKE_SECRET_B64-}" ;;
+  *"get backup.postgresql.cnpg.io forge-pg-enc1-first"*) printf '%s' "${FAKE_CHAIN_PHASE-completed}" ;;
+  *"get pods -l app.kubernetes.io/name=minio -o jsonpath={.items[0].status.startTime}"*) printf '%s' "${FAKE_POD_START:-2026-12-21T10:00:00Z}" ;;
+  *"get pods -l app.kubernetes.io/name=minio"*) printf '%b' "${FAKE_POD_ENV-MINIO_KMS_SECRET_KEY_FILE\n}" ;;
+  *"get replicationsource -A -o jsonpath"*) for i in $(seq 17); do printf '%s|' "${FAKE_SYNC-2026-12-21T11:30:00Z}"; done ;;
+  *"get backups.postgresql.cnpg.io"*) printf 'completed\ncompleted\n' ;;
+  *"get cluster.postgresql.cnpg.io"*"ContinuousArchiving"*) printf 'True' ;;
+  *"get pods -A"*) printf '%b' "${FAKE_PODS-pod-a Completed\n}" ;;
+  *"get jobs"*) printf '' ;;
+  *"get replicationsource -A --no-headers"*) for i in $(seq 17); do echo "ns rs$i"; done ;;
+  *"get kustomization minio"*) printf 'True' ;;
+  *) echo "fake-kubectl: refused: $a" >&2; exit 99 ;;
+esac
