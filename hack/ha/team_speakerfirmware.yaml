@@ -1,0 +1,137 @@
+# Firmware van de Sonos-speakerstekkers (Shelly), 's nachts en een per nacht (tsk-2026-11-22-120, Hestia).
+# Waarom in HA: update.install mag alleen een beheerder; het teamaccount wordt geen beheerder. Een automatisering op
+# tijd heeft geen gebruiker in zijn context (afgeleid uit de HA-bron, eerst op de tweeling bewijzen).
+# Vaste lijst hieronder. Nooit: de UPS-stekkers, andere apparaten, en de keuken-Shelly (die moet eerst herstart).
+# Alle controles staan in `actions`: ook wie de automatisering met de hand start, komt niet voorbij de eerste (alleen de
+# tijdtrigger telt). Het geheugen neemt alleen een record aan zonder gebruiker, dus niet van een telefoon-app of script
+# van een gebruiker (Argus op vdhinfra#686; beide eerst op de tweeling bewijzen).
+# Na een mislukte installatie doet hij niets meer tot die stekker weer bij is. Geen melding, wel zichtbaar: attribuut `gestopt`.
+# Rollback: dit bestand uit /config/packages halen en HA herstarten. Geinstalleerde firmware gaat niet terug.
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: 17
+        id: tick
+      - trigger: homeassistant
+        event: start
+        id: start
+      - trigger: event
+        event_type: team_speakerfirmware_record
+        id: record
+    variables:
+      speakers: &speakers
+        - update.sonos_achtertuin_firmware
+        - update.sonos_play_1_firmware
+        - update.sonos_surround_linksachter_firmware
+        - update.sonos_surround_rechtsachter_firmware
+        - update.sonos_sub_firmware
+        - update.sonos_eetkamer_firmware
+        - update.sonos_bartafel_firmware
+        - update.sonos_arc_ultra_firmware
+    sensor:
+      - name: Team speakerfirmware
+        unique_id: team_speakerfirmware
+        state: "{{ now().isoformat() }}"
+        attributes:
+          # per entiteit: welke versie, en sinds wanneer gezien
+          gezien: >-
+            {% set oud = (this.attributes.get('gezien') if this and this.attributes else none) or {} %}
+            {% set ns = namespace(p=[]) %}
+            {% for e in speakers %}
+              {% set v = state_attr(e, 'latest_version') %}
+              {% set o = oud.get(e) %}
+              {% if v and (not o or o.versie != v) %}
+                {% set o = {'versie': v, 'sinds': now().timestamp() | int} %}
+              {% endif %}
+              {% if o %}{% set ns.p = ns.p + [[e, o]] %}{% endif %}
+            {% endfor %}
+            {{ dict(ns.p) }}
+          laatste: >-
+            {% if trigger.id == 'record' and trigger.event.context.user_id is none %}
+              {{ {'entity': trigger.event.data.entity, 'versie': trigger.event.data.versie,
+                  'ok': trigger.event.data.ok, 'sinds': now().timestamp() | int} }}
+            {% else %}
+              {{ (this.attributes.get('laatste') if this and this.attributes else none) or {} }}
+            {% endif %}
+          # waar zolang een mislukte poging de job tegenhoudt; loopt hoogstens een uur achter
+          gestopt: >-
+            {% set l = (this.attributes.get('laatste') if this and this.attributes else none) or {} %}
+            {{ l.get('ok') == false and not is_state(l.get('entity', ''), 'off') }}
+
+automation:
+  - id: team_speakerfirmware
+    alias: Team speakerstekkers firmware in de nacht
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time
+        at: "01:10:00"
+    actions:
+      # automation.trigger mag elke gebruiker; die start stopt hier
+      - condition: template
+        value_template: "{{ trigger is defined and trigger.platform == 'time' }}"
+      - variables:
+          toegestaan: *speakers
+      - condition: time
+        after: "01:00:00"
+        before: "02:30:00"
+      # geheugen aanwezig, vorige poging geslaagd (of die stekker is inmiddels bij), hoogstens een per nacht
+      - condition: template
+        value_template: >-
+          {% set g = state_attr('sensor.team_speakerfirmware', 'gezien') %}
+          {% set l = state_attr('sensor.team_speakerfirmware', 'laatste') %}
+          {{ g is mapping and l is mapping and
+             (not l or ((l.ok or is_state(l.entity, 'off')) and now().timestamp() - l.sinds > 72000)) }}
+      # geen enkele Sonos speelt (strenger dan per stekker), en Sonos is echt zichtbaar
+      - condition: template
+        value_template: >-
+          {% set s = integration_entities('sonos') | select('match', 'media_player[.]') | map('states') | list %}
+          {{ s | reject('in', ['unavailable', 'unknown']) | list | count > 0 and
+             s | select('in', ['playing', 'buffering']) | list | count == 0 }}
+      - variables:
+          doel: >-
+            {% set g = state_attr('sensor.team_speakerfirmware', 'gezien') %}
+            {% set ns = namespace(d='') %}
+            {% for e in toegestaan %}
+              {% set o = g.get(e) %}
+              {% set v = state_attr(e, 'latest_version') %}
+              {% set stekker = e | replace('update.', 'switch.') | replace('_firmware', '') %}
+              {% if not ns.d and o and v and v == o.versie and 'beta' not in v
+                    and now().timestamp() - o.sinds >= 172800
+                    and is_state(e, 'on') and state_attr(e, 'in_progress') == false
+                    and is_state(stekker, 'on') %}
+                {% set ns.d = e %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.d }}
+      - condition: template
+        value_template: "{{ doel in toegestaan }}"
+      - variables:
+          versie: "{{ state_attr(doel, 'latest_version') }}"
+          stekker: "{{ doel | replace('update.', 'switch.') | replace('_firmware', '') }}"
+      # eerst vastleggen als niet geslaagd; breekt er daarna iets, dan blijft dat staan
+      - event: team_speakerfirmware_record
+        event_data:
+          entity: "{{ doel }}"
+          versie: "{{ versie }}"
+          ok: false
+      - wait_template: >-
+          {% set l = state_attr('sensor.team_speakerfirmware', 'laatste') %}
+          {{ l is mapping and l.get('entity') == doel and now().timestamp() - l.sinds < 120 }}
+        timeout: "00:00:30"
+        continue_on_timeout: false
+      - action: update.install
+        continue_on_error: true
+        target:
+          entity_id: "{{ doel }}"
+      # teruglezen: nieuwe versie, niet meer bezig, relais aan
+      - wait_template: >-
+          {{ state_attr(doel, 'installed_version') == versie and is_state(doel, 'off')
+             and state_attr(doel, 'in_progress') == false and is_state(stekker, 'on') }}
+        timeout: "00:15:00"
+        continue_on_timeout: false
+      - event: team_speakerfirmware_record
+        event_data:
+          entity: "{{ doel }}"
+          versie: "{{ versie }}"
+          ok: true
