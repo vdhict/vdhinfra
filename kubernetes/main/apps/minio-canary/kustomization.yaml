@@ -7,6 +7,7 @@ resources:
   - ./namespace.yaml
   - ./canary/canary.yaml
   - ./versioning
+  - ./sse-silo/install.yaml
 # The barman proof has passed (tsk-2026-12-20-121, 2026-12-21). Its Jobs were made again after their TTL, and the
 # seed then fails on the data that already exists. To run the proof again: add ./canary/barman.yaml above; Flux then
 # makes the throwaway PVC, scripts and Jobs afresh.

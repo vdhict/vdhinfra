@@ -1,0 +1,88 @@
+---
+# Read the check container's termination message. Keep the Job until Flux prunes the app.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sse-silo
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sse-silo
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1032
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: scripts, configMap: {name: sse-silo-scripts}}
+        - {name: keys, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+        - {name: data, emptyDir: {sizeLimit: 256Mi}}
+        - {name: control, emptyDir: {sizeLimit: 128Mi}}
+        - {name: tmp-kms, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp-control, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+      initContainers:
+        - name: seed
+          image: &pg ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "/s/seed.py"]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          volumeMounts:
+            - &scripts {name: scripts, mountPath: /s, readOnly: true}
+            - {name: keys, mountPath: /keys}
+        - name: kms
+          restartPolicy: Always
+          image: &silo docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+          command: ["/bin/bash", "/s/server.sh", "9000"]
+          env:
+            - {name: MINIO_KMS_SECRET_KEY_FILE, value: /keys/MINIO_KMS_SECRET_KEY}
+          securityContext: *restricted
+          resources: &server
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - *scripts
+            - {name: keys, mountPath: /keys, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: tmp-kms, mountPath: /tmp}
+        - name: no-kms
+          restartPolicy: Always
+          image: *silo
+          command: ["/bin/bash", "/s/server.sh", "9100"]
+          securityContext: *restricted
+          resources: *server
+          volumeMounts:
+            - *scripts
+            - &root {name: keys, subPath: root, mountPath: /keys/root, readOnly: true}
+            - {name: control, mountPath: /data}
+            - {name: tmp-control, mountPath: /tmp}
+      containers:
+        - name: check
+          image: *pg
+          command: ["python3", "/s/check.py"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - *scripts
+            - *root
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
