@@ -63,9 +63,9 @@ def world(entity="update.sonos_bartafel_firmware", since=OLD, last=None, player=
     return states
 
 
-def chosen(states):
+def chosen(states, platform="time"):
     """Walk the actions up to the first write; return the target, or None when a gate stops the run."""
-    ctx = {}
+    ctx = {"trigger": {"platform": platform}}
     for step in ACT:
         if "event" in step:
             return ctx["doel"]
@@ -82,7 +82,7 @@ class AllowList(unittest.TestCase):
     def test_exact_list(self):
         self.assertEqual(set(ALLOW), EXPECTED)
         self.assertEqual(len(ALLOW), len(EXPECTED))
-        self.assertEqual(ACT[0]["variables"]["toegestaan"], ALLOW)
+        self.assertEqual(ACT[1]["variables"]["toegestaan"], ALLOW)
 
     def test_never_ups_kitchen_or_other(self):
         ups = ups_feed()
@@ -108,7 +108,7 @@ class Shape(unittest.TestCase):
         self.assertEqual([c["action"] for c in calls], ["update.install"])
         self.assertEqual(calls[0]["target"], {"entity_id": "{{ doel }}"})
         self.assertNotIn("data", calls[0])
-        self.assertNotIn("trigger.", yaml.safe_dump(ACT))
+        self.assertNotIn("trigger.", yaml.safe_dump(ACT[1:]))  # the first gate is the only use
 
     def test_waits_stop_on_timeout(self):
         waits = [s for s in ACT if "wait_template" in s]
@@ -122,6 +122,12 @@ class Gates(unittest.TestCase):
 
     def test_happy(self):
         self.assertEqual(chosen(world()), self.T)
+
+    def test_manual_start_stops_at_the_first_gate(self):
+        self.assertEqual(ACT[0]["condition"], "template")
+        for platform in (None, "event", "webhook"):
+            self.assertIsNone(chosen(world(), platform=platform), platform)
+        self.assertIn(render(ACT[0]["value_template"], {}), (False, "False"))  # no trigger at all
 
     def test_too_young(self):
         self.assertIsNone(chosen(world(since=NOW - 172799)))
@@ -169,6 +175,27 @@ class Memory(unittest.TestCase):
         self.assertEqual(self.seen("2.2.2", old), old)
         self.assertEqual(self.seen(None, old), old)
         self.assertEqual(self.seen("2.3.0", old)[self.T], {"versie": "2.3.0", "sinds": NOW})
+
+    def attr(self, name, old, user=None, kind="record", states=None, **data):
+        event = {"data": data, "context": {"user_id": user}}
+        this = type("This", (), {"attributes": {"laatste": old}})()
+        return render(TPL["sensor"][0]["attributes"][name], states or {}, this=this,
+                      trigger={"id": kind, "event": event})
+
+    def test_record_only_without_a_user(self):
+        old = {"entity": self.T, "versie": "2.2.2", "ok": False, "sinds": OLD}
+        new = {"entity": self.T, "versie": "2.2.2", "ok": True}
+        self.assertEqual(self.attr("laatste", old, **new), {**new, "sinds": NOW})
+        self.assertEqual(self.attr("laatste", old, user="abc", **new), old)
+        self.assertEqual(self.attr("laatste", old, user="abc", entity="x", versie=None, ok="rommel"), old)
+        self.assertEqual(self.attr("laatste", old, kind="tick"), old)
+
+    def test_stop_is_visible(self):
+        bad = {"entity": self.T, "ok": False, "sinds": OLD}
+        self.assertIn(self.attr("gestopt", bad, states={self.T: ("on", {})}), (True, "True"))
+        self.assertIn(self.attr("gestopt", bad, states={self.T: ("off", {})}), (False, "False"))
+        for fine in ({}, {**bad, "ok": True}):
+            self.assertIn(self.attr("gestopt", fine, states={self.T: ("on", {})}), (False, "False"))
 
 
 if __name__ == "__main__":

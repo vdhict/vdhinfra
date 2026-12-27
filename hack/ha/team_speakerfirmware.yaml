@@ -2,8 +2,10 @@
 # Waarom in HA: update.install mag alleen een beheerder; het teamaccount wordt geen beheerder. Een automatisering op
 # tijd heeft geen gebruiker in zijn context (afgeleid uit de HA-bron, eerst op de tweeling bewijzen).
 # Vaste lijst hieronder. Nooit: de UPS-stekkers, andere apparaten, en de keuken-Shelly (die moet eerst herstart).
-# Alle controles staan in `actions`, dus een handmatige start kan niets extra.
-# Na een mislukte installatie doet hij niets meer tot die stekker weer bij is. Geen melding.
+# Alle controles staan in `actions`: ook wie de automatisering met de hand start, komt niet voorbij de eerste (alleen de
+# tijdtrigger telt). Het geheugen neemt alleen een record aan zonder gebruiker, dus niet van een telefoon-app of script
+# van een gebruiker (Argus op vdhinfra#686; beide eerst op de tweeling bewijzen).
+# Na een mislukte installatie doet hij niets meer tot die stekker weer bij is. Geen melding, wel zichtbaar: attribuut `gestopt`.
 # Rollback: dit bestand uit /config/packages halen en HA herstarten. Geinstalleerde firmware gaat niet terug.
 template:
   - triggers:
@@ -45,12 +47,16 @@ template:
             {% endfor %}
             {{ dict(ns.p) }}
           laatste: >-
-            {% if trigger.id == 'record' %}
+            {% if trigger.id == 'record' and trigger.event.context.user_id is none %}
               {{ {'entity': trigger.event.data.entity, 'versie': trigger.event.data.versie,
                   'ok': trigger.event.data.ok, 'sinds': now().timestamp() | int} }}
             {% else %}
               {{ (this.attributes.get('laatste') if this and this.attributes else none) or {} }}
             {% endif %}
+          # waar zolang een mislukte poging de job tegenhoudt; loopt hoogstens een uur achter
+          gestopt: >-
+            {% set l = (this.attributes.get('laatste') if this and this.attributes else none) or {} %}
+            {{ l.get('ok') == false and not is_state(l.get('entity', ''), 'off') }}
 
 automation:
   - id: team_speakerfirmware
@@ -61,6 +67,9 @@ automation:
       - trigger: time
         at: "01:10:00"
     actions:
+      # automation.trigger mag elke gebruiker; die start stopt hier
+      - condition: template
+        value_template: "{{ trigger is defined and trigger.platform == 'time' }}"
       - variables:
           toegestaan: *speakers
       - condition: time
