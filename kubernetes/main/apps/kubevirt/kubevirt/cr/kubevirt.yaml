@@ -1,0 +1,24 @@
+---
+apiVersion: kubevirt.io/v1
+kind: KubeVirt
+metadata:
+  name: kubevirt
+spec:
+  imagePullPolicy: IfNotPresent
+  # VMPersistentState (TPM, EFI) is GA in v1.10, so no feature gate.
+  configuration:
+    vmStateStorageClass: rook-ceph-filesystem
+  # A KubeVirt upgrade never restarts or moves a running VM by itself.
+  workloadUpdateStrategy: {}
+  uninstallStrategy: BlockUninstallIfWorkloadsExist
+  infra:
+    nodePlacement: &workers
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+  workloads:
+    nodePlacement: *workers

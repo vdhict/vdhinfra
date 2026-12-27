@@ -1,0 +1,49 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kubevirt-operator
+  namespace: flux-system
+spec:
+  targetNamespace: kubevirt
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: kubevirt
+  path: ./kubernetes/main/apps/kubevirt/kubevirt/operator
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  # Never garbage-collected: removal is by hand, see docs/runbooks/desktop-vm.md.
+  prune: false
+  wait: true
+  interval: 30m
+  retryInterval: 2m
+  timeout: 10m
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kubevirt-cr
+  namespace: flux-system
+spec:
+  targetNamespace: kubevirt
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: kubevirt
+  dependsOn:
+    - name: kubevirt-operator
+    - name: rook-ceph-cluster
+  path: ./kubernetes/main/apps/kubevirt/kubevirt/cr
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  # Never garbage-collected: removal is by hand, see docs/runbooks/desktop-vm.md.
+  prune: false
+  wait: true
+  interval: 30m
+  retryInterval: 2m
+  timeout: 10m

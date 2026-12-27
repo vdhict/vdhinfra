@@ -1,0 +1,20 @@
+---
+# kubevirt-operator.yaml is the unmodified upstream release asset v1.10.0
+# (sha256 ad36ebf8aab206c538e1746e9ac295cb7ac473489dc27b99a6225a17915e9bf2).
+# Replace the file for an upgrade; change it only through patches here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./kubevirt-operator.yaml
+images:
+  - name: quay.io/kubevirt/virt-operator
+    digest: sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738
+patches:
+  - target: {kind: Namespace, name: kubevirt}
+    patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: kubevirt
+        labels:
+          kustomize.toolkit.fluxcd.io/prune: disabled

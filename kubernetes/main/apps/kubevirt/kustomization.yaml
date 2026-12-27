@@ -1,0 +1,7 @@
+---
+# KubeVirt: virtual machines on the cluster (workers only). The Namespace
+# comes from the vendored operator manifest.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./kubevirt/install.yaml

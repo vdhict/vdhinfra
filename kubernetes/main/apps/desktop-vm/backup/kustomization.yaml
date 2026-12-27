@@ -1,0 +1,29 @@
+---
+# Daily restic copy of the system disk to MinIO (crash consistent). The
+# TPM/EFI state volume is not in it: keep the BitLocker recovery key
+# outside the VM. Restore: components/volsync-restore.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+components:
+  - ../../../components/volsync
+patches:
+  - target:
+      group: volsync.backube
+      version: v1alpha1
+      kind: ReplicationSource
+    patch: |-
+      - op: replace
+        path: /spec/trigger/schedule
+        value: "35 4 * * *"
+      - op: replace
+        path: /spec/restic/retain
+        value: {daily: 7, weekly: 4}
+      - op: add
+        path: /spec/restic/moverPodLabels
+        value: {desktop-vm/role: volsync-mover}
+      - op: add
+        path: /spec/restic/moverSecurityContext/runAsNonRoot
+        value: true
+      - op: add
+        path: /spec/restic/moverSecurityContext/seccompProfile
+        value: {type: RuntimeDefault}

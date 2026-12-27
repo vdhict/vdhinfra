@@ -1,0 +1,10 @@
+---
+# Below every other workload: the VM never preempts anything and is the
+# first to be evicted when a worker runs short.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: desktop-vm
+value: -100
+preemptionPolicy: Never
+globalDefault: false
