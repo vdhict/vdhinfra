@@ -18,3 +18,5 @@ rules:
 ignore:
   - .git/
   - talos/clusterconfig/
+  # vendored upstream release asset, never edited
+  - kubernetes/main/apps/kubevirt/kubevirt/operator/kubevirt-operator.yaml
