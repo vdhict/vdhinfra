@@ -2,6 +2,7 @@
 """Vaste controle na elke herstart van Home Assistant: wat minstens terug moet zijn. Alleen lezen.
 
 Gebruik op de beheermachine: python3 hack/ha/na-herstart.py [--wacht 600]
+De lijst groeit mee: zet erbij wat bij een herstart gemist bleek.
 Exit 0 als alles er is, anders 1 met de ontbrekende entiteiten. De OpenTherm Gateway herstelt zichzelf
 (packages/herstart_herstel.yaml, hoogstens drie pogingen van drie minuten), dus wacht daarvoor 10 minuten.
 """
