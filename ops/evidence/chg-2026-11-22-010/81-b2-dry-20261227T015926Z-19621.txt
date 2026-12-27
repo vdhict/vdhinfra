@@ -1,0 +1,30 @@
+[01:59:26Z] chg=chg-2026-11-22-010 batch=b2 mode=dry run=20261227T015926Z-19621 main_pid=19621 bash=3.2.57(1)-release
+[01:59:26Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/81-b2-dry-20261227T015926Z-19621.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T015926Z-19621 pod-work=/tmp/chg-2026-11-22-010-dry-20261227T015926Z-19621 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.sNFwpF
+[01:59:26Z] script sha256=cd449c5c1cb1c1a5e925422e8588aaa6a431de85e02b15925241efae6f7adb2a
+[01:59:26Z] HA_BASE=https://hass.bluejungle.net (TLS verified, --proto =https)
+[01:59:26Z] HA version 2026.12.2 state RUNNING
+[01:59:26Z] [RomRider/apexcharts-card] v3.2.0 published 2026-12-19T08:46:23Z (7 d old), not prerelease/draft
+[01:59:28Z] [apexcharts-card] v3.2.0 1 assets, asset-set sha256 OK f562142f286f9b8837ff28cc0ddca874024aafcdfd9ac89b6457c7de731ba55a, GitHub digests match
+[01:59:28Z] [apexcharts-card] staged tree (assets + .js.gz) 957a26f8d88867926daefca9948aca4eafd541b83f21c67d942c52b2234f957e (2 files)
+[01:59:29Z] [custom-cards/button-card] v7.1.1 published 2026-11-30T07:52:07Z (26 d old), not prerelease/draft
+[01:59:31Z] [button-card] v7.1.1 1 assets, asset-set sha256 OK 0f07e21cf7b35ef2475061682224b2d18cc09ce92d7535f8d116f973b5602bfa, GitHub digests match
+[01:59:31Z] [button-card] staged tree (assets + .js.gz) f57b7c8e5337853fef8b3f12e9d6249057c810c3876c0d1804d35f05b7234734 (2 files)
+[01:59:31Z] [rianadon/timer-bar-card] v1.32.0 published 2026-11-28T10:42:15Z (28 d old), not prerelease/draft
+[01:59:33Z] [timer-bar-card] v1.32.0 1 assets, asset-set sha256 OK 911d657bb89c73d167a97402d78ea88b6b8066e27323e48ba76502cedea0c177, GitHub digests match
+[01:59:33Z] [timer-bar-card] staged tree (assets + .js.gz) 006c577faa03cb6f77df4c3b72fa401d65e30393a017900633e8579844d3996b (2 files)
+[01:59:33Z] [NemesisRE/kiosk-mode] v16.1.0 published 2026-12-06T20:17:15Z (20 d old), not prerelease/draft
+[01:59:36Z] [kiosk-mode] v16.1.0 2 assets, asset-set sha256 OK a80bd4050065a7608a7f2d09a8e5b3870d4d32bbf6cf42fecc55a860fdfd3b29, GitHub digests match
+[01:59:36Z] [kiosk-mode] staged tree (assets + .js.gz) 1d84c88ce5e633e3824f9b5bc7820b8bde7065a5af64d10e92ba9177607c30fc (4 files)
+[01:59:36Z] [piitaya/lovelace-mushroom] v5.5.0 published 2026-12-16T19:15:57Z (10 d old), not prerelease/draft
+[01:59:39Z] [lovelace-mushroom] v5.5.0 2 assets, asset-set sha256 OK 4b7195a1724c52eaaa6a882c334290acd6d3a7e9f9b5718bda7cf0ddbdafe5fa, GitHub digests match
+[01:59:39Z] [lovelace-mushroom] staged tree (assets + .js.gz) 6fe817535385c0debe954887c9d17f307e78f636a1504e20af981847a598defe (3 files)
+[01:59:39Z] [punxaphil/custom-sonos-card] v10.19.0 published 2026-12-19T19:00:07Z (7 d old), not prerelease/draft
+[01:59:41Z] [custom-sonos-card] v10.19.0 1 assets, asset-set sha256 OK 22365d09455f796113779a8274feef842c3d54cb78789b875217f05836e9e337, GitHub digests match
+[01:59:41Z] [custom-sonos-card] staged tree (assets + .js.gz) 3c656498ce1b77623bf0372baf10129e68ca39732eb590df64379ae6a083ab71 (2 files)
+[01:59:42Z] [pkissling/clock-weather-card] v3.2.1 published 2026-12-19T14:14:28Z (7 d old), not prerelease/draft
+[01:59:53Z] [clock-weather-card] v3.2.1 169 assets, asset-set sha256 OK 9416f13d861f6fa6fb93936029210461b6088e2373e3700b884b15b3383c6eec, GitHub digests match
+[01:59:53Z] [clock-weather-card] staged tree (assets + .js.gz) 6f89d10257a5140c9ed7c0b5363192a263fb99c73674621f402420795c69fe6f (172 files)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[01:59:55Z] [kiosk base dashboard-keuken/keuken] screenshot sha256 none (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T015926Z-19621/kv-base-dashboard-keuken_keuken.png)
+FATAL: baseline kiosk check failed on dashboard-keuken/keuken - not starting
