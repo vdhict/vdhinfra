@@ -99,9 +99,12 @@ def tado_devices():
     check = json.loads(payload)["data"]["devices"]
     if len(check) != len(devices) - len(IDS) or any(d["id"] in IDS for d in check):
         raise Skip("controle van het nieuwe register faalde")
-    write_atomic(path + ".pre-tado-orphans", original, info)
+    backup = path + ".pre-tado-orphans"
+    if os.path.lexists(backup):  # een eerdere kopie blijft staan
+        backup += ".%d" % time.time()
+    write_atomic(backup, original, info)
     write_atomic(path, payload, info)
-    say("tado: apparaten %d -> %d, kopie core.device_registry.pre-tado-orphans" % (len(devices), len(rest)))
+    say("tado: apparaten %d -> %d, kopie %s" % (len(devices), len(rest), os.path.basename(backup)))
 
 
 def auth_baks():
@@ -109,7 +112,10 @@ def auth_baks():
     if not present:
         say("auth.bak: niets te doen")
         return
-    load("auth")  # alleen opruimen als de huidige inlogopslag leesbaar is
+    # Alleen opruimen als de huidige inlogopslag een gewoon, leesbaar bestand is (geen link naar een kopie).
+    if not stat.S_ISREG(os.lstat(os.path.join(STORAGE, "auth")).st_mode):
+        raise Skip("auth is geen gewoon bestand")
+    load("auth")
     for name in present:
         path = os.path.join(STORAGE, name)
         info = os.lstat(path)
