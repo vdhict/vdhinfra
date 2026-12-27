@@ -451,6 +451,14 @@ async def doe(hass, c, x, nu):
         if not 7 <= nu.hour < 23 and not x.get("nacht"):
             if actie in ("speel", "kies", "groep") or actie == "volume" and x["volume"] / 100 > (volume(naam) or 0):
                 return 409
+        if actie in ("speel", "kies", "groep") and (actie != "groep" or ook) and c.get("muziek"):
+            # Hier is geen vraag te stellen: tv-geluid overnemen kan alleen in het muziekvenster.
+            from .muziek import tv_bezet
+            if bezet := tv_bezet(hass, c["muziek"]):
+                s = staat(hass, naam)
+                doel = [naam, *(spelers[k] for k in ook), *((s.attributes.get("group_members") or []) if s else [])]
+                if next(s["sonos"] for s in c["muziek"]["spelers"] if s["id"] == bezet) in doel:
+                    return 412
         if actie == "pauze":
             await stuur(naam, "media_pause")
         elif actie == "volume":
