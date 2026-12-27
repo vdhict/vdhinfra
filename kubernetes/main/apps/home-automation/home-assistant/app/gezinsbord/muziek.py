@@ -14,9 +14,8 @@ SOORTEN = {"artist": "artists", "album": "albums", "track": "tracks", "playlist"
 TOETSEN = {"verder": "media_play", "pauze": "media_pause", "volgende": "media_next_track",
            "vorige": "media_previous_track"}
 VELDEN = {**dict.fromkeys((*TOETSEN, "plaat"), {"id"}), "groep": {"id", "ook"}, "volume": {"id", "volume"},
-          "speel": {"id", "sleutel"}, "stroom": {"aan"}}
+          "speel": {"id", "sleutel"}}
 MAX_BEELD = 700 * 1024
-WACHT, STAP = 90, 2  # seconden: de Port meldt zich binnen een minuut na het aanzetten
 
 
 class Nacht(Exception):
@@ -41,18 +40,13 @@ def controleer(c):
             namen.add(naam)
     if "platenspeler" in c:
         p = c["platenspeler"]
-        eis(isinstance(p, dict) and p.keys() - {"mee", "tv"} == {"id", "stekkers", "bron"})
+        # De versterker en de Port blijven altijd aan: het bord schakelt ze niet. `stekkers` en `mee` uit een oudere
+        # lijst mogen blijven staan en doen niets.
+        eis(isinstance(p, dict) and p.keys() - {"stekkers", "mee", "tv"} == {"id", "bron"})
         eis(isinstance(p["id"], str) and p["id"] in ids and tekst(p["bron"], 80))
-        stekkers = p["stekkers"]
-        eis(isinstance(stekkers, list) and 1 <= len(stekkers) <= 2)
-        eis(all(isinstance(s, str) and re.fullmatch(r"switch\.[a-z0-9_]+", s) for s in stekkers))
-        eis(len(set(stekkers)) == len(stekkers))
-        mee = p.get("mee", [])
-        eis(isinstance(mee, list) and all(isinstance(i, str) and i in ids and i != p["id"] for i in mee))
-        eis(len(set(mee)) == len(mee))
         if "tv" in p:
             tv = p["tv"]
-            eis(isinstance(tv, dict) and tv.keys() == {"id", "entiteit"} and tv["id"] in mee)
+            eis(isinstance(tv, dict) and tv.keys() == {"id", "entiteit"} and tv["id"] in ids and tv["id"] != p["id"])
             eis(isinstance(tv["entiteit"], str) and re.fullmatch(r"media_player\.[a-z0-9_]+", tv["entiteit"]))
 
 
@@ -106,7 +100,6 @@ class Muziek:
         self.ids = {s["sonos"]: s["id"] for s in c["spelers"]}
         self.plaat = c.get("platenspeler")
         self.kaart = {}
-        self.taak = self.start = None
 
     def bron(self):
         # Alleen een geladen koppeling: een genegeerde ontdekking staat ook in de lijst en geeft fouten.
@@ -185,85 +178,6 @@ class Muziek:
         return bool(s and s.state == "playing" and s.attributes.get("source") == "TV"
                     and tv and tv.state not in ("off", "standby"))
 
-    async def speaker(self, i, dienst, **extra):
-        data = dict(entity_id=self.spelers[i]["sonos"], **extra)
-        await self.hass.services.async_call("media_player", dienst, data, blocking=True)
-
-    async def los(self):
-        """Haal de groep rond de Port uit elkaar."""
-        bord = self.plaat["id"]
-        port = self.spelers[bord]["sonos"]
-        groep = self.groep(self.speler(bord))
-        if len(groep) < 2:
-            return
-        if groep[0] != port:
-            return await self.speaker(bord, "unjoin")
-        for v in groep:
-            if v != port and v in self.ids:
-                await self.speaker(self.ids[v], "unjoin")
-
-    async def plaat_beneden(self, overnemen):
-        p = self.plaat
-        bord = p["id"]
-        port = self.spelers[bord]["sonos"]
-        # tv-geluid gaat alleen mee als daar met Ja op is geantwoord
-        houd = p["tv"]["id"] if not overnemen and self.tv_aan() else None
-        mee = [i for i in p.get("mee", []) if i != houd and self.speler(i)]
-        doel = [self.spelers[i]["sonos"] for i in mee]
-        groep = self.groep(self.speler(bord))
-        if len(groep) > 1 and groep[0] != port:
-            await self.speaker(bord, "unjoin")
-        else:
-            for v in groep:
-                if v != port and v in self.ids and v not in doel:
-                    await self.speaker(self.ids[v], "unjoin")
-        for i in [bord, *mee]:
-            if (getal(self.speler(i).attributes.get("volume_level"), 0, 1) or 0) > .4:
-                await self.speaker(i, "volume_set", volume_level=.4)
-        await self.speaker(bord, "select_source", source="Line-in")
-        nieuw = []
-        for i, e in zip(mee, doel):
-            eigen = self.groep(self.speler(i))
-            if eigen[:1] == [port]:
-                continue
-            if len(eigen) > 1:
-                await self.speaker(i, "unjoin")
-            nieuw.append(e)
-        if nieuw:
-            await self.speaker(bord, "join", group_members=nieuw)
-
-    async def opstarten(self, nacht, overnemen):
-        """Loopt op de achtergrond: stekkers aan, wachten op de Port, dan de plaat beneden."""
-        try:
-            p = self.plaat
-            uit = [e for e in p["stekkers"] if (s := staat(self.hass, e)) is None or s.state != "on"]
-            if uit:
-                await self.hass.services.async_call("switch", "turn_on", dict(entity_id=uit), blocking=True)
-            klok = asyncio.get_running_loop().time
-            einde = klok() + WACHT
-            while True:
-                s = self.speler(p["id"])
-                if s and "Line-in" in (s.attributes.get("source_list") or []):
-                    if nacht():
-                        break
-                    try:
-                        await self.plaat_beneden(overnemen)
-                        self.start = None
-                        return
-                    except Exception:
-                        pass  # net wakker: een dienst kan nog weigeren
-                if klok() >= einde:
-                    break
-                await asyncio.sleep(STAP)
-        except Exception:
-            pass
-        self.start = "mislukt"
-
-    def stop(self):
-        if self.taak and not self.taak.done():
-            self.taak.cancel()
-        self.taak = self.start = None
-
     async def hoes(self, ma):
         try:
             r = await asyncio.wait_for(self.vraag("get_queue", entity_id=ma), 3)
@@ -291,21 +205,9 @@ class Muziek:
         spelers = await asyncio.gather(*(lees(k, m) for k, m in self.spelers.items()))
         plaat = None
         if p := self.plaat:
-            # aan pas als alle stekkers aan staan; half aan telt als uit, zodat aanzetten het herstelt
-            standen = {s.state if (s := staat(self.hass, e)) else None for e in p["stekkers"]}
-            stroom = "weg" if standen - {"on", "off"} else "uit" if "off" in standen else "aan"
-            plaat = dict(id=p["id"], stroom=stroom, klaar=bool(self.speler(p["id"])), start=self.start,
-                        tv=self.tv_aan())
+            # `stroom` en `start` zijn vast: een ouder bord verwacht ze nog. Het bord schakelt geen stroom.
+            plaat = dict(id=p["id"], stroom="aan", klaar=bool(self.speler(p["id"])), start=None, tv=self.tv_aan())
         return dict(spelers=spelers, platenspeler=plaat)
-
-    def in_gebruik(self):
-        bord = self.plaat["id"]
-        for k in self.spelers:
-            s = self.speler(k)
-            if s and (self.op_plaat(k, s) or s.state == "playing" and
-                      (k == bord or self.spelers[bord]["sonos"] in self.groep(s))):
-                return True
-        return False
 
     async def opdracht(self, x, nu=None):
         if not isinstance(x, dict) or not isinstance(actie := x.get("actie"), str):
@@ -322,42 +224,13 @@ class Muziek:
             eigen = self.favorieten() if x["welke"] == "favorieten" else []
             return dict(items=eigen + [i for v in rijen if (i := self.item(v))])
 
-        opties = {"nacht", "zeker", "tv"} if actie == "stroom" else {"nacht"}
-        if (actie not in VELDEN or x.keys() - opties != VELDEN[actie] | {"actie"}
-                or any(x.get(k, True) is not True for k in opties if k != "tv")
-                or x.get("tv", "zonder") not in ("zonder", "overnemen")):
+        if actie not in VELDEN or x.keys() - {"nacht"} != VELDEN[actie] | {"actie"} or x.get("nacht", True) is not True:
             return 400
         def nacht():
             tijd = nu.astimezone(ZONE) if nu else datetime.now(ZONE)
             return not 7 <= tijd.hour < 23 and not x.get("nacht")
 
         p = self.plaat
-        if actie == "stroom":
-            if type(x["aan"]) is not bool:
-                return 400
-            if not p:
-                return 404
-            if x["aan"] and nacht() or not x["aan"] and not x.get("zeker") and self.in_gebruik():
-                return 409
-            if x["aan"]:
-                if not all(staat(self.hass, e) for e in p["stekkers"]):
-                    return 502
-                if not self.taak or self.taak.done():
-                    self.start = "wacht"
-                    stil = x.get("nacht", False)
-                    self.taak = self.hass.async_create_background_task(
-                        self.opstarten(lambda: not stil and nacht(), x.get("tv") == "overnemen"),
-                        "gezinsbord_platenspeler")
-                return 204
-            self.stop()
-            try:
-                await self.los()
-            except Exception:
-                pass  # de stekkers gaan hoe dan ook uit
-            await self.hass.services.async_call("switch", "turn_off", dict(entity_id=list(p["stekkers"])),
-                                                blocking=True)
-            return 204
-
         k, ook = x["id"], x.get("ook", [])
         if (not isinstance(k, str) or not isinstance(ook, list) or not all(isinstance(i, str) for i in ook)
                 or len(set(ook)) != len(ook) or k in ook or not heel(x.get("volume", 0), 0, 40)
