@@ -8,6 +8,10 @@ spec:
   # VMPersistentState (TPM, EFI) is GA in v1.10, so no feature gate.
   configuration:
     vmStateStorageClass: rook-ceph-filesystem
+    # Template is Beta, so on by default: it would add an API server, a
+    # controller and webhooks that nobody here uses.
+    developerConfiguration:
+      disabledFeatureGates: [Template]
   # A KubeVirt upgrade never restarts or moves a running VM by itself.
   workloadUpdateStrategy: {}
   uninstallStrategy: BlockUninstallIfWorkloadsExist

@@ -1,6 +1,7 @@
 ---
-# Below every other workload: the VM never preempts anything and is the
-# first to be evicted when a worker runs short.
+# Below every other workload: the VM never preempts anything, and the
+# scheduler removes it first to make room. Kubelet eviction looks first at
+# who uses more than it requested, and only then at priority.
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:

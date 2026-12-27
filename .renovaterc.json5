@@ -406,6 +406,19 @@
     // deliberate, reviewed upgrade (plan tracks F2-F5, etcd snapshot first). These two rules are LAST so they win
     // over every automerge rule above. Two rules because match* inside one rule is AND: one by path, one by package.
     {
+      description: "KubeVirt images are pinned by hand together with the vendored operator manifest (tsk-2026-12-27-518)",
+      matchFileNames: ["kubernetes/main/apps/kubevirt/**", "kubernetes/main/apps/desktop-vm/**"],
+      matchPackageNames: ["/^quay\\.io\\/kubevirt\\//"],
+      enabled: false,
+    },
+    {
+      description: "KubeVirt release: signal only, never automerge; upgrade by hand (docs/runbooks/desktop-vm.md)",
+      matchFileNames: ["kubernetes/main/apps/kubevirt/**"],
+      matchPackageNames: ["kubevirt/kubevirt"],
+      automerge: false,
+      prBodyNotes: ["Do not merge as is: this changes only the release line. Follow docs/runbooks/desktop-vm.md, KubeVirt upgrade, and run hack/ci/test_desktop_vm.py."],
+    },
+    {
       // automerge off until plan F4 (tsk-2026-12-06-301)
       description: "Core platform paths: no automerge until plan F4 (tsk-2026-12-06-301)",
       prPriority: -1,

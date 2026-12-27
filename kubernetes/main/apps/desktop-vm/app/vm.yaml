@@ -4,8 +4,10 @@ kind: VirtualMachine
 metadata:
   name: desktop
 spec:
-  # Started by hand (virtctl start) until Windows is installed; then set
-  # to Always here so it comes back after a node drain.
+  # Manual: merging creates the VM but does not start it. `virtctl start` and
+  # `stop` work without changing this file (with Halted, start would rewrite
+  # runStrategy and Flux would revert it, stopping the VM). Set to Always once
+  # Windows is installed so it comes back after a node drain.
   runStrategy: Manual
   template:
     metadata:
@@ -15,7 +17,8 @@ spec:
       priorityClassName: desktop-vm
       # A drain shuts Windows down cleanly; no live migration (RWO disk).
       evictionStrategy: None
-      terminationGracePeriodSeconds: 600
+      # also the longest Home Assistant waits if it has to push the VM out
+      terminationGracePeriodSeconds: 180
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -23,6 +26,23 @@ spec:
               - matchExpressions:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [vdhclu01node01]
+        # Never on the node Home Assistant runs on, wherever that is. The rule
+        # also works the other way: if Home Assistant can only fit on the VM's
+        # node, the scheduler removes the VM (lower priority) for it.
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: home-assistant
+              namespaces: [home-automation]
+              topologyKey: kubernetes.io/hostname
       domain:
         machine:
           type: q35
