@@ -350,10 +350,13 @@ def _build_ha_init_script(access_token: str, ha_local_url: str) -> str:
         "refresh_token": "",
     }
 
+    # The init script runs in every frame and after every navigation: hand out the token
+    # only to the HA origin itself.
     return (
         "const _origGetItem = Storage.prototype.getItem;\n"
         "Storage.prototype.getItem = function(key) {\n"
-        "    if (key === 'hassTokens' && this === window.localStorage) {\n"
+        "    if (key === 'hassTokens' && this === window.localStorage\n"
+        "            && window.location.origin === " + json.dumps(ha_local_url) + ") {\n"
         "        const existing = _origGetItem.call(this, key);\n"
         "        if (!existing) { return JSON.stringify("
         + json.dumps(tokens)
@@ -518,15 +521,9 @@ def run_verify(
                 lines.append(f"selftest:  serving {prefix} from local dir {root.name}")
 
             # Inject hassTokens for HA URLs before any JS runs
-            # Also for direct URLs (raw IP, LAN hostname): without this the SPA finds no
-            # hassTokens and redirects to /auth/authorize (wq-094, 2026-11-30).
-            if llat and not service_spec:
-                if pf_target:
-                    ha_origin = f"http://localhost:{PF_LOCAL_PORT}"
-                else:
-                    from urllib.parse import urlsplit
-                    _u = urlsplit(page_url)
-                    ha_origin = f"{_u.scheme}://{_u.netloc}"
+            # Only for the port-forwarded HA: a persona token never goes to a direct URL.
+            if llat and pf_target and not service_spec:
+                ha_origin = f"http://localhost:{PF_LOCAL_PORT}"
                 init_script = _build_ha_init_script(llat, ha_origin)
                 page.add_init_script(init_script)
 
