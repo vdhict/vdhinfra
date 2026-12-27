@@ -39,6 +39,7 @@ What was lost?
 | 10 | family-ai MinIO IAM + restic password (`family-ai-volsync`) | MinIO IAM on the Synology export (NOT in Git; `IAM_SET=family-ai hack/minio-iam/run.sh apply`); values in 1Password `minio-family-ai-volsync` (`ACCESS_KEY`, `SECRET_KEY`, `RESTIC_PASSWORD`) | Same as #8/#9 for `s3://family-ai-volsync/` (open-webui + three Hermes profiles). Lost `RESTIC_PASSWORD` = those backups unrecoverable. |
 | 11 | family-ai RAG model cache | PVC `family-ai/open-webui-models` - **NOT backed up by design** (reproducible). Only other copy: `~/family-ai-models` on the Mac Mini (HF cache layout, `SHA256SUMS` sha256 `e4d43631c08186772a7ebcd28829be55f8dcef6fa71f93aec046979de5f0a1b4`, 19 files) | Restore = re-copy `~/family-ai-models` into the new PVC (one-off pod + `kubectl cp`) OR re-download the pinned revisions (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42`, `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825`, same file subset), then `sha256sum -c SHA256SUMS` in the pod BEFORE Open WebUI mounts it. Without it Knowledge (RAG) fails; chat itself keeps working. |
 | 12 | **MinIO container image** (`RELEASE.2024-09-09T16-59-28Z`, linux/amd64 `sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9`) | Offline OCI image layout on the Mac Mini: `~/Code/homelab-migration/backups/minio-image/minio-RELEASE.2024-09-09T16-59-28Z-linux-amd64-820c1d84.oci.tar` (sha256 `c3b9707f963bb3f44238ab0dd5fb573d3dff6c328dbc4706adebaae73a1ff830`, sums file next to it) + forge registry `forge.bluejungle.net/vdhict/minio` (private). Upstream quay.io/docker.io no longer serve it (MinIO archived, anonymous pulls 401; chg-2026-11-28-106). | Without it MinIO cannot start on a rebuilt cluster, so NO backup can be restored (every VolSync repo, both CNPG archives). Load it from the offline copy FIRST, see §A.3b. |
+| 13 | **MinIO static KMS key** (SSE-S3, G1 row a) | 1Password vault `home-infra-kms`, item `minio-kms-static`, field `MINIO_KMS_SECRET_KEY` (`forge-kms:<base64 of 32 bytes>`), PLUS an independent OFFLINE copy held by Sander (hash-compared, `hack/forge-sse/sander-kms-key.sh --verify-offline`) | **Lost key = every SSE-encrypted object (the forge-pg chain `forge-backups/forge-pg/forge-pg-enc1`) AND MinIO's encrypted IAM are unreadable, for good.** It can never be changed or removed once MinIO has written with it. In a rebuild the key must exist as Secret `storage/minio-kms` BEFORE MinIO starts (otherwise MinIO cannot read its own IAM). |
 
 **Action item**: Make sure item #2 is on at least one offline medium. The literal contents:
 ```
@@ -115,7 +116,13 @@ and once MinIO's HelmRelease points at the forge mirror
 FROM the forge. With Ceph lost that is a deadlock. Upstream (quay.io, docker.io)
 no longer serves the image at all, and the Spegel node cache dies with the nodes.
 
-Order: MinIO image from the offline copy -> MinIO (NAS data) -> MinIO IAM
+After the Silo switch use the matching Silo image for the data volume. The following
+MinIO 2024 image commands apply only to the pre-switch deployment. Restore the original
+key as field `MINIO_KMS_SECRET_KEY` and mount it at `/kms/MINIO_KMS_SECRET_KEY`
+via `MINIO_KMS_SECRET_KEY_FILE`. Verify the offline hash before startup. Never generate a replacement.
+
+Order: MinIO image from the offline copy -> KMS key Secret `storage/minio-kms` (asset #13, from 1Password
+`home-infra-kms` or the offline copy) -> MinIO (NAS data) -> MinIO IAM
 (§A.4b) -> forge-pg + forgejo restore -> forge registry -> everything else.
 
 ```bash
@@ -190,6 +197,35 @@ bucket, and HTTP 403 on list/get/put/delete in every other bucket plus
 > `forge-pg` by hand at step A.4 (`flux -n flux-system suspend ks forge-pg`). A
 > fresh `forge-pg` pointed at a bucket that already holds WAL will refuse to
 > archive, by design (barman-cloud-check-wal-archive).
+
+#### Forge-pg plugin recovery
+
+Install the barman-cloud plugin and create ObjectStore `forge-pg` in the recovery
+namespace from `kubernetes/main/apps/devtools/forge-pg/app/objectstore.yaml`.
+Keep `s3://forge-backups/forge-pg` and supply the scoped backup credentials there.
+For a drill use read-only credentials. Keep the writer suspended during a production restore.
+Use the following fragment in the recovery Cluster in place of initdb.
+
+```yaml
+spec:
+  bootstrap:
+    recovery:
+      source: forge-pg-source
+  externalClusters:
+    - name: forge-pg-source
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: forge-pg
+          serverName: forge-pg-enc1
+```
+
+For the old plaintext chain set `serverName: forge-pg` instead. Select a base backup and
+WAL target within the same chain. Check the selected server's ObjectStore
+`status.serverRecoveryWindow` and available backups before choosing a target.
+The old chain stops at cutover. For the new chain use a target after its first successful
+base backup. Silo decrypts reads with asset #13. Keep the key out of the database pods.
+Before resuming archiving, configure a fresh writer server name to avoid reusing the restore source.
 
 ### A.5. Recover postgres from barman
 
