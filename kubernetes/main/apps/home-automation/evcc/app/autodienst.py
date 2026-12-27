@@ -156,6 +156,7 @@ class Dienst:
                          klimaat_tijd=0, binnen_tijd=0, thuis_tijd=0,
                          gelezen=0, nakijk=0, nakijken=0, thuis_km=None)
         self.stoppen, self.codes = False, []
+        self.begin, self.gemeld = 0, 0  # een vertrekmelding tijdens een lezing blijft staan
         try:
             data = json.loads(self.bestand.read_text())
             self.meta.update(data["intern"])
@@ -309,9 +310,14 @@ class Dienst:
     def geen_zicht(self, reden):
         """We konden niet kijken. Slapen, niet online, overslaan of een mislukte lezing wissen de plek niet."""
         if reden == "wifi_weg":  # slapen en vertrekken zien er hetzelfde uit: straks nog eens kijken
+            self.gemeld = time.time()
             self.meta.update(nakijk=time.time() + NAKIJK[0], nakijken=len(NAKIJK))
         elif reden == "km" or (reden is None and self.s["thuis"] is False):
             self.bewaar(thuis=None)  # aantoonbaar gereden, of aangekomen terwijl er nog "weg" stond
+
+    def nakijken_klaar(self):
+        if self.gemeld <= self.begin:
+            self.meta["nakijk"] = 0
 
     def volgende_nakijk(self):
         with self.slot:
@@ -405,7 +411,7 @@ class Dienst:
                 raise Fout("Auto onbereikbaar")
             return self.stop(staat == "asleep", a == "autostop")
         if a == "ververs" and staat == "asleep":
-            self.meta["nakijk"] = 0  # een auto die wegrijdt slaapt niet
+            self.nakijken_klaar()  # een auto die wegrijdt slaapt niet
             if reden == "km":
                 self.geen_zicht(reden)
         elif a == "ververs" and staat != "online":
@@ -430,7 +436,7 @@ class Dienst:
         if aan or a == "ververs":
             data = self.lees()
             if a == "ververs":
-                self.meta["nakijk"] = 0
+                self.nakijken_klaar()
                 versnelling = (data.get("drive_state") or {}).get("shift_state")
                 if reden in ("wifi_weg", "nakijk") and self.s["thuis"] is True and versnelling in ("D", "R", "N"):
                     self.bewaar(thuis=None)  # nog bij huis maar aan het wegrijden
@@ -467,6 +473,7 @@ class Dienst:
 
     def voer_uit(self, a, p):
         self.stoppen, self.codes = a in STOP, []
+        self.begin = time.time()
         try:
             melding = self.actie(a, p)
             resultaat = "klaar"
