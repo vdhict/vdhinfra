@@ -1,8 +1,8 @@
 ---
 # Object store of forge-pg for the barman-cloud plugin (tsk-2026-12-21-960). Same bucket path and same scoped Secret
 # as the in-tree config it replaces; the server name stays the cluster name, so old backups stay visible.
-# NO-PRUNE GUARD 120d (chg-2026-11-28-106, Argus A4): the plugin ships barman 3.20, whose retention delete can
-# succeed where 3.14 failed. The first prune happens here, not in cluster.yaml. Keep the alert thresholds in step.
+# Team decision (tsk-2026-12-19-132, wq-181): retain 120d. The barman-cloud plugin
+# can prune the first recovery points from 2027-01-22. Daily base backups provide newer copies.
 # Carried over from the in-tree backup block (cluster.yaml):
 # ─────────────────────────────────────────────────────────────────────
 # ⚠ DO NOT CHANGE destinationPath TO s3://cnpg-backups/... ⚠
@@ -33,18 +33,6 @@
 # CREDENTIAL: forge-pg-backup-secret is the scoped MinIO user `forge-pg`
 # (bucket forge-backups only), not root. See secrets.yaml for why.
 # ─────────────────────────────────────────────────────────────────────
-# NO-PRUNE GUARD, chg-2026-11-28-106 (Argus A1-A6). Retention has deleted
-# nothing since 2026-09-23 (barman 3.14 DeleteObjects -> MissingContentMD5
-# on our MinIO). 14d would delete ~56 backups the moment anything brings
-# barman >= 3.16 (plugin migration or a forge-pg image bump). At 120d the
-# first backup can only become obsolete on 2027-01-22 (03:10 run).
-# The owner decides the real retention and the first prune of the backlog.
-# A1: expiry of this guard is NEVER the default action. If there is no
-# owner answer by the CNPGRetentionGuardExpiring alert (110d, ~2027-01-11),
-# Atlas RAISES the guard (e.g. 180d; reversible, deletes nothing) instead
-# of letting it run out. Keep the same value in ObjectStore.spec
-# .retentionPolicy if the barman-cloud plugin migration lands (A4).
-# Alerts: ./prometheusrule.yaml (thresholds track this value).
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
