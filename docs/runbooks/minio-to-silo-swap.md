@@ -443,10 +443,15 @@ Steps before the swap, in order:
 
 1. Real-server proof, made-up data: add `./bucket-settings/install.yaml` to `minio-canary/kustomization.yaml` (Argus on
    that head), read `SETTINGS_DRILL=PASS` from the termination message of container `drill`, remove the line again.
-2. Share, attended team session: `python3 hack/minio-silo/silo_share.py create`, then `read` (exit 0). Then merge the
-   Silo manifests and the one `silo-nfs|storage` line of `nfs-guard.yaml` in ONE pull request: `hack/ci/test_nfs_guard.py`
-   wants the allow list equal to the volumes in git, so either half alone is red. No `silo-nfs|-` line: the volume has a
-   claimRef in git from the start. Back: revert, then `remove`.
+2. The Silo manifests and the one `silo-nfs|storage` line of `nfs-guard.yaml` are one pull request (line 4a):
+   `hack/ci/test_nfs_guard.py` wants the allow list equal to the volumes in git, so either half alone is red. No
+   `silo-nfs|-` line: the volume has a claimRef in git from the start. Nothing is wired in, so it needs no share.
+   Share, attended team session, BEFORE line 4b: `python3 hack/minio-silo/silo_share.py create`, then `read` (exit 0).
+   It signs in to DSM, so it cannot run from git, the cluster or an unattended run. Back: revert, then `remove`.
+   If 4b is merged without the share: the Silo pod cannot mount `/volume1/silo` and stays in `ContainerCreating`, the
+   HelmRelease `silo` fails and alerts may follow. MinIO, both Services and all data are not touched. Back: revert 4b.
+   Before 4b also review the environment the HelmRelease copies from MinIO (public URLs, audit webhook) and whether the
+   network policies let Silo reach Vector.
 3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
 4. Before the first copy, Silo still empty (phase `settings`): `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
    must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
@@ -494,7 +499,8 @@ revision before the next one; `deploy` always jumps to the newest `main`, so nob
 | 1 | days before | "s3-front pod label" with "memory limit 2Gi" of minio | MinIO Ready, label on its pod (one restart) | revert |
 | 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod; a VolSync round of a mover with its own network policy (`ntfy`, `vikunja` or `family-ai`) passes; WAL archiving of `immich-pg` works | revert |
 | 3 | days before | "fence policies" | MinIO still serves | revert |
-| 4 | days before, share exists | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp"; then "wire silo and migration Services" | Silo Ready, no label on it | revert |
+| 4a | days before | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp". Nothing wired in: no Silo object is made | render of `storage` unchanged; Flux Ready; MinIO pod not restarted | revert |
+| 4b | days before, share exists | "wire silo and migration Services" (`silo/install.yaml` in `storage/kustomization.yaml`) | Silo Ready, no label on it | revert (Flux prunes Silo; the PV is Retain, the share stays) |
 | 5 | days before | "migration pod ... not wired in" with "final checks the fence again", "keep the pod off", "wire the migration pod, phase settings" | `MIGRATE=PASS phase=settings` | revert, empty the share |
 | 6 | night before | "phase copy" | `MIGRATE=PASS phase=copy`, last error count 0 | revert |
 | 7 | evening | "no Helm rollback for minio" with "no rollback for silo either" | strategy `RetryOnFailure` on both HelmReleases; fresh NAS snapshot | revert |
@@ -544,7 +550,8 @@ Prepared since, also not wired in: `minio-migrate` and `silo-migrate` (`storage/
 standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
 
 Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the line `silo/install.yaml` in
-`storage/kustomization.yaml`, the migration pod and the cut-over commits. Not made: the NAS share `/volume1/silo`. The
+`storage/kustomization.yaml`, the migration pod and the cut-over commits. In git on `main` since line 4a, not wired in: Silo, the migration Services and the standby copy. Not made (not measured
+since 2026-12-25): the NAS share `/volume1/silo`. The
 Silo HelmRelease copies MinIO's environment, including the public URL and the audit webhook: review that before wiring.
 
 ## Before

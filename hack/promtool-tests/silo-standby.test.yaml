@@ -1,0 +1,108 @@
+---
+# promtool unit tests for PrometheusRule silo-standby (tsk-2026-12-20-121). Not deployed. Run: hack/ci/promtool-tests.sh .
+rule_files:
+  - rules.yaml
+evaluation_interval: 30s
+
+tests:
+  # T1 healthy, markers 30 s old: nothing, not at the start either.
+  - interval: 30s
+    input_series:
+      - &cnpg_ok
+        series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0 0+30x120'
+      - &forge_ok
+        series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="forge",pod="a"}'
+        values: '0 0+30x120'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - {eval_time: 30m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - {eval_time: 60m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - {eval_time: 60m, alertname: SiloMirrorUnmeasured, exp_alerts: []}
+  # T2 one of two mirrors stalls at 10m: that bucket only, after 3m lag plus 2m, not before; clears when it catches up.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0+30x20 600x19 1200+30x20'
+      - *forge_ok
+    alert_rule_test:
+      - {eval_time: 15m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - eval_time: 15m30s
+        alertname: SiloMirrorLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage, bucket: cnpg}
+      - eval_time: 19m30s
+        alertname: SiloMirrorLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage, bucket: cnpg}
+      - {eval_time: 19m30s, alertname: SiloMirrorUnmeasured, exp_alerts: []}
+      - {eval_time: 21m, alertname: SiloMirrorLagging, exp_alerts: []}
+  # T3 a restart that costs two minutes of lag: nothing.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0+30x20 600x3 750+30x40'
+    alert_rule_test:
+      - {eval_time: 12m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - {eval_time: 16m, alertname: SiloMirrorLagging, exp_alerts: []}
+  # T4 the mirror runs but falls behind, one second per second and a half: fires, although the marker keeps moving.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: SiloMirrorLagging, exp_alerts: []}
+      - eval_time: 10m
+        alertname: SiloMirrorLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage, bucket: cnpg}
+  # T5 never a marker at the destination (0): fires.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SiloMirrorLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage, bucket: cnpg}
+  # T6 the metric goes away at 10m: Unmeasured after 5m, and it clears when the metric is back.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="storage",bucket="cnpg",pod="a"}'
+        values: '0+30x20 stale _x20 930+30x20'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: SiloMirrorUnmeasured, exp_alerts: []}
+      - eval_time: 15m30s
+        alertname: SiloMirrorUnmeasured
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage}
+      - {eval_time: 22m, alertname: SiloMirrorUnmeasured, exp_alerts: []}
+  # T7 the metric never existed, or exists in another namespace only: Unmeasured.
+  - interval: 30s
+    input_series:
+      - series: 'silo_mirror_marker_timestamp_seconds{namespace="elsewhere",bucket="cnpg",pod="a"}'
+        values: '0+30x40'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: SiloMirrorUnmeasured, exp_alerts: []}
+      - eval_time: 6m
+        alertname: SiloMirrorUnmeasured
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage}
+  # T8 full pass: never clean (0) goes stale after 2 hours; an hourly pass keeps it quiet.
+  - interval: 1m
+    input_series:
+      - series: 'silo_mirror_full_pass_timestamp_seconds{namespace="storage",pod="a"}'
+        values: '0x240'
+    alert_rule_test:
+      - {eval_time: 1h, alertname: SiloMirrorFullPassStale, exp_alerts: []}
+      - eval_time: 2h30m
+        alertname: SiloMirrorFullPassStale
+        exp_alerts:
+          - exp_labels: {severity: warning, component: silo-mirror, namespace: storage}
+  - interval: 1m
+    input_series:
+      - series: 'silo_mirror_full_pass_timestamp_seconds{namespace="storage",pod="a"}'
+        values: '0x59 3600x59 7200x59 10800x59 14400x59 18000x59'
+    alert_rule_test:
+      - {eval_time: 5h30m, alertname: SiloMirrorFullPassStale, exp_alerts: []}

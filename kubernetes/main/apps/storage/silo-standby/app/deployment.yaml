@@ -1,0 +1,109 @@
+---
+# Standby copy Silo to old MinIO in the first week (docs/runbooks/minio-to-silo-swap.md, Standby copy). NOT wired in.
+# Wire it in only after the cut over: before that Silo is the copy target, not the source.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: silo-standby
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: silo-standby
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: silo-standby
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: scripts, configMap: {name: silo-standby-scripts, defaultMode: 0555}}
+        - {name: state, emptyDir: {sizeLimit: 16Mi}}
+        - {name: tmp-watch, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp-hourly, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp-marker, emptyDir: {sizeLimit: 16Mi}}
+      containers:
+        - name: watch
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/scripts/watch.sh"]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
+            - {name: DESTINATION, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
+            - {name: STATE, value: /state}
+            - {name: BUCKETS, value: cnpg-backups forge-backups immich-backups}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: tmp-watch, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 1Gi}
+        - name: hourly
+          image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+          command: ["/bin/bash", "/scripts/pass.sh"]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
+            - {name: DESTINATION, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
+            - {name: STATE, value: /state}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: tmp-hourly, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 1Gi}
+        - name: marker
+          image: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+          command: ["python3", "/scripts/marker.py"]
+          ports:
+            - {name: metrics, containerPort: 9180}
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_PASSWORD}}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SOURCE, value: "http://silo-migrate.storage.svc.cluster.local:9000"}
+            - {name: DESTINATION, value: "http://minio-migrate.storage.svc.cluster.local:9000"}
+            - {name: STATE, value: /state}
+            - {name: BUCKETS, value: cnpg-backups forge-backups immich-backups}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: tmp-marker, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 128Mi}

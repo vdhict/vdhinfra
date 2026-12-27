@@ -1,0 +1,40 @@
+---
+# Silo's own share. NOT inside /volume1/minio: Silo must never mount the MinIO datadir (runbook). The share does not
+# exist yet; create it like silo-uid-test (NFS rule equal to the share minio).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: silo-nfs
+spec:
+  capacity:
+    storage: 1Ti
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: storage
+    name: silo-nfs
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/silo
+  mountOptions:
+    - nfsvers=3
+    - nconnect=8
+    - hard
+    - noatime
+    - nolock
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: silo-nfs
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: silo-nfs
+  resources:
+    requests:
+      storage: 1Ti
