@@ -1252,7 +1252,7 @@ async def view_note(
         from open_webui.models.access_grants import AccessGrants
 
         if (
-            __user__.get('role') != 'admin'
+            not (__user__.get('role') == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
             and note.user_id != user_id
             and not await AccessGrants.has_access(
                 user_id=user_id,
@@ -3120,7 +3120,7 @@ async def list_knowledge(
             elif item_type == 'note':
                 note = await Notes.get_note_by_id(item_id)
                 if note and (
-                    user_role == 'admin'
+                    (user_role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
                     or note.user_id == user_id
                     or await AccessGrants.has_access(
                         user_id=user_id,
@@ -3248,7 +3248,7 @@ async def query_knowledge_files(
                     # Note - always return full content as context
                     note = await Notes.get_note_by_id(item_id)
                     if note and (
-                        user_role == 'admin'
+                        (user_role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
                         or note.user_id == user_id
                         or await AccessGrants.has_access(
                             user_id=user_id,
