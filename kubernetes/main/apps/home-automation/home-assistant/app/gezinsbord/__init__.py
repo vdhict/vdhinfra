@@ -164,10 +164,6 @@ def auto(hass, bronnen, nu=None):
     laden = sensoren.get("laadt")
     resultaat = dict(aangesloten=kabel.state == "on", laadt=bool(laden and laden.state == "on"),
                      **(extra_auto(hass, sensoren, nu) if bronnen else {}))
-    accu = sensoren.get("accu")
-    tijd = getattr(accu, "last_reported", None) or getattr(accu, "last_updated", None)
-    if tijd and tijd.utcoffset() is not None:
-        resultaat["tijd"] = tijd.isoformat()
     for veld in ("accu", "bereik", "grens", "vermogen"):
         s = sensoren.get(veld)
         if not s:
@@ -186,24 +182,35 @@ def auto(hass, bronnen, nu=None):
         resultaat[veld] = n
     if "gezien" in bronnen:
         uit_de_auto(sensoren, resultaat)
-    elif not resultaat["aangesloten"]:
-        resultaat.pop("tijd", None)  # los van de kabel is het tijdstip van evcc geen meting
+    else:
+        resultaat.pop("tijd", None)  # zonder uitlezing van de auto is het meldmoment van evcc geen meting
     return resultaat
 
 
 def uit_de_auto(sensoren, resultaat):
-    """Aan de kabel mag evcc (een lopende meting); anders de laatste echte uitlezing van de auto, met dat tijdstip."""
-    if resultaat["aangesloten"] and resultaat.get("accu"):
-        return
-    # Los van de kabel meldt evcc 0 of iets ouds: dat is geen meting.
-    for veld in ("accu", "bereik", "grens", "tijd"):
-        resultaat.pop(veld, None)
+    """Aan de kabel mag evcc (een lopende meting); anders de laatste echte uitlezing van de auto, met dat tijdstip.
+
+    Aan de kabel gaat er alleen een tijdstip mee als evcc hetzelfde zegt als de auto en er niet wordt geladen: dan
+    is het dat van de uitlezing. Anders houdt het bord zelf bij wanneer de waarde veranderde.
+    """
     gezien = sensoren.get("gezien")
     try:
         tijd = datetime.fromisoformat(gezien.state)
     except (AttributeError, ValueError):
+        tijd = None
+    if tijd and tijd.utcoffset() is None:
+        tijd = None
+    if resultaat["aangesloten"] and resultaat.get("accu"):
+        resultaat.pop("tijd", None)  # het meldmoment van evcc is geen meting
+        s = sensoren.get("auto_accu")
+        n = getal(s.state, 0, 100) if s else None
+        if tijd and not resultaat["laadt"] and n is not None and round(n) == round(resultaat["accu"]):
+            resultaat["tijd"] = tijd.isoformat()
         return
-    if tijd.utcoffset() is None:
+    # Los van de kabel meldt evcc 0 of iets ouds: dat is geen meting.
+    for veld in ("accu", "bereik", "grens", "tijd"):
+        resultaat.pop(veld, None)
+    if not tijd:
         return
     for veld in ("accu", "bereik", "grens"):
         s = sensoren.get("auto_" + veld)
