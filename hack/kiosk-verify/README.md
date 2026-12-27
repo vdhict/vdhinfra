@@ -47,7 +47,7 @@ kiosk-verify <url> [--as=<persona>] [--service=NS/NAME:PORT] [--header=KEY:VALUE
 | Flag | Description |
 |---|---|
 | `<url>` | Required. URL to load (any internal URL). |
-| `--as=<persona>` | Optional. Inject a LLAT for this kiosk persona. See personas below. Automatically port-forwards HA if the URL host is `hass.bluejungle.net`. |
+| `--as=<persona>` | Optional. Inject a LLAT for this kiosk persona. See personas below. Automatically port-forwards HA if the URL host is `hass.bluejungle.net`. The token is used only through that port-forward and only given to its origin; a direct URL gets no token. |
 | `--service=NS/NAME:PORT[:targetPort]` | Optional. Port-forward any in-cluster Service and rewrite the URL host:port to `localhost:<chosen>`. Format: `observability/grafana:80`. The original `Host` header is preserved so reverse proxies route correctly. Picks a free ephemeral port automatically. |
 | `--header=KEY:VALUE` | Optional, repeatable. Add an extra HTTP header to every Playwright request. Useful for Basic-Auth: `--header 'Authorization: Basic <base64>'`. |
 | `--check-css=VAR=VALUE` | Optional, repeatable. Reads `getComputedStyle(document.documentElement).getPropertyValue(VAR)` and asserts it equals VALUE. |
