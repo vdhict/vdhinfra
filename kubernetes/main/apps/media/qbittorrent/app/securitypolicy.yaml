@@ -1,0 +1,23 @@
+---
+# Authelia in front of the qbittorrent route (same pattern as flux-system/flux-web-authelia): ext-authz for every
+# request, failOpen false (Authelia down = no page). Access rule: the *.domain rule in security/authelia
+# (one factor, private networks, groups admins/users). tsk-2026-12-23-505.
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: qbittorrent-authelia
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: qbittorrent
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [cookie, authorization, x-forwarded-proto, x-forwarded-host, accept, user-agent]
+    http:
+      backendRefs:
+        - name: authelia
+          namespace: security
+          port: 8888
+      path: /api/authz/ext-authz/
