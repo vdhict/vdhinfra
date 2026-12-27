@@ -43,9 +43,8 @@
   // ONE PR. conflicted: a green PR merges even when main moved on, unless it conflicts. Back to the default once
   // the backlog is gone (Argus R3).
   rebaseWhen: "conflicted",
-  // Pacing while nothing automerges (last packageRule): 2 new PRs per hour, at most 10 open, so the team can read
-  // them. When automerge comes back the caps go back up (they were 5 and 40): majors and held core stay open and
-  // would starve automerge. prPriority -1 (majors, F4 rules) creates them last.
+  // Create up to 2 PRs per hour. Manual updates stop at 10 open PRs or branches.
+  // Automerge can continue up to 20 so manual reviews don't block it.
   branchConcurrentLimit: 10,
   prConcurrentLimit: 10,
   prHourlyLimit: 2,
@@ -178,6 +177,8 @@
       minimumReleaseAge: "3 days",
       minimumReleaseAgeBehaviour: "timestamp-required",
       automerge: true,
+      prConcurrentLimit: 20,
+      branchConcurrentLimit: 20,
     },
     {
       description: "Disable auto-merge for critical infra paths (manual review required)",
@@ -213,6 +214,8 @@
         "kubernetes/main/apps/vikunja/**",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // wq-335 (chg-2026-12-16-019): CNPG operand tags are `<pg>.<minor>-<build>` (legacy, ended at 16.9-22) and
@@ -239,6 +242,8 @@
       description: "Studio Caddy version watch: never automerge (signal only)",
       matchFileNames: ["infrastructure/studio/**"],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
       prBodyNotes: ["Version watch only. Merging changes nothing on the Studio: rebuild with studio-family-ai build/build-caddy.sh (CADDY_VERSION), ship, then merge this PR so the file matches what runs."],
     },
     {
@@ -253,6 +258,8 @@
       // patch, kennisdienst). The group name is the guarantee that they never move apart.
       addLabels: ["family-ai/same-image-group"],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // Vikunja trial (chg-2026-09-28-003): the image is the `unstable` tag
@@ -342,12 +349,16 @@
       matchFileNames: ["kubernetes/main/apps/mypka/wires/**"],
       enabled: false,
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       description: "cluster-wires pin: no package that names the cluster-wires repo, wherever it is",
       matchPackageNames: ["/cluster-wires/i"],
       enabled: false,
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       matchDatasources: ["helm"],
@@ -375,6 +386,8 @@
         "kubernetes/main/apps/pp-advisory/**",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // wq-377 (tsk-2026-12-08-103 point 2, test gate): family-ai holds the household's conversations. Every image PR
@@ -384,6 +397,8 @@
       description: "family-ai: never automerge; PR needs the T1 toolset gate and a rollback plan before merge (wq-377)",
       matchFileNames: ["kubernetes/main/apps/family-ai/**"],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
       addLabels: ["family-ai/test-gate-required"],
       prBodyNotes: [
         "**family-ai test gate (wq-377), required before merge:** (1) T1 toolset test green on THIS image (Hermes toolset; for Open WebUI also login + one chat on the dev profile); (2) open-webui, the chat-retention CronJob and every other open-webui occurrence show the SAME tag@digest in this PR (one group, never split); (3) pr-checks green; (4) fresh VolSync snapshot of open-webui and the Hermes profiles taken just before the merge. After merge: read back pods Ready and one real chat. Red or no answer: rollback = `git revert <merge sha>` on main, `just main sync-ks flux-system <app>`; if the new version already migrated the SQLite DB, restore the PVC from the VolSync snapshot from step 4 (docs/runbooks/renovate-selfhost-cutover.md, section family-ai).",
@@ -405,6 +420,8 @@
         "kubernetes/main/bootstrap/**",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // automerge off until plan F4 (tsk-2026-12-06-301)
@@ -422,6 +439,8 @@
         "/flux-instance/",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // tsk-2026-12-19-109 step 7 (AGR-126: HA updates go to the twin first, at least 2 days after release).
@@ -437,6 +456,8 @@
       matchPackageNames: ["ghcr.io/home-operations/home-assistant"],
       minimumReleaseAge: "2 days",
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // tsk-2026-11-20-933 (AGR-126, 2 days after release): Renovate 45.30.2 docker datasource only fills
@@ -462,12 +483,16 @@
       description: "Gate and tooling paths, and the github-actions manager: never automerge (Argus C1)",
       matchFileNames: [".github/**", "hack/**", ".renovaterc.json5"],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // Argus C1: two rules, because match* inside one rule is AND.
       description: "github-actions manager: never automerge (Argus C1)",
       matchManagers: ["github-actions"],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // Argus, tsk-2026-11-20-933: there is no automatic revert, so what carries remote access, off-site copies,
@@ -483,6 +508,8 @@
         "/tesla/",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       // tsk-2026-11-20-933: Talos, Kubernetes, Cilium, Rook, CNPG and Home Assistant never automerge. These two rules
@@ -498,6 +525,8 @@
         "kubernetes/main/apps/ha-twin/**",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
     {
       description: "Never automerge: Talos, Kubernetes, Cilium, Rook, CNPG, Home Assistant (packages)",
@@ -516,6 +545,8 @@
         "/home-?assistant/",
       ],
       automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
     },
   ],
   customManagers: [
