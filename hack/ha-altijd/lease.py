@@ -33,6 +33,12 @@ class StoreError(Exception):
     """NAS not reachable, or the outcome of a write is not known. Never counts as success."""
 
 
+class StoreRefused(StoreError):
+    """The lock server itself answered 503: its state is refused to every client, so nobody can take the
+    lock. No answer (timeout, lost route, refused connection) is not this: that depends on the path, and
+    another pod may still reach the server."""
+
+
 @dataclass(frozen=True)
 class Record:
     owner: str
@@ -164,6 +170,10 @@ class Lease:
         self._renewed = now
         return True
 
+    def defer(self, now: float) -> None:
+        """Hold the record but do not go active before a promise to another instance has lapsed."""
+        self._active_at = now + self.rules.takeover_wait_s()
+
     def drop(self) -> None:
         self._lost = True
         self.fence = self._renewed = self._active_at = None
@@ -199,22 +209,44 @@ class MainGuard:
         self.lease = self.lease or Lease(me, self.rules)
 
     def may_run(self, now: float) -> bool:
-        promised = self._promised is not None and 0 <= now - self._promised < self.rules.stop_after_s
-        return promised or self.lease.valid(now)
+        return self._own_promise(now) or self.lease.valid(now)
 
-    def start(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
-        if not self.lease.acquire(now, store) and self.lease.nas_down and ask():
+    def _own_promise(self, now: float) -> bool:
+        return self._promised is not None and 0 <= now - self._promised < self.rules.stop_after_s
+
+    def _took(self, now: float, lapsed: bool, report: Callable[[], bool]) -> None:
+        """The record was just written. Tell the watcher; after a lapse, wait out a promise to another.
+        With a promise of its own this instance is the promised one. A report that fails never stops main."""
+        mine = self._own_promise(now)
+        try:
+            other = bool(report())
+        except Exception:
+            other = False
+        if other and lapsed and not mine:
+            self.lease.defer(now)
+
+    def start(self, now: float, store: Store, ask: Callable[[], bool],
+              report: Callable[[], bool] = lambda: False) -> bool:
+        lapsed = not self.lease.held(now)
+        got = self.lease.acquire(now, store)
+        if got:   # also during the takeover wait: the watcher must stop promising others now
+            self._took(now, lapsed, report)
+        if not got and self.lease.nas_down and ask():
             self._promised = now
             self.lease._stopped = self.lease._lost = False   # running again by this instance's own start: its record is continuous
         return self.may_run(now)
 
-    def keep(self, now: float, store: Store, ask: Callable[[], bool]) -> bool:
+    def keep(self, now: float, store: Store, ask: Callable[[], bool],
+             report: Callable[[], bool] = lambda: False) -> bool:
         """Every tick while main runs. False: stop main now."""
         if self.lease.valid(now):
             self._promised = None   # a valid lease ends the promise: it must not outlive a lost lock
         if not self.may_run(now):
             return False
+        lapsed = not self.lease.held(now)
         ok = self.lease.renew(now, store) if self.lease.valid(now) else self.lease.acquire(now, store)
+        if ok:
+            self._took(now, lapsed, report)
         if self.lease._lost:   # another main took the lock: stop at once, never ask the watcher
             self._promised = None
             return False

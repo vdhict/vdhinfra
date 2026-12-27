@@ -228,5 +228,32 @@ class MainGuardTest(unittest.TestCase):
         self.assertFalse(other.start(10, s, NO), "another instance still waits")
 
 
+class Reporting(unittest.TestCase):
+    def test_a_report_that_raises_never_stops_main(self):
+        def boom():
+            raise OSError("no route")
+        store, g = Mem(), MainGuard(instance="a")
+        g.start(0, store, lambda: False, boom)
+        now = g.rules.takeover_wait_s() + 1
+        for t in range(10, int(now) + 30, 10):
+            g.start(t, store, lambda: False, boom)
+        self.assertTrue(g.keep(now + 40, store, lambda: False, boom))
+
+    def test_own_promise_needs_no_wait_after_a_lapse(self):
+        """Main lives on its promise while the NAS is gone. When it takes its record back the watcher may say
+        a promise is out: it is this one, so no takeover wait."""
+        store, g = Mem(), MainGuard(instance="a")
+        for t in range(0, 130, 10):
+            g.start(t, store, NO)
+        self.assertTrue(g.may_run(120))
+        store.up = False
+        for t in range(130, 230, 10):
+            self.assertTrue(g.keep(t, store, YES), t)
+        self.assertFalse(g.lease.held(230))
+        store.up = True
+        self.assertTrue(g.keep(230, store, YES, YES))
+        self.assertTrue(g.lease.valid(230))
+
+
 if __name__ == "__main__":
     unittest.main()

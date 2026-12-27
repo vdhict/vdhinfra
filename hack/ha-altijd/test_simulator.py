@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nas_cas
 import nas_herstel
 import simworld  # noqa: E402
-from lease import Lease, LeaseRules, MainGuard, Record  # noqa: E402
+from lease import Lease, LeaseRules, MainGuard, Record, StoreError, StoreRefused  # noqa: E402
 from simworld import DT, World  # noqa: E402
 from watcher import Action, P, State, Watcher  # noqa: E402
 
@@ -410,21 +410,6 @@ class Recovery(unittest.TestCase):
         nas_herstel.repair(self.data, self.marks)
         self.start_server()
 
-    def test_today_a_refusing_server_stops_main_until_repaired(self):
-        """What the code does now (README, "Recovery after a 503"): pinned so it cannot get worse."""
-        w = self.world
-        old = self.record.read_bytes()
-        w.run(60)
-        before = w.nobody_s
-        self.record.write_bytes(old)
-        w.run(300)
-        self.repair()
-        w.run(400)
-        self.assertEqual(w.overlap + w.promise_overlap, [])
-        self.assertLessEqual(w.nobody_s - before, 390)
-        self.assertTrue(w.slim or w.active)
-
-    @unittest.expectedFailure
     def test_main_runs_through_rollback_and_repair(self):
         w = self.world
         old = self.record.read_bytes()
@@ -501,6 +486,51 @@ class NasGone(unittest.TestCase):
         self.assertFalse(w.active, "A stops at its first look")
         w.run(300)
         self.assertEqual(w.overlap + w.promise_overlap + w.wake_overlap, [])
+
+    def test_a_refusing_lock_server_does_not_stop_main(self):
+        """503 from the server: nobody can write, so the watcher keeps promising (AGR-142). No answer at all
+        still ends the promise."""
+        w = World().run(300)
+        read = w.slim_store.read
+
+        def refuse():
+            raise StoreRefused("503")
+        w.slim_store.read = w.main_store.read = refuse
+        before = w.nobody_s
+        w.run(1800)
+        self.assertEqual((w.nobody_s - before, w.active, w.overlap + w.promise_overlap), (0, True, []))
+        w.slim_store.read = w.main_store.read = read
+        w.run(600)
+        self.assertEqual((w.nobody_s - before, w.active), (0, True))
+
+    @staticmethod
+    def no_answer():
+        raise StoreError("connection refused")
+
+    def test_refused_on_one_side_only_never_gives_two(self):
+        """A firewall or a wrong address can refuse the watcher and the main pod while an old pod, cut off
+        from the Mini, still reaches the server. A refused connection is therefore no proof (23-12)."""
+        w = World().run(300).twin_returns().set(cut_twin_watcher=True)
+        w.slim_store.read = w.main_store.read = self.no_answer
+        w.run(3600)
+        self.assertEqual(w.overlap + w.promise_overlap + w.wake_overlap, [])
+
+    def test_a_server_restart_within_30_s_keeps_main(self):
+        """Why the recovery procedure stops, repairs and starts in one go."""
+        for phase in range(0, 60, 10):
+            w = World().run(300 + phase)
+            read = w.slim_store.read
+            before = w.nobody_s
+
+            def refuse():
+                raise StoreRefused("503")
+            w.slim_store.read = w.main_store.read = refuse
+            w.run(300)
+            w.slim_store.read = w.main_store.read = self.no_answer
+            w.run(30)
+            w.slim_store.read = w.main_store.read = read
+            w.run(600)
+            self.assertEqual((w.nobody_s - before, w.active), (0, True), phase)
 
     def test_nas_and_path_gone_nobody_runs_and_main_returns_with_either(self):
         for back in ({"nas": True}, {"cut_mini_cluster": False}):
@@ -626,16 +656,15 @@ class RandomSequences(unittest.TestCase):
     def test_the_same_sequences_through_the_nas_adapter(self):
         """The stores run through nas_cas.CasStore and CasCore (If-Match, seq, fail closed) instead of the bare
         record. Nothing may get worse than without the adapter: the 150 regular seeds, with and without the
-        second pod, and the pinned promise-overlap seeds with their measured ceilings (30, 20, 10 s).
+        second pod, and the seeds that once had an overlap.
         The long series are measured in the README (6000, 20000 sequences)."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
         for s in SEEDS:
             w = play(s, faults, cas=True)[0]
             self.assertEqual((w.overlap, w.promise_overlap), ([], []), s)
-        for s, ceiling in {1002540: 30, 1003590: 20, 1005558: 10}.items():
-            self.assertLessEqual(_longest_run(play(s, faults, cas=True)[0].promise_overlap), ceiling, s)
-        w = play(1004462, TRIPLE, cas=True)[0]
-        self.assertLessEqual(_longest_run(w.overlap), DT)
+        for seed in (1002540, 1003590, 1005558):
+            self.assertEqual(play(seed, faults, cas=True)[0].promise_overlap, [], seed)
+        self.assertEqual(play(1004462, TRIPLE, cas=True)[0].overlap, [])
 
     def test_second_main_pod_promise_overlap_known_seeds(self):
         """tsk-2026-12-21-122: seeds that once had promise_overlap. 1000348: the second pod stopped
@@ -654,37 +683,27 @@ class RandomSequences(unittest.TestCase):
         README (owner Hestia, closed by the NAS adapter of step 4). The 150 regular seeds stay clean."""
         self.assertEqual([s for s in SEEDS if play(s, TRIPLE)[0].overlap], [])
 
-    @unittest.expectedFailure
-    def test_triple_fault_seed_1004462_keeps_the_invariant(self):
-        """Argus (f): the invariant is 'never two active'. Seed 1004462 breaks it (README, V2): the first
-        pod sees the NAS, the watcher and the new pod do not. Expected to fail until the NAS adapter
-        closes it; when it passes, expectedFailure reports an unexpected success: drop the decorator and
-        update the README gate for step 4."""
-        self.assertEqual(play(1004462, TRIPLE)[0].overlap, [])
-
-    def test_triple_fault_seed_1004462_gets_no_worse(self):
-        """Codex review of PR 275: the expectedFailure above also hides a longer overlap or an
-        unrelated error. This bound is not expected to fail: seed 1004462 has two active for one step
-        (10 s, measured 22-12) and no more. A longer or earlier overlap fails the build."""
-        w = play(1004462, TRIPLE)[0]
-        self.assertLessEqual(len(w.overlap), 1, w.overlap)
-        self.assertLessEqual(_longest_run(w.overlap), DT)
-
-    def test_promise_overlap_lasts_at_most_75_s(self):
-        """Argus V1 (b): promise_overlap is two HAs at once. Bound 75 s (README V1). Measured 21-12 over
-        6000 sequences from 1000000 with the regular second-pod faults: 3 seeds, longest run 30 s. The
-        three seeds are pinned so the test really sees an overlap. The triple fault is NOT bounded
-        here: measured longest run 1020 s over its 42 seeds (README), part of the gate for step 4."""
+    def test_double_and_triple_fault_seeds_stay_closed(self):
+        """Seeds that had two active (1004462) or a promise_overlap (the others; 1005491 and 1005593 ran
+        820 and 1020 s) before guards reported the lock to the watcher and a lapsed record stopped counting
+        as continuous (23-12)."""
         faults = {**FAULTS, **GAP_FAULTS, "second main pod": ({"twin_back": True}, {"twin_back": False})}
-        seen = 0
-        measured = {1002540: 30, 1003590: 20, 1005558: 10}   # longest run per seed, 22-12
-        for s, ceiling in measured.items():
+        for s, f in ((1002540, faults), (1003590, faults), (1005558, faults), (1005925, faults),
+                     (1004462, TRIPLE), (1005491, TRIPLE), (1005593, TRIPLE)):
+            w = play(s, f)[0]
+            self.assertEqual((w.overlap, w.promise_overlap), ([], []), s)
+
+    def test_quadruple_fault_is_the_residual(self):
+        """The old pod also cannot reach the Mini: its report never arrives. Measured 23-12, 6000 sequences:
+        0 two active, 3 promise_overlap, longest 70 s."""
+        faults = {**TRIPLE, "old pod cut from the Mini": ({"cut_twin_watcher": True},
+                                                          {"cut_twin_watcher": False})}
+        longest = []
+        for s in (1000245, 1002248, 1004915):
             w = play(s, faults)[0]
-            longest = _longest_run(w.promise_overlap)
-            seen += bool(w.promise_overlap)
-            self.assertLessEqual(longest, 75, s)
-            self.assertLessEqual(longest, ceiling, f"{s}: overlap grew past its measured length")
-        self.assertEqual(seen, 3, "the pinned seeds no longer show promise_overlap: update the README")
+            self.assertEqual(w.overlap, [], s)
+            longest.append(_longest_run(w.promise_overlap))
+        self.assertEqual(longest, [20, 50, 70])
 
     def test_watcher_restart_during_a_nas_outage_stops_main_about_140_s(self):
         """Argus V4 (d): a restarted watcher remembers no promise (restore: promised to '?'), so main's

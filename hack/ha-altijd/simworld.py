@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from lease import FREE, MAIN, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError
+from lease import FREE, MAIN, SLIM, Lease, LeaseRules, MainGuard, Record, Store, StoreError, StoreRefused
 from nas_cas import CasCore, CasStore, core_transport
 from watcher import (NODES, main_starting_probe, Action, Answer, P, Probes, Rules, State, Watcher,
                      main_may_ask_for_lease)
@@ -68,6 +68,7 @@ class World:
             self.core._seq = self.core._mark = 1
             self.core._rec = self._rec
         self.lost_reply = self.cut_main_nas = self.cut_slim_nas = False
+        self.cut_twin_watcher = False   # the old pod reaches the NAS but not the Mini
         self.rules = Rules()
         self.guard = MainGuard(instance="pod1")
         self.main_store = self._store(MAIN, lambda: self.nas and self.pod_lan() and not self.cut_main_nas)
@@ -245,10 +246,10 @@ class World:
         if self.twin is None or not self.with_lease or not self.beat():
             return
         if self.twin_active:
-            if not self.twin.keep(self.main_clock, self.twin_store, self._twin_ask):
+            if not self.twin.keep(self.main_clock, self.twin_store, self._twin_ask, self._twin_report):
                 self.twin_active = False
                 self.twin.stopped(self.main_clock, self.twin_store)
-        elif self.twin.start(self.main_clock, self.twin_store, self._twin_ask):
+        elif self.twin.start(self.main_clock, self.twin_store, self._twin_ask, self._twin_report):
             self.twin_active = True
 
     def _ask(self, instance=None, store=None):
@@ -263,6 +264,16 @@ class World:
 
     def _twin_ask(self):
         return self._ask("twin", self.twin_store)
+
+    def _report(self):
+        if self._watcher_answers():
+            return self.w.hold_report(self.vm_clock, self.guard.lease.me)
+        return False
+
+    def _twin_report(self):
+        if (self.vm_to_cluster() and self.watcher_alive and not self.vm_frozen and not self.cut_twin_watcher):
+            return self.w.hold_report(self.vm_clock, self.twin.lease.me)
+        return False
 
     def _watcher_answers(self):
         return (self.vm_to_cluster() and self.pod_lan() and self.watcher_alive and not self.vm_frozen)
@@ -279,7 +290,7 @@ class World:
             elif self.main_broken and self.port_age >= BOOT_S and not self.main_hung:
                 self._main_off()   # crash loop: asks again at the next start
             elif self.with_lease and self.beat() \
-                    and not self.guard.keep(self.main_clock, self.main_store, self._ask):
+                    and not self.guard.keep(self.main_clock, self.main_store, self._ask, self._report):
                 self.main_dying = self.kill_s
                 if not self.kill_s:
                     self._main_off()
@@ -288,7 +299,7 @@ class World:
             return
         answer = self.w.answer_main_start() if self._watcher_answers() else Answer.SILENT
         if main_may_ask_for_lease(answer) and (
-                not self.with_lease or self.guard.start(self.main_clock, self.main_store, self._ask)):
+                not self.with_lease or self.guard.start(self.main_clock, self.main_store, self._ask, self._report)):
             self.active, self.port_age = True, 0
 
     def probes(self):
@@ -312,6 +323,8 @@ class World:
         if self.with_lease:   # the watcher reads the lock with its own NAS view
             try:
                 v["lease_rec"], v["lease_rec_read"] = self.slim_store.read(), P.UP
+            except StoreRefused:
+                v["lease_rec_read"] = P.DOWN
             except StoreError:
                 pass
         v.update({k: P.UNKNOWN for k in self.unknown if k in v})
