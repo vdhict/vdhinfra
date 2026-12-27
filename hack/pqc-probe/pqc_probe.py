@@ -509,6 +509,47 @@ def parse_wg_counters(text):
     return found
 
 
+def hybrid_capable(version):
+    m = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[A-Za-z0-9.-]+)?", version)
+    return bool(m and tuple(map(int, m.groups())) >= (1, 106, 4))
+
+
+def tailnet_json(cmd):
+    rc, out = checked_cmd(cmd, 15, merge_stderr=False)
+    if rc == 0:
+        try:
+            data = json.loads(out)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+    return {}
+
+
+def old_peers(exe):
+    """(first DNS label, version) for old or unreadable peers. None means no reliable list."""
+    peers = tailnet_json([exe, "status", "--json"]).get("Peer")
+    if not isinstance(peers, dict):
+        return None
+    old = []
+    for peer in peers.values():
+        ips = peer.get("TailscaleIPs") if isinstance(peer, dict) else None
+        if not isinstance(ips, list) or not ips or not isinstance(ips[0], str) or not ips[0]:
+            return None
+        node = tailnet_json([exe, "whois", "--json", ips[0]]).get("Node")
+        if not isinstance(node, dict):
+            node = {}
+        name = node.get("Name") or peer.get("DNSName") or peer.get("HostName")
+        name = name.split(".")[0] if isinstance(name, str) else ""
+        host = node.get("Hostinfo")
+        version = host.get("IPNVersion") if isinstance(host, dict) else None
+        if not isinstance(version, str) or not version:
+            version = "unreadable"
+        if not hybrid_capable(version):
+            old.append((name or "?" + ips[0], version))
+    return sorted(old)
+
+
 def parse_allow_classic(spec):
     """'NAME@YYYY-MM-DD' -> (name, date). Raises ValueError on anything else (so a typo never silently widens)."""
     name, sep, d = (spec or "").partition("@")
@@ -559,7 +600,7 @@ def restarted_since(prev, start):
     return start.split()[0] >= at.strftime(STAMP)
 
 
-def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=False):
+def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=False, old=None):
     """(verdict, observed). Hybrid only when every counter is present, no classic handshake was counted and at least
     one hybrid one was. A stopped tailscaled, a missing counter or no handshake yet is never a pass.
 
@@ -593,37 +634,47 @@ def judge_tailnet(rc, text, allow=None, today=None, prev=CUMULATIVE, restarted=F
     hyb = sum(d[n] for n in WG_HYBRID)
     cla = sum(d[n] for n in WG_CLASSIC)
     counts = "hybrid=%d classic=%d" % (hyb, cla)
-    if restarted and prev is not CUMULATIVE:
-        if cla > 0 and not (allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]):
-            return FAIL, "classic: %s%s" % (counts, note)
-        return RESTART, "no increase to judge: %s%s, new baseline stored, next run judges the increase" % (counts, note)
     if cla > 0:
-        # Named, time-boxed exception for one known-old client. The counters are per daemon, not per peer, so the
-        # exception cannot prove the classic handshakes are that peer's: it is stated in the observed text.
-        if allow and hyb > 0 and (today or datetime.date.today()) <= allow[1]:
-            return PASS, "hybrid: %s%s (classic tolerated for %s until %s, counters cannot name the peer)" % (
-                counts, note, allow[0], allow[1].isoformat())
-        return FAIL, "classic: %s%s" % (counts, note)
+        failure = "classic: %s%s" % (counts, note)
+        if not allow or not hyb or (today or datetime.date.today()) > allow[1]:
+            return FAIL, failure
+        if old is None:
+            return FAIL, failure + " (peer list unreadable)"
+        if any(name != allow[0] for name, version in old):
+            return FAIL, failure + " (old or unreadable peer outside exception for %s)" % allow[0]
+        note += " (classic tolerated for %s until %s, counters cannot name the peer)" % (allow[0], allow[1].isoformat())
+    if restarted and prev is not CUMULATIVE:
+        return RESTART, "no increase to judge: %s%s, new baseline stored, next run judges the increase" % (counts, note)
     if hyb > 0:
         return PASS, "hybrid: %s%s" % (counts, note)
     return ERROR, "not measurable: no handshake counted %s (%s)" % (
         "yet" if prev is CUMULATIVE else "since the last run", counts)
 
 
-def probe_tailnet(allow=None, prev=CUMULATIVE):
+def probe_tailnet(allow=None, prev=CUMULATIVE, canary=None):
     base = {"name": "tailnet-wireguard", "hostport": "tailscaled", "kind": "tailnet", "expect": "hybrid"}
     exe = tailscale_bin()
     if exe is None:
         return dict(base, observed="not measurable: tailscale binary not found", verdict=ERROR)
     # Read the start time on both sides of the counters, so both belong to the same process.
     start = tailscaled_start()
+    ping = ""
+    if canary:
+        rc, _ = checked_cmd([exe, "ping", "--tsmp", "-c", "1", "--timeout", "10s", canary], 15)
+        if rc:
+            ping = " (canary ping to %s failed, rc=%s)" % (canary, rc)
     rc, out = checked_cmd([exe, "debug", "metrics"], 15)
     if start is None or tailscaled_start() != start:
         return dict(base, observed="not measurable: tailscaled start time unreadable or changed during the "
-                                   "measurement, baseline kept", verdict=ERROR)
+                                   "measurement, baseline kept" + ping, verdict=ERROR)
     restarted = isinstance(prev, dict) and restarted_since(prev, start)
-    v, o = judge_tailnet(rc, out, allow, prev=prev, restarted=restarted)
-    r = dict(base, observed=o, verdict=v)
+    old = old_peers(exe)
+    v, o = judge_tailnet(rc, out, allow, prev=prev, restarted=restarted, old=old)
+    if old:
+        o += " (old or unreadable peers: %s)" % ", ".join("%s %s" % pair for pair in old)
+    elif old is None and "peer list unreadable" not in o:
+        o += " (peer list unreadable)"
+    r = dict(base, observed=o + ping, verdict=v)
     if rc == 0:
         c = parse_wg_counters(out)
         if all(n in c for n in WG_ALL):
@@ -689,7 +740,7 @@ def quiet_hours(now_local):
 
 # ---------------------------------------------------------------- main flow
 
-def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None, tailnet_prev=CUMULATIVE):
+def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None, tailnet_prev=CUMULATIVE, tailnet_canary=None):
     """Returns dict: verdict (PASS/DEVIATION/BLIND), results, deviations [(scope, text, cardable)], notes."""
     passed = set()
     out = {"passed": passed, "results": [], "deviations": [], "notes": [], "blind": False}
@@ -724,7 +775,7 @@ def run_probe(rows, discovery=True, tailnet=False, tailnet_allow=None, tailnet_p
         out["results"] = [f.result() for f in futs]
         out["results"] += [f.result() for f in unclassified]
     if tailnet:
-        out["results"].append(probe_tailnet(tailnet_allow, tailnet_prev))
+        out["results"].append(probe_tailnet(tailnet_allow, tailnet_prev, tailnet_canary))
     for r in out["results"]:
         if r["verdict"] == PASS:
             passed.add(r["name"])
@@ -753,6 +804,7 @@ def main(argv=None, now_utc=None, now_local=None):
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--state-file", default=DEFAULT_STATE)
     ap.add_argument("--tailnet", action="store_true", help="also check the tailnet WireGuard handshakes (hybrid or classic)")
+    ap.add_argument("--tailnet-canary", metavar="NAME", help="ping a hybrid peer before reading the counters")
     ap.add_argument("--tailnet-allow-classic", metavar="NAME@YYYY-MM-DD", default=None,
                     help="tolerate classic handshakes (while hybrid ones exist) for one named old client until that date")
     ap.add_argument("--no-push", action="store_true", help="never call pka-alert (tests)")
@@ -806,7 +858,8 @@ def execute(a, now_utc):
             prev, tailnet_old = tailnet_baseline(st0), st0.get("tailnet")
         except (OSError, ValueError):
             prev = None
-    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow, tailnet_prev=prev)
+    res = run_probe(rows, discovery=not a.no_discovery, tailnet=a.tailnet, tailnet_allow=allow,
+                    tailnet_prev=prev, tailnet_canary=a.tailnet_canary)
     tn = next((r for r in res["results"] if r.get("kind") == "tailnet"), {})
     counters, proc_start = tn.get("counters"), tn.get("proc_start")
     stamp = now_utc.strftime("%Y%m%dT%H%MZ")
