@@ -1,0 +1,14 @@
+---
+# Empty Cilium rules isolate both directions. All S3 traffic stays on loopback.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sse-silo
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: sse-silo
+  ingress:
+    - {}
+  egress:
+    - {}
