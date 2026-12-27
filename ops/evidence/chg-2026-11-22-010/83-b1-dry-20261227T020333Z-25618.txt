@@ -1,0 +1,217 @@
+[02:03:33Z] chg=chg-2026-11-22-010 batch=b1 mode=dry run=20261227T020333Z-25618 main_pid=25618 bash=3.2.57(1)-release
+[02:03:33Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/83-b1-dry-20261227T020333Z-25618.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020333Z-25618 pod-work=/tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.AKLgqt
+[02:03:33Z] script sha256=cd449c5c1cb1c1a5e925422e8588aaa6a431de85e02b15925241efae6f7adb2a
+[02:03:33Z] HA_BASE=https://hass.bluejungle.net (TLS verified, --proto =https)
+[02:03:33Z] HA version 2026.12.2 state RUNNING
+[02:03:34Z] [marq24/ha-evcc] 2026.12.4 published 2026-12-16T12:19:06Z (10 d old), not prerelease/draft
+[02:03:36Z] [evcc_intg] asset sha256 + GitHub digest OK e07f611d655687ce088429b9a8ece84056239a6abcc4240b5e6407a1b8a51f10
+[evcc_intg] extracted 28 files
+[02:03:36Z] [evcc_intg] component tree hash OK (ef27004e3b8ea8cb623f4ed749e19267960fdab5218ed516bf439d0438293dc3 28 files)
+[evcc_intg] manifest domain=evcc_intg version=2026.12.4 requirements=[] dependencies=['websocket_api']
+[evcc_intg] hacs.json homeassistant min 2026.9.0 running 2026.12
+[02:03:36Z] [fsaris/home-assistant-zonneplan-one] 2026.12.0 published 2026-12-13T15:33:38Z (13 d old), not prerelease/draft
+[02:03:39Z] [zonneplan_one] tarball sha256 OK 8bd3d84a6ab7b073dcdb6a3daefde3c7848b2597d68300525759406999b16b35
+[zonneplan_one] extracted 45 files
+[02:03:39Z] [zonneplan_one] component tree hash OK (2fc55ae16685797ae1a0de9dda44a0fb69dfb26c70f9497fd63374582148afea 45 files)
+[zonneplan_one] manifest domain=zonneplan_one version=2026.12.0 requirements=[] dependencies=['recorder']
+[zonneplan_one] hacs.json homeassistant min 2026.7.0 running 2026.12
+[02:03:40Z] [pippyn/Home-Assistant-Sensor-Afvalbeheer] v6.5.42 published 2026-11-25T07:22:49Z (31 d old), not prerelease/draft
+[02:03:41Z] [afvalbeheer] tarball sha256 OK 52d8e000280f9055a3cbd63b4e5f6087022c672404cabed8b11798e6a5983d9b
+[afvalbeheer] extracted 49 files
+[02:03:41Z] [afvalbeheer] component tree hash OK (3becb74983b047138ffb328b56f4e692a4edef551139ab011ec840493061ee3e 49 files)
+[afvalbeheer] manifest domain=afvalbeheer version=6.5.42 requirements=[] dependencies=['http']
+[afvalbeheer] hacs.json homeassistant min 0 running 2026.12
+[02:03:42Z] [droans/mass_queue] 1.0.0 published 2026-12-17T20:16:30Z (9 d old), not prerelease/draft
+[02:03:43Z] [mass_queue] tarball sha256 OK 3a066b94f62cc4104edf73ad93092d4f18e71d8f01b1719b172eb7f8eb03e463
+[mass_queue] extracted 26 files
+[02:03:43Z] [mass_queue] component tree hash OK (7723f8ed67100914aa3c292ef58e3118bf160529a929cc57a84d50b61987caa7 26 files)
+[mass_queue] manifest domain=mass_queue version=1.0.0 requirements=['music-assistant-client', 'aiocache'] dependencies=['auth', 'music_assistant', 'http']
+[mass_queue] hacs.json homeassistant min 2026.11 running 2026.12
+[02:03:44Z] [AlexandrErohin/home-assistant-flightradar24] v2.9.0 published 2026-12-16T14:27:50Z (10 d old), not prerelease/draft
+[02:03:46Z] [flightradar24] asset sha256 + GitHub digest OK 1cbe765391d5afb3be3790cce0e81293cc5b5f80d06df339762bda1953c14b63
+[flightradar24] extracted 320 files
+[02:03:46Z] [flightradar24] component tree hash OK (b759a9090d1522511c8c88327a336bc37e0c6db8b11b6b80b579ccef6c066d39 320 files)
+[flightradar24] manifest domain=flightradar24 version=v2.9.0 requirements=['FlightRadarAPI==1.6.1', 'pycountry>=24.6.1'] dependencies=['frontend', 'http']
+[flightradar24] hacs.json homeassistant min 2025.1.0 running 2026.12
+[02:03:47Z] [AlexxIT/WebRTC] v3.7.1 published 2026-12-11T20:10:44Z (15 d old), not prerelease/draft
+[02:03:48Z] [webrtc] tarball sha256 OK bd33f329fae3d7995d80080c66c2700077518b1d3342c25bc17f5ef0f06a78e8
+[webrtc] extracted 16 files
+[02:03:48Z] [webrtc] component tree hash OK (9c5e8ba6bebf6f95e783ea40347575f3278e81d442507f0efc1e701735259c1f 16 files)
+[webrtc] manifest domain=webrtc version=v3.7.1 requirements=[] dependencies=['http', 'lovelace']
+[webrtc] hacs.json homeassistant min 2023.2.0 running 2026.12
+[02:03:49Z] registry hint from brief: none for the 25-12 batch
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[baseline entry] afvalbeheer 01K1X6Z1 loaded
+[baseline entry] evcc_intg 01KQW1XR loaded
+[baseline entry] flightradar24 01M2QBRX loaded
+[baseline entry] mass_queue 01KJ7QEX loaded
+[baseline entry] zonneplan_one 01J5XZ19 loaded
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[baseline registry/available] evcc_intg 218 103
+[baseline registry/available] zonneplan_one 69 16
+[baseline registry/available] afvalbeheer 7 7
+[baseline registry/available] mass_queue 0 0
+[baseline registry/available] flightradar24 22 10
+[baseline registry/available] webrtc 0 0
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:51Z] .storage versions recorded (76 files):
+  [.storage] afvalbeheer.bar_2993ca_14__5c7fab8eb29d1ea7a24cb935b901d168b3ea1a5354cd09544cb615caec353255_collections 1 1
+  [.storage] afvalbeheer.bar_2993ca_14__auth 1 1
+  [.storage] androidtv_remote_cert.pem n/a n/a
+  [.storage] androidtv_remote_key.pem n/a n/a
+  [.storage] application_credentials 1 1
+  [.storage] assist_pipeline.pipelines 1 2
+  [.storage] auth 1 1
+  [.storage] auth.bak.1778566282 1 1
+  [.storage] auth.bak.1778566449 1 1
+  [.storage] auth.bak.1778566951 1 1
+  [.storage] auth_provider.homeassistant 1 1
+  [.storage] auto_backup.snapshots_expiry 1 1
+  [.storage] backup 1 9
+  [.storage] bluetooth.passive_update_processor 1 1
+  [.storage] cloud 1 4
+  [.storage] cookies_evcc_intg_01KQW1XREQN8QT20S2C1BCC35C.txt n/a n/a
+  [.storage] core.analytics 1 1
+  [.storage] core.area_registry 1 9
+  [.storage] core.category_registry 1 2
+  [.storage] core.config 1 4
+  [.storage] core.config_entries 1 5
+  [.storage] core.config_entries.pre-hestia-20261220-961 1 5
+  [.storage] core.device_registry 3 4
+  [.storage] core.device_registry.20260805_194430.migration_backup 1 12
+  [.storage] core.entity_registry 1 24
+  [.storage] core.floor_registry 1 3
+  [.storage] core.label_registry 1 2
+  [.storage] core.logger 1 1
+  [.storage] core.restore_state 1 1
+  [.storage] core.uuid 1 1
+  [.storage] counter 1 1
+  [.storage] energy 1 5
+  [.storage] esphome.01J5WDSAZECYFKMYQQESDCMXM3 1 1
+  [.storage] frontend.system_data 1 1
+  [.storage] frontend.user_data_2c4ca20498a8408ea78cb5eb8f84b5cd 1 1
+  [.storage] frontend.user_data_3cafe14704604d4189351619287d90cb 1 1
+  [.storage] frontend.user_data_4832674707834e04876a87611922a62b 1 1
+  [.storage] frontend.user_data_7773346390a44410abfdbc39bcbb1ffb 1 1
+  [.storage] frontend.user_data_bc85261dc44c49e3890a0abc6e8c395e 1 1
+  [.storage] google.01JJRCC20STCDYWT0K86SCC585 2 1
+  [.storage] homeassistant.exposed_entities 1 1
+  [.storage] homekit_controller-entity-map 1 1
+  [.storage] http 3 2
+  [.storage] http.auth 1 1
+  [.storage] http.pre-chg-2026-11-22-007 3 1
+  [.storage] image 1 1
+  [.storage] input_boolean 1 1
+  [.storage] input_datetime 1 1
+  [.storage] input_number 1 1
+  [.storage] input_select 1 2
+  [.storage] input_text 1 1
+  [.storage] local_todo.sander.ics n/a n/a
+  [.storage] localthings.01M9SM9WGDE750YMCK6DSY8EFH.discovery 1 1
+  [.storage] localthings.01M9SMAK6S226B4M8060YDGK93.discovery 1 1
+  [.storage] lovelace.dashboard_keuken 1 1
+  [.storage] lovelace.dashboard_keuken.bak.1778564187 1 1
+  [.storage] lovelace.dashboard_ruimtes 1 1
+  [.storage] lovelace.dashboard_tsv 1 1
+  [.storage] lovelace.map 1 1
+  [.storage] lovelace.panel_maintenance 1 1
+  [.storage] lovelace_dashboards 1 1
+  [.storage] lovelace_resources 1 1
+  [.storage] map 1 1
+  [.storage] marketplace.common 1 1
+  [.storage] marketplace.critical 1 1
+  [.storage] marketplace.repositories 1 1
+  [.storage] mobile_app 1 2
+  [.storage] onboarding 4 1
+  [.storage] person 2 1
+  [.storage] repairs.issue_registry 1 4
+  [.storage] smartthings 1 1
+  [.storage] thread.datasets 1 4
+  [.storage] timer 1 1
+  [.storage] trace.saved_traces 1 1
+  [.storage] unifi_data 1 1
+  [.storage] zone 1 1
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+  [entry version] zonneplan_one 01J5XZ19 1 1
+  [entry version] afvalbeheer 01K1X6Z1 3 2
+  [entry version] mass_queue 01KJ7QEX 1 1
+  [entry version] evcc_intg 01KQW1XR 2 0
+  [entry version] flightradar24 01M2QBRX 1 1
+[02:03:51Z] ERROR lines in current log: total 75; these domains: 0
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:51Z] [evcc_intg] installed now: 2026.11.2
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:51Z] [zonneplan_one] installed now: 2026.10.0
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:51Z] [afvalbeheer] installed now: 6.5.41
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:51Z] [mass_queue] installed now: 0.11.0
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:52Z] [flightradar24] installed now: v2.6.0
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:52Z] [webrtc] installed now: v3.6.1
+[02:03:52Z] backup manager state=idle next automatic backup=2026-12-27T04:34:24+00:00
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:52Z] backup gate OK: last successful automatic backup 2026-12-26T03:52:44+00:00, local file /config/backups/DailyBackup:_Sunday,_December_27,_2026_2026-12-27_02.30_00353950.tar
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:53Z] pre-copy /config/custom_components/evcc_intg -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/evcc_intg verified (45c82bed170623b3104529db96e8a57ca791c89eddcf7cb38b56a49426584108 28)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:53Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/evcc_intg (ef27004e3b8ea8cb623f4ed749e19267960fdab5218ed516bf439d0438293dc3 28)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:54Z] pre-copy /config/custom_components/zonneplan_one -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/zonneplan_one verified (15ff50381ecbe81b5fba78abbc1431817948730b3b8c946ac60d389ebcd29c5b 42)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:54Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/zonneplan_one (2fc55ae16685797ae1a0de9dda44a0fb69dfb26c70f9497fd63374582148afea 45)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:55Z] pre-copy /config/custom_components/afvalbeheer -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/afvalbeheer verified (feb7ddc7edc772e73f47886a3ad7646b8b122e3905eef173869722f756a189ae 49)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:55Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/afvalbeheer (3becb74983b047138ffb328b56f4e692a4edef551139ab011ec840493061ee3e 49)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:56Z] pre-copy /config/custom_components/mass_queue -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/mass_queue verified (10836e514a7da239660d1607fd4d137dfca3d3e5c7e8b106c8e741a91de6862b 21)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:56Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/mass_queue (7723f8ed67100914aa3c292ef58e3118bf160529a929cc57a84d50b61987caa7 26)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:57Z] pre-copy /config/custom_components/flightradar24 -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/flightradar24 verified (454804b4a8cf37aa246eb3604651b0f2e7bf4dd2116a402fa0a94edbec255dda 317)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:57Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/flightradar24 (b759a9090d1522511c8c88327a336bc37e0c6db8b11b6b80b579ccef6c066d39 320)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:58Z] pre-copy /config/custom_components/webrtc -> /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/precopy/webrtc verified (936bd4177efc3241d17d90d41aa8f55b82e8bdd4761ad480257eadf1e0e11039 15)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:03:58Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618/stage/webrtc (9c5e8ba6bebf6f95e783ea40347575f3278e81d442507f0efc1e701735259c1f 16)
+[02:03:58Z] gate self-test: identical state PASS
+[02:03:58Z] gate self-test: synthetic 10% availability drop FAIL (as required)
+[02:03:58Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[02:03:58Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[02:03:58Z] SELFTEST >| rewrite under noclobber OK
+[02:03:58Z] DRY-RUN b1 complete: no swap, no restart, no PVC write (staged in pod /tmp/chg-2026-11-22-010-dry-20261227T020333Z-25618)
+[02:03:58Z] RESULT b1 dry-run=PASS
+[02:03:58Z] done (20261227T020358Z)

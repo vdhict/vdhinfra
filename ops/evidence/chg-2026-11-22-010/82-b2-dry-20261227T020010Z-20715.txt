@@ -1,0 +1,227 @@
+[02:00:10Z] chg=chg-2026-11-22-010 batch=b2 mode=dry run=20261227T020010Z-20715 main_pid=20715 bash=3.2.57(1)-release
+[02:00:10Z] evidence=/Users/sheijden/Code/homelab-migration/vdhinfra/ops/evidence/chg-2026-11-22-010/82-b2-dry-20261227T020010Z-20715.txt private(out-of-repo)=/Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715 pod-work=/tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715 scratch=/var/folders/3p/h9w66_hj49g942yzt45rly6w0000gn/T//chg-2026-11-22-010.8eKCOv
+[02:00:10Z] script sha256=cd449c5c1cb1c1a5e925422e8588aaa6a431de85e02b15925241efae6f7adb2a
+[02:00:10Z] HA_BASE=https://hass.bluejungle.net (TLS verified, --proto =https)
+[02:00:10Z] HA version 2026.12.2 state RUNNING
+[02:00:10Z] [RomRider/apexcharts-card] v3.2.0 published 2026-12-19T08:46:23Z (7 d old), not prerelease/draft
+[02:00:12Z] [apexcharts-card] v3.2.0 1 assets, asset-set sha256 OK f562142f286f9b8837ff28cc0ddca874024aafcdfd9ac89b6457c7de731ba55a, GitHub digests match
+[02:00:12Z] [apexcharts-card] staged tree (assets + .js.gz) 957a26f8d88867926daefca9948aca4eafd541b83f21c67d942c52b2234f957e (2 files)
+[02:00:13Z] [custom-cards/button-card] v7.1.1 published 2026-11-30T07:52:07Z (26 d old), not prerelease/draft
+[02:00:15Z] [button-card] v7.1.1 1 assets, asset-set sha256 OK 0f07e21cf7b35ef2475061682224b2d18cc09ce92d7535f8d116f973b5602bfa, GitHub digests match
+[02:00:15Z] [button-card] staged tree (assets + .js.gz) f57b7c8e5337853fef8b3f12e9d6249057c810c3876c0d1804d35f05b7234734 (2 files)
+[02:00:15Z] [rianadon/timer-bar-card] v1.32.0 published 2026-11-28T10:42:15Z (28 d old), not prerelease/draft
+[02:00:17Z] [timer-bar-card] v1.32.0 1 assets, asset-set sha256 OK 911d657bb89c73d167a97402d78ea88b6b8066e27323e48ba76502cedea0c177, GitHub digests match
+[02:00:17Z] [timer-bar-card] staged tree (assets + .js.gz) 006c577faa03cb6f77df4c3b72fa401d65e30393a017900633e8579844d3996b (2 files)
+[02:00:17Z] [NemesisRE/kiosk-mode] v16.1.0 published 2026-12-06T20:17:15Z (20 d old), not prerelease/draft
+[02:00:20Z] [kiosk-mode] v16.1.0 2 assets, asset-set sha256 OK a80bd4050065a7608a7f2d09a8e5b3870d4d32bbf6cf42fecc55a860fdfd3b29, GitHub digests match
+[02:00:20Z] [kiosk-mode] staged tree (assets + .js.gz) 1d84c88ce5e633e3824f9b5bc7820b8bde7065a5af64d10e92ba9177607c30fc (4 files)
+[02:00:20Z] [piitaya/lovelace-mushroom] v5.5.0 published 2026-12-16T19:15:57Z (10 d old), not prerelease/draft
+[02:00:22Z] [lovelace-mushroom] v5.5.0 2 assets, asset-set sha256 OK 4b7195a1724c52eaaa6a882c334290acd6d3a7e9f9b5718bda7cf0ddbdafe5fa, GitHub digests match
+[02:00:22Z] [lovelace-mushroom] staged tree (assets + .js.gz) 6fe817535385c0debe954887c9d17f307e78f636a1504e20af981847a598defe (3 files)
+[02:00:23Z] [punxaphil/custom-sonos-card] v10.19.0 published 2026-12-19T19:00:07Z (7 d old), not prerelease/draft
+[02:00:25Z] [custom-sonos-card] v10.19.0 1 assets, asset-set sha256 OK 22365d09455f796113779a8274feef842c3d54cb78789b875217f05836e9e337, GitHub digests match
+[02:00:25Z] [custom-sonos-card] staged tree (assets + .js.gz) 3c656498ce1b77623bf0372baf10129e68ca39732eb590df64379ae6a083ab71 (2 files)
+[02:00:25Z] [pkissling/clock-weather-card] v3.2.1 published 2026-12-19T14:14:28Z (7 d old), not prerelease/draft
+[02:00:38Z] [clock-weather-card] v3.2.1 169 assets, asset-set sha256 OK 9416f13d861f6fa6fb93936029210461b6088e2373e3700b884b15b3383c6eec, GitHub digests match
+[02:00:38Z] [clock-weather-card] staged tree (assets + .js.gz) 6f89d10257a5140c9ed7c0b5363192a263fb99c73674621f402420795c69fe6f (172 files)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[kiosk base dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk base dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk base dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk base dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/keuken] result: PASS
+[02:00:55Z] [kiosk base dashboard-keuken/keuken] screenshot sha256 876e9e24bf45d866273926f303d7fe8dddc9830e688824d2ccd66fd254a5c066 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-base-dashboard-keuken_keuken.png)
+[kiosk base dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/schoolrooster] result: PASS
+[02:01:12Z] [kiosk base dashboard-keuken/schoolrooster] screenshot sha256 03bd84f29b6162d55f6e70f05670d062b7d4bc91999dee6e24461792026a23aa (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-base-dashboard-keuken_schoolrooster.png)
+[kiosk base dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk base dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk base dashboard-keuken/netwerk] result: PASS
+[02:01:28Z] [kiosk base dashboard-keuken/netwerk] screenshot sha256 476346e2fac7fe7a168a6836c2b33e4063fbf69f37e4404ea06a32f853792b0d (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-base-dashboard-keuken_netwerk.png)
+[kiosk base dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk base dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk base dashboard-tsv/tsv_kantoor] result: PASS
+[02:01:44Z] [kiosk base dashboard-tsv/tsv_kantoor] screenshot sha256 213895596f38a4928506142db22fc5612196e33d05cc2c63843759ce7611ec4d (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-base-dashboard-tsv_tsv_kantoor.png)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:44Z] [apexcharts-card] resource 98af61e381d945ccadf75d864c7bd24e url=/local/community/apexcharts-card/apexcharts-card.js?v=331701152223 (old main js apexcharts-card.js sha256 346780707773fb90)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:45Z] pre-copy /config/www/community/apexcharts-card -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/apexcharts-card verified (d3ba8ac4f0edd2d71c20655d14ae95c66121828bd487f8813b152dbd1415e7de 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:45Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/apexcharts-card (957a26f8d88867926daefca9948aca4eafd541b83f21c67d942c52b2234f957e 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:46Z] [button-card] resource ebd98b44a428446c98ac8a82a5ebf25c url=/local/community/button-card/button-card.js?v=146194325701 (old main js button-card.js sha256 5d6e9c6afca01e80)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:46Z] pre-copy /config/www/community/button-card -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/button-card verified (dfcb75814dfd7248307fff6da3e0ee8b14eb7a89639038f95be77806965d2603 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:47Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/button-card (f57b7c8e5337853fef8b3f12e9d6249057c810c3876c0d1804d35f05b7234734 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:47Z] [timer-bar-card] resource 26757fc84e3d43df8e0068c781a97460 url=/local/community/timer-bar-card/timer-bar-card.js?v=3769045171311 (old main js timer-bar-card.js sha256 243ddf6be0fdaa54)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:48Z] pre-copy /config/www/community/timer-bar-card -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/timer-bar-card verified (cc64fac73a8751f2dd0578c7f670c95dee3d5a89b5653065f39cd05b45a993b7 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:48Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/timer-bar-card (006c577faa03cb6f77df4c3b72fa401d65e30393a017900633e8579844d3996b 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:48Z] [kiosk-mode] resource 9edfecbd62d1413fa174e44254a339ac url=/local/community/kiosk-mode/kiosk-mode.js?v=chg010-16.0.0 (old main js kiosk-mode.js sha256 ee5878b391cda9c2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:49Z] pre-copy /config/www/community/kiosk-mode -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/kiosk-mode verified (1653468ebeae77f736071218e24462439abc81a97804df4d92f5cdd3aee507ce 4)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:49Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/kiosk-mode (1d84c88ce5e633e3824f9b5bc7820b8bde7065a5af64d10e92ba9177607c30fc 4)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:50Z] [lovelace-mushroom] resource 856cd77c6b25453dbf43fc11e819eebc url=/local/community/lovelace-mushroom/mushroom.js?v=chg010-5.3.0 (old main js mushroom.js sha256 d2faf441f449489e)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:50Z] pre-copy /config/www/community/lovelace-mushroom -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/lovelace-mushroom verified (a10a7c989e69c312b3f3e48d60c8c57db72a474359f034a5545920676c653bbd 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:51Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/lovelace-mushroom (6fe817535385c0debe954887c9d17f307e78f636a1504e20af981847a598defe 3)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:51Z] [custom-sonos-card] resource 09ac1600dd9043ee93198f8f95c69cc4 url=/local/community/custom-sonos-card/custom-sonos-card.js?v=chg010-10.10.3 (old main js custom-sonos-card.js sha256 ccee641cf5a07291)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:52Z] pre-copy /config/www/community/custom-sonos-card -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/custom-sonos-card verified (26cc971dbe30dc3b1aad1fcd7338c85313191433d4d65a44867f2eaa0ad83802 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:52Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/custom-sonos-card (3c656498ce1b77623bf0372baf10129e68ca39732eb590df64379ae6a083ab71 2)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:52Z] [clock-weather-card] resource 418ae731abc44bd088333ee59ebd2169 url=/local/community/clock-weather-card/clock-weather-card.js?v=chg010-3.1.0 (old main js clock-weather-card.js sha256 e2dca288a13a2715)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:53Z] pre-copy /config/www/community/clock-weather-card -> /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/precopy/clock-weather-card verified (0ddbecedbb3444c9109cdb6593aabebd81faa9c2368ab64e82c9b6401ea2c331 172)
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+mise WARN  unknown field in ~/Code/homelab-migration/vdhinfra/.mise.toml:2:1: settings.pipx_uvx
+[02:01:53Z] staged + verified /tmp/chg-2026-11-22-010-dry-20261227T020010Z-20715/stage/clock-weather-card (6f89d10257a5140c9ed7c0b5363192a263fb99c73674621f402420795c69fe6f 172)
+[02:01:53Z] canary: NEW card files served to a headless browser only (server untouched)
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/keuken]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk canary dashboard-keuken/keuken]   console /kiosk-mode[\s\S]{0,120}version v?16\.1\./  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   console /Mushroom[\s\S]{0,8}- v?5\.5\.0/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 17            ✓
+[kiosk canary dashboard-keuken/keuken]   element mushroom-chips-card           expected >=1        got 11            ✓
+[kiosk canary dashboard-keuken/keuken]   element sonos-card                    expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken]   element simple-tabs                   expected >=1        got 2             ✓
+[kiosk canary dashboard-keuken/keuken]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/keuken] result: PASS
+[02:02:13Z] [kiosk canary dashboard-keuken/keuken] screenshot sha256 f35692516f5f72a3a04639f760e4b751c9ce11a9e503f079255e5325b5fb7d30 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-canary-dashboard-keuken_keuken.png)
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/schoolrooster]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk canary dashboard-keuken/schoolrooster]   console /kiosk-mode[\s\S]{0,120}version v?16\.1\./  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   console /Mushroom[\s\S]{0,8}- v?5\.5\.0/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/schoolrooster]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/schoolrooster] result: PASS
+[02:02:33Z] [kiosk canary dashboard-keuken/schoolrooster] screenshot sha256 04210b9e324bf38655b501f1babeb6aec34d714a22bc5af95685178105b47a0f (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-canary-dashboard-keuken_schoolrooster.png)
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk] selftest:  serving local dir x
+[kiosk canary dashboard-keuken/netwerk]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk canary dashboard-keuken/netwerk]   console /kiosk-mode[\s\S]{0,120}version v?16\.1\./  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk]   console /Mushroom[\s\S]{0,8}- v?5\.5\.0/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/netwerk]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-keuken/netwerk]   element mushroom-template-card        expected >=1        got 3             ✓
+[kiosk canary dashboard-keuken/netwerk]   element mushroom-chips-card           expected >=1        got 1             ✓
+[kiosk canary dashboard-keuken/netwerk] result: PASS
+[02:02:53Z] [kiosk canary dashboard-keuken/netwerk] screenshot sha256 5522812a90004c60bf49a2932a40c335454f02e4ea878b38f3ec3122dc34c5a3 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-canary-dashboard-keuken_netwerk.png)
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor] selftest:  serving local dir x
+[kiosk canary dashboard-tsv/tsv_kantoor]   render-card calendar-card.json        expected custom:calendar-card  got calendar-card-pro  ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console /kiosk-mode[\s\S]{0,120}version v?16\.1\./  expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console /Mushroom[\s\S]{0,8}- v?5\.5\.0/  expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console /CLOCK-WEATHER-CARD[\s\S]{0,30}Version: v/  expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   error/warning cards                   expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   console custom-element errors         expected 0           got 0             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element bubble-card                   expected >=1        got 3             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element mushroom-template-card        expected >=1        got 2             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor]   element clock-weather-card            expected >=1        got 1             ✓
+[kiosk canary dashboard-tsv/tsv_kantoor] result: PASS
+[02:03:13Z] [kiosk canary dashboard-tsv/tsv_kantoor] screenshot sha256 6ca3205295dedaf7063923fcff1c1216a794edb15f2f97cd74340465f7640130 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-canary-dashboard-tsv_tsv_kantoor.png)
+[02:03:13Z] negative self-test: block the mushroom bundle -> the gate must FAIL
+[kiosk negative dashboard-keuken/keuken] selftest:  blocking requests matching **/lovelace-mushroom/mushroom.js*
+[kiosk negative dashboard-keuken/keuken]   dashboard rendered (hui-root)         expected >=1        got 1             ✓
+[kiosk negative dashboard-keuken/keuken]   error/warning cards                   expected 0           got 31            ✗ FAIL
+[kiosk negative dashboard-keuken/keuken]   console custom-element errors         expected 0           got 0             ✓
+[kiosk negative dashboard-keuken/keuken]   element mushroom-template-card        expected >=1        got 0             ✗ FAIL
+[kiosk negative dashboard-keuken/keuken] result: FAIL
+[02:03:29Z] [kiosk negative dashboard-keuken/keuken] screenshot sha256 f3dba649233fc7b5db0adc02f7a80f9989f252f66c400f946eee7c6bad1b6ff2 (private: /Users/sheijden/Code/homelab-migration/backups/chg-2026-11-22-010/20261227T020010Z-20715/kv-negative-dashboard-keuken_keuken.png)
+[02:03:29Z] negative self-test FAIL as required
+[02:03:29Z] SELFTEST forced subshell failure: handler exited the subshell only, main shell untouched
+[02:03:29Z] SELFTEST forced pipeline-element failure: main-shell handler hits=1 pipeline rc=1
+[02:03:29Z] SELFTEST >| rewrite under noclobber OK
+[02:03:29Z] DRY-RUN b2 complete: no PVC write, no resource change
+[02:03:29Z] RESULT b2 dry-run=PASS
+[02:03:29Z] done (20261227T020329Z)
