@@ -495,6 +495,60 @@ class Hardening(unittest.TestCase):
         self.assertIn("forge-deploy-key-revoke.md", str(alert["steps"]))
 
 
+class NonStringKind(unittest.TestCase):
+    """tsk-2026-11-28-203: a data file with a top-level "kind" list crashed the guard with a TypeError."""
+    DATA = "kubernetes/main/apps/x/data.json"
+    BRANCH = {"apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository",
+              "metadata": {"name": "other"}, "spec": {"url": URL, "ref": {"branch": "main"}}}
+    setUp = RepoMode.setUp
+    tearDown = RepoMode.tearDown
+    write = RepoMode.write
+    red = RepoMode.red
+
+    def rules(self):
+        return sorted({r.split()[0] for r in self.red()})
+
+    def test_data_file_with_list_or_dict_kind_is_green(self):
+        self.write(self.DATA, json.dumps({"kind": ["a", "b"], "volwassen": []}))
+        self.write("kubernetes/main/apps/x/map.yaml", "kind:\n  a: 1\n")
+        self.assertEqual(self.red(), [])
+
+    def test_data_next_to_unpinned_source_is_still_red(self):
+        self.write(self.DATA, json.dumps({"kind": ["a"]}))
+        self.write("kubernetes/main/apps/x/src.json", json.dumps(self.BRANCH))
+        self.assertIn("R2", self.rules())
+
+    def test_unpinned_source_after_data_document_is_still_red(self):
+        self.write("kubernetes/main/apps/x/mixed.yaml", "kind: [a]\n---\n" + gitrepo("other", ref={"branch": "main"}))
+        self.assertIn("R2", self.rules())
+
+    def test_list_kind_with_apiversion_is_red(self):
+        self.write("kubernetes/main/apps/x/odd.json", json.dumps({"apiVersion": "v1", "kind": ["Pod"]}))
+        self.assertEqual(self.rules(), ["R0"])
+
+    def test_list_kind_with_wires_url_is_red(self):
+        for kind in (["GitRepository"], {"GitRepository": None}):
+            self.write(self.DATA, json.dumps({"kind": kind, "spec": {"url": URL}}))
+            self.assertTrue({"R0", "R4"} <= set(self.rules()), kind)
+
+    def test_data_file_naming_the_repo_is_still_red(self):
+        self.write(self.DATA, json.dumps({"kind": ["a"], "clone": URL}))
+        self.assertEqual(self.rules(), ["R4"])
+
+    def test_data_file_patches_are_still_checked(self):
+        self.write(self.DATA, json.dumps({"kind": ["a"], "patches": [{"target": {"kind": "GitRepository"}}]}))
+        self.assertEqual(self.rules(), ["R5"])
+
+    def test_unpinned_source_inside_a_list_is_red(self):
+        self.write("kubernetes/main/apps/x/list.json",
+                   json.dumps({"apiVersion": "v1", "kind": "List", "items": [self.BRANCH, "x"]}))
+        self.assertIn("R2", self.rules())
+
+    def test_self_referencing_list_terminates(self):
+        self.write("kubernetes/main/apps/x/loop.yaml", "&a\nkind: List\nitems: [*a]\n")
+        self.assertEqual(self.red(), [])
+
+
 class RenovateF4(unittest.TestCase):
     """F4 (Argus wq-140 G6): Renovate never updates/automerges the cluster-wires pin. Text-level check (no json5 in
     stdlib): both rules exist, disable updates, and sit after the last automerge: true (later rules win)."""
