@@ -32,7 +32,7 @@ metadata:
 spec:
   type: LoadBalancer
   selector:
-    app.kubernetes.io/name: minio
+    storage.vdhict.nl/s3-front: "true"
   ports:
     - name: s3
       port: 9000

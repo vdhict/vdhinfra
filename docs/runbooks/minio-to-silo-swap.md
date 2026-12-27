@@ -108,8 +108,8 @@ primaries (every worker runs a database pod, so databases cannot be avoided alto
 
 ## Which pod the Services select (prepare once, days before)
 
-Today both Services select the MinIO pod by name: `minio` (chart: name, instance, component) and `minio-lb` (name
-`minio`). A Deployment selector is immutable and stays as it is. The Services move to one extra pod label,
+Before line 2 both Services selected the MinIO pod by name: `minio` (chart: name, instance, component) and `minio-lb`
+(name `minio`). A Deployment selector is immutable and stays as it is. The Services move to one extra pod label,
 `storage.vdhict.nl/s3-front: "true"`, which may be added to and removed from a pod template. In this order:
 
 1. MinIO HelmRelease: `controllers.minio.pod.labels` gets the label. The pod restarts once (short S3 outage). Wait
@@ -283,7 +283,8 @@ Prepared as commits on branch `heph/silo-way-back`, one pull request per commit,
 stop writers and mirror; standby copy out; fence Silo; Job `silo-migrate-return` (phase `final`, source and destination
 swapped); open MinIO; writers on again; mirror on again last, after a trial run. Writes made on Silo come along. The same checks as in the
 other direction: `MIGRATE=PASS phase=final` before opening, exactly one pod with the label after it, and here it is
-MinIO. The canary proved the method (gate point 3), `migrate.py` itself has not run in this direction on a real server.
+MinIO. The canary proved the method (gate point 3) and `migrate.py` in this direction: Job `migrate-drill-4`, 2026-12-25,
+MIGRATE_DRILL=PASS with `back-final` and `back-check` (small made-up data). Not run in this direction on production.
 
 1. Suspend the off-site mirror, stop the standby workers and wait, fence Silo.
 2. NAS snapshot of both shares.
@@ -347,6 +348,49 @@ Before:
 
 - Point 4 has passed and `./nfs-uid/install.yaml` is out of `minio-canary/kustomization.yaml` and pruned (both use the
   same PV and PVC names). The share `silo-uid-test` is empty.
+- At least 150 GB free on the NAS volume (seed refuses below that); the data takes about 70 GB on the share. The share has no recycle bin and no
+  snapshot schedule, otherwise the space does not come back.
+- Ceph `HEALTH_OK` (`ceph_health_status` 0): about 206 GB raw, at most 290 GB at the 90Gi quota. No node upgrade or
+  database switch running.
+
+Start, at night (NAS load): add `- ./nfs-full/install.yaml` to `minio-canary/kustomization.yaml` and merge. Start
+about 23:30, so that the deadline ends it by 04:00, before the off-site mirror of 04:30. Expected 1.5 to 3 hours,
+estimated and not measured (writing to old MinIO on CephFS ran at 66 MiB/s on 22-12: about 17 minutes of seeding);
+deadline 4.5 hours. A step that waits too long for the one before (a killed container writes nothing) gives up after
+2 hours (check: 3 hours), so check still runs, reports FAIL and empties the share.
+Nothing pushes or sounds; a failed Job makes a silent `KubeJobFailed` card.
+
+Read: `pka-gate-kube get pod -n minio-canary -o json`, pod `nfs-full-1-*`, termination message of container `check`:
+`FULL=PASS` (written only after the share was emptied) or `FULL=FAIL step=...`, with `seed`, `copy <bucket>`, `check` and `control` seconds; progress in the logs
+of `seed`, `copy` and `check`. A pod without a result is no PASS.
+
+Clean up, also after FAIL: take `./nfs-full/install.yaml` out again. Flux prunes the Job, the Ceph PVC (reclaim Delete,
+space back) and the PV object (the share stays, reclaim Retain). The Job empties the share itself
+(`share emptied left=0`). Without that line (deadline, lost pod, start guard) empty the folder `silo-uid-test` by hand
+in DSM, the hidden `.minio.sys` included, and nothing outside it. Never re-run on top of left-overs. After point 5:
+remove the share and its line in `storage/nfs-admission/app/nfs-guard.yaml`.
+
+Not shown: a writer during the copy (point 3), production buckets and object shapes, the load of the real writers,
+barman and restic on this volume.
+
+### Still to do before a production switch
+
+Point 5 passed, so the eight points are proven. Done since: the proofs are read against the barman-cloud plugin (below),
+export and import of bucket settings passed on the canary (SETTINGS_DRILL=PASS, 2026-12-24), the migration pod passed
+there in both directions (MIGRATE_DRILL=PASS, 2026-12-25), and line 1 of the night list is live (2026-12-27).
+
+NO-GO for lines 6 to 17 stays (Argus, 2026-12-27) until:
+
+- Lines 2 to 5 are merged and checked, each with its own verdict: selectors, fence policies, the NAS share with the Silo
+  Deployment, PV and Services, the migration pod with `MIGRATE=PASS phase=settings`.
+- Line 6 passed: `MIGRATE=PASS phase=copy` on production.
+- The length of the write stop is measured (phase `check` on a large, quiet bucket).
+- The standby copy and the mirror alarms for namespace `storage` are reviewed; the standby copy has never run against a
+  real server.
+- On the day: the hard stops above, the writer list, a fresh NAS snapshot, DSM login, free space, room for WAL.
+- A merge stop on `main` for lines 7 to 15 is agreed before the evening.
+
+The share `silo-uid-test` is empty.
 - At least 150 GB free on the NAS volume (seed refuses below that); the data takes about 70 GB on the share. The share has no recycle bin and no
   snapshot schedule, otherwise the space does not come back.
 - Ceph `HEALTH_OK` (`ceph_health_status` 0): about 206 GB raw, at most 290 GB at the 90Gi quota. No node upgrade or
@@ -448,7 +492,7 @@ revision before the next one; `deploy` always jumps to the newest `main`, so nob
 | line | when | pull request (commits) | read before going on | back |
 |---|---|---|---|---|
 | 1 | days before | "s3-front pod label" with "memory limit 2Gi" of minio | MinIO Ready, label on its pod (one restart) | revert |
-| 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod, a backup round passes | revert |
+| 2 | days before | "reach S3 by the s3-front label" with "both Services select" | both Services show the MinIO pod; a VolSync round of a mover with its own network policy (`ntfy`, `vikunja` or `family-ai`) passes; WAL archiving of `immich-pg` works | revert |
 | 3 | days before | "fence policies" | MinIO still serves | revert |
 | 4 | days before, share exists | "Silo manifests" with "allow the silo share", "one silo-nfs line", "standby copy ... not wired in", "HOME and a writable /tmp"; then "wire silo and migration Services" | Silo Ready, no label on it | revert |
 | 5 | days before | "migration pod ... not wired in" with "final checks the fence again", "keep the pod off", "wire the migration pod, phase settings" | `MIGRATE=PASS phase=settings` | revert, empty the share |
@@ -494,14 +538,14 @@ at once. Way back is `git revert` of that one commit, newest first.
 | 5 | `storage/silo` manifests | nothing: not in `storage/kustomization.yaml` | revert |
 
 Step 2 found more than "Which pod the Services select" lists: `restore-proef`, `minio-iam-rest`,
-`minio-versioning-check`, `ntfy` and `vikunja`.
+`minio-versioning-check`, `ntfy` and `vikunja`; line 2 of the night list added `minio-swap-inventory`.
 
 Prepared since, also not wired in: `minio-migrate` and `silo-migrate` (`storage/silo/app/services-migrate.yaml`) and the
 standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
 
-Not prepared: the NAS share `/volume1/silo`; the line `silo/install.yaml` in `storage/kustomization.yaml`; the migration
-pod; the cut-over commit (label from MinIO to Silo). The Silo HelmRelease copies MinIO's environment, including the
-public URL and the audit webhook: review that before wiring.
+Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the line `silo/install.yaml` in
+`storage/kustomization.yaml`, the migration pod and the cut-over commits. Not made: the NAS share `/volume1/silo`. The
+Silo HelmRelease copies MinIO's environment, including the public URL and the audit webhook: review that before wiring.
 
 ## Before
 

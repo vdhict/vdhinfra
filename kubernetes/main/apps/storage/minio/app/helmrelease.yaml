@@ -6,6 +6,15 @@ metadata:
   name: minio
 spec:
   interval: 30m
+  # Service minio selects the front label, not the chart labels (docs/runbooks/minio-to-silo-swap.md).
+  postRenderers:
+    - kustomize:
+        patches:
+          - target: {kind: Service, name: minio}
+            patch: |
+              - op: replace
+                path: /spec/selector
+                value: {storage.vdhict.nl/s3-front: "true"}
   chart:
     spec:
       chart: app-template
