@@ -15,10 +15,33 @@ class SchermtestLiveJobTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         job = yaml.safe_load((DIRECTORY / "job.yaml").read_text())
+        cls.job_name = job["metadata"]["name"]
         cls.template = job["spec"]["template"]
         cls.pod = cls.template["spec"]
         cls.browser, = cls.pod["initContainers"]
         cls.app, = cls.pod["containers"]
+
+    def test_job_name(self):
+        self.assertEqual(self.job_name, "owui-schermtest-2")
+
+    def test_temporary_storage(self):
+        self.assertCountEqual(
+            [(v["name"], v["emptyDir"]["sizeLimit"]) for v in self.pod["volumes"] if "emptyDir" in v],
+            [("browser", "1Gi"), ("deel", "1Gi"), ("tmp", "256Mi"), ("prive", "16Mi")],
+        )
+        self.assertCountEqual(self.browser["volumeMounts"], [
+            {"name": "browser", "mountPath": "/tmp"},
+            {"name": "deel", "mountPath": "/deel"},
+        ])
+        self.assertCountEqual(self.app["volumeMounts"], [
+            {"name": "script", "mountPath": "/job", "readOnly": True},
+            {"name": "tmp", "mountPath": "/tmp"},
+            {"name": "deel", "mountPath": "/deel"},
+            {"name": "prive", "mountPath": "/prive"},
+        ])
+        env = {entry["name"]: entry.get("value") for entry in self.app["env"]}
+        self.assertEqual(env["TMPDIR"], "/deel")
+        self.assertEqual(env["SCHERMTEST_PRIVE"], "/prive")
 
     def test_config_map_files_and_mount(self):
         paths = [

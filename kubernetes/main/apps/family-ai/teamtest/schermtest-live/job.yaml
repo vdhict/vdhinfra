@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: owui-schermtest-1
+  name: owui-schermtest-2
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 5400
@@ -49,13 +49,16 @@ spec:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 1536Mi}
           volumeMounts:
-            - {name: tmp, mountPath: /tmp}
+            - {name: browser, mountPath: /tmp}
+            - {name: deel, mountPath: /deel}
       containers:
         - name: app
           image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
           command: ["python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", "S2", "--soorten", "volwassen", "--breedtes", "laptop"]
           env:
             - {name: HOME, value: /tmp}
+            - {name: TMPDIR, value: /deel}
+            - {name: SCHERMTEST_PRIVE, value: /prive}
             - {name: OWUI_URL, value: "http://open-webui.family-ai.svc.cluster.local:8080"}
             - {name: SCHERMTEST_CDP, value: "http://127.0.0.1:9222"}
             - {name: SCHERMTEST_LOKALE_POORT, value: "8080"}
@@ -75,9 +78,17 @@ spec:
           volumeMounts:
             - {name: script, mountPath: /job, readOnly: true}
             - {name: tmp, mountPath: /tmp}
+            - {name: deel, mountPath: /deel}
+            - {name: prive, mountPath: /prive}
       volumes:
         - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: browser
           emptyDir: {sizeLimit: 1Gi}
+        - name: deel
+          emptyDir: {sizeLimit: 1Gi}
+        - name: prive
+          emptyDir: {sizeLimit: 16Mi}
         - name: script
           configMap:
             name: owui-schermtest
