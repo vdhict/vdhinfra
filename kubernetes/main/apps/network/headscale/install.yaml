@@ -15,6 +15,9 @@ spec:
       app.kubernetes.io/name: *app
   dependsOn:
     - name: cert-manager-issuers
+    - name: external-secrets-stores
+    - name: rook-ceph-cluster
+    - name: volsync
   path: ./kubernetes/main/apps/network/headscale/app
   sourceRef:
     kind: GitRepository
@@ -28,3 +31,11 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_CLAIM: headscale-data
+      VOLSYNC_CAPACITY: 1Gi
+      VOLSYNC_PUID: "65532"
+      VOLSYNC_PGID: "65532"
+      VOLSYNC_S3_STORE: minio-keys-home
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-home
+      VOLSYNC_S3_AK_FIELD: VS_HEADSCALE_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_HEADSCALE_SECRET_KEY

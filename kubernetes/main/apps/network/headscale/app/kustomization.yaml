@@ -10,6 +10,8 @@ resources:
   - ./prometheusrule.yaml
   - ./canary.yaml
   - ./gezin-router.yaml
+components:
+  - ../../../../components/volsync
 configMapGenerator:
   - name: headscale-configmap
     files:
