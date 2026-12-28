@@ -19,6 +19,16 @@ A new HA image is never bumped on live by Renovate. Renovate bumps the twin (`ku
    `for f in /config/.storage/*; do python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sys.argv[1], d.get("version"), d.get("minor_version"))' "$f"; done`
 3. Check HACS components against the target release notes. Update them **before** the HA bump wherever a fixed
    version exists. The upgrade must not depend on a HACS install that can still be blocked afterwards.
+   The nightly job `automation.team_modules_bijwerken_in_de_nacht` (`hack/ha/team_modules.yaml`) already installs
+   marketplace versions that are at least 2 days old, after the night backup: cards and themes first, one at a time,
+   stopping at the first failure, with one restart when an integration changed. Before the bump read
+   `sensor.team_modules` (`gestopt`, `laatste`, `terugrol`) and the pending `update.*` entities; install by hand only
+   what the target release needs and the job has not done yet.
+   - Hold a module back: add its update entity with the reason to `houden` in that file.
+   - Way back: `update.install` with `version:` set to `van` in `terugrol`, or restore from the backup of that night.
+   - After a failure: fix or hold the module; the block clears once that entity has no update pending, is held back, or offers a newer version.
+   - Not covered: the twin does not try new module versions first (it has no internet), the job does not roll back by
+     itself and it sends no message.
 
 ## Roll out
 

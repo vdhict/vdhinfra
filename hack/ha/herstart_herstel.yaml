@@ -1,8 +1,16 @@
 # Herstel na een herstart (tsk-2026-12-27-105, Hestia). De OpenTherm Gateway kan bij het opstarten op een leesfout in
 # pyotgw stuklopen (IndexError). Home Assistant zet de integratie dan op setup_error en probeert nooit meer.
-# Deze automatisering herlaadt hem, hoogstens drie keer. Geen melding: blijft hij weg, dan maakt
-# HAConfigEntryNotLoaded na een uur een kaart. Stelt niets aan de verwarming bij.
+# Deze automatisering herlaadt hem, hoogstens drie keer. Helpt dat niet, dan herstart hij HA een keer: de mislukte
+# poging kan zijn verbinding met de gateway openhouden, waarna herladen alleen "Port already in use" geeft (gemeten
+# 2026-12-28). input_boolean.herstart_herstel_opentherm overleeft de herstart (geen `initial`) en gaat pas uit als de
+# gateway terug is, dus nooit een tweede herstart. Geen melding: blijft hij weg, dan maakt HAConfigEntryNotLoaded na
+# een uur een kaart. Stelt niets aan de verwarming bij.
 # Rollback: dit bestand uit /config/packages halen en HA herstarten.
+input_boolean:
+  herstart_herstel_opentherm:
+    name: Herstart voor de OpenTherm Gateway gedaan
+    icon: mdi:restart
+
 automation:
   - id: herstart_herstel_opentherm
     alias: Na een herstart de OpenTherm Gateway herladen als hij niet opkomt
@@ -25,3 +33,40 @@ automation:
               data:
                 entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
             - delay: "00:03:00"
+      - condition: state
+        entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
+        state: unavailable
+      - condition: state
+        entity_id: input_boolean.herstart_herstel_opentherm
+        state: "off"
+      # eerst vastleggen: lukt dat niet, dan breekt de run hier af en volgt er geen herstart
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.herstart_herstel_opentherm
+      - condition: state
+        entity_id: input_boolean.herstart_herstel_opentherm
+        state: "on"
+      - action: homeassistant.restart
+
+  - id: herstart_herstel_opentherm_terug
+    alias: OpenTherm Gateway terug, herstartvlag wissen
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
+        to: ["on", "off"]
+      # vangnet als de gateway er al was voor deze automatisering geladen was
+      - trigger: time_pattern
+        minutes: "/15"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.woonkamer_opentherm_thermostaat_centrale_verwarming_1
+        state: ["on", "off"]
+      - condition: state
+        entity_id: input_boolean.herstart_herstel_opentherm
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.herstart_herstel_opentherm
