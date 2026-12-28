@@ -1,6 +1,9 @@
 #!/bin/bash
 # forge-catchup.sh SRC_BARE WORKDIR TERMFILE FORGE_HEAD [BRANCH]
 # Rebuild locally and prove a fast-forward. Never push.
+# Exit 0 = fast-forward proven (ahead=0: nothing to send; push WORKDIR/clean.git with forge-deploy-key-push.py),
+# 1 = bad arguments, 2 = cleaning or scan failed (no clean.git left), 3 = refused (forge head not an ancestor).
+# Only works for a forge copy that was made with the same rewrite_history.py route and term file.
 set -uo pipefail
 [ "$#" -ge 4 ] && [ "$#" -le 5 ] && [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || exit 1
 branch=${5-main}
