@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Offline kaart rules tests. Run with python3 hack/ops/test_kaart_posture.py (PyYAML)."""
+"""Offline tests for the kaart posture checks: the Authelia rules and the forged-header probe (mocked).
+
+Run by hand: python3 hack/ops/test_kaart_posture.py (needs PyYAML). No workflow runs this file yet.
+"""
 import io
 import json
 import os
