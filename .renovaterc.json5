@@ -541,7 +541,7 @@
     },
     {
       description: "Never automerge third-party pgsty storage images without automatic revert (tsk-2026-11-20-933)",
-      matchPackageNames: ["pgsty/silo", "docker.io/pgsty/silo", "pgsty/mc", "docker.io/pgsty/mc"],
+      matchPackageNames: ["/^(docker\\.io\\/)?pgsty\\/.+$/"],
       automerge: false,
       prConcurrentLimit: 10,
       branchConcurrentLimit: 10,

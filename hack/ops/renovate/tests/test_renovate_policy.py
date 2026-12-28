@@ -208,9 +208,13 @@ class AutomergeBoundary(unittest.TestCase):
         ])
 
     def test_pgsty_storage_images_require_review_everywhere(self):
-        self._manual_only("matchPackageNames", [
-            prefix + image for image in ("pgsty/silo", "pgsty/mc") for prefix in ("", "docker.io/")
-        ])
+        pattern = r"/^(docker\\.io\\/)?pgsty\\/.+$/"
+        self._manual_only("matchPackageNames", [pattern])
+        regex = pattern[1:-1].replace("\\\\", "\\")
+        for prefix in ("", "docker.io/"):
+            for image in ("silo", "mc", "new-image"):
+                self.assertRegex(f"{prefix}pgsty/{image}", regex)
+            self.assertNotRegex(f"{prefix}notpgsty/mc", regex)
 
     def test_other_docker_hub_images_still_automerge(self):
         def matches(rule, key, value):
