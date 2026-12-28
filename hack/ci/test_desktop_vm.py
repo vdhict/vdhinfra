@@ -7,6 +7,8 @@ import pathlib
 import re
 import unittest
 
+import yaml
+
 APPS = pathlib.Path(__file__).resolve().parents[2] / "kubernetes/main/apps"
 OP = APPS / "kubevirt/kubevirt/operator"
 KUSTOMIZATION = (OP / "kustomization.yaml").read_text()
@@ -40,6 +42,25 @@ class DesktopVm(unittest.TestCase):
     def test_vm_stays_away_from_home_assistant(self):
         self.assertIn("podAntiAffinity:\n          requiredDuringScheduling", VM)
         self.assertIn("app.kubernetes.io/name: home-assistant", VM)
+
+    def test_backup_uses_dedicated_minio_keys(self):
+        install = (APPS / "desktop-vm/install.yaml").read_text()
+        backup = next(
+            doc for doc in yaml.safe_load_all(install)
+            if doc["kind"] == "Kustomization" and doc["metadata"]["name"] == "desktop-vm-backup"
+        )
+        env = backup["spec"]["postBuild"]["substitute"]
+        self.assertEqual(env["VOLSYNC_S3_STORE"], "minio-keys-desktop")
+        self.assertEqual(env["VOLSYNC_S3_ITEM"], "minio-iam-keys-volsync-desktop")
+
+        keystore = (APPS / "storage/minio/app/keystore.yaml").read_text()
+        shared = next(
+            doc for doc in yaml.safe_load_all(keystore)
+            if doc["kind"] == "ClusterSecretStore" and doc["metadata"]["name"] == "minio-keys"
+        )
+        for condition in shared["spec"]["conditions"]:
+            for expression in condition["namespaceSelector"]["matchExpressions"]:
+                self.assertNotIn("desktop-vm", expression["values"])
 
     def test_backup_stays_in_the_house(self):
         cron = (APPS / "storage/minio-offsite-mirror/app/cronjob.yaml").read_text()

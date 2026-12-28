@@ -7,9 +7,10 @@ cluster admin and can read it).
 
 ## Before the merge
 - Argus verdict on the current head of the pull request.
-- MinIO user and policy for `volsync/desktop-vm/*` plus the keys `VS_DESKTOP_VM_ACCESS_KEY` and
-  `VS_DESKTOP_VM_SECRET_KEY` in the volsync-apps key set (see `hack/minio-iam/`). Without them only the backup
-  Kustomization stays not ready; no personal data goes on the VM before a restore was tried.
+- Merge vdhinfra PR 698 before this change. Its `hack/minio-iam/keys-desktop-vm.sh` supplies the MinIO user
+  for `volsync/desktop-vm/*` and the Secret `minio-iam-keys-volsync-desktop`. Only the `desktop-vm` namespace
+  can use `minio-keys-desktop` to read `VS_DESKTOP_VM_ACCESS_KEY` and `VS_DESKTOP_VM_SECRET_KEY`.
+  Test a restore before putting personal data on the VM.
 - Only after the upgrade nights of 29 and 30 December 2026: the merge installs KubeVirt on the live cluster.
 - After the merge: KubeVirt `Available`, Home Assistant healthy, and the running image IDs carry the pinned
   digests (`kubectl -n kubevirt get pods -o jsonpath='{range .items[*].status.containerStatuses[*]}{.imageID}{"\n"}{end}'`)
@@ -62,8 +63,9 @@ Revert first, otherwise Flux puts back what you delete. Then, in this order:
    `kubectl get crd,apiservice,clusterrole,clusterrolebinding,validatingwebhookconfiguration,mutatingwebhookconfiguration,validatingadmissionpolicy,validatingadmissionpolicybinding,priorityclass -o name | grep -Ei 'kubevirt|virt-|desktop-vm'`
    Delete by name what is left. A leftover webhook or APIService can block pod evictions or API discovery.
 7. Nodes keep `kubevirt.io` labels and annotations: harmless; remove with `kubectl label` if wanted.
-8. Outside the cluster: the MinIO data under `volsync/desktop-vm`, its MinIO user and policy, and the two
-   `VS_DESKTOP_VM_*` fields. The backup data goes only when nobody needs it any more.
+8. Remove the Secret `minio-iam-keys-volsync-desktop` from Git and its reference from the MinIO
+   kustomization. Retire the MinIO user and policy. Delete the data under `volsync/desktop-vm` only
+   when nobody needs it any more.
 
 ## KubeVirt upgrade
 By hand, in one pull request: replace `kubevirt-operator.yaml` with the release asset, update its sha256 and

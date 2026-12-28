@@ -76,8 +76,8 @@ spec:
     substitute:
       APP: desktop-vm
       VOLSYNC_CLAIM: desktop-disk
-      VOLSYNC_S3_STORE: minio-keys
-      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-apps
+      VOLSYNC_S3_STORE: minio-keys-desktop
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-desktop
       VOLSYNC_S3_AK_FIELD: VS_DESKTOP_VM_ACCESS_KEY
       VOLSYNC_S3_SK_FIELD: VS_DESKTOP_VM_SECRET_KEY
       VOLSYNC_CAPACITY: 10Gi
