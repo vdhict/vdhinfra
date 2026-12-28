@@ -135,9 +135,13 @@ policy calls, `CreateBucket`, admin. After step 10 this is **proven, not assumed
 
 Sets, in order: `volsync-canary` (esphome), `volsync-apps` (11), `backup-infra` (cnpg, mirror, Mini).
 
-Each set has its own ClusterSecretStore, ServiceAccount and Role (tsk-2026-12-22-138): `minio-keys` (apps),
-`minio-keys-canary` (canary). The `backup-infra` steps bring their own store for `database` and `storage`; the two
-existing stores do not read that set.
+Each set has its own ClusterSecretStore, ServiceAccount and Role (tsk-2026-12-22-138).
+The VolSync stores are `minio-keys` (apps), `minio-keys-canary` (canary), `minio-keys-family` (family-ai),
+`minio-keys-photos` (photos) and `minio-keys-desktop` (desktop-vm). Only `minio-keys-cnpg` reads
+`backup-infra` for the `database` namespace.
+
+Merge vdhinfra PR 698 before the desktop store change. Its `hack/minio-iam/keys-desktop-vm.sh` supplies
+the MinIO user and the Secret `minio-iam-keys-volsync-desktop` for `minio-keys-desktop`.
 
 ### Workload switch
 

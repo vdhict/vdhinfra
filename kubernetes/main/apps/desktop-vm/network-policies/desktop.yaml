@@ -1,0 +1,38 @@
+---
+# RDP in from LAN and WireGuard. host and remote-node are needed because a
+# LoadBalancer connection that lands on another node arrives SNATed as that
+# node; the source filter for outside traffic is loadBalancerSourceRanges on
+# the Service (to be proven from a VLAN outside the two ranges before use).
+# Residual: processes on the nodes themselves (host network pods) can reach
+# port 3389, because Cilium does not apply source ranges to them.
+# Out: cluster DNS and the public internet only. No LAN, no cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: desktop
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: desktop-vm
+  ingress:
+    - fromCIDR: ["172.16.2.0/23", "192.168.4.0/24"]
+      toPorts:
+        - ports: [{port: "3389", protocol: TCP}, {port: "3389", protocol: UDP}]
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{port: "3389", protocol: TCP}, {port: "3389", protocol: UDP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports: [{port: "53", protocol: UDP}, {port: "53", protocol: TCP}]
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16

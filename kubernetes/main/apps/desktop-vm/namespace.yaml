@@ -1,0 +1,41 @@
+---
+# desktop-vm: one Windows desktop VM for remote use over LAN and WireGuard.
+# No public route. PSA baseline: the non-root virt-launcher only adds
+# NET_BIND_SERVICE, which baseline allows.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: desktop-vm
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# Room for exactly one VM plus its backup mover. No limits are quoted, so
+# the virt-launcher gets no CPU throttling.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: desktop-vm
+  namespace: desktop-vm
+spec:
+  hard:
+    requests.cpu: "2"
+    requests.memory: 14Gi
+    pods: "6"
+    # disk 140, VolSync clone 140, cache 10, ISO 10, VM state and margin
+    requests.storage: 340Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: desktop-vm
+  namespace: desktop-vm
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 64Mi

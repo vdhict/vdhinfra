@@ -1,0 +1,11 @@
+---
+# Below every other workload: the VM never preempts anything, and the
+# scheduler removes it first to make room. Kubelet eviction looks first at
+# who uses more than it requested, and only then at priority.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: desktop-vm
+value: -100
+preemptionPolicy: Never
+globalDefault: false

@@ -107,6 +107,8 @@ VOLSYNC_APPS=(
   "mypka keukenbord keukenbord-data mypka-keukenbord-backup mypka/boundary/keukenbord-backup mypka/boundary/install.yaml keukenbord 1Gi tenant deployment 1"
   "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git deployment 1"
   "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg deployment 1"
+  # tenant here too: a VirtualMachine cannot be scaled by these scripts, restore by hand (docs/runbooks/desktop-vm.md).
+  "desktop-vm desktop-vm desktop-disk desktop-vm-backup desktop-vm/backup desktop-vm/install.yaml desktop 140Gi tenant deployment 1"
   "vikunja vikunja vikunja-files vikunja vikunja/vikunja/app vikunja/vikunja/install.yaml vikunja 1Gi git deployment 1"
 )
 

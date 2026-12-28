@@ -9,6 +9,8 @@
 # Known failure, skipped by name (follow-up, tsk-2026-12-06-301): components/volsync-restore/replicationdestination.yaml
 # uses spec.kopia, which the installed backube VolSync 0.13.1 does not know (backups run restic). It is referenced
 # by no app (manual DR component), so it never reaches the cluster until someone uses it. Remove this skip when fixed.
+# Skipped by name as well: the KubeVirt custom resource. The pinned catalog predates KubeVirt v1.10 and rejects
+# developerConfiguration.disabledFeatureGates; the CRD in the vendored operator manifest has it.
 # Usage: hack/ci/kubeconform.sh [repo-root]   (env WORK_DIR: where the temp copy goes; default mktemp)
 set -euo pipefail
 
@@ -35,6 +37,7 @@ find kubernetes/main -name '*.yaml' \
   -not -path 'kubernetes/main/bootstrap/helmfile.d/*' \
   -not -name '*-patch.yaml' \
   -not -path 'kubernetes/main/components/volsync-restore/replicationdestination.yaml' \
+  -not -path 'kubernetes/main/apps/kubevirt/kubevirt/cr/kubevirt.yaml' \
   -print0 | sort -z > files.lst
 
 # shellcheck disable=SC2016 # the $ are Perl's, not the shell's

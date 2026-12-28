@@ -1,0 +1,21 @@
+---
+# LAN and WireGuard only: no HTTPRoute, no DNS record, no node ports.
+apiVersion: v1
+kind: Service
+metadata:
+  name: desktop-rdp
+  annotations:
+    lbipam.cilium.io/ips: "172.16.2.252"
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  type: LoadBalancer
+  allocateLoadBalancerNodePorts: false
+  externalTrafficPolicy: Cluster
+  loadBalancerSourceRanges:
+    - 172.16.2.0/23
+    - 192.168.4.0/24
+  selector:
+    app.kubernetes.io/name: desktop-vm
+  ports:
+    - {name: rdp-tcp, port: 3389, targetPort: 3389, protocol: TCP}
+    - {name: rdp-udp, port: 3389, targetPort: 3389, protocol: UDP}

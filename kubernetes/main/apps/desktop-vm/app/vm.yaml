@@ -1,0 +1,119 @@
+---
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: desktop
+spec:
+  # Manual: merging creates the VM but does not start it. `virtctl start` and
+  # `stop` work without changing this file (with Halted, start would rewrite
+  # runStrategy and Flux would revert it, stopping the VM). Set to Always once
+  # Windows is installed so it comes back after a node drain.
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: desktop-vm
+    spec:
+      priorityClassName: desktop-vm
+      # A drain shuts Windows down cleanly; no live migration (RWO disk).
+      evictionStrategy: None
+      # also the longest Home Assistant waits if it has to push the VM out
+      terminationGracePeriodSeconds: 180
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [vdhclu01node01]
+        # Never on the node Home Assistant runs on, wherever that is. The rule
+        # also works the other way: if Home Assistant can only fit on the VM's
+        # node, the scheduler removes the VM (lower priority) for it.
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: home-assistant
+              namespaces: [home-automation]
+              topologyKey: kubernetes.io/hostname
+      domain:
+        machine:
+          type: q35
+        cpu:
+          cores: 4
+          sockets: 1
+          threads: 1
+        memory:
+          guest: 12Gi
+        # the scheduler reserves 1 core; never more than 4
+        resources:
+          requests:
+            cpu: "1"
+          limits:
+            cpu: "4"
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: true
+              persistent: true
+        features:
+          acpi: {}
+          apic: {}
+          smm: {enabled: true}
+          hyperv:
+            relaxed: {}
+            vapic: {}
+            spinlocks: {spinlocks: 8191}
+            vpindex: {}
+            runtime: {}
+            synic: {}
+            synictimer: {direct: {}}
+            reset: {}
+            frequencies: {}
+            tlbflush: {}
+            ipi: {}
+        clock:
+          utc: {}
+          timer:
+            hpet: {present: false}
+            pit: {tickPolicy: delay}
+            rtc: {tickPolicy: catchup}
+            hyperv: {}
+        devices:
+          tpm:
+            persistent: true
+          disks:
+            - name: system
+              bootOrder: 1
+              disk: {bus: virtio}
+            # remove the two CD disks and volumes after installation
+            - name: install
+              bootOrder: 2
+              cdrom: {bus: sata}
+            - name: drivers
+              cdrom: {bus: sata}
+          interfaces:
+            - name: default
+              masquerade: {}
+              model: virtio
+              ports:
+                - {name: rdp-tcp, port: 3389, protocol: TCP}
+                - {name: rdp-udp, port: 3389, protocol: UDP}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: system
+          persistentVolumeClaim: {claimName: desktop-disk}
+        - name: install
+          persistentVolumeClaim: {claimName: desktop-iso}
+        - name: drivers
+          containerDisk:
+            image: quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870
