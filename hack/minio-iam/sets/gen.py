@@ -39,11 +39,11 @@ MYPKA_APPS = ["keukenbord"]
 DESKTOP_APPS = ["desktop-vm"]
 # Sets whose Job reads Secret minio-iam-keys-<set> directly, without an ExternalSecret. Flux runs them itself
 # (kubernetes/main/apps/storage/minio-iam-rest), except volsync-mypka: run.sh, with the Secret staged for the run.
-GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "volsync-mypka", "volsync-desktop"}
+GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "mac-mini", "volsync-mypka", "volsync-desktop"}
 # postgres16 alone: the backup-infra set also holds the mirror and Mini identities, which this run must not touch.
 # It reads the CNPG_PG16 keys of the backup-infra key file.
 # mirror: the offsite mirror alone, MIRROR_RO keys of the same file.
-KEYS_FROM = {"cnpg": "backup-infra", "mirror": "backup-infra"}
+KEYS_FROM = {"cnpg": "backup-infra", "mirror": "backup-infra", "mac-mini": "backup-infra"}
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
 
@@ -164,6 +164,7 @@ SETS = {
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
     "cnpg": ["cnpg-postgres16"],
     "mirror": ["offsite-mirror-ro"],
+    "mac-mini": ["mac-mini-backup"],
 }
 
 

@@ -125,7 +125,7 @@ class DesktopKey(unittest.TestCase):
             self.assertEqual((self.root / OUT).read_text(), "ENC[fake]\n")
             self.assertIn("  - " + OUT.name, (self.root / MINIO).read_text().splitlines())
             prefix = "  - ../../../../../../hack/minio-iam/sets/"
-            self.assertIn(prefix + "mirror\n" + prefix + "volsync-desktop\n",
+            self.assertIn(prefix + "mac-mini\n" + prefix + "volsync-desktop\n",
                           (self.root / JOBS).read_text())
 
     def test_create(self):

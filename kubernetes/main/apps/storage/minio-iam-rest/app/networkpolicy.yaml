@@ -9,7 +9,7 @@ metadata:
 spec:
   endpointSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-mirror, minio-iam-volsync-desktop]}
+      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-mac-mini, minio-iam-volsync-desktop]}
   egress:
     - toEndpoints:
         - matchLabels:
