@@ -1,5 +1,5 @@
 ---
-# Only this Job pod: egress to kube-dns and to port 9000 of the MinIO pod, nothing else.
+# Both IAM Job pods: egress to kube-dns and to port 9000 of the MinIO pod, nothing else.
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/cilium.io/ciliumnetworkpolicy_v2.json
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -9,7 +9,7 @@ metadata:
 spec:
   endpointSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-mirror]}
+      - {key: app.kubernetes.io/name, operator: In, values: [minio-iam-mirror, minio-iam-volsync-desktop]}
   egress:
     - toEndpoints:
         - matchLabels:
