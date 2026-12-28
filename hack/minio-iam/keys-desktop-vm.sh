@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# Stage the desktop VM backup keys for Flux. Run once with OP_SERVICE_ACCOUNT_TOKEN.
+# Stage the desktop VM backup keys for Flux. Only op receives the token.
+# If OP_SERVICE_ACCOUNT_TOKEN is unset or empty, read .config/op-sa/mypka-team.token
+# under the passwd home. Require a nonempty, user-owned regular file with
+# no symlink or group/other permissions.
 # A retry after failed encryption reuses the 1Password item.
 set -euo pipefail
 [ "$#" -eq 0 ] || { echo "usage: $0" >&2; exit 1; }
-: "${OP_SERVICE_ACCOUNT_TOKEN:?OP_SERVICE_ACCOUNT_TOKEN required}"
-cd "$(dirname "$0")/../.."
+# Use builtins so no helper inherits the incoming token before exec.
+dir=${0%/*}
+[[ $dir != "$0" ]] || dir=.
+CDPATH= cd -- "$dir/../.."
 exec /usr/bin/python3 -I - <<'PY'
 import fcntl
 import json
 import os
 from pathlib import Path
+import pwd
 import secrets
+import stat
 import string
 import subprocess
 import tempfile
 
+token_var = "OP_SERVICE_ACCOUNT_TOKEN"
+token = os.environ.pop(token_var, "")
 vault = "mypka-cluster"
 access = "volsync-desktop-vm"
 item = "minio-" + access
@@ -46,10 +55,36 @@ updates = {
 }
 
 
-def run(args, data=None):
+def file_token():
+    error = "missing or invalid op service account token file"
+    try:
+        uid = os.getuid()
+        home = Path(pwd.getpwuid(uid).pw_dir)
+        path = home / ".config/op-sa/mypka-team.token"
+        # Validate the opened file so a path swap cannot change what we read.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077:
+                raise SystemExit(error)
+            with open(fd, encoding="utf-8", closefd=False) as source:
+                value = source.read().strip()
+        finally:
+            os.close(fd)
+    except (OSError, KeyError, ValueError):
+        raise SystemExit(error) from None
+    if not value or "\0" in value:
+        raise SystemExit(error)
+    return value
+
+
+op_env = {**os.environ, token_var: token or file_token()}
+
+
+def run(args, data=None, *, env=None):
     # Even diagnostics can echo input. Only report the failed operation.
     stdin = {"stdin": subprocess.DEVNULL} if data is None else {"input": json.dumps(data).encode()}
-    result = subprocess.run(args, **stdin,
+    result = subprocess.run(args, env=env, **stdin,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     if result.returncode:
         raise SystemExit(f"{' '.join(args[:3])} failed")
@@ -57,7 +92,8 @@ def run(args, data=None):
 
 
 def op(action, *args, data=None):
-    return run(["op", "item", action, "--vault", vault, "--format", "json", *args], data)
+    return run(["op", "item", action, "--vault", vault, "--format", "json", *args],
+               data, env=op_env)
 
 
 # Only a successful, well-formed listing can establish absence.
@@ -81,7 +117,6 @@ if values.get("ACCESS_KEY") != access or not isinstance(secret, str) or len(secr
     raise SystemExit("unexpected desktop VM credentials")
 
 # JSON is valid YAML. The override selects the apps age rule in .sops.yaml.
-del os.environ["OP_SERVICE_ACCOUNT_TOKEN"]
 encrypted = run(["sops", "--encrypt", "--filename-override", str(out),
                  "--input-type", "json", "--output-type", "yaml", "/dev/stdin"], {
     "apiVersion": "v1", "kind": "Secret",

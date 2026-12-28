@@ -33,7 +33,10 @@ action = args[1] if Path(sys.argv[0]).name == "op" else "sops"
 with open("calls", "a") as log:
     print(action, file=log)
 assert secret not in str(args) and "fake-token" not in str(args)
-if action != "sops":
+if action == "sops":
+    assert "OP_SERVICE_ACCOUNT_TOKEN" not in os.environ
+    assert "fake-token" not in str(os.environ)
+else:
     assert args[0] == "item" and args[args.index("--vault")+1] == "mypka-cluster"
     assert os.environ["OP_SERVICE_ACCOUNT_TOKEN"] == "fake-token"
 if mode == action:
@@ -81,18 +84,27 @@ class DesktopKey(unittest.TestCase):
         for path in (SCRIPT, GEN, MINIO, JOBS, Path(".sops.yaml")):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, self.root / path)
+        # Patch only the temporary copy. Fail before execution if the lookup changes.
+        script = self.root / SCRIPT
+        source = script.read_text()
+        lookup = "pwd.getpwuid(uid).pw_dir"
+        self.assertEqual(source.count(lookup), 1)
+        script.write_text(source.replace(lookup, repr(str(self.root))))
+        self.token_file = self.root / ".config/op-sa/mypka-team.token"
+        self.token_file.parent.mkdir(parents=True)
         for tool in ("op", "sops"):
             exe = self.root / tool
             exe.write_text(FAKE)
             exe.chmod(0o755)
         self.state = self.root / "item.json"
 
-    def invoke(self, calls, mode="", token=True):
+    def invoke(self, calls, mode="", token="fake-token"):
         env = {"PATH": f"{self.root}:/bin:/usr/bin", "MODE": mode}
-        if token:
-            env["OP_SERVICE_ACCOUNT_TOKEN"] = "fake-token"
+        if token is not None:
+            env["OP_SERVICE_ACCOUNT_TOKEN"] = token
         result = subprocess.run([self.root / SCRIPT], cwd=self.root.parent, env=env,
                                 text=True, capture_output=True)
+        self.assertNotIn("fake-token", result.stdout + result.stderr)
         self.assertNotIn(SECRET, result.stdout + result.stderr)
         if self.state.exists():
             fields = json.loads(self.state.read_text())["fields"]
@@ -100,7 +112,9 @@ class DesktopKey(unittest.TestCase):
             self.assertNotIn(key, result.stdout + result.stderr)
         log = self.root / "calls"
         self.assertEqual(log.read_text().split() if log.exists() else [], calls.split())
-        if mode or not token:
+        if mode == "invalid":
+            self.assertIn("missing or invalid op service account token file", result.stderr.splitlines())
+        if mode:
             self.assertNotEqual(result.returncode, 0)
             for path in (MINIO, JOBS):
                 self.assertEqual((self.root / path).read_bytes(), (ROOT / path).read_bytes())
@@ -136,7 +150,43 @@ class DesktopKey(unittest.TestCase):
         self.invoke("list create get sops", "sops")
 
     def test_missing_token(self):
-        self.invoke("", token=False)
+        self.invoke("", "invalid", token=None)
+
+    def test_empty_env_uses_file(self):
+        self.token_file.write_text("  fake-token\n")
+        self.token_file.chmod(0o600)
+        self.invoke("list create get sops", token="")
+
+    def test_unset_env_uses_file(self):
+        self.token_file.write_text("fake-token")
+        self.token_file.chmod(0o400)
+        self.invoke("list create get sops", token=None)
+
+    def test_env_wins(self):
+        self.token_file.write_text("different-fake-token")
+        self.token_file.chmod(0o600)
+        self.invoke("list create get sops")
+
+    def test_symlink_token(self):
+        target = self.root / "target"
+        target.write_text("fake-token")
+        target.chmod(0o600)
+        self.token_file.symlink_to(target)
+        self.invoke("", "invalid", token="")
+
+    def test_insecure_permissions(self):
+        self.token_file.write_text("fake-token")
+        for permissions in (0o640, 0o601):
+            with self.subTest(permissions=permissions):
+                self.token_file.chmod(permissions)
+                self.invoke("", "invalid", token=None)
+
+    def test_empty_file(self):
+        for content in ("", " \t\n"):
+            with self.subTest(content=content):
+                self.token_file.write_text(content)
+                self.token_file.chmod(0o600)
+                self.invoke("", "invalid", token="")
 
     def test_existing_output(self):
         (self.root / OUT).write_text("original")
