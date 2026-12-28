@@ -22,7 +22,10 @@ class SchermtestLiveJobTest(unittest.TestCase):
         cls.app, = cls.pod["containers"]
 
     def test_job_name(self):
-        self.assertEqual(self.job_name, "owui-schermtest-2")
+        self.assertEqual(self.job_name, "owui-schermtest-3")
+
+    def test_app_command(self):
+        self.assertEqual(self.app["command"], ["python3", "-B", "/job/eval/schermtest_tijdelijk.py"])
 
     def test_temporary_storage(self):
         self.assertCountEqual(
