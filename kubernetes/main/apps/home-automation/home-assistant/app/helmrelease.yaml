@@ -27,6 +27,10 @@ spec:
   values:
     controllers:
       home-assistant:
+        pod:
+          annotations:
+            # Wijzig deze waarde samen met het pakket vanwege subPath.
+            pka/autodienst-pakket: "2026-12-28-vertrek"
         initContainers:
           init-db:
             image:
