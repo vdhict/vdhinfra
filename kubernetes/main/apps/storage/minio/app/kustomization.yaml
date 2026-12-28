@@ -16,4 +16,5 @@ resources:
   - minio-iam-keys-volsync-photos.sops.yaml
   - minio-iam-keys-volsync-family.sops.yaml
   - minio-iam-keys-volsync-desktop.sops.yaml
+  - minio-iam-keys-volsync-home.sops.yaml
   - minio-iam-keys-backup-infra.sops.yaml
