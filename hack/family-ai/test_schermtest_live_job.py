@@ -1,5 +1,6 @@
 """Check the source manifests without requiring kubectl or a cluster."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,7 @@ class SchermtestLiveJobTest(unittest.TestCase):
     def setUpClass(cls):
         job = yaml.safe_load((DIRECTORY / "job.yaml").read_text())
         cls.job_name = job["metadata"]["name"]
+        cls.deadline = job["spec"]["activeDeadlineSeconds"]
         cls.template = job["spec"]["template"]
         cls.pod = cls.template["spec"]
         cls.browser, = cls.pod["initContainers"]
@@ -25,7 +27,14 @@ class SchermtestLiveJobTest(unittest.TestCase):
         self.assertEqual(self.job_name, "owui-schermtest-3")
 
     def test_app_command(self):
-        self.assertEqual(self.app["command"], ["python3", "-B", "/job/eval/schermtest_tijdelijk.py"])
+        tasks = json.loads((DIRECTORY / "schermtest-taken.json").read_text())["taken"]
+        ids = ",".join(task["id"] for task in tasks if task["id"] != "H1")
+        self.assertEqual(self.app["command"], [
+            "python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", ids,
+        ])
+
+    def test_active_deadline(self):
+        self.assertEqual(self.deadline, 10800)
 
     def test_temporary_storage(self):
         self.assertCountEqual(
