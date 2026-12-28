@@ -206,7 +206,7 @@ def _lint_load():
 # Not an authorisation: --actor is self-declared; the exemption only waives a content check on content that has none.
 POSTURE_CHECKS = frozenset({
     "gitleaks", "admin_rbac", "exposed_services", "certs", "ha_tokens", "cursus_gast_access",
-    "teamregie_authelia_rules", "teamregie_forged_header", "pin_guard_live", "pin_guard_ci",
+    "teamregie_authelia_rules", "kaart_authelia_rules", "teamregie_forged_header", "kaart_forged_header", "pin_guard_live", "pin_guard_ci",
     "forge_push_audit", "forge_inventory", "strip_session_policy", "gezin_authelia_rules", "cloudflare_tunnels",
 })
 POSTURE_SEVERITIES = frozenset({"critical", "high", "medium", "low", "info"})
