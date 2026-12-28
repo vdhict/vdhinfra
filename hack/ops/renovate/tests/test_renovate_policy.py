@@ -40,7 +40,7 @@ def rules(c: str) -> list[str]:
 
 
 class FluxRegistryAliases(unittest.TestCase):
-    def test_aliases_match_only_referenced_helm_repositories(self):
+    def setUp(self):
         c = code(RC.read_text())
         flux = re.search(r"^  flux: \{(.*?)^  \},", c, re.M | re.S)
         self.assertIsNotNone(flux)
@@ -48,21 +48,22 @@ class FluxRegistryAliases(unittest.TestCase):
         self.assertEqual(flux[1].count("registryAliases"), 1)
         blocks = re.findall(r"^    registryAliases: \{([^}]*)\}", flux[1], re.M)
         self.assertEqual(len(blocks), 1)
-        aliases = []
+        self.aliases = []
         for line in blocks[0].splitlines():
             if line.strip():
                 pair = re.fullmatch(r'\s*"([^"]+)":\s*"([^"]+)",?\s*', line)
                 self.assertIsNotNone(pair, line)
-                aliases.append(pair.groups())
+                self.aliases.append(pair.groups())
+        self.paths = [p for p in (REPO_ROOT / "kubernetes").rglob("*.y*ml") if p.suffix in (".yaml", ".yml")]
 
+    def test_aliases_match_only_referenced_helm_repositories(self):
         urls, refs = {}, set()
-        for path in (REPO_ROOT / "kubernetes").rglob("*.y*ml"):
-            if path.suffix not in (".yaml", ".yml"):
-                continue
+        for path in self.paths:
             for doc in re.split(r"^---.*$", path.read_text(), flags=re.M):
                 if re.search(r"^kind: HelmRepository$", doc, re.M):
-                    name = re.search(r"^  name: (\S+)", doc, re.M)[1]
-                    urls[name] = re.search(r"^  url: (\S+)", doc, re.M)[1]
+                    name = re.search(r"^  name: (\S+)", doc, re.M)[1].strip("\"'")
+                    url = re.search(r"^  url: (\S+)", doc, re.M)[1].strip("\"'")
+                    urls.setdefault(name, set()).add(url)
                 elif re.search(r"^kind: HelmRelease$", doc, re.M):
                     ref = re.search(r"^  chart:\n    spec:\n(?:      .*\n|\n)*?"
                                     r"      sourceRef:\n((?:        .*(?:\n|$)|\n)+)", doc, re.M)
@@ -70,7 +71,51 @@ class FluxRegistryAliases(unittest.TestCase):
                         refs.add(re.search(r"^        name: (\S+)", ref[1], re.M)[1])
         self.assertTrue(refs)
         self.assertEqual(refs - urls.keys(), set())
-        self.assertCountEqual(aliases, [(name, urls[name]) for name in refs])
+        self.assertCountEqual([name for name, _ in self.aliases], refs)
+        for name, url in self.aliases:
+            self.assertEqual(urls[name], {url}, name)
+
+    def test_image_references_do_not_start_with_registry_aliases(self):
+        prefixes = tuple(name + "/" for name, _ in self.aliases)
+        for path in self.paths:
+            text = path.read_text()
+            if not any(prefix in text for prefix in prefixes):
+                continue
+            # Keep each mapping's fields together so registry can follow repository.
+            stack, repositories = [(-1, "", {})], []
+            for line in text.splitlines():
+                line = line.partition("#")[0].rstrip()
+                if not line:
+                    continue
+                if line == "---":
+                    stack = [(-1, "", {})]
+                    continue
+                indent = len(line) - len(line.lstrip())
+                item = re.match(r" *-(?: +|$)", line)
+                while stack[-1][0] >= indent:
+                    if item and stack[-1][0] == indent and stack[-1][1] != "-":  # unindented list
+                        break
+                    stack.pop()
+                if item:
+                    stack.append((indent, "-", {}))
+                    indent = item.end()
+                key, sep, value = line[indent:].partition(":")
+                if not sep:
+                    continue
+                key, value = key.strip(" \"'"), value.strip().strip("\"'")
+                fields = stack[-1][2]
+                fields[key] = value
+                if not value:
+                    stack.append((indent, key, {}))
+                elif value.startswith(prefixes):
+                    if key == "repository":
+                        repositories.append((value, fields))
+                    elif key in ("image", "imageName", "newName"):
+                        self.fail(f"{path}: {value}")
+                    elif key == "name" and [k for _, k, _ in stack[-2:]] == ["images", "-"]:
+                        self.fail(f"{path}: {value}")
+            for value, fields in repositories:
+                self.assertIn("registry", fields, f"{path}: {value}")
 
 
 class C1GatePathsNeverAutomerge(unittest.TestCase):
