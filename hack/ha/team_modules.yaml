@@ -43,8 +43,8 @@ template:
             {{ dict(ns.d) }}
           laatste: >-
             {% if trigger.id == 'record' and trigger.event.context.user_id is none %}
-              {{ {'entity': trigger.event.data.entity, 'versie': trigger.event.data.versie,
-                  'ok': trigger.event.data.ok, 'sinds': now().timestamp() | int} }}
+              {% set d = trigger.event.data.m %}
+              {{ {'entity': d.entity, 'versie': d.versie, 'ok': d.ok, 'sinds': now().timestamp() | int} }}
             {% else %}
               {{ (this.attributes.get('laatste') if this and this.attributes else none) or {} }}
             {% endif %}
@@ -52,7 +52,7 @@ template:
           terugrol: >-
             {% set oud = (this.attributes.get('terugrol') if this and this.attributes else none) or {} %}
             {% if trigger.id == 'record' and trigger.event.context.user_id is none %}
-              {% set d = trigger.event.data %}
+              {% set d = trigger.event.data.m %}
               {% set m = oud.get('modules', {}) if oud.get('run') == d.run else {} %}
               {{ {'run': d.run, 'modules': dict(m, **{d.entity: {'van': d.vorige, 'naar': d.versie}})} }}
             {% else %}
@@ -79,7 +79,7 @@ automation:
     actions:
       # automation.trigger mag elke gebruiker; die start stopt hier
       - condition: template
-        value_template: "{{ trigger is defined and trigger.platform == 'state' }}"
+        value_template: "{{ trigger is defined and trigger.platform == 'state' and trigger.from_state is not none }}"
       - variables:
           houden: *houden
       - condition: time
@@ -100,15 +100,16 @@ automation:
       - variables:
           plan: >-
             {% set g = state_attr('sensor.team_modules', 'gezien') %}
-            {% set ns = namespace(k=[], i=[]) %}
+            {% set ns = namespace(k=[], i=[], v={}) %}
             {% for e in integration_entities('marketplace') | select('match', 'update[.]') | sort %}
               {% set o = g.get(e) %}
               {% set v = state_attr(e, 'latest_version') %}
               {% if e not in houden and o and v and v == o.versie
                     and not (v is search('(?i)(alpha|beta|rc|dev|pre)'))
-                    and not (v is search('^v?[0-9]+([.][0-9]+)+[ab][0-9]+$'))
+                    and not (v is search('^v?[0-9]+([.][0-9]+)+([ab][0-9]+$|-)'))
                     and now().timestamp() - o.sinds >= 172800
                     and is_state(e, 'on') and state_attr(e, 'in_progress') == false %}
+                {% set ns.v = dict(ns.v, **{e: v}) %}
                 {% if device_attr(e, 'model') == 'integration' %}
                   {% set ns.i = ns.i + [e] %}
                 {% else %}
@@ -116,45 +117,47 @@ automation:
                 {% endif %}
               {% endif %}
             {% endfor %}
-            {{ {'kaarten': ns.k, 'integraties': ns.i} }}
+            {{ {'kaarten': ns.k, 'integraties': ns.i, 'versies': ns.v} }}
           run: "{{ states('sensor.backup_last_successful_automatic_backup') }}"
       - repeat:
           for_each: "{{ plan.kaarten + plan.integraties }}"
           sequence:
+            # in een dictionary: als losse waarde maakt HA van versie "2.10" het getal 2.1
             - variables:
-                versie: "{{ state_attr(repeat.item, 'latest_version') }}"
-                vorige: "{{ state_attr(repeat.item, 'installed_version') }}"
-            # eerst vastleggen als niet geslaagd; breekt er daarna iets, dan blijft dat staan
-            - event: team_modules_record
-              event_data:
-                entity: "{{ repeat.item }}"
-                versie: "{{ versie }}"
-                vorige: "{{ vorige }}"
-                run: "{{ run }}"
-                ok: false
-            - wait_template: >-
-                {% set l = state_attr('sensor.team_modules', 'laatste') %}
-                {{ l is mapping and l.get('entity') == repeat.item and now().timestamp() - l.sinds < 120 }}
-              timeout: "00:00:30"
-              continue_on_timeout: false
-            - action: update.install
-              continue_on_error: true
-              target:
-                entity_id: "{{ repeat.item }}"
-            # teruglezen: nieuwe versie en niet meer bezig; anders stopt de hele run hier, zonder herstart
-            - wait_template: >-
-                {{ state_attr(repeat.item, 'installed_version') == versie and is_state(repeat.item, 'off')
-                   and state_attr(repeat.item, 'in_progress') == false }}
-              timeout: "00:10:00"
-              continue_on_timeout: false
-            - event: team_modules_record
-              event_data:
-                entity: "{{ repeat.item }}"
-                versie: "{{ versie }}"
-                vorige: "{{ vorige }}"
-                run: "{{ run }}"
-                ok: true
+                m: >-
+                  {{ {'entity': repeat.item, 'versie': plan.versies[repeat.item],
+                      'vorige': state_attr(repeat.item, 'installed_version'), 'run': run} }}
+            # intussen een nieuwere versie (niet gekeurd op leeftijd en beta) of al bij: deze overslaan
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ state_attr(repeat.item, 'latest_version') == m.versie and is_state(repeat.item, 'on') }}
+              then:
+                # eerst vastleggen als niet geslaagd; breekt er daarna iets, dan blijft dat staan
+                - event: team_modules_record
+                  event_data:
+                    m: "{{ dict(m, ok=false) }}"
+                - wait_template: >-
+                    {% set l = state_attr('sensor.team_modules', 'laatste') %}
+                    {{ l is mapping and l.get('entity') == repeat.item and now().timestamp() - l.sinds < 120 }}
+                  timeout: "00:00:30"
+                  continue_on_timeout: false
+                - action: update.install
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                # teruglezen: nieuwe versie en niet meer bezig; anders stopt de hele run hier, zonder herstart
+                - wait_template: >-
+                    {{ state_attr(repeat.item, 'installed_version') == m.versie and is_state(repeat.item, 'off')
+                       and state_attr(repeat.item, 'in_progress') == false }}
+                  timeout: "00:10:00"
+                  continue_on_timeout: false
+                - event: team_modules_record
+                  event_data:
+                    m: "{{ dict(m, ok=true) }}"
       # nieuwe integratiecode laadt pas na een herstart; HA weigert die bij een ongeldige configuratie
       - condition: template
-        value_template: "{{ plan.integraties | count > 0 }}"
+        value_template: >-
+          {% set t = state_attr('sensor.team_modules', 'terugrol') or {} %}
+          {{ t.get('run') == run and plan.integraties | select('in', t.get('modules', {})) | list | count > 0 }}
       - action: homeassistant.restart

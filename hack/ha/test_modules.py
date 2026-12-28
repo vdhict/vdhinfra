@@ -22,6 +22,8 @@ ACT = AUTO["actions"]
 TPL = DOC["template"][0]
 ATTR = TPL["sensor"][0]["attributes"]
 LOOP = next(s["repeat"] for s in ACT if "repeat" in s)
+GATE = LOOP["sequence"][1]["if"][0]["value_template"]
+STEPS = LOOP["sequence"][1]["then"]
 SENSOR = "sensor.team_modules"
 BACKUP = "sensor.backup_last_successful_automatic_backup"
 NOW = 1_800_000_000
@@ -68,10 +70,10 @@ def world(mods=None, since=OLD, last=None, backup=NOW - 600, **over):
     return states, list(mods)
 
 
-def plan(world_, platform="state", hold=None):
+def plan(world_, platform="state", hold=None, first=False):
     """Walk the actions up to the loop; return the ordered targets, or None when a gate stops the run."""
     states, mk = world_
-    ctx = {"trigger": {"platform": platform}}
+    ctx = {"trigger": {"platform": platform, "from_state": None if first else {}}}
     for step in ACT:
         if "repeat" in step:
             return render(step["repeat"]["for_each"], states, mk, **ctx)
@@ -98,25 +100,43 @@ class Shape(unittest.TestCase):
 
     def test_only_marketplace(self):
         self.assertEqual(set(re.findall(r"integration_entities\('([a-z_]+)'\)", TEXT)), {"marketplace"})
-        calls = [s["action"] for s in LOOP["sequence"] + ACT if "action" in s]
+        calls = [s["action"] for s in STEPS + ACT if "action" in s]
         self.assertEqual(calls, ["update.install", "homeassistant.restart"])
-        install = next(s for s in LOOP["sequence"] if "action" in s)
+        install = next(s for s in STEPS if "action" in s)
         self.assertEqual(install["target"], {"entity_id": "{{ repeat.item }}"})
         self.assertNotIn("data", install)
         for bad in ("vastgepind", "firmware", "persistent_notification", "notify."):
             self.assertNotIn(bad, yaml.safe_dump(DOC))
 
     def test_readback_stops_the_run_and_restart_is_last(self):
-        waits = [s for s in LOOP["sequence"] if "wait_template" in s]
+        waits = [s for s in STEPS if "wait_template" in s]
         self.assertEqual([w["continue_on_timeout"] for w in waits], [False, False])
-        self.assertEqual([s["event_data"]["ok"] for s in LOOP["sequence"] if "event" in s], [False, True])
+        self.assertEqual([s["event_data"]["m"] for s in STEPS if "event" in s],
+                         ["{{ dict(m, ok=false) }}", "{{ dict(m, ok=true) }}"])
         self.assertEqual(ACT[-1], {"action": "homeassistant.restart"})
-        self.assertEqual(ACT[-2]["value_template"], "{{ plan.integraties | count > 0 }}")
 
-    def test_restart_only_with_an_integration(self):
+    def test_restart_only_after_an_installed_integration(self):
         gate = ACT[-2]["value_template"]
-        self.assertIn(render(gate, {}, plan={"integraties": [INTEG]}), (True, "True"))
-        self.assertIn(render(gate, {}, plan={"integraties": []}), (False, "False"))
+        for run, mods, want in (("r1", {INTEG: {}}, True), ("r1", {CARD: {}}, False), ("r0", {INTEG: {}}, False)):
+            states = {SENSOR: ("x", {"terugrol": {"run": run, "modules": mods}})}
+            got = render(gate, states, plan={"integraties": [INTEG]}, run="r1")
+            self.assertIn(got, (want, str(want)), (run, mods))
+
+
+class Loop(unittest.TestCase):
+    def test_version_like_2_10_stays_a_string(self):
+        states = {CARD: module("2.10", installed_version="2.9")}
+        m = render(LOOP["sequence"][0]["variables"]["m"], states, plan={"versies": {CARD: "2.10"}},
+                   run="r1", repeat={"item": CARD})
+        self.assertEqual((m["versie"], m["vorige"]), ("2.10", "2.9"))
+        ev = next(s for s in STEPS if "event" in s)["event_data"]["m"]
+        self.assertEqual(render(ev, {}, m=m)["versie"], "2.10")
+
+    def test_newer_version_published_during_the_run_is_skipped(self):
+        check = GATE
+        for mod, want in ((module("2.0.0"), True), (module("2.0.1"), False), (module("2.0.0", state="off"), False)):
+            got = render(check, {CARD: mod}, m={"versie": "2.0.0"}, repeat={"item": CARD})
+            self.assertIn(got, (want, str(want)))
 
 
 class Gates(unittest.TestCase):
@@ -130,6 +150,9 @@ class Gates(unittest.TestCase):
         for platform in (None, "event", "time"):
             self.assertIsNone(plan(world(), platform=platform), platform)
 
+    def test_first_publication_of_the_backup_sensor_is_no_backup(self):
+        self.assertIsNone(plan(world(), first=True))
+
     def test_backup_older_than_26_hours(self):
         self.assertIsNone(plan(world(backup=NOW - 93601)))
 
@@ -140,7 +163,8 @@ class Gates(unittest.TestCase):
         self.assertEqual(plan((states, mk)), [])
 
     def test_beta_and_prerelease(self):
-        for v in ("2.0.0-beta.1", "2.0.0b2", "3.0.0rc1", "v1.2.0a1", "1.0.0-alpha", "2.0.dev3", "1.0.0-pre"):
+        for v in ("2.0.0-beta.1", "2.0.0b2", "3.0.0rc1", "v1.2.0a1", "1.0.0-alpha", "2.0.dev3", "1.0.0-pre",
+                  "2.0.0-b.1", "2.0.0-a1", "2.0.0-next.1"):
             self.assertEqual(plan(world({CARD: module(v)})), [], v)
         for v in ("v1.2.3", "2026.12.5", "1b2a3f4"):  # the last is a commit id
             self.assertEqual(plan(world({CARD: module(v)})), [CARD], v)
@@ -169,7 +193,7 @@ class Memory(unittest.TestCase):
     def attr(self, name, old, states=None, marketplace=(), user=None, kind="record", **data):
         this = type("This", (), {"attributes": {name: old, "laatste": old}})()
         return render(ATTR[name], states or {}, marketplace, this=this, houden={},
-                      trigger={"id": kind, "event": {"data": data, "context": {"user_id": user}}})
+                      trigger={"id": kind, "event": {"data": {"m": data}, "context": {"user_id": user}}})
 
     def test_age_is_kept_and_reset(self):
         old = {CARD: {"versie": "2.0.0", "sinds": OLD}}
