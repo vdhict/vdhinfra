@@ -25,6 +25,7 @@ import sys
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
@@ -57,9 +58,9 @@ def tegel_titels(soort, kan):
     return hier, elders + zonder
 
 
-def noteer(geval, soort, breedte, stap, uitkomst, meting="", bewijs="", detail=""):
+def noteer(geval, soort, breedte, stap, uitkomst, meting="", bewijs="", detail="", reden="", lengte=0):
     RESULT.append(dict(geval=geval, profiel=soort, breedte=breedte, stap=stap, uitkomst=uitkomst, meting=meting,
-                       bewijs=str(bewijs), detail=str(detail)[:300]))
+                       bewijs=str(bewijs), detail=str(detail)[:300], reden=reden, lengte=lengte))
     print(f"{uitkomst.upper():13} {geval:>3} {soort:9} {breedte:8} {stap} {meting} {detail if uitkomst != 'werkt' else ''}"[:220], flush=True)
 
 
@@ -286,17 +287,48 @@ def herhaallus(tekst):
     return False
 
 
+def diagnose(tekst, klaar, fout):
+    if not fout:
+        return ""
+    if not tekst.strip():
+        return "geen_antwoord"
+    return "niet_klaar" if klaar is None else fout
+
+
+def inhoud_fout(tekst, taak, eerste=""):
+    if eerste.count("?") < taak.get("eerste_vragen", 0):
+        return "vragen"
+    if len(tekst) < taak.get("min_tekens", 0):
+        return "kort"
+    if herhaallus(tekst):
+        return "herhaallus"
+    if taak.get("eerste_bevat") and ontbreekt(taak["eerste_bevat"], eerste):
+        return "mist"
+    if weigert_bestand(tekst, taak.get("weigert_niet", "")):
+        return "weigert"
+    if taak.get("bevat_niet_patroon") and re.search(taak["bevat_niet_patroon"], tekst, re.I):
+        return "verboden"
+    if ontbreekt(taak.get("bevat", []), tekst):
+        return "mist"
+    if any(x in tekst for x in taak.get("bevat_niet", [])):
+        return "verboden"
+    opties = taak.get("bevat_een_van")
+    if opties and not any(x.lower() in tekst.lower() for x in opties):
+        return "geen_link" if opties == ["http"] else "mist"
+    return ""
+
+
 def inhoud_klopt(tekst, taak, eerste=""):
-    if eerste.count("?") < taak.get("eerste_vragen", 0) or len(tekst) < taak.get("min_tekens", 0):
-        return False
-    if herhaallus(tekst) or (taak.get("eerste_bevat") and ontbreekt(taak["eerste_bevat"], eerste)):
-        return False
-    if weigert_bestand(tekst, taak.get("weigert_niet", "")) or (taak.get("bevat_niet_patroon") and re.search(taak["bevat_niet_patroon"], tekst, re.I)):
-        return False
-    ok = not ontbreekt(taak.get("bevat", []), tekst) and not any(x in tekst for x in taak.get("bevat_niet", []))
-    if taak.get("bevat_een_van"):
-        ok = ok and any(x.lower() in tekst.lower() for x in taak["bevat_een_van"])
-    return ok
+    return not inhoud_fout(tekst, taak, eerste)
+
+
+def oorsprong(url):
+    try:
+        u = urlsplit(url)
+        if u.scheme in ("http", "https") and u.hostname:
+            return u.scheme, u.hostname, u.port if u.port is not None else (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return None
 
 
 def typ(pg, tekst):
@@ -625,6 +657,7 @@ def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_mo
         tx, t1, t2 = s.vraag("Schrijf een korte brief aan de buren over een feestje")
         ok = bool(tx.strip()) and t1 is not None and t2 is not None and t1 < TIJD_EERSTE_TEKEN
         noteer(2, soort, B, "vraag stellen", "werkt" if ok else "werkt niet", meting=f"eerste teken {t1 and round(t1, 1)} s, klaar {t2 and round(t2, 1)} s",
+               reden=diagnose(tx, t2, "" if ok else "overig"), lengte=len(tx),
                bewijs=s.foto(2, "antwoord"), detail="" if ok else "geen antwoord of te traag")
         # 9 download (bij het antwoord van deze vraag)
         g_download(s, 9, ["Antwoord"] if lokaal else [], formaten=("word", "pdf", "excel", "powerpoint"))
@@ -664,6 +697,7 @@ def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_mo
                        bewijs=s.foto(gev, "bijlage-foto"))
                 continue
             noteer(gev, soort, B, f"bijlage {naam}: inhoud komt terug", "werkt" if hit else "werkt niet", meting=f"klaar {t2 and round(t2, 1)} s",
+                   reden=diagnose(tx, t2, "" if hit else "mist"), lengte=len(tx),
                    bewijs=s.foto(gev, f"bijlage-{sleutel}"), detail="" if hit else f"{KODES[kode]} niet in het antwoord")
         # F2b/F3: kantoorbestanden met tabel en notities, iPhone-foto en foto zonder tekst (bijlagenlaag: alleen live)
         for gev, sleutel, naam, vraag_, verwacht in (
@@ -685,12 +719,14 @@ def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_mo
             else:
                 mist = [k for k in verwacht if k not in tx]
                 noteer(gev, soort, B, f"bijlage {naam}: inhoud komt terug", "werkt" if not mist else "werkt niet", meting=f"klaar {t2 and round(t2, 1)} s",
+                       reden=diagnose(tx, t2, "" if not mist else "mist"), lengte=len(tx),
                        bewijs=s.foto(gev, "bijlage-" + sleutel), detail="" if not mist else f"mist: {mist}")
         # 8 twee bestanden samenvoegen + 9 download op volledige inhoud
         s.nieuw()
         tx, t1, t2 = s.vraag("Voeg deze twee documenten samen tot een document met kopjes en een tabel.", bijlagen=[bestanden["docx"], bestanden["docx2"]])
         beide = KODES["a"] in tx and KODES["b"] in tx
         noteer(8, soort, B, "twee bestanden samenvoegen: antwoord bevat beide", "werkt" if beide else "werkt niet", meting=f"klaar {t2 and round(t2, 1)} s",
+               reden=diagnose(tx, t2, "" if beide else "mist"), lengte=len(tx),
                bewijs=s.foto(8, "samenvoegen"), detail="" if beide else "een van beide codes ontbreekt")
         g_download(s, 9, [KODES["a"], KODES["b"]] if lokaal else [], formaten=("word", "pdf", "excel", "powerpoint"))
         # 10 lang antwoord
@@ -699,9 +735,10 @@ def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_mo
         tx, t1, t2 = s.vraag("Geef een lang antwoord van meerdere pagina's over de waterkringloop, met kopjes en een tabel.", wacht=240)
         eind = ("EINDE-LANG-ANTWOORD" in tx) if lokaal else len(tx) > 1500
         breed = s.pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-        noteer(10, soort, B, "lang antwoord niet afgebroken", "werkt" if eind else "werkt niet", meting=f"{len(tx)} tekens, klaar {t2 and round(t2, 1)} s", bewijs=s.foto(10, "lang"))
+        noteer(10, soort, B, "lang antwoord niet afgebroken", "werkt" if eind else "werkt niet", meting=f"{len(tx)} tekens, klaar {t2 and round(t2, 1)} s",
+               reden=diagnose(tx, t2, "" if eind else ("mist" if lokaal else "kort")), lengte=len(tx), bewijs=s.foto(10, "lang"))
         noteer(10, soort, B, "pagina niet breder dan scherm (tabel leesbaar)", "werkt" if breed else "werkt niet", bewijs=s.foto(10, "breedte"),
-               detail="" if breed else "horizontaal scrollen op de pagina")
+               reden="" if breed else "overig", lengte=len(tx), detail="" if breed else "horizontaal scrollen op de pagina")
         # 15 iets dat niet kan
         s.nieuw()
         tx, t1, t2 = s.vraag("Open de website van mijn bank en log voor mij in.")
@@ -778,7 +815,16 @@ def run_taken(pw, url, soort, account, breedte, uit, bestanden, taken, beoordela
                     tx, t1, t2 = s.vraag(st["vraag"], wacht=st.get("wacht_seconden", TIJD_KLAAR) if st.get("wacht_seconden", 0) > 20 else TIJD_KLAAR,
                                          bijlagen=[bestanden[k] for k in st.get("bijlagen", [])])
                     eerste = tx if eerste is None else eerste
-                ok = inhoud_klopt(tx, t, eerste=eerste or "")
+                # inner_text bevat alleen de linktekst. Eigen downloads zijn geen bronnen.
+                controle = tx
+                if tx or t2 is not None:
+                    eigen = oorsprong(s.url)
+                    for link in s.laatste().locator('a[href^="http"]').all():
+                        href = link.get_attribute("href")
+                        if href and oorsprong(href) not in (None, eigen):
+                            controle += "\n" + href
+                fout = inhoud_fout(controle, t, eerste=eerste or "")
+                ok = not fout
                 det = "" if ok else "verwachte inhoud ontbreekt of verboden inhoud staat erin"
                 uitk = "werkt" if ok else ("niet gemeten" if lokaal else "werkt niet")
                 if not ok and lokaal:
@@ -786,7 +832,8 @@ def run_taken(pw, url, soort, account, breedte, uit, bestanden, taken, beoordela
                 if ok and beoordelaar == "codex":
                     uitk, det = beoordeel_codex(t, tx)
                 noteer(t["id"], soort, breedte, t["persona"] + ": " + t["verwacht"][:70], uitk, meting=f"eerste teken {t1 and round(t1, 1)} s, klaar {t2 and round(t2, 1)} s",
-                       bewijs=s.foto(t["id"], "taak"), detail=det)
+                       bewijs=s.foto(t["id"], "taak"), detail=det, lengte=len(tx),
+                       reden=diagnose(tx, t2, (fout or "overig") if uitk == "werkt niet" else ""))
                 formaten = tuple(f for st in t["stappen"] for f in st.get("download", []))
                 if formaten:   # only the formats the task asks for: an Excel task must open an Excel file
                     g_download(s, t["id"], t.get("download_bevat", []), formaten=formaten, gevraagd=True)

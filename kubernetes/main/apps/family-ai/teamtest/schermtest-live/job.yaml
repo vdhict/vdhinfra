@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: owui-schermtest-3
+  name: owui-schermtest-4
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 10800
@@ -54,7 +54,7 @@ spec:
       containers:
         - name: app
           image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
-          command: ["python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", "S2,S3,S4,S5,S6,S7,S8,S9,S10,S11,S12,S13,S14,S15,S16,S17,S18,S19,S20,S21"]
+          command: ["python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", "S8,S10,S11,S16,S17"]
           env:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /deel}

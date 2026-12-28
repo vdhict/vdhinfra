@@ -24,13 +24,15 @@ class SchermtestLiveJobTest(unittest.TestCase):
         cls.app, = cls.pod["containers"]
 
     def test_job_name(self):
-        self.assertEqual(self.job_name, "owui-schermtest-3")
+        self.assertEqual(self.job_name, "owui-schermtest-4")
 
     def test_app_command(self):
+        # Diagnosis run: only the persona tasks that failed in the full round; H1 never runs live here.
+        rerun = ["S8", "S10", "S11", "S16", "S17"]
         tasks = json.loads((DIRECTORY / "schermtest-taken.json").read_text())["taken"]
-        ids = ",".join(task["id"] for task in tasks if task["id"] != "H1")
+        self.assertLessEqual(set(rerun), {task["id"] for task in tasks})
         self.assertEqual(self.app["command"], [
-            "python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", ids,
+            "python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", ",".join(rerun),
         ])
 
     def test_active_deadline(self):
