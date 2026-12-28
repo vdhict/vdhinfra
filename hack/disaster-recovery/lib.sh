@@ -106,7 +106,7 @@ VOLSYNC_APPS=(
   "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git deployment 1"
   "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git deployment 1"
   "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git deployment 1"
-  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git deployment 1"
+  "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin-web 10Gi git deployment 1"
   "media calibre calibre-config calibre media/calibre/app media/calibre/install.yaml calibre-web 5Gi helm deployment 1"
   "media qbittorrent qbittorrent-config qbittorrent media/qbittorrent/app media/qbittorrent/install.yaml qbittorrent-web 5Gi helm deployment 1"
   "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git deployment 1"
