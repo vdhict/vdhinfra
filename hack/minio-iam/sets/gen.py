@@ -36,9 +36,10 @@ THREAD_APPS = ["otbr", "matter-server"]
 FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
 # Kitchen board, set volsync-mypka (tsk-2026-12-22-515). Keys: 1Password vault mypka-cluster, staged by keys-mypka.sh.
 MYPKA_APPS = ["keukenbord"]
+DESKTOP_APPS = ["desktop-vm"]
 # Sets whose Job reads Secret minio-iam-keys-<set> directly, without an ExternalSecret. Flux runs them itself
 # (kubernetes/main/apps/storage/minio-iam-rest), except volsync-mypka: run.sh, with the Secret staged for the run.
-GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "volsync-mypka"}
+GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "volsync-mypka", "volsync-desktop"}
 # postgres16 alone: the backup-infra set also holds the mirror and Mini identities, which this run must not touch.
 # It reads the CNPG_PG16 keys of the backup-infra key file.
 # mirror: the offsite mirror alone, MIRROR_RO keys of the same file.
@@ -114,7 +115,7 @@ def buckets_ro(buckets):
 # own target, foreign targets for the AccessDenied proof.
 def identities():
     out = []
-    for app in VOLSYNC_APPS + THREAD_APPS + MYPKA_APPS:
+    for app in VOLSYNC_APPS + THREAD_APPS + MYPKA_APPS + DESKTOP_APPS:
         others = [a for a in VOLSYNC_APPS if a != app]
         out.append(dict(
             ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
@@ -158,6 +159,7 @@ SETS = {
     "volsync-thread": [f"volsync-{a}" for a in THREAD_APPS],
     "volsync-photos": ["volsync-immich-db"],
     "volsync-mypka": [f"volsync-{a}" for a in MYPKA_APPS],
+    "volsync-desktop": [f"volsync-{a}" for a in DESKTOP_APPS],
     "volsync-family": [f"family-ai-{a}" for a in FAMILY_APPS],
     "backup-infra": ["cnpg-postgres16", "offsite-mirror-ro", "mac-mini-backup"],
     "cnpg": ["cnpg-postgres16"],
@@ -207,7 +209,7 @@ def render_set(name, ids):
     for i in ids:
         for f in ("ACCESS_KEY", "SECRET_KEY"):
             es.append(f"    - secretKey: {i['pfx']}_{f}\n      remoteRef: {{key: minio-{i['ak']}, property: {f}}}")
-    if name not in GITOPS_SETS:  # a GitOps set has no 1Password items
+    if name not in GITOPS_SETS:  # GitOps sets read the Secret directly
         (d / "externalsecret.yaml").write_text("\n".join(es) + "\n")
     # job
     ident = " ".join(f"{i['policy']}:{i['bucket']}:{i['pfx']}:{i['ak']}" for i in ids)
