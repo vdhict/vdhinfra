@@ -28,10 +28,15 @@ t = tarfile.open(fileobj=io.BytesIO(base64.b64decode(json.load(sys.stdin)["data"
 t.extractall(sys.argv[1], filter="data")' "$TMP/live" || die "cannot read the live bundle"
 cp -R "$TMP/live/." "$TMP/deliv/profiel-$N/"; rm -f "$TMP/deliv/profiel-$N/SHA256SUMS"
 D="$TMP/deliv/profiel-$N"
-python3 -I - "$D" "$GEZIN" "$WEB" <<'PY'
-import json, re, sys, subprocess, os, tempfile
+python3 -I - "$D" "$GEZIN" "$WEB" "$ROOT/hack/family-ai/check_pins.py" "$TMP/repinned" <<'PY'
+import importlib.util, json, os, re, sys
+from pathlib import Path
 sys.dont_write_bytecode = True   # the register test imports the plugin: no __pycache__ into the delivery
 d, gezin, web = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
+spec = importlib.util.spec_from_file_location("check_pins", sys.argv[4])
+check_pins = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check_pins)
+keys = check_pins.fitting(d)
 # --- config.yaml: gezin out of plugins.enabled and platform_toolsets
 p = os.path.join(d, "config.yaml")
 lines = open(p, encoding="utf-8").read().split("\n")
@@ -57,9 +62,12 @@ if gezin:
         print("SOUL.md: 3 passages about gedragslog and the forget tool removed")
     elif found != [0, 0, 0]:
         sys.exit("SOUL.md: passages found %s, expected 1 each or 0 (already removed)" % found)
-    if re.search(r"gedragslog|knop vergeet|veiligheidssignaal|hulp_tonen", soul):
+    gezin_tool = re.compile(r"gedragslog|knop\s+vergeet|veiligheidssignaal|hulp_tonen", re.I)
+    if gezin_tool.search(soul):
         sys.exit("SOUL.md still names a gezin tool")
-    cfg_changed = True
+    cloud = Path(d) / check_pins.CLOUD / "cloud-SOUL.md"
+    if cloud.is_file() and gezin_tool.search(cloud.read_text(encoding="utf-8")):
+        sys.exit("cloud-SOUL.md still names a gezin tool")
 else:
     if any(l.strip() == '- "gezin"' for l in lines):
         sys.exit("config.yaml: unexpected gezin entry in a profile that should not have it")
@@ -81,7 +89,6 @@ if web:
     open(ip, "w", encoding="utf-8").write(json.dumps(s, ensure_ascii=False))
     print("webeerlijk: answer filter switched off (register skips transform_llm_output)")
     # behaviour test of the patched register(): hooks with the switch off / on / absent
-    import importlib.util
     def hooks(settings):
         spec = importlib.util.spec_from_file_location("webeerlijk_t", f)
         m = importlib.util.module_from_spec(spec); sys.modules["webeerlijk_t"] = m; spec.loader.exec_module(m)
@@ -95,7 +102,10 @@ if web:
     assert "transform_llm_output" not in off and "pre_llm_call" in off and "pre_tool_call" in off and "mw:llm_execution" in off, off
     assert "transform_llm_output" in on and "transform_llm_output" in absent, (on, absent)
     print("webeerlijk register test: off=%s on=%d absent=%d hooks" % (",".join(off), len(on), len(absent)))
+if check_pins.repin(d, keys):
+    Path(sys.argv[5]).touch()
 PY
 ( cd "$TMP/deliv" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs shasum -a 256 > "$TMP/SHA256SUMS" ) && mv "$TMP/SHA256SUMS" "$TMP/deliv/SHA256SUMS"
 allow="config.yaml SOUL.md"; [ "$WEB" = 1 ] && allow="$allow plugins/webeerlijk/__init__.py plugins/webeerlijk/instellingen.json"
+[ -f "$TMP/repinned" ] && allow="$allow plugins/model-providers/family-cloud/settings.json"
 ALLOW_BUNDLE_CHANGE="$allow" "$ROOT/hack/family-ai/build-bundle.sh" "$N" "$TMP/deliv"
