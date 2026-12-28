@@ -41,10 +41,25 @@ client you cannot edit in the same session.
 5. Rollback: `ssh mini-host '~/.local/bin/pqc-udm-wg-psk clear <peer-name>'` and remove the line on the client.
 
 The laptop peer `vdhnblin01` does steps 1 to 5 itself every month through `pqc-wg-psk-rotate-nblin.sh` (systemd user
-timer, home LAN only, automatic rollback). Peers still without a PSK: the Mac (`MacBook Sander`) and the travel router
-(`VDHMOBRTR`, `VDHMOBROUTER`). They need steps 3 and 4 by hand on the device, so they are done when the device is in
-reach (card tsk-2026-12-20-112). Alternative for roaming devices: Tailscale 1.106 or newer through headscale (hybrid
-by default, nothing to paste).
+timer, home LAN only, automatic rollback).
+
+### Peers without a PSK
+
+Install the updated Mini helper with `status` support first. On a Mac with `jq` and independent SSH access to
+`mini-host`, run `hack/ops/pqc-wg-psk-manual.sh mac 'MacBook Sander'` with the tunnel off, or
+`hack/ops/pqc-wg-psk-manual.sh router VDHMOBRTR` (or `VDHMOBROUTER`) with the router reachable from the Mini.
+The script checks that `status` reports `psk_len` 44 after `set`. Paste the clipboard line under `[Peer]` and save.
+
+- On the Mac, keep the tunnel off for one poll (5 seconds by default), then switch it on. The script must
+  observe the tunnel down, then up with a successful ping.
+- On the router, apply the configuration. The Mini starts pinging after `PQC_SETTLE` seconds (default 200)
+  following the change. A reply then is enough. Old session keys can work for 180 seconds
+  (`REJECT_AFTER_TIME`), so keep the delay above 180 in production. Router mode requires
+  `PQC_WAIT` (default 540 seconds) to exceed `PQC_SETTLE`. Both take whole seconds.
+
+If verification fails or the test times out, the script attempts rollback. Each of up to three attempts
+requires a successful `clear` and a fresh `status` reporting `psk_len` 0. Remove the line and reconnect.
+Exit 3 means clearing could not be confirmed. Run the printed rollback command.
 
 ## Rollback of the cluster side
 
