@@ -17,7 +17,7 @@
 #     subnet is affected.
 #
 # NOT COVERED (residual, by design):
-#   * hostNetwork pods (home-assistant, esphome, music-assistant, ...) and
+#   * hostNetwork pods (home-assistant, music-assistant, ...) and
 #     node processes on every node: cilium-config enable-host-firewall=false,
 #     so no CCNP ever selects them. They keep reaching the printer through
 #     the UniFi node-IP allow.

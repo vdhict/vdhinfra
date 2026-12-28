@@ -29,6 +29,10 @@ spec:
               tag: 2026.10.0@sha256:1dff19a59070cdb523b76576cdc74d200f862d43c1407809088855920cf57145
             env:
               TZ: "Europe/Amsterdam"
+              # No hostNetwork because the dashboard has no login of its own.
+              # Without mDNS discovery, set use_address (IP or DNS name) in each
+              # ESPHome node's YAML for OTA and logs.
+              ESPHOME_DASHBOARD_USE_PING: "true"
             probes:
               liveness:
                 enabled: true
@@ -45,8 +49,6 @@ spec:
                 cpu: 100m
               limits:
                 memory: 1Gi
-        pod:
-          hostNetwork: true
 
     service:
       app:
