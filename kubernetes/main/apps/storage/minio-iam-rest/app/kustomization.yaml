@@ -8,4 +8,5 @@ resources:
   # Run mac-mini-backup alone (tsk-2026-12-16-104) and prune the finished mirror Job.
   - ../../../../../../hack/minio-iam/sets/mac-mini
   - ../../../../../../hack/minio-iam/sets/volsync-desktop
+  - ../../../../../../hack/minio-iam/sets/volsync-home
   - ./networkpolicy.yaml

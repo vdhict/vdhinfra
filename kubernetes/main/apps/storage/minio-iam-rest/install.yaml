@@ -1,4 +1,8 @@
 ---
+# One-shot IAM Jobs in storage. keys-desktop-vm.sh and keys-volsync-home.sh register
+# their VolSync sets here via app/kustomization.yaml when staging the corresponding Secrets.
+# Set volsync-home (tsk-2026-12-27-115): check Job minio-iam-volsync-home. Reverting removes the Job and the
+# Secret; the nine MinIO users stay until a one-shot Job runs `iam-apply.sh remove` with their IDENTITIES.
 # One-shot (tsk-2026-12-16-104): set mac-mini applies only mac-mini-backup and verifies
 # scoped access to mac-mini-backups. Check Job minio-iam-mac-mini and its logs in storage.
 # To roll back, revert the PR so Flux prunes the Job. The user stays, unused. run.sh has no set mac-mini:
