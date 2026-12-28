@@ -11,6 +11,8 @@ spec:
       app.kubernetes.io/name: *app
   dependsOn:
     - name: rook-ceph-cluster
+    - name: external-secrets-stores
+    - name: volsync
   path: ./kubernetes/main/apps/home-automation/music-assistant/app
   sourceRef:
     kind: GitRepository
@@ -21,3 +23,14 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+  postBuild:
+    substitute:
+      APP: *app
+      VOLSYNC_CLAIM: music-assistant-data
+      VOLSYNC_CAPACITY: 10Gi
+      VOLSYNC_PUID: "568"
+      VOLSYNC_PGID: "568"
+      VOLSYNC_S3_STORE: minio-keys-home
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-home
+      VOLSYNC_S3_AK_FIELD: VS_MUSIC_ASSISTANT_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_MUSIC_ASSISTANT_SECRET_KEY

@@ -11,6 +11,8 @@ spec:
       app.kubernetes.io/name: *app
   dependsOn:
     - name: external-secrets-stores
+    - name: rook-ceph-cluster
+    - name: volsync
   path: ./kubernetes/main/apps/home-automation/mosquitto/app
   sourceRef:
     kind: GitRepository
@@ -24,3 +26,11 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_CLAIM: mosquitto-data
+      VOLSYNC_CAPACITY: 1Gi
+      VOLSYNC_PUID: "568"
+      VOLSYNC_PGID: "568"
+      VOLSYNC_S3_STORE: minio-keys-home
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-home
+      VOLSYNC_S3_AK_FIELD: VS_MOSQUITTO_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_MOSQUITTO_SECRET_KEY

@@ -3,12 +3,15 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - ./state-backup
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./externalsecret.yaml
   - ./externalsecret-autodienst.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./snapshot.yaml
+components:
+  - ../../../../components/volsync
 configMapGenerator:
   # letterlijke kopie van VDHICT/cluster-wires autodienst/autodienst.py (daar tests en CI)
   - name: autodienst

@@ -12,6 +12,8 @@ spec:
   dependsOn:
     - name: rook-ceph-cluster
       namespace: flux-system
+    - name: external-secrets-stores
+    - name: volsync
   path: ./kubernetes/main/apps/media/calibre/app
   sourceRef:
     kind: GitRepository
@@ -21,3 +23,14 @@ spec:
   wait: true
   interval: 30m
   timeout: 5m
+  postBuild:
+    substitute:
+      APP: *app
+      VOLSYNC_CLAIM: calibre-config
+      VOLSYNC_CAPACITY: 5Gi
+      VOLSYNC_PUID: "1026"
+      VOLSYNC_PGID: "1000"
+      VOLSYNC_S3_STORE: minio-keys-home
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-home
+      VOLSYNC_S3_AK_FIELD: VS_CALIBRE_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_CALIBRE_SECRET_KEY
