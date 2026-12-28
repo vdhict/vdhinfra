@@ -70,7 +70,7 @@ f=$(mktemp); trap 'rm -f "$f"' EXIT
 pod default "{name: v, emptyDir: {}}" >"$f"; passes "pod without NFS" create -f "$f"
 pod media "{name: v, nfs: {server: $nfs_server, path: /volume1/MULTIMEDIA}}" >"$f"; passes "listed inline NFS volume" create -f "$f"
 # every object that uses NFS today must survive an update: this is what a deploy does
-for w in media/plex media/radarr media/calibre media/qbittorrent home-automation/music-assistant home-automation/scrypted; do
+for w in media/plex media/radarr-web media/calibre-web media/qbittorrent-web home-automation/music-assistant home-automation/scrypted-web; do
   passes "update of deployment $w" label deployment -n "${w%/*}" "${w#*/}" admission-proof=1
 done
 for p in immich-library-nfs minio-nfs; do passes "update of PV $p" label pv "$p" admission-proof=1; done
