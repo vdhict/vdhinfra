@@ -10250,3 +10250,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-28-003","event":"closed","payload":{},"ts":"2026-12-28T21:41:54Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-28-004","event":"executed","payload":{"rollback":"pre-twin snapshots in /config, remove packages/team_modules.yaml","summary":"loaded herstart_herstel.yaml, team_modules.yaml, automations.yaml on live, one restart 22:39"},"ts":"2026-12-28T21:41:58Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-28-004","event":"validated","payload":{"automations_sha":"53fbb0259257","modules":"22 read back","na_herstart":"pass 13 entities after both load rounds","nightly_job":"sensor.team_modules has memory, automation on","unavailable":"196, baseline 196"},"ts":"2026-12-28T21:42:03Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-28-004","event":"closed","payload":{},"ts":"2026-12-28T21:42:07Z"}
