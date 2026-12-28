@@ -525,6 +525,7 @@ def check_cursus_gast_access(repo: Path) -> list[dict]:
 # Findings name the host label only, never the domain (public repo).
 TEAMREGIE_LABEL = "mypka-teamregie"
 TEAMREGIE_GROUP = "group:teamregie"
+KAART_LABEL = "kaart"
 GEZIN_LABEL = "gezin"
 
 
@@ -701,47 +702,66 @@ def _authelia_rule_matchers(host: str):
     return explicit, matches
 
 
-def teamregie_rules_verdict(cfg: dict) -> tuple[bool, str]:
+def _owner_rules_verdict(cfg: dict, label: str) -> tuple[bool, str]:
     """Pure: judge a parsed Authelia configuration. Returns (ok, reason); reason has no domain."""
-    host = _authelia_host(cfg, TEAMREGIE_LABEL)
+    host = _authelia_host(cfg, label)
     if not host:
         return False, "no session cookie domain in the Authelia config"
     rules = (cfg.get("access_control") or {}).get("rules") or []
     explicit, matches = _authelia_rule_matchers(host)
     for i, r in enumerate(rules):
         if explicit(r) and r.get("policy") in ("bypass", "one_factor"):
-            return False, f"rule {i} names {TEAMREGIE_LABEL} with policy {r.get('policy')}"
+            return False, f"rule {i} names {label} with policy {r.get('policy')}"
     hit = [(i, r) for i, r in enumerate(rules) if matches(r)]
     if len(hit) < 2:
-        return False, f"only {len(hit)} rule(s) match {TEAMREGIE_LABEL}; expected two_factor then deny"
+        return False, f"only {len(hit)} rule(s) match {label}; expected two_factor then deny"
     (i1, r1), (i2, r2) = hit[0], hit[1]
     want1 = {"domain": [host], "policy": "two_factor", "subject": [TEAMREGIE_GROUP]}
     got1 = {k: (_as_list(v) if k in ("domain", "subject") else v) for k, v in r1.items()}
     if got1 != want1:
-        return False, (f"first rule matching {TEAMREGIE_LABEL} (#{i1}) is not exactly two_factor for "
+        return False, (f"first rule matching {label} (#{i1}) is not exactly two_factor for "
                        f"{TEAMREGIE_GROUP} on that host (policy {r1.get('policy')}, keys {sorted(r1)})")
     got2 = {k: (_as_list(v) if k == "domain" else v) for k, v in r2.items()}
     if got2 != {"domain": [host], "policy": "deny"}:
-        return False, (f"second rule matching {TEAMREGIE_LABEL} (#{i2}) is not a bare deny on that host "
+        return False, (f"second rule matching {label} (#{i2}) is not a bare deny on that host "
                        f"(policy {r2.get('policy')}, keys {sorted(r2)})")
     return True, f"rules #{i1} two_factor {TEAMREGIE_GROUP}, #{i2} deny, before any wildcard"
 
 
+def teamregie_rules_verdict(cfg: dict) -> tuple[bool, str]:
+    return _owner_rules_verdict(cfg, TEAMREGIE_LABEL)
+
+
+def kaart_rules_verdict(cfg: dict) -> tuple[bool, str]:
+    return _owner_rules_verdict(cfg, KAART_LABEL)
+
+
 def check_teamregie_authelia_rules() -> list[dict]:
+    return _check_owner_authelia_rules(
+        TEAMREGIE_LABEL, "teamregie", "check cluster-health RBAC / the config layout (chg-2026-10-30-002 T3)",
+        "restore the two mypka-teamregie rules before *.domain (chg-2026-10-30-002 T1/T3)")
+
+
+def check_kaart_authelia_rules() -> list[dict]:
+    return _check_owner_authelia_rules(
+        KAART_LABEL, "kaart", "check cluster-health RBAC, the config layout and SecurityPolicy kaart/kaart-authelia",
+        "restore the two kaart rules before *.domain and check SecurityPolicy kaart/kaart-authelia")
+
+
+def _check_owner_authelia_rules(label: str, name: str, unreadable: str, remediation: str) -> list[dict]:
     target = "security/authelia-configmap"
     cfg, err = _teamregie_live_cfg()
     if err:
-        return [{"title": "teamregie: Authelia rules could not be checked", "severity": "high", "target": target,
-                 "evidence": err, "remediation": "check cluster-health RBAC / the config layout (chg-2026-10-30-002 T3)",
-                 "owner_agent": "k8s-engineer"}]
-    ok, why = teamregie_rules_verdict(cfg)
-    log(f"argus: teamregie authelia rules ok={ok}")
+        return [{"title": f"{name}: Authelia rules could not be checked", "severity": "high", "target": target,
+                 "evidence": err, "remediation": unreadable, "owner_agent": "k8s-engineer"}]
+    ok, why = _owner_rules_verdict(cfg, label)
+    log(f"argus: {name} authelia rules ok={ok}")
     if ok:
-        return [{"title": "teamregie: Authelia rules two_factor group then deny", "severity": "info",
+        return [{"title": f"{name}: Authelia rules two_factor group then deny", "severity": "info",
                  "target": target, "evidence": why, "remediation": "none", "owner_agent": "k8s-engineer"}]
-    return [{"title": "teamregie: Authelia rules for the page are not two_factor group then deny",
+    return [{"title": f"{name}: Authelia rules for the page are not two_factor group then deny",
              "severity": "high", "target": target, "evidence": why[:400],
-             "remediation": "restore the two mypka-teamregie rules before *.domain (chg-2026-10-30-002 T1/T3)",
+             "remediation": remediation,
              "owner_agent": "k8s-engineer"}]
 
 
@@ -813,16 +833,29 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def check_teamregie_forged_header() -> list[dict]:
+    return _check_owner_forged_header(
+        TEAMREGIE_LABEL, "teamregie",
+        "pull the route (pin cluster-wires back) and check SecurityPolicy mypka/teamregie-authelia")
+
+
+def check_kaart_forged_header() -> list[dict]:
+    # "/" and not /api/kaart: the route has one policy for all paths, and an open page then sends no data here.
+    return _check_owner_forged_header(
+        KAART_LABEL, "kaart",
+        "pull the HTTPRoute (revert the kaart app) and check SecurityPolicy kaart/kaart-authelia")
+
+
+def _check_owner_forged_header(label: str, name: str, remediation: str) -> list[dict]:
     cfg, _err = _teamregie_live_cfg()
     domain = ""
     if cfg:
         cookies = ((cfg.get("session") or {}).get("cookies") or [])
         domain = (cookies[0].get("domain") if cookies else "") or ""
     if not domain:
-        return [{"title": "teamregie: forged-header probe could not find the domain", "severity": "low",
-                 "target": TEAMREGIE_LABEL, "evidence": "no session cookie domain", "remediation": "inspect",
+        return [{"title": f"{name}: forged-header probe could not find the domain", "severity": "low",
+                 "target": label, "evidence": "no session cookie domain", "remediation": "inspect",
                  "owner_agent": "k8s-engineer"}]
-    req = urllib.request.Request(f"https://{TEAMREGIE_LABEL}.{domain}/", method="GET", headers={
+    req = urllib.request.Request(f"https://{label}.{domain}/", method="GET", headers={
         "Remote-User": "argus-forged", "Remote-Groups": "admins,teamregie", "User-Agent": "argus-posture-scan"})
     status, location = None, ""
     try:
@@ -831,14 +864,13 @@ def check_teamregie_forged_header() -> list[dict]:
     except urllib.error.HTTPError as e:
         status, location = e.code, e.headers.get("Location", "") or ""
     except Exception as e:  # noqa: BLE001
-        log(f"argus: teamregie probe error {type(e).__name__}")
+        log(f"argus: {name} probe error {type(e).__name__}")
     sev, ev = teamregie_probe_verdict(status, location, domain)
-    log(f"argus: teamregie forged-header probe -> {status} ({sev})")
-    title = ("teamregie: page answers 200 to forged headers without a session (AUTH BYPASS)"
-             if sev == "critical" else "teamregie: forged-header probe")
-    return [{"title": title, "severity": sev, "target": TEAMREGIE_LABEL, "evidence": ev,
-             "remediation": "none" if sev == "info" else
-             "pull the route (pin cluster-wires back) and check SecurityPolicy mypka/teamregie-authelia",
+    log(f"argus: {name} forged-header probe -> {status} ({sev})")
+    title = (f"{name}: page answers 200 to forged headers without a session (AUTH BYPASS)"
+             if sev == "critical" else f"{name}: forged-header probe")
+    return [{"title": title, "severity": sev, "target": label, "evidence": ev,
+             "remediation": "none" if sev == "info" else remediation,
              "owner_agent": "k8s-engineer"}]
 
 
@@ -1648,8 +1680,10 @@ def scan_checks(workdir: Path) -> list:
         ("ha_tokens", lambda: check_ha_tokens(workdir)),
         ("cursus_gast_access", lambda: check_cursus_gast_access(workdir)),
         ("teamregie_authelia_rules", check_teamregie_authelia_rules),
+        ("kaart_authelia_rules", check_kaart_authelia_rules),
         ("gezin_authelia_rules", check_gezin_authelia_rules),
         ("teamregie_forged_header", check_teamregie_forged_header),
+        ("kaart_forged_header", check_kaart_forged_header),
         ("strip_session_policy", check_strip_session_policy),
         ("pin_guard_live", lambda: check_pin_guard_live(workdir)),
         ("pin_guard_ci", check_pin_guard_ci),
