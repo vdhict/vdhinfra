@@ -86,6 +86,11 @@ require_cluster() {
 # Plex is a hand-applied existing claim. Handle it like a plain PVC.
 # namespace source claim kustomization path install workload size owner kind replicas
 VOLSYNC_APPS=(
+  "home-automation evcc evcc-data evcc home-automation/evcc/app home-automation/evcc/install.yaml evcc-web 1Gi helm deployment 1"
+  "home-automation evcc-state evcc-state evcc home-automation/evcc/app home-automation/evcc/install.yaml evcc-web 64Mi helm deployment 1"
+  "home-automation mosquitto mosquitto-data mosquitto home-automation/mosquitto/app home-automation/mosquitto/install.yaml mosquitto 1Gi helm deployment 1"
+  "home-automation music-assistant music-assistant-data music-assistant home-automation/music-assistant/app home-automation/music-assistant/install.yaml music-assistant 10Gi helm deployment 1"
+  "home-automation scrypted scrypted-config scrypted home-automation/scrypted/app home-automation/scrypted/install.yaml scrypted-web 5Gi helm deployment 1"
   "home-automation zwave-js-ui config-zwave-js-ui-0 zwave-js-ui home-automation/zwave-js-ui/app home-automation/zwave-js-ui/install.yaml zwave-js-ui 1Gi helm statefulset 1"
   "home-automation otbr data-otbr-0 otbr home-automation/otbr/app home-automation/otbr/install.yaml otbr 1Gi helm statefulset 1"
   "home-automation matter-server data-matter-server-0 matter-server home-automation/matter-server/app home-automation/matter-server/install.yaml matter-server 1Gi helm statefulset 1"
@@ -93,6 +98,7 @@ VOLSYNC_APPS=(
   "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm deployment 1"
   "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome-web 1Gi helm deployment 1"
   "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm deployment 1"
+  "database pgadmin pgadmin-config pgadmin database/pgadmin/app database/pgadmin/install.yaml pgadmin-web 5Gi helm deployment 1"
   "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm deployment 1"
   "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr-web 10Gi git deployment 1"
   "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git deployment 1"
@@ -101,6 +107,8 @@ VOLSYNC_APPS=(
   "family-ai hermes-profiel-4 hermes-profiel-data-4 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-4 2Gi git deployment 1"
   "family-ai open-webui open-webui-data family-ai-open-webui family-ai/open-webui/app family-ai/open-webui/install.yaml open-webui 10Gi git deployment 1"
   "jellyfin jellyfin jellyfin-config jellyfin jellyfin/jellyfin/app jellyfin/jellyfin/install.yaml jellyfin 10Gi git deployment 1"
+  "media calibre calibre-config calibre media/calibre/app media/calibre/install.yaml calibre-web 5Gi helm deployment 1"
+  "media qbittorrent qbittorrent-config qbittorrent media/qbittorrent/app media/qbittorrent/install.yaml qbittorrent-web 5Gi helm deployment 1"
   "media plex plex plex media/plex/app media/plex/install.yaml plex 75Gi git deployment 1"
   "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr-web 2Gi helm deployment 1"
   # tenant: the workload is applied from cluster-wires, so restore is by hand (hack/ops/keukenbord-restore-proof.sh shows the ReplicationDestination).

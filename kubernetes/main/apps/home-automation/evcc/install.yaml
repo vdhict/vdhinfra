@@ -14,6 +14,8 @@ spec:
     - name: mosquitto
     - name: home-assistant
     - name: tesla-http-proxy
+    - name: rook-ceph-cluster
+    - name: volsync
   path: ./kubernetes/main/apps/home-automation/evcc/app
   sourceRef:
     kind: GitRepository
@@ -24,3 +26,20 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+  postBuild:
+    substitute:
+      APP: *app
+      VOLSYNC_CLAIM: evcc-data
+      VOLSYNC_CAPACITY: 1Gi
+      VOLSYNC_PUID: "1000"
+      VOLSYNC_PGID: "1000"
+      VOLSYNC_S3_STORE: minio-keys-home
+      VOLSYNC_S3_ITEM: minio-iam-keys-volsync-home
+      VOLSYNC_S3_AK_FIELD: VS_EVCC_ACCESS_KEY
+      VOLSYNC_S3_SK_FIELD: VS_EVCC_SECRET_KEY
+      STATE_APP: evcc-state
+      STATE_VOLSYNC_CLAIM: evcc-state
+      STATE_VOLSYNC_CAPACITY: 64Mi
+      STATE_VOLSYNC_PUID: "10020"
+      STATE_VOLSYNC_S3_AK_FIELD: VS_EVCC_STATE_ACCESS_KEY
+      STATE_VOLSYNC_S3_SK_FIELD: VS_EVCC_STATE_SECRET_KEY

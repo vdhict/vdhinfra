@@ -16,8 +16,10 @@ finish() {
   kubectl -n "$ns" delete replicationdestination "$app-dst" --ignore-not-found --wait=true
   # A suspended HelmRelease, or 0 replicas that no script remembered, is someone's
   # decision: restore the volume, leave the app off.
-  if [[ $(kubectl -n "$ns" get helmrelease "$app" --ignore-not-found -o jsonpath='{.spec.suspend}') == true ]]; then
-    off="HelmRelease $app is suspended"
+  local release=$app
+  [[ $owner != helm ]] || release=$ks
+  if [[ $(kubectl -n "$ns" get helmrelease "$release" --ignore-not-found -o jsonpath='{.spec.suspend}') == true ]]; then
+    off="HelmRelease $release is suspended"
   elif [[ $(live_count) == 0 && ! -s $state_dir/$app.replicas ]]; then
     off="0 replicas and no remembered count"
   fi
@@ -152,7 +154,7 @@ snap=$(kubectl -n "$ns" get replicationdestination "$app-dst" -o jsonpath='{.sta
 [[ -n $snap ]] || fatal "Missing restored snapshot"
 kubectl -n "$ns" wait "volumesnapshot/$snap" --for=jsonpath='{.status.readyToUse}'=true --timeout=300s
 
-claim=$(AS_OF="$as_of" PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$owner" APP="$app" yq -P '
+claim=$(AS_OF="$as_of" PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$owner" RELEASE="$ks" yq -P '
   {"apiVersion":"v1","kind":"PersistentVolumeClaim",
    "metadata":{"name":strenv(PVC),"namespace":strenv(NS)},
    "spec":{"accessModes":.accessModes,"storageClassName":.storageClassName,
@@ -160,7 +162,7 @@ claim=$(AS_OF="$as_of" PVC="$pvc" NS="$ns" SIZE="$size" SNAP="$snap" OWNER="$own
      "dataSource":{"apiGroup":"snapshot.storage.k8s.io","kind":"VolumeSnapshot","name":strenv(SNAP)}}}
   | (select(strenv(OWNER) == "helm") | .metadata) *= {
     "labels":{"app.kubernetes.io/managed-by":"Helm"},
-    "annotations":{"meta.helm.sh/release-name":strenv(APP),"meta.helm.sh/release-namespace":strenv(NS)}}
+    "annotations":{"meta.helm.sh/release-name":strenv(RELEASE),"meta.helm.sh/release-namespace":strenv(NS)}}
   | .metadata.annotations."dr.vdhinfra/restored" = strenv(AS_OF)' <<< "$restic")
 
 stop_workload

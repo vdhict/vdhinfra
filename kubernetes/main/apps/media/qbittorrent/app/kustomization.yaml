@@ -7,3 +7,5 @@ resources:
   - helmrelease.yaml
   - ./securitypolicy.yaml
   - ./snapshot.yaml
+components:
+  - ../../../../components/volsync

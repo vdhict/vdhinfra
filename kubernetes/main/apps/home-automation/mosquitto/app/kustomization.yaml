@@ -5,6 +5,8 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./externalsecret.yaml
+components:
+  - ../../../../components/volsync
 configMapGenerator:
   - name: mosquitto-configmap
     files:

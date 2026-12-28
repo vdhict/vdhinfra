@@ -1,0 +1,21 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+components:
+  - ../../../../../components/volsync
+# Both claims share one Flux substitution scope and one Helm release.
+patches:
+  - target: {kind: ReplicationSource}
+    patch: |-
+      - {op: replace, path: /metadata/name, value: "${STATE_APP}"}
+      - {op: replace, path: /spec/sourcePVC, value: "${STATE_VOLSYNC_CLAIM}"}
+      - {op: replace, path: /spec/restic/cacheCapacity, value: "${STATE_VOLSYNC_CAPACITY}"}
+      - {op: replace, path: /spec/restic/moverSecurityContext/runAsUser, value: "${STATE_VOLSYNC_PUID}"}
+      - {op: replace, path: /spec/restic/repository, value: "${STATE_APP}-volsync-secret"}
+  - target: {kind: ExternalSecret}
+    patch: |-
+      - {op: replace, path: /metadata/name, value: "${STATE_APP}-volsync"}
+      - {op: replace, path: /spec/target/name, value: "${STATE_APP}-volsync-secret"}
+      - {op: replace, path: /spec/target/template/data/RESTIC_REPOSITORY, value: "s3:http://minio.storage.svc.cluster.local:9000/volsync/${STATE_APP}"}
+      - {op: replace, path: /spec/data/1/remoteRef/property, value: "${STATE_VOLSYNC_S3_AK_FIELD}"}
+      - {op: replace, path: /spec/data/2/remoteRef/property, value: "${STATE_VOLSYNC_S3_SK_FIELD}"}
