@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: owui-f11-proef-1 # a new name makes Flux run the one-off again
+  name: owui-f11-proef-2 # a new name makes Flux run the one-off again
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 600
@@ -30,9 +30,6 @@ spec:
           image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
           command: ["python3", "-I", "-B", "/job/run.py"]
           env:
-            # Only vdhinfra#685 closes these two routes. Once live, remove F11_SKIP and give the Job a new name.
-            - name: F11_SKIP
-              value: note_get,note_search
             - name: WEBUI_ADMIN_EMAIL
               valueFrom:
                 secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_EMAIL}

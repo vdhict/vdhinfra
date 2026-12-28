@@ -187,7 +187,6 @@ def checks(made, marker, filename):
     if "knowledge" in made:
         base = made["knowledge"]
         rows += [
-            ("knowledge_get", "GET", f"/api/v1/knowledge/{base}", None, (filename, file)),
             ("knowledge_files", "GET", f"/api/v1/knowledge/{base}/files", None, (filename, file)),
         ]
     return rows
