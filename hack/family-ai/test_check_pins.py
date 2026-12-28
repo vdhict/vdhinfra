@@ -114,7 +114,7 @@ echo "$ALLOW_BUNDLE_CHANGE"
 
     def test_cloud_tool_refused_without_disclosing_text(self):
         d = self.profile()
-        for tool in ("gedragslog", "knop vergeet"):
+        for tool in ("gedragslog", "knop vergeet", "veiligheidssignaal", "hulp_tonen"):
             text = "private " + tool
             (d / CLOUD / "cloud-SOUL.md").write_text(text)
             d, result = self.run_edit(d)

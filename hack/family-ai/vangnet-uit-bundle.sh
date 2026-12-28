@@ -62,11 +62,12 @@ if gezin:
         print("SOUL.md: 3 passages about gedragslog and the forget tool removed")
     elif found != [0, 0, 0]:
         sys.exit("SOUL.md: passages found %s, expected 1 each or 0 (already removed)" % found)
-    if re.search(r"gedragslog|knop vergeet|veiligheidssignaal|hulp_tonen", soul):
+    gezin_tool = re.compile(r"gedragslog|knop\s+vergeet|veiligheidssignaal|hulp_tonen", re.I)
+    if gezin_tool.search(soul):
         sys.exit("SOUL.md still names a gezin tool")
     cloud = Path(d) / check_pins.CLOUD / "cloud-SOUL.md"
-    if cloud.is_file() and re.search(r"gedragslog|knop\s+vergeet", cloud.read_text(encoding="utf-8"), re.I):
-        sys.exit("cloud-SOUL.md still names a gezin tool (gedragslog or knop vergeet)")
+    if cloud.is_file() and gezin_tool.search(cloud.read_text(encoding="utf-8")):
+        sys.exit("cloud-SOUL.md still names a gezin tool")
 else:
     if any(l.strip() == '- "gezin"' for l in lines):
         sys.exit("config.yaml: unexpected gezin entry in a profile that should not have it")
