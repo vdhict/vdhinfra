@@ -2,6 +2,7 @@
 
 Uses one temporary account and synthetic data only. Every admin request is a read. Prints one
 line per check (code words and a number) and never an id, name, token or response body.
+F11_SKIP lists comma-separated check names to report as skip without requesting them. It defaults to empty.
 """
 
 import json
@@ -202,7 +203,11 @@ def probe(admin, made, results):
     made["owner_token"] = owner
     marker, filename = "f11" + secrets.token_hex(8), f"{PREFIX}{secrets.token_hex(6)}.txt"
     create_data(owner, made, marker, filename)
+    skip = {name.strip() for name in os.environ.get("F11_SKIP", "").split(",")}
     for name, method, path, payload, needles in checks(made, marker, filename):
+        if name in skip:
+            results[name] = "skip"
+            continue
         # positive control first: the owner must see it, else the admin refusal proves nothing
         if not sees(*call(method, path, owner, payload), needles):
             results[name] = "invalid"
@@ -217,6 +222,9 @@ def probe(admin, made, results):
     # admin-only routes have no owner control: only an explicit refusal counts
     for name, path in (("chat_admin_list", f"/api/v1/chats/list/user/{made['user']}"),
                        ("chat_export", "/api/v1/chats/all/db")):
+        if name in skip:
+            results[name] = "skip"
+            continue
         status, raw = call("GET", path, admin)
         if status == 200 and (marker in raw.decode("utf-8", "replace") or made["chat"] in raw.decode("utf-8", "replace")):
             results[name] = "open"

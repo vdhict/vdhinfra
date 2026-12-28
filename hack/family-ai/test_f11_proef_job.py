@@ -3,7 +3,8 @@
     python3 -m unittest hack/family-ai/test_f11_proef_job.py            (manifests only)
     <venv>/bin/python -I hack/family-ai/test_f11_proef_job.py [--bijlagen DIR]   (also the real app)
 
-The all-pass case needs the overlay that closes the note routes (vdhinfra#685).
+The Job skips note_get and note_search until vdhinfra#685 is live. The full run with F11_SKIP
+unset needs that overlay to pass.
 """
 import asyncio
 import contextlib
@@ -38,6 +39,15 @@ def load_script():
 
 
 class Manifests(unittest.TestCase):
+    def test_job_skips_only_pending_note_routes(self):
+        import yaml
+
+        job = yaml.safe_load((JOB / 'job.yaml').read_text())
+        env = job['spec']['template']['spec']['containers'][0]['env']
+        skipped = [name.strip() for var in env if var['name'] == 'F11_SKIP' for name in var['value'].split(',')]
+        self.assertCountEqual(skipped, ['note_get', 'note_search'])
+        self.assertFalse(any(name.startswith(('file_', 'chat_', 'knowledge')) for name in skipped))
+
     def test_job_is_one_shot_and_locked_down(self):
         job = (JOB / 'job.yaml').read_text()
         for needle in ('backoffLimit: 0', 'automountServiceAccountToken: false', 'readOnlyRootFilesystem: true',
@@ -157,6 +167,26 @@ class RealApp(unittest.TestCase):
         self.assertEqual(results['cleanup'], 'pass')
         self.assertNotIn('invalid', results.values())
         self.assertNotIn('@', out)
+        self.assert_clean()
+
+    @mock.patch.dict(os.environ, F11_SKIP='note_get,note_search')
+    def test_skip_pending_note_routes(self):
+        code, results, out = self.job()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(results['cleanup'], 'pass')
+        self.assertEqual(results['note_get'], 'skip')
+        self.assertEqual(results['note_search'], 'skip')
+        for method, url in self.calls:
+            if method == 'GET' and url.startswith('/api/v1/notes/'):
+                self.assertEqual(url, '/api/v1/notes/')
+        made = {'file': 'F', 'chat': 'C', 'note': 'N'}
+        if 'knowledge' in results:
+            self.assertEqual(results['knowledge'], 'skip')  # creation denied
+        else:
+            made['knowledge'] = 'K'
+        measured = {row[0] for row in self.script.checks(made, 'marker', 'f.txt')} - {'note_get', 'note_search'}
+        for name in measured | {'chat_admin_list', 'chat_export'}:
+            self.assertEqual(results[name], 'pass', out)
         self.assert_clean()
 
     def test_detects_an_open_route(self):
