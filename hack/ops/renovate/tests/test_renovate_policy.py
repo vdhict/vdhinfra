@@ -275,6 +275,24 @@ class RegistriesWithoutReleaseDate(unittest.TestCase):
         self.assertNotIn("automerge: true", self.b)
 
 
+class RenovateSchedule(unittest.TestCase):
+    def test_runs_fit_between_ops_log_commits(self):
+        match = re.search(
+            r'^  schedule: "(\d+(?:,\d+)*) (\d+(?:,\d+)*) \* \* \*"$', CRONJOB.read_text(), re.M
+        )
+        self.assertIsNotNone(match, "expected daily cron schedule with explicit minutes and hours")
+        # Cron applies the same minute list to every slot hour.
+        minutes = sorted(map(int, match.group(1).split(",")))
+        hours = list(map(int, match.group(2).split(",")))
+        self.assertLess(minutes[-1], 60)
+        self.assertGreaterEqual(len(minutes), 3)
+        for start, follow_up in zip(minutes, minutes[1:]):
+            self.assertGreaterEqual(follow_up - start, 8)
+        self.assertLess(minutes[-1] - minutes[0], 30)
+        for hour in hours:
+            self.assertIn(hour, range(1, 5), "stay inside automergeSchedule before the 05:00 post-merge check")
+
+
 class C2KeyOnlyInInit(unittest.TestCase):
     def test_key_mounted_only_by_init_container(self):
         y = CRONJOB.read_text()
