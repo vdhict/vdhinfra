@@ -1,0 +1,19 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./networkpolicy.yaml
+  - ./job.yaml
+configMapGenerator:
+  - name: owui-schermtest
+    files:
+      - ./schermtest.py
+      - ./schermtest_tijdelijk.py
+      - ./schermtest-taken.json
+      - ./testaccount.py
+      - ./kunnen.json
+      - ./startsuggesties.json
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

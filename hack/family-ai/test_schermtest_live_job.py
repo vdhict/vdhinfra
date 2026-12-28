@@ -1,0 +1,94 @@
+"""Check the source manifests without requiring kubectl or a cluster."""
+
+import unittest
+from pathlib import Path
+
+import yaml
+
+
+DIRECTORY = Path(__file__).resolve().parents[2] / "kubernetes/main/apps/family-ai/teamtest/schermtest-live"
+NAME = "owui-schermtest"
+LABEL = "app.kubernetes.io/name"
+
+
+class SchermtestLiveJobTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        job = yaml.safe_load((DIRECTORY / "job.yaml").read_text())
+        cls.template = job["spec"]["template"]
+        cls.pod = cls.template["spec"]
+        cls.browser, = cls.pod["initContainers"]
+        cls.app, = cls.pod["containers"]
+
+    def test_config_map_files_and_mount(self):
+        paths = [
+            "eval/schermtest.py",
+            "eval/schermtest_tijdelijk.py",
+            "eval/schermtest-taken.json",
+            "eval/testaccount.py",
+            "content/kunnen.json",
+            "content/startsuggesties.json",
+        ]
+        config = yaml.safe_load((DIRECTORY / "kustomization.yaml").read_text())
+        generator, = config["configMapGenerator"]
+        self.assertEqual(generator["name"], NAME)
+        self.assertCountEqual([str(Path(f)) for f in generator["files"]], [Path(p).name for p in paths])
+        for file in generator["files"]:
+            self.assertTrue((DIRECTORY / file).is_file(), file)
+        volume, = [v for v in self.pod["volumes"] if "configMap" in v]
+        self.assertEqual(volume["configMap"]["name"], NAME)
+        self.assertCountEqual(volume["configMap"]["items"], [
+            {"key": Path(p).name, "path": p} for p in paths
+        ])
+        self.assertIn({"name": volume["name"], "mountPath": "/job", "readOnly": True},
+                      self.app["volumeMounts"])
+
+    def test_pinned_images_and_security(self):
+        self.assertEqual(self.browser["restartPolicy"], "Always")
+        self.assertIs(self.pod["automountServiceAccountToken"], False)
+        self.assertIs(self.pod["enableServiceLinks"], False)
+        self.assertEqual(self.pod["securityContext"], {
+            "runAsNonRoot": True,
+            "runAsUser": 10000,
+            "runAsGroup": 10000,
+            "fsGroup": 10000,
+            "seccompProfile": {"type": "RuntimeDefault"},
+        })
+        for container in (self.browser, self.app):
+            with self.subTest(container=container["name"]):
+                self.assertRegex(container["image"], r"@sha256:[0-9a-f]{64}$")
+                self.assertEqual(container["securityContext"], {
+                    "allowPrivilegeEscalation": False,
+                    "readOnlyRootFilesystem": True,
+                    "capabilities": {"drop": ["ALL"]},
+                })
+
+    def test_network_policies(self):
+        policies = yaml.safe_load_all((DIRECTORY / "networkpolicy.yaml").read_text())
+        specs = {p["metadata"]["name"]: p["spec"] for p in policies}
+        job = {"matchLabels": {LABEL: NAME}}
+        webui = {"matchLabels": {LABEL: "open-webui"}}
+        http = [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
+        self.assertEqual(self.template["metadata"]["labels"][LABEL], NAME)
+        self.assertEqual(specs[NAME]["endpointSelector"], job)
+        self.assertCountEqual(specs[NAME]["egress"], [
+            {"toEndpoints": [webui], "toPorts": http},
+            {
+                "toEndpoints": [{"matchLabels": {
+                    "k8s:io.kubernetes.pod.namespace": "kube-system",
+                    "k8s-app": "kube-dns",
+                }}],
+                "toPorts": [{
+                    "ports": [{"port": "53", "protocol": p} for p in ("UDP", "TCP")],
+                    "rules": {"dns": [{"matchPattern": "*.family-ai.svc.cluster.local"}]},
+                }],
+            },
+        ])
+        self.assertEqual(specs[NAME + "-ingress"], {
+            "endpointSelector": webui,
+            "ingress": [{"fromEndpoints": [job], "toPorts": http}],
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()
