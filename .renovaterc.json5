@@ -530,6 +530,7 @@
       branchConcurrentLimit: 10,
     },
     {
+      // Argus L1/L2 on #580: drop this rule once the post-merge check has a Thread and Matter canary.
       description: "Never automerge Thread or Matter without a post-merge canary (tsk-2026-11-20-933)",
       matchFileNames: [
         "kubernetes/main/apps/home-automation/matter-server/**",
