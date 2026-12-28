@@ -39,6 +39,40 @@ def rules(c: str) -> list[str]:
     return out
 
 
+class FluxRegistryAliases(unittest.TestCase):
+    def test_aliases_match_only_referenced_helm_repositories(self):
+        c = code(RC.read_text())
+        flux = re.search(r"^  flux: \{(.*?)^  \},", c, re.M | re.S)
+        self.assertIsNotNone(flux)
+        self.assertNotIn("registryAliases", c[:flux.start()] + c[flux.end():])
+        self.assertEqual(flux[1].count("registryAliases"), 1)
+        blocks = re.findall(r"^    registryAliases: \{([^}]*)\}", flux[1], re.M)
+        self.assertEqual(len(blocks), 1)
+        aliases = []
+        for line in blocks[0].splitlines():
+            if line.strip():
+                pair = re.fullmatch(r'\s*"([^"]+)":\s*"([^"]+)",?\s*', line)
+                self.assertIsNotNone(pair, line)
+                aliases.append(pair.groups())
+
+        urls, refs = {}, set()
+        for path in (REPO_ROOT / "kubernetes").rglob("*.y*ml"):
+            if path.suffix not in (".yaml", ".yml"):
+                continue
+            for doc in re.split(r"^---.*$", path.read_text(), flags=re.M):
+                if re.search(r"^kind: HelmRepository$", doc, re.M):
+                    name = re.search(r"^  name: (\S+)", doc, re.M)[1]
+                    urls[name] = re.search(r"^  url: (\S+)", doc, re.M)[1]
+                elif re.search(r"^kind: HelmRelease$", doc, re.M):
+                    ref = re.search(r"^  chart:\n    spec:\n(?:      .*\n|\n)*?"
+                                    r"      sourceRef:\n((?:        .*(?:\n|$)|\n)+)", doc, re.M)
+                    if ref and re.search(r"^        kind: HelmRepository$", ref[1], re.M):
+                        refs.add(re.search(r"^        name: (\S+)", ref[1], re.M)[1])
+        self.assertTrue(refs)
+        self.assertEqual(refs - urls.keys(), set())
+        self.assertCountEqual(aliases, [(name, urls[name]) for name in refs])
+
+
 class C1GatePathsNeverAutomerge(unittest.TestCase):
     def setUp(self):
         self.r = rules(code(RC.read_text()))

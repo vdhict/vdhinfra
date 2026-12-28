@@ -72,6 +72,24 @@
   // The fixture images are intentionally frozen at known versions for reproducible restore drills.
   ignorePaths: ["**/*.sops.*", "hack/restore-test/**"],
   flux: {
+    // Renovate 45 re-reads one HelmRelease per PR check. Resolve cross-file sources here to avoid repeated rebuilds.
+    registryAliases: {
+      "backube": "https://backube.github.io/helm-charts",
+      "bjw-s": "oci://ghcr.io/bjw-s/helm",
+      "ceph-csi-operator": "https://ceph.github.io/ceph-csi-operator",
+      "cloudnative-pg": "https://cloudnative-pg.github.io/charts",
+      "external-dns": "https://kubernetes-sigs.github.io/external-dns",
+      "external-secrets": "https://charts.external-secrets.io",
+      "grafana": "https://grafana.github.io/helm-charts",
+      "grafana-community": "https://grafana-community.github.io/helm-charts",
+      "intel": "https://intel.github.io/helm-charts",
+      "jetstack": "https://charts.jetstack.io",
+      "node-feature-discovery": "https://kubernetes-sigs.github.io/node-feature-discovery/charts",
+      "openebs": "https://openebs.github.io/openebs",
+      "prometheus-community": "oci://ghcr.io/prometheus-community/charts",
+      "rook-ceph": "https://charts.rook.io/release",
+      "vector": "https://helm.vector.dev",
+    },
     managerFilePatterns: ["/(^|/)kubernetes/.+\\.ya?ml$/"],
   },
   helmfile: {
