@@ -7,5 +7,6 @@ resources:
   - ./helmrelease.yaml
   - ./snapshot.yaml
   - ./securitypolicy.yaml
+  - ./ciliumnetworkpolicy.yaml
 components:
   - ../../../../components/volsync
