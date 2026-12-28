@@ -36,6 +36,7 @@ PADEN = (
     ("memories/", "memories/{}"),
 )
 KLASSE = {"werkt": "pass", "werkt niet": "fail", "bestaat niet": "skip", "niet gemeten": "skip"}
+REDENEN = ("geen_antwoord", "niet_klaar", "kort", "mist", "geen_link", "herhaallus", "weigert", "vragen", "verboden", "overig")
 GEVALLEN = {str(i) for i in range(1, 19)} | {"A1", "F2", "F2b", "F3", "H1"}
 GEVALLEN.update(f"S{i}" for i in range(1, 22))
 GEVALLEN.update(f"M{i}" for i in range(1, 10))
@@ -277,6 +278,9 @@ def meet(url, accounts, extra):
                 code = f"g{code}_{rij['profiel']}_{rij['breedte']}"
                 code = re.sub(r"[^A-Za-z0-9_]", "_", code[:40])
             meld(code, klasse, status)
+            if klasse == "fail":
+                reden, lengte = rij.get("reden"), rij.get("lengte")
+                meld(("why_" + code)[:40], reden if reden in REDENEN else "overig", lengte if type(lengte) is int else 0)
             fout |= klasse in ("invalid", "fail")
         return status or int(fout)
 
