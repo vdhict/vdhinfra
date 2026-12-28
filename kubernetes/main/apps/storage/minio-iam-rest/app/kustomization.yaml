@@ -7,4 +7,5 @@ resources:
   # under hack/ alone never reaches the deploy branch. Until the workflow watches it, touch this file in the same PR.
   # Last touched for the mirror user (tsk-2026-12-16-104). The finished cnpg Job is pruned by this change.
   - ../../../../../../hack/minio-iam/sets/mirror
+  - ../../../../../../hack/minio-iam/sets/volsync-desktop
   - ./networkpolicy.yaml
