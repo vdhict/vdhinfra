@@ -3,6 +3,7 @@
 in stdlib), same approach as hack/ops/pin-guard/tests/test_pin_guard.py RenovateF4."""
 from __future__ import annotations
 
+import fnmatch
 import importlib.util
 import pathlib
 import re
@@ -188,6 +189,53 @@ class AutomergeBoundary(unittest.TestCase):
                      "rclone/rclone", "docker.io/binwiederhier/ntfy", "docker.io/instantlinux/nut-upsd",
                      "docker.io/tesla/vehicle-command"):
             self.assertTrue(any(re.search(x, name) for x in pats), name)
+
+    def _manual_only(self, key, expected):
+        last_auto = max(i for i, b in enumerate(self.r) if "automerge: true" in b)
+        for b in self.r[last_auto + 1:]:
+            if key + ": [" in b and expected[0] in b:
+                values = b.split(key + ": [", 1)[1].split("]", 1)[0]
+                self.assertCountEqual(re.findall(r'"([^"]+)"', values), expected)
+                self.assertEqual(b.count("match"), 1)  # no AND-narrowing
+                self.assertIn("automerge: false", b)
+                self.assertNotIn("enabled: false", b)
+                return
+        self.fail(f"Missing manual review rule for {expected}")
+
+    def test_thread_and_matter_require_review_for_every_dependency(self):
+        self._manual_only("matchFileNames", [
+            f"kubernetes/main/apps/home-automation/{app}/**" for app in ("matter-server", "otbr")
+        ])
+
+    def test_pgsty_storage_images_require_review_everywhere(self):
+        pattern = r"/^(docker\\.io\\/)?pgsty\\/.+$/"
+        self._manual_only("matchPackageNames", [pattern])
+        regex = pattern[1:-1].replace("\\\\", "\\")
+        for prefix in ("", "docker.io/"):
+            for image in ("silo", "mc", "new-image"):
+                self.assertRegex(f"{prefix}pgsty/{image}", regex)
+            self.assertNotRegex(f"{prefix}notpgsty/mc", regex)
+
+    def test_other_docker_hub_images_still_automerge(self):
+        def matches(rule, key, value):
+            if key + ": [" not in rule:
+                return True
+            values = rule.split(key + ": [", 1)[1].split("],", 1)[0]
+            for pattern in re.findall(r'"([^"]+)"', values):
+                if pattern.startswith("/"):
+                    regex, flags = pattern[1:].rsplit("/", 1)
+                    if re.search(regex.replace("\\\\", "\\"), value, re.I if "i" in flags else 0):
+                        return True
+                elif fnmatch.fnmatchcase(value, pattern):
+                    return True
+            return False
+
+        for app, image in (("photos/immich", "docker.io/valkey/valkey"),
+                           ("home-automation/evcc", "docker.io/evcc/evcc")):
+            path = f"kubernetes/main/apps/{app}/app/helmrelease.yaml"
+            hits = [b for b in self.r if "automerge:" in b and 'matchManagers: ["github-actions"]' not in b
+                    and matches(b, "matchFileNames", path) and matches(b, "matchPackageNames", image)]
+            self.assertEqual(hits[-1:], self.allow, image)
 
     def test_caps_stay_low(self):
         c = code(RC.read_text()).split("packageRules: [")[0]

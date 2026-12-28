@@ -530,6 +530,24 @@
       branchConcurrentLimit: 10,
     },
     {
+      // Argus L1/L2 on #580: drop this rule once the post-merge check has a Thread and Matter canary.
+      description: "Never automerge Thread or Matter without a post-merge canary (tsk-2026-11-20-933)",
+      matchFileNames: [
+        "kubernetes/main/apps/home-automation/matter-server/**",
+        "kubernetes/main/apps/home-automation/otbr/**",
+      ],
+      automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
+    },
+    {
+      description: "Never automerge third-party pgsty storage images without automatic revert (tsk-2026-11-20-933)",
+      matchPackageNames: ["/^(docker\\.io\\/)?pgsty\\/.+$/"],
+      automerge: false,
+      prConcurrentLimit: 10,
+      branchConcurrentLimit: 10,
+    },
+    {
       // tsk-2026-11-20-933: Talos, Kubernetes, Cilium, Rook, CNPG and Home Assistant never automerge. These two rules
       // stay LAST (by path and by package: match* inside one rule is AND).
       description: "Never automerge: Talos, Kubernetes, Cilium, Rook, CNPG, Home Assistant (paths)",
