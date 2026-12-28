@@ -203,9 +203,11 @@ def probe(admin, made, results):
     made["owner_token"] = owner
     marker, filename = "f11" + secrets.token_hex(8), f"{PREFIX}{secrets.token_hex(6)}.txt"
     create_data(owner, made, marker, filename)
+    partial = False
     skip = {name.strip() for name in os.environ.get("F11_SKIP", "").split(",")}
     for name, method, path, payload, needles in checks(made, marker, filename):
         if name in skip:
+            partial = True
             results[name] = "skip"
             continue
         # positive control first: the owner must see it, else the admin refusal proves nothing
@@ -223,6 +225,7 @@ def probe(admin, made, results):
     for name, path in (("chat_admin_list", f"/api/v1/chats/list/user/{made['user']}"),
                        ("chat_export", "/api/v1/chats/all/db")):
         if name in skip:
+            partial = True
             results[name] = "skip"
             continue
         status, raw = call("GET", path, admin)
@@ -232,15 +235,17 @@ def probe(admin, made, results):
             results[name] = "pass" if status in (401, 403) else "invalid"
     if "knowledge" not in made:
         results["knowledge"] = "skip"  # a family member may not make a knowledge base
+    return partial
 
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    partial = False
     made, results, admin, problem = {}, {}, None, 0
     try:
         admin = signin()
         leftovers(admin)
-        probe(admin, made, results)
+        partial = probe(admin, made, results)
     except Failed as error:
         problem = error.args[0] or 1
     except OSError:
@@ -266,7 +271,8 @@ def main():
         say("cleanup", cleanup, CODES[cleanup])
         worst = 2 if problem or not results else max(CODES[klass] for klass in results.values())
         worst = max(worst, CODES[cleanup])
-        say("total_" + ("pass" if not worst else "fail"), "pass" if not worst else "invalid",
+        total = "total_fail" if worst else "total_partial" if partial else "total_pass"
+        say(total, "invalid" if worst else "pass",
             sum(klass == "pass" for klass in results.values()))
     return worst
 

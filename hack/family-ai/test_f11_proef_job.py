@@ -48,6 +48,30 @@ class Manifests(unittest.TestCase):
         self.assertCountEqual(skipped, ['note_get', 'note_search'])
         self.assertFalse(any(name.startswith(('file_', 'chat_', 'knowledge')) for name in skipped))
 
+    def test_total_for_configured_and_knowledge_skips(self):
+        script = load_script()
+        script.signin = mock.Mock(return_value='admin')
+        for name in ('leftovers', 'create_data', 'sweep', 'remove_user'):
+            setattr(script, name, mock.Mock(return_value=None))
+        script.test_users = mock.Mock(return_value=[])
+
+        def create_user(admin, made):
+            made['user'] = 'U'
+            return 'owner'
+
+        script.create_user = create_user
+        script.checks = mock.Mock(return_value=[])
+        script.say = mock.Mock()
+        for skip, status, code, total, passes in (
+            ('knowledge', 403, 0, 'total_pass', 2),
+            ('chat_export', 403, 0, 'total_partial', 1),
+            ('chat_export', 500, 2, 'total_fail', 0),
+        ):
+            with self.subTest(total=total), mock.patch.dict(os.environ, F11_SKIP=skip), mock.patch('signal.signal'):
+                script.call = mock.Mock(return_value=(status, b''))
+                self.assertEqual(script.main(), code)
+                script.say.assert_called_with(total, 'invalid' if code else 'pass', passes)
+
     def test_job_is_one_shot_and_locked_down(self):
         job = (JOB / 'job.yaml').read_text()
         for needle in ('backoffLimit: 0', 'automountServiceAccountToken: false', 'readOnlyRootFilesystem: true',
@@ -174,6 +198,8 @@ class RealApp(unittest.TestCase):
         code, results, out = self.job()
         self.assertEqual(code, 0, out)
         self.assertEqual(results['cleanup'], 'pass')
+        self.assertEqual(results['total_partial'], 'pass', out)
+        self.assertNotIn('total_pass', results, out)
         self.assertEqual(results['note_get'], 'skip')
         self.assertEqual(results['note_search'], 'skip')
         for method, url in self.calls:
