@@ -48,9 +48,18 @@ timer, home LAN only, automatic rollback).
 Install the updated Mini helper with `status` support first. On a Mac with `jq` and independent SSH access to
 `mini-host`, run `hack/ops/pqc-wg-psk-manual.sh mac 'MacBook Sander'` with the tunnel off, or
 `hack/ops/pqc-wg-psk-manual.sh router VDHMOBRTR` (or `VDHMOBROUTER`) with the router reachable from the Mini.
-Paste the clipboard line under `[Peer]`, save, switch off, wait for a poll (5 seconds by default), then switch on.
-If the down/up test times out after 9 minutes, the script attempts rollback. Remove the line and reconnect.
-Exit 3 means you must run the printed rollback command.
+The script checks that `status` reports `psk_len` 44 after `set`. Paste the clipboard line under `[Peer]` and save.
+
+- On the Mac, keep the tunnel off for one poll (5 seconds by default), then switch it on. The script must
+  observe the tunnel down, then up with a successful ping.
+- On the router, apply the configuration. The Mini starts pinging after `PQC_SETTLE` seconds (default 200)
+  following the change. A reply then is enough. Old session keys can work for 180 seconds
+  (`REJECT_AFTER_TIME`), so keep the delay above 180 in production. Router mode requires
+  `PQC_WAIT` (default 540 seconds) to exceed `PQC_SETTLE`. Both take whole seconds.
+
+If verification fails or the test times out, the script attempts rollback. Each of up to three attempts
+requires a successful `clear` and a fresh `status` reporting `psk_len` 0. Remove the line and reconnect.
+Exit 3 means clearing could not be confirmed. Run the printed rollback command.
 
 ## Rollback of the cluster side
 
