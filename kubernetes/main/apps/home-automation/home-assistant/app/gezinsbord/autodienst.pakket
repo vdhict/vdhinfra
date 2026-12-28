@@ -114,9 +114,21 @@ rest_command:
       Authorization: !env_var HA_AUTODIENST_AUTH geen
     payload: '{{ {"aan": aan} | tojson }}'
 
+input_boolean:
+  auto_vertrek_voorverwarmen:
+    name: Auto voorverwarmen bij vertrek
+
 input_datetime:
   auto_klaar_om:
     name: Auto klaar om
+    has_date: true
+    has_time: true
+  auto_vertrek_om:
+    name: Auto vertrek om
+    has_date: true
+    has_time: true
+  auto_vertrek_gedaan:
+    name: Auto vertrek voorverwarmd
     has_date: true
     has_time: true
 
@@ -191,6 +203,29 @@ automation:
         value_template: >-
           {% set k = as_datetime(states('input_datetime.auto_klaar_om'), none) %}{{ k is not none and (k | as_local) - timedelta(minutes=20) <= now() < (k | as_local) }}
     actions:
+      - action: script.auto_voorverwarmen
+  - id: autodienst_vertrek
+    alias: Auto voorverwarmen 20 minuten voor vertrek
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set waarde = states('input_datetime.auto_vertrek_om') %}
+          {% set tijd = as_datetime(waarde, none) %}
+          {% set vertrek = tijd | as_local if tijd is not none else none %}
+          {% set nu = now() %}
+          {{ vertrek is not none
+             and vertrek.date() == nu.date()
+             and '05:00:00' <= vertrek.strftime('%H:%M:%S') <= '22:00:00'
+             and vertrek - timedelta(minutes=20) <= nu < vertrek
+             and is_state('input_boolean.auto_vertrek_voorverwarmen', 'on')
+             and is_state('binary_sensor.auto_thuis', 'on')
+             and waarde != states('input_datetime.auto_vertrek_gedaan') }}
+    actions:
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.auto_vertrek_gedaan}
+        data:
+          datetime: "{{ states('input_datetime.auto_vertrek_om') }}"
       - action: script.auto_voorverwarmen
   - id: autodienst_ververs
     alias: Auto uitlezen bij aankomst, vertrek, kabel, laden en af en toe
