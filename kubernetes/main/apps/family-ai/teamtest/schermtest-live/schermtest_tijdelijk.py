@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,26 +129,77 @@ def eigen(api, token, uid, pad):
             yield identificatie(rij)
 
 
-def opruimen(api, admin):
-    schoon = True
-    for gebruiker in vind(api, admin):
+def opruimfout(n, stap, fout):
+    klasse = fout if isinstance(fout, str) else type(fout).__name__
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", klasse):
+        klasse = "Exception"
+    meld(f"opruim_a{n}_{stap}", klasse, fout.code if isinstance(fout, urllib.error.HTTPError) else 0)
+
+
+def ruim_account_op(api, admin, gebruiker, n):
+    try:
+        uid = identificatie(gebruiker)
+        token = sessie(api, gebruiker)
+    except Exception as fout:
+        opruimfout(n, "signin", fout)
+        return False
+
+    gelukt = True
+    for pad, weg in PADEN:
         try:
-            uid = identificatie(gebruiker)
-            token = sessie(api, gebruiker)
-            gelukt = True
-            for pad, weg in PADEN:
-                try:
-                    for nummer in eigen(api, token, uid, pad):
-                        api(weg.format(nummer), token, method="DELETE")
-                except Exception:
-                    gelukt = False
-            if not gelukt or any(nr for pad, _ in PADEN for nr in eigen(api, token, uid, pad)):
-                schoon = False
-            elif api("users/" + uid, admin, method="DELETE") is not True:
-                schoon = False
-        except Exception:
+            for nummer in eigen(api, token, uid, pad):
+                api(weg.format(nummer), token, method="DELETE")
+        except Exception as fout:
+            opruimfout(n, pad.split("/")[0], fout)
+            gelukt = False
+    for pad, _ in PADEN:
+        stap = pad.split("/")[0]
+        try:
+            if any(eigen(api, token, uid, pad)):
+                opruimfout(n, "left_" + stap, "Rest")
+                gelukt = False
+        except Exception as fout:
+            opruimfout(n, "check_" + stap, fout)
+            gelukt = False
+    if not gelukt:
+        return False
+    try:
+        if api("users/" + uid, admin, method="DELETE") is True:
+            return True
+        opruimfout(n, "user_delete", "Refused")
+    except Exception as fout:
+        opruimfout(n, "user_delete", fout)
+    return False
+
+
+def opruimen(api, admin):
+    # Zonder accountnummer gebruiken we a1 voor fouten bij het ophalen van de lijst.
+    try:
+        gebruikers = vind(api, admin)
+    except Exception as fout:
+        opruimfout(1, "list_accounts", fout)
+        return False
+
+    schoon = True
+    for n, gebruiker in enumerate(gebruikers, 1):
+        for poging in range(3):
+            if poging:
+                time.sleep(0.2)
+            if ruim_account_op(api, admin, gebruiker, n):
+                break
+        else:
             schoon = False
-    return schoon and not vind(api, admin)
+    if not schoon:
+        return False
+    try:
+        rest = vind(api, admin)
+    except Exception as fout:
+        opruimfout(1, "list_accounts", fout)
+        return False
+    nummers = {u["id"]: n for n, u in enumerate(gebruikers, 1)}
+    for u in rest:
+        opruimfout(nummers.get(u["id"], 1), "list_accounts", "Rest")
+    return not rest
 
 
 def maak(api, admin):
@@ -202,8 +254,9 @@ def browser_url(url):
 
 
 def meet(url, accounts, extra):
-    with tempfile.TemporaryDirectory() as tmp, browser_url(url) as live:
-        bestand = Path(tmp) / "sessies.json"
+    with tempfile.TemporaryDirectory() as tmp, \
+            tempfile.TemporaryDirectory(dir=os.environ.get("SCHERMTEST_PRIVE")) as prive, browser_url(url) as live:
+        bestand = Path(prive) / "sessies.json"
         with os.fdopen(os.open(bestand, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
             json.dump(accounts, f)
         # Vaste opties achteraan zodat ook verkorte argparse-opties ze niet overschrijven.
