@@ -834,18 +834,18 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def check_teamregie_forged_header() -> list[dict]:
     return _check_owner_forged_header(
-        TEAMREGIE_LABEL, "teamregie", "/",
+        TEAMREGIE_LABEL, "teamregie",
         "pull the route (pin cluster-wires back) and check SecurityPolicy mypka/teamregie-authelia")
 
 
 def check_kaart_forged_header() -> list[dict]:
-    # /api/kaart is the data itself; only the status line is used, the body is never read.
+    # "/" and not /api/kaart: the route has one policy for all paths, and an open page then sends no data here.
     return _check_owner_forged_header(
-        KAART_LABEL, "kaart", "/api/kaart",
+        KAART_LABEL, "kaart",
         "pull the HTTPRoute (revert the kaart app) and check SecurityPolicy kaart/kaart-authelia")
 
 
-def _check_owner_forged_header(label: str, name: str, path: str, remediation: str) -> list[dict]:
+def _check_owner_forged_header(label: str, name: str, remediation: str) -> list[dict]:
     cfg, _err = _teamregie_live_cfg()
     domain = ""
     if cfg:
@@ -855,7 +855,7 @@ def _check_owner_forged_header(label: str, name: str, path: str, remediation: st
         return [{"title": f"{name}: forged-header probe could not find the domain", "severity": "low",
                  "target": label, "evidence": "no session cookie domain", "remediation": "inspect",
                  "owner_agent": "k8s-engineer"}]
-    req = urllib.request.Request(f"https://{label}.{domain}{path}", method="GET", headers={
+    req = urllib.request.Request(f"https://{label}.{domain}/", method="GET", headers={
         "Remote-User": "argus-forged", "Remote-Groups": "admins,teamregie", "User-Agent": "argus-posture-scan"})
     status, location = None, ""
     try:

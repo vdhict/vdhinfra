@@ -109,7 +109,7 @@ class Probe(unittest.TestCase):
                                   return_value=mock.Mock(open=opened)) as build:
             finding, = check()
         self.assertEqual(build.call_args.args, (scan._NoRedirect,))
-        self.assertEqual(seen["url"], f"https://{HOST}/api/kaart")
+        self.assertEqual(seen["url"], f"https://{HOST}/")
         self.assertEqual(seen["headers"]["Remote-user"], "argus-forged")
         self.assertIn("teamregie", seen["headers"]["Remote-groups"])
         self.assertNotIn("Cookie", seen["headers"])
@@ -126,7 +126,7 @@ class Probe(unittest.TestCase):
         self.assertIn("kaart/kaart-authelia", finding["remediation"])
 
     def test_redirect_to_the_portal_is_green(self):
-        err = urllib.error.HTTPError(f"https://{HOST}/api/kaart", 302, "Found",
+        err = urllib.error.HTTPError(f"https://{HOST}/", 302, "Found",
                                      {"Location": f"https://auth.{DOMAIN}/?rd=x"}, io.BytesIO(b""))
         self.assertEqual(self.probe(err)["severity"], "info")
 
