@@ -51,7 +51,7 @@ minio = out.with_name("kustomization.yaml")
 jobs = storage / "minio-iam-rest/app/kustomization.yaml"
 updates = {
     minio: insert(minio, "minio-iam-keys-volsync-family.sops.yaml", out.name),
-    jobs: insert(jobs, sets + "mirror", sets + "volsync-desktop"),
+    jobs: insert(jobs, sets + "mac-mini", sets + "volsync-desktop"),
 }
 
 
