@@ -19,6 +19,8 @@ automation:
       - trigger: homeassistant
         event: start
     actions:
+      - condition: template
+        value_template: "{{ trigger is defined and trigger.platform == 'homeassistant' }}"
       - delay: "00:03:00"
       - repeat:
           while:
