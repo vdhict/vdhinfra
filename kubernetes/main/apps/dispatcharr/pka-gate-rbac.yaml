@@ -1,0 +1,43 @@
+---
+# The team's deploy gate (pka-gate, a script outside the cluster) reads the state of dispatcharr. Its ServiceAccount
+# has no mounted token: tokens are minted on demand with TokenRequest. The Role is read only, namespaced to
+# dispatcharr and names the two objects the status command reads: get on Deployment dispatcharr-web and on CronJob
+# dispatcharr-refresh. No pods (so no per-run counts, no environment), no list, no secrets, no write verbs, no other
+# namespace. A get shows the object spec including inline env values: measured 2026-12-29, both objects keep only
+# non-secret settings inline and take every secret through secretKeyRef (a reference, not the value). A new inline
+# secret in these two objects would be visible to the gate, so keep secrets in secretKeyRef.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pka-gate
+  namespace: dispatcharr
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pka-gate-status
+  namespace: dispatcharr
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [dispatcharr-web]
+    verbs: [get]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    resourceNames: [dispatcharr-refresh]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pka-gate-status
+  namespace: dispatcharr
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pka-gate-status
+subjects:
+  - kind: ServiceAccount
+    name: pka-gate
+    namespace: dispatcharr

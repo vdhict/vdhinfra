@@ -134,6 +134,8 @@ jobs:
           python3 -c 'import celpy'  # without it the expression tests are skipped silently
           python3 -m unittest hack/ci/test_nfs_guard.py
           python3 -m unittest hack/ci/test_ops_token_guard.py
+          # tsk-2026-12-28-116: the restart-only policy of the pka-gate account (CI is set, so a missing celpy fails)
+          CI=true python3 hack/ci/test_pka_gate_vap.py
           # tsk-2026-12-22-123: code running in the family chat stays in its fence
           python3 -m unittest hack/family-ai/test_open_webui_code.py
       - name: Renovate policy and post-merge check (offline tests)

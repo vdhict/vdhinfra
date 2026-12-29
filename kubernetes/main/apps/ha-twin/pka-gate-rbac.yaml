@@ -1,0 +1,126 @@
+---
+# The team's deploy gate (pka-gate, a script outside the cluster) restarts the twin by patching its Deployment. Its
+# ServiceAccount has no mounted token: tokens are minted on demand with TokenRequest. The Role is namespaced to
+# ha-twin and names the one Deployment it may touch (get, patch). RBAC cannot limit WHAT a patch changes, so the
+# ValidatingAdmissionPolicy pka-gate-restart-only (below) refuses every change by this account except the
+# restartedAt annotation of the pod template: no image, command, mounts, ServiceAccount, labels or securityContext.
+# The policy also pins ownerReferences, finalizers, name, generateName and namespace of the Deployment and of its pod template. Order: the policy and the Role arrive in the same
+# Flux apply, and the gate gets no token until Larry has read the permissions back, so no token exists in between.
+# The Role grants no access to secrets, pods or any other namespace (no home-automation, no live HA).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [ha-twin]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pka-gate
+subjects:
+  - kind: ServiceAccount
+    name: pka-gate
+    namespace: ha-twin
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pka-gate-restart-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["deployments"]
+  matchConditions:
+    - name: requester-is-pka-gate
+      expression: "request.userInfo.username == 'system:serviceaccount:ha-twin:pka-gate'"
+  variables:
+    # Optional maps and fields read as empty when absent, so a missing field never errors and never hides a change.
+    - name: oldAnn
+      expression: "has(oldObject.spec.template.metadata.annotations) ? oldObject.spec.template.metadata.annotations : {}"
+    - name: newAnn
+      expression: "has(object.spec.template.metadata.annotations) ? object.spec.template.metadata.annotations : {}"
+    - name: oldLabels
+      expression: "has(oldObject.spec.template.metadata.labels) ? oldObject.spec.template.metadata.labels : {}"
+    - name: newLabels
+      expression: "has(object.spec.template.metadata.labels) ? object.spec.template.metadata.labels : {}"
+    - name: oldMeta
+      expression: "has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: newMeta
+      expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldMetaAnn
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: newMetaAnn
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+  validations:
+    # Everything outside the pod template, and the pod template itself except one annotation, must be unchanged.
+    - expression: >-
+        variables.newMeta == variables.oldMeta &&
+        variables.newMetaAnn == variables.oldMetaAnn &&
+        object.metadata.name == oldObject.metadata.name &&
+        object.metadata.namespace == oldObject.metadata.namespace &&
+        has(object.metadata.ownerReferences) == has(oldObject.metadata.ownerReferences) &&
+        (!has(object.metadata.ownerReferences) || object.metadata.ownerReferences == oldObject.metadata.ownerReferences) &&
+        has(object.metadata.finalizers) == has(oldObject.metadata.finalizers) &&
+        (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers) &&
+        object.spec.template.spec == oldObject.spec.template.spec &&
+        has(object.spec.template.metadata.finalizers) == has(oldObject.spec.template.metadata.finalizers) &&
+        (!has(object.spec.template.metadata.finalizers) || object.spec.template.metadata.finalizers == oldObject.spec.template.metadata.finalizers) &&
+        has(object.spec.template.metadata.ownerReferences) == has(oldObject.spec.template.metadata.ownerReferences) &&
+        (!has(object.spec.template.metadata.ownerReferences) || object.spec.template.metadata.ownerReferences == oldObject.spec.template.metadata.ownerReferences) &&
+        has(object.spec.template.metadata.generateName) == has(oldObject.spec.template.metadata.generateName) &&
+        (!has(object.spec.template.metadata.generateName) || object.spec.template.metadata.generateName == oldObject.spec.template.metadata.generateName) &&
+        has(object.spec.template.metadata.name) == has(oldObject.spec.template.metadata.name) &&
+        (!has(object.spec.template.metadata.name) || object.spec.template.metadata.name == oldObject.spec.template.metadata.name) &&
+        has(object.spec.template.metadata.namespace) == has(oldObject.spec.template.metadata.namespace) &&
+        (!has(object.spec.template.metadata.namespace) || object.spec.template.metadata.namespace == oldObject.spec.template.metadata.namespace) &&
+        has(object.metadata.generateName) == has(oldObject.metadata.generateName) &&
+        (!has(object.metadata.generateName) || object.metadata.generateName == oldObject.metadata.generateName) &&
+        variables.newLabels == variables.oldLabels &&
+        object.spec.selector == oldObject.spec.selector &&
+        object.spec.replicas == oldObject.spec.replicas &&
+        object.spec.strategy == oldObject.spec.strategy &&
+        has(object.spec.paused) == has(oldObject.spec.paused) &&
+        has(object.spec.minReadySeconds) == has(oldObject.spec.minReadySeconds) &&
+        has(object.spec.revisionHistoryLimit) == has(oldObject.spec.revisionHistoryLimit) &&
+        has(object.spec.progressDeadlineSeconds) == has(oldObject.spec.progressDeadlineSeconds) &&
+        (!has(object.spec.paused) || object.spec.paused == oldObject.spec.paused) &&
+        (!has(object.spec.minReadySeconds) || object.spec.minReadySeconds == oldObject.spec.minReadySeconds) &&
+        (!has(object.spec.revisionHistoryLimit) || object.spec.revisionHistoryLimit == oldObject.spec.revisionHistoryLimit) &&
+        (!has(object.spec.progressDeadlineSeconds) || object.spec.progressDeadlineSeconds == oldObject.spec.progressDeadlineSeconds) &&
+        variables.newAnn.all(k, k == 'kubectl.kubernetes.io/restartedAt' || (k in variables.oldAnn && variables.oldAnn[k] == variables.newAnn[k])) &&
+        variables.oldAnn.all(k, k == 'kubectl.kubernetes.io/restartedAt' || k in variables.newAnn)
+      message: "pka-gate may only restart the Deployment: nothing but the pod template annotation kubectl.kubernetes.io/restartedAt may change"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pka-gate-restart-only
+spec:
+  policyName: pka-gate-restart-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ha-twin
