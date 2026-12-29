@@ -27,6 +27,8 @@ per ledger month (deduped in the state ConfigMap, recorded only after Alertmanag
 the 80 one and marks 50 done. Severity warning only: the team route is silent at night (AGR-074) and the morning summary
 carries it; the hard brake at 100 % stays the plugin's (it falls back to the Studio). month.json absent = no spend yet;
 unreadable or invalid = one note in the run log, no alert (the lock job fails closed on the same file).
+Month close: ledger_seen keeps the last USD total observed for the current UTC month, including refunds.
+Once that month ends, FamilyCloudMonthClosed warns the team once, even if month.json has reset or is unavailable.
 DRILL mode (ALERT_MODE=drill): synthetic state dir from DRILL_SEED, drill state ConfigMap, every alert is forced to
 severity=warning with alertname Drill*, label drill=true and would_severity, so a drill never reaches the owner.
 A seed value "__UNREADABLE__" writes that file with mode 000 (the job runs as uid 10000): the drill for the above.
@@ -204,18 +206,25 @@ def budget_ledger():
     return month, float(usd)
 
 
-def budget_alerts(state, now, log):
+def month_close(seen, month, usd, now, out):
+    """Return the reading to keep after post succeeds. Only the current UTC month can start a new entry."""
+    current = dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime('%Y-%m')
+    if seen and seen['month'] < current:
+        closed = seen['month']
+        total = usd if month == closed else seen['usd']
+        out.append(alert('FamilyCloudMonthClosed', 'warning',
+                         f'family-cloud month {closed}: ledger USD {total:.2f} at the last reading. '
+                         'Compare with the provider console for the same month '
+                         '(ledger lower than console: sev3 and refund off).',
+                         {'month': closed}, now))
+        seen = None
+    if month == current or (seen and month == seen['month']):
+        return {'month': month, 'usd': usd}
+    return seen
+
+
+def budget_alerts(state, now, month, usd):
     """wq-451: 50/80 % warnings, once per ledger month. Returns (alerts, keys to record after a successful post)."""
-    if not 0 < BUDGET_USD < float('inf'):
-        log.append({'budget': 'BUDGET_USD invalid'})
-        return [], []
-    try:
-        month, usd = budget_ledger()
-    except ValueError as error:
-        log.append({'budget': 'ledger_unreadable', 'class': str(error)})
-        return [], []
-    if month is None:
-        return [], []
     done = state.get('budget_warned') or []
     crossed = [p for p in BUDGET_STEPS if usd >= BUDGET_USD * p / 100 and f'{month}|{p}' not in done]
     if not crossed:
@@ -294,9 +303,22 @@ def main():
         seed_drill()
     now = time.time()
     state = load_state()
+    out, log = [], []
+    budget_valid = 0 < BUDGET_USD < float('inf')
+    if not budget_valid:
+        log.append({'budget': 'BUDGET_USD invalid'})
+    try:
+        month, usd = budget_ledger()
+    except ValueError as error:
+        month, usd = None, None
+        if budget_valid:
+            log.append({'budget': 'ledger_unreadable', 'class': str(error)})
+    seen = month_close(state.get('ledger_seen'), month, usd, now, out)
     if 'cursor_ts' not in state:
         state['cursor_ts'] = 0 if DRILL else now   # prod: never alert history
         if not DRILL:
+            if seen:
+                state['ledger_seen'] = seen
             save_state(state)
             print(json.dumps({'family_cloud_alert': {'mode': MODE, 'bootstrap': True}}))
             return 0
@@ -305,7 +327,6 @@ def main():
     pending = state.setdefault('pending_money', [])
     off_file = current_off()
     off = off_file
-    out, log = [], []
     newest = cursor
 
     try:
@@ -382,8 +403,10 @@ def main():
             out.append(alert('FamilyCloudProbeError2d', 'warning', 'family-cloud probe failed two days running.',
                              {'probe_class': per_day[days[-1]].get('class', per_day[days[-1]].get('result'))}, now))
 
-    budget_items, budget_keys = budget_alerts(state, now, log)
-    out.extend(budget_items)
+    budget_keys = []
+    if budget_valid and month is not None:
+        budget_items, budget_keys = budget_alerts(state, now, month, usd)
+        out.extend(budget_items)
 
     if pending and (daytime(now) or DRILL):
         out.extend(pending)
@@ -393,6 +416,10 @@ def main():
         raise RuntimeError('no Alertmanager replica accepted the alerts')
     state['cursor_ts'] = newest
     state['dedupe'] = keys[-50:]
+    if seen:
+        state['ledger_seen'] = seen
+    else:
+        state.pop('ledger_seen', None)
     if budget_keys:
         state['budget_warned'] = ((state.get('budget_warned') or []) + budget_keys)[-24:]
     save_state(state)
