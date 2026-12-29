@@ -4,7 +4,7 @@
 # ha-twin and names the one Deployment it may touch (get, patch). RBAC cannot limit WHAT a patch changes, so the
 # ValidatingAdmissionPolicy pka-gate-restart-only (below) refuses every change by this account except the
 # restartedAt annotation of the pod template: no image, command, mounts, ServiceAccount, labels or securityContext.
-# The policy also pins ownerReferences, finalizers, name and namespace. Order: the policy and the Role arrive in the same
+# The policy also pins ownerReferences, finalizers, name, generateName and namespace of the Deployment and of its pod template. Order: the policy and the Role arrive in the same
 # Flux apply, and the gate gets no token until Larry has read the permissions back, so no token exists in between.
 # The Role grants no access to secrets, pods or any other namespace (no home-automation, no live HA).
 apiVersion: v1
@@ -85,6 +85,18 @@ spec:
         has(object.metadata.finalizers) == has(oldObject.metadata.finalizers) &&
         (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers) &&
         object.spec.template.spec == oldObject.spec.template.spec &&
+        has(object.spec.template.metadata.finalizers) == has(oldObject.spec.template.metadata.finalizers) &&
+        (!has(object.spec.template.metadata.finalizers) || object.spec.template.metadata.finalizers == oldObject.spec.template.metadata.finalizers) &&
+        has(object.spec.template.metadata.ownerReferences) == has(oldObject.spec.template.metadata.ownerReferences) &&
+        (!has(object.spec.template.metadata.ownerReferences) || object.spec.template.metadata.ownerReferences == oldObject.spec.template.metadata.ownerReferences) &&
+        has(object.spec.template.metadata.generateName) == has(oldObject.spec.template.metadata.generateName) &&
+        (!has(object.spec.template.metadata.generateName) || object.spec.template.metadata.generateName == oldObject.spec.template.metadata.generateName) &&
+        has(object.spec.template.metadata.name) == has(oldObject.spec.template.metadata.name) &&
+        (!has(object.spec.template.metadata.name) || object.spec.template.metadata.name == oldObject.spec.template.metadata.name) &&
+        has(object.spec.template.metadata.namespace) == has(oldObject.spec.template.metadata.namespace) &&
+        (!has(object.spec.template.metadata.namespace) || object.spec.template.metadata.namespace == oldObject.spec.template.metadata.namespace) &&
+        has(object.metadata.generateName) == has(oldObject.metadata.generateName) &&
+        (!has(object.metadata.generateName) || object.metadata.generateName == oldObject.metadata.generateName) &&
         variables.newLabels == variables.oldLabels &&
         object.spec.selector == oldObject.spec.selector &&
         object.spec.replicas == oldObject.spec.replicas &&

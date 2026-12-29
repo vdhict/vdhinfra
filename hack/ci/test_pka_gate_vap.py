@@ -159,6 +159,23 @@ class Behaviour(unittest.TestCase):
             d['metadata']['finalizers'] = ['example.com/hold']
         self.assertFalse(self.change(lambda d: d['metadata'].pop('finalizers', None), before=add))
 
+    def test_template_finalizer_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['spec']['template']['metadata'].update(finalizers=['example.com/hold'])))
+
+    def test_template_finalizer_removed_denied(self):
+        def add(d):
+            d['spec']['template']['metadata']['finalizers'] = ['example.com/hold']
+        self.assertFalse(self.change(lambda d: d['spec']['template']['metadata'].pop('finalizers', None), before=add))
+
+    def test_template_owner_reference_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['spec']['template']['metadata'].update(ownerReferences=[{'apiVersion': 'v1', 'kind': 'ConfigMap', 'name': 'x', 'uid': 'u'}])))
+
+    def test_template_name_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['spec']['template']['metadata'].update(name='fixed')))
+
+    def test_template_generate_name_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['spec']['template']['metadata'].update(generateName='x-')))
+
     def test_paused_added_denied(self):
         self.assertFalse(self.change(lambda d: d['spec'].update(paused=True)))
 
