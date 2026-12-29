@@ -37,6 +37,8 @@ PADEN = (
 )
 KLASSE = {"werkt": "pass", "werkt niet": "fail", "bestaat niet": "skip", "niet gemeten": "skip"}
 REDENEN = ("geen_antwoord", "niet_klaar", "kort", "mist", "geen_link", "herhaallus", "weigert", "vragen", "verboden", "overig")
+ANTWOORDSOORTEN = ("niet_gezocht", "zoeken_stuk", "niets_gevonden", "link_weg", "bestand_niet_gezien",
+                   "andere_vorm", "onbekend", "mist_eerste")
 GEVALLEN = {str(i) for i in range(1, 19)} | {"A1", "F2", "F2b", "F3", "H1"}
 GEVALLEN.update(f"S{i}" for i in range(1, 22))
 GEVALLEN.update(f"M{i}" for i in range(1, 10))
@@ -281,6 +283,9 @@ def meet(url, accounts, extra):
             if klasse == "fail":
                 reden, lengte = rij.get("reden"), rij.get("lengte")
                 meld(("why_" + code)[:40], reden if reden in REDENEN else "overig", lengte if type(lengte) is int else 0)
+                soort = rij.get("antwoordsoort")
+                if reden in ("mist", "geen_link") and soort in ANTWOORDSOORTEN:
+                    meld(("kind_" + code)[:40], soort, 0)
             fout |= klasse in ("invalid", "fail")
         return status or int(fout)
 
