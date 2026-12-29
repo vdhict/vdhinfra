@@ -1,0 +1,19 @@
+---
+# tsk-2026-11-28-203: one-off Job on the four profile models. Remove after reading the log: this directory and
+# its Flux Kustomization in ../install.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./networkpolicy.yaml
+  - ./job.yaml
+configMapGenerator:
+  - name: owui-startscherm-profielen
+    files:
+      - ./run.py
+      - ./owui_startscherm.py
+      - ./kunnen.json
+      - ./startsuggesties.json
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
