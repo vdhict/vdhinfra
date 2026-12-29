@@ -3,8 +3,7 @@
     python3 -m unittest hack/family-ai/test_f11_proef_job.py            (manifests only)
     <venv>/bin/python -I hack/family-ai/test_f11_proef_job.py [--bijlagen DIR]   (also the real app)
 
-The Job skips note_get and note_search until vdhinfra#685 is live. The full run with F11_SKIP
-unset needs that overlay to pass.
+The rerun includes both note routes and needs vdhinfra#685 to be live.
 """
 import asyncio
 import contextlib
@@ -39,14 +38,12 @@ def load_script():
 
 
 class Manifests(unittest.TestCase):
-    def test_job_skips_only_pending_note_routes(self):
+    def test_job_sets_no_f11_skip(self):
         import yaml
 
         job = yaml.safe_load((JOB / 'job.yaml').read_text())
         env = job['spec']['template']['spec']['containers'][0]['env']
-        skipped = [name.strip() for var in env if var['name'] == 'F11_SKIP' for name in var['value'].split(',')]
-        self.assertCountEqual(skipped, ['note_get', 'note_search'])
-        self.assertFalse(any(name.startswith(('file_', 'chat_', 'knowledge')) for name in skipped))
+        self.assertNotIn('F11_SKIP', [var['name'] for var in env])
 
     def test_total_for_configured_and_knowledge_skips(self):
         script = load_script()
@@ -115,6 +112,7 @@ if HAS_APP:
         ENABLE_ADMIN_EXPORT='false',
         ENABLE_ADMIN_FILE_ACCESS='false',
         USER_PERMISSIONS_CHAT_FILE_UPLOAD='false',
+        USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ACCESS='True',
     )
     os.environ.pop('DATABASE_TYPE', None)
     sys.path.insert(0, str(TMP))
@@ -188,13 +186,14 @@ class RealApp(unittest.TestCase):
         code, results, out = self.job()
         self.assertEqual(code, 0, out)
         self.assertEqual(results['total_pass'], 'pass', out)
+        self.assertEqual(results['knowledge_files'], 'pass', out)
         self.assertEqual(results['cleanup'], 'pass')
         self.assertNotIn('invalid', results.values())
         self.assertNotIn('@', out)
         self.assert_clean()
 
     @mock.patch.dict(os.environ, F11_SKIP='note_get,note_search')
-    def test_skip_pending_note_routes(self):
+    def test_skip_configured_note_routes(self):
         code, results, out = self.job()
         self.assertEqual(code, 0, out)
         self.assertEqual(results['cleanup'], 'pass')
@@ -205,11 +204,7 @@ class RealApp(unittest.TestCase):
         for method, url in self.calls:
             if method == 'GET' and url.startswith('/api/v1/notes/'):
                 self.assertEqual(url, '/api/v1/notes/')
-        made = {'file': 'F', 'chat': 'C', 'note': 'N'}
-        if 'knowledge' in results:
-            self.assertEqual(results['knowledge'], 'skip')  # creation denied
-        else:
-            made['knowledge'] = 'K'
+        made = {'file': 'F', 'chat': 'C', 'note': 'N', 'knowledge': 'K'}
         measured = {row[0] for row in self.script.checks(made, 'marker', 'f.txt')} - {'note_get', 'note_search'}
         for name in measured | {'chat_admin_list', 'chat_export'}:
             self.assertEqual(results[name], 'pass', out)
@@ -246,15 +241,17 @@ class RealApp(unittest.TestCase):
         self.assertEqual(results['cleanup'], 'pass', out)
         self.assert_clean()
 
-    def test_server_error_on_knowledge_is_not_a_skip(self):
-        real = self.transport
-        self.script.transport = lambda method, url, headers, body: (
-            (500, b'{}') if url.endswith('/api/v1/knowledge/create') else real(method, url, headers, body))
-        code, results, out = self.job()
-        self.assertEqual(code, 2, out)
-        self.assertEqual(results['run'], 'invalid', out)
-        self.assertEqual(results['cleanup'], 'pass', out)
-        self.assert_clean()
+    def test_knowledge_creation_errors(self):
+        for status, code, result, label in ((403, 0, 'knowledge', 'skip'), (500, 2, 'run', 'invalid')):
+            with self.subTest(status=status):
+                self.script.transport = lambda method, url, headers, body: (
+                    (status, b'{}') if url.endswith('/api/v1/knowledge/create')
+                    else self.transport(method, url, headers, body))
+                actual, results, out = self.job()
+                self.assertEqual(actual, code, out)
+                self.assertEqual(results[result], label, out)
+                self.assertEqual(results['cleanup'], 'pass', out)
+                self.assert_clean()
 
     def test_removes_what_a_killed_run_left(self):
         admin = self.script.signin()
