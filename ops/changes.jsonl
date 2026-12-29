@@ -10340,3 +10340,5 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-30-001","event":"executed","payload":{"host":"http://evcc.home-automation.svc.cluster.local:7070","how":"config flow reconfigure via REST"},"ts":"2026-12-29T23:29:32Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-30-001","event":"validated","payload":{"automation":"auto_uitlezen resolves","devices":"5 to 3, areas restored (carport x2, pv dak, grid meterkast on entities)","entities_after":203,"entities_before":218,"entry":"loaded","removed":"15 optimizer/configmeter entities, no references in /config","unavailable_after":207,"unavailable_before":207},"ts":"2026-12-29T23:29:36Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-30-001","event":"closed","payload":{},"ts":"2026-12-29T23:29:39Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-24-002","event":"executed","payload":{"step":"team-trash vdhmini01","summary":"removed 1 ~/.team-trash/<date> folder(s) older than 7 days"},"ts":"2026-12-29T23:26:14Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2026-12-29T23:26:18Z"}
