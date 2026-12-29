@@ -102,7 +102,9 @@ spec:
       enabled: true
       create: true
       claimName: forgejo-data
-      size: 50Gi
+      # 100Gi since 2026-12-23: the volume grew to 47 GB used (5.5 GB free).
+      # A PVC cannot be shrunk again (AGR-126).
+      size: 100Gi
       accessModes:
         - ReadWriteOnce
       storageClass: rook-ceph-block
