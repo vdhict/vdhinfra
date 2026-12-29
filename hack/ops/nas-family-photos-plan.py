@@ -5,17 +5,18 @@ NOT EXECUTED YET. Dry-run is the default and touches nothing, not even DSM. Writ
 
 What it plans (one share, exactly these DSM API calls, in this order):
   1 SYNO.Core.Share 1 create            the share on /volume1 (Btrfs, no recycle bin, no quota)
-  2 SYNO.Core.FileServ.NFS.SharePrivilege 1 save   NFS rule per node IP, rw, squash all_admin, sync
+  2 SYNO.Core.FileServ.NFS.SharePrivilege 1 save   NFS rule per node IP, ro for gezin shares, otherwise rw, squash all_admin, sync
   3 SYNO.Core.Share.Snapshot 1 set_schedule        daily 04:55, same as the other shares
   4 SYNO.DisasterRecovery.Retention 1 set           14 daily + 8 weekly (policyType 128, advPolicyType 12)
-  5 SYNO.Core.Share.Snapshot 1 create               one manual snapshot, NOT locked (so the canary can be undone)
+  5-6 SYNO.Core.Share.Permission 1 set              group and user permissions for this share
+  7 SYNO.Core.Share.Snapshot 1 create               one manual snapshot, NOT locked (so the canary can be undone)
 Each step has a read-back; the first failing step stops the run (nothing later is attempted) and is reported.
-`--rollback --execute` exists for fp-canary ONLY and undoes in reverse order. For family-photos `--rollback` is refused
+`--rollback --execute` exists only for fp-canary and gezin-test. For every other share `--rollback` is refused
 before any contact with the NAS: an empty share left standing is harmless; removing it is done by hand in DSM after
 someone has looked. The canary rollback refuses a share that holds data, any snapshot it did not make itself, and
 anything it could not measure; it keeps the old NFS rule list and puts exactly that list back on any failure after the
-removal (try/finally), reads it back and prints the manual restore steps if it differs. Only the names fp-canary and
-family-photos are writable. Every write run reads all other shares with their NFS rules before and after and stops loudly on a difference.
+removal (try/finally), reads it back and prints the manual restore steps if it differs. Only names in WRITE_SHARES
+are writable. Every write run reads all other shares with their NFS rules before and after and stops loudly on a difference.
 
 Hard limits (this morning a group change locked the team out of DSM): the script can only call the APIs in ALLOWED.
 No user, group, ACL, firewall, task-scheduler or package API is reachable; test-nas-family-photos-plan.py asserts that.
@@ -51,12 +52,14 @@ DSM = os.environ.get("NAS_FP_DSM") or os.path.join(HERE, "chg-2026-10-21-001-dsm
 NODES = ["172.16.2.81", "172.16.2.82", "172.16.2.83"]  # Talos workers, same as the minio and cluster rules
 MIN_FREE_PCT = 25.0  # nas-capacity-rules warns at 20 %
 CANARIES = {"fp-canary", "gezin-test"}  # the only shares --rollback may remove (empty, own snapshots only)
-WRITE_SHARES = CANARIES | {"family-photos", "gezin"}  # the only names any action may touch
+PERSONAL_SHARES = {"gezin-profiel-1", "gezin-profiel-2", "gezin-profiel-3"}
+WRITE_SHARES = CANARIES | {"family-photos", "gezin"} | PERSONAL_SHARES
 # tsk-2026-09-26-005 family shares (design 2026-12-20): NFS is read-only for the nodes (the sync job only reads);
 # people write over SMB, which needs DSM users and is NOT reachable from this script (see ALLOWED).
-RO_SHARES = {"gezin-test", "gezin"}
+RO_SHARES = {"gezin-test", "gezin"} | PERSONAL_SHARES
 DESC = {"family-photos": "Immich originals (family photos)", "fp-canary": "Immich originals (family photos)",
-        "gezin-test": "Family share canary (sync job test)", "gezin": "Shared family folder"}
+        "gezin-test": "Family share canary (sync job test)", "gezin": "Shared family folder",
+        **{share: f"Personal folder ({share})" for share in PERSONAL_SHARES}}
 SNAP_DESC = "nas-family-photos-plan: made by this script, unlocked"  # rollback deletes only snapshots with this desc
 TOTP_REUSE_CODE = "404"
 NFS_FLAVOR = {"kerberos": False, "kerberos_integrity": False, "kerberos_privacy": False, "sys": True}
@@ -84,9 +87,13 @@ def nfs_rules(share="family-photos"):
              "root_squash": "all_admin", "security_flavor": NFS_FLAVOR} for ip in NODES]
 
 
+def perm_users(share):
+    # NFS all_admin needs admin. Add the owner of a personal folder by hand in DSM.
+    return ("admin",) if share in PERSONAL_SHARES else ("sheijden", "admin")
+
+
 # Shape proven on fp-canary 2026-12-21: a new share has task_id -1 and DSM wants the full schedule object
 # (a short one, without task_id and date, gave code 403).
-PERM_USERS = ("sheijden", "admin")
 SCHEDULE = {"date": time.strftime("%Y/%m/%d"), "date_type": 0, "hour": 4, "last_work_hour": 4, "min": 55,
             "monthly_week": [], "repeat": 0, "repeat_hour": 0, "repeat_min": 0, "week_name": "0,1,2,3,4,5,6"}
 
@@ -107,13 +114,14 @@ def steps(share):
          [f"name={share}", "type=Share", "policyType=128", "advPolicyType=12", "advHourly=0", "advMinimum=0",
           "advDaily=14", "advWeekly=8", "advMonthly=0", "advYearly=0", "advRetainDay=1"]),
         # Share permissions touch neither users nor groups: the administrators group (plex, homeassistant, atlas-ops
-        # are members) loses its default rw on this share, only sheijden and admin keep rw (NFS all_admin maps to admin).
+        # are members) loses its default rw on this share. Grant rw individually below.
         ("perm-group", "SYNO.Core.Share.Permission", "1", "set",
          [f"name={share}", "user_group_type=local_group",
           "permissions=" + j([{"name": "administrators", "is_readonly": False, "is_writable": False, "is_deny": False}])]),
         ("perm-user", "SYNO.Core.Share.Permission", "1", "set",
          [f"name={share}", "user_group_type=local_user",
-          "permissions=" + j([{"name": n, "is_readonly": False, "is_writable": True, "is_deny": False} for n in PERM_USERS])]),
+          "permissions=" + j([{"name": n, "is_readonly": False, "is_writable": True, "is_deny": False}
+                              for n in perm_users(share)])]),
         ("manual-snapshot", "SYNO.Core.Share.Snapshot", "1", "create",
          [f"name={share}", "snapinfo=" + j({"desc": SNAP_DESC, "lock": False})]),
     ]
@@ -235,8 +243,8 @@ def readback(share, name):
         t = "local_group" if name == "perm-group" else "local_user"
         d = data(call("SYNO.Core.Share.Permission", "1", "list", f"name={share}", f"user_group_type={t}", "offset=0", "limit=-1")) or {}
         got = sorted(i["name"] for i in d["items"] if i.get("is_writable") or i.get("is_readonly") or i.get("is_deny"))
-        return got == ([] if name == "perm-group" else sorted(PERM_USERS)) and \
-            all(i["is_writable"] for i in d["items"] if i["name"] in PERM_USERS)
+        expected = () if name == "perm-group" else perm_users(share)
+        return got == sorted(expected) and all(i["is_writable"] for i in d["items"] if i["name"] in expected)
     if name == "manual-snapshot":
         return any(s.get("desc") == SNAP_DESC for s in (list_snapshots(share) or []))
     return False
@@ -300,7 +308,7 @@ def rollback_state(share):
     if isinstance(used, bool) or not isinstance(used, (int, float)):
         return "REFUSED: share usage not measured (field missing or not a number)", []
     if not (math.isfinite(used) and used == 0):
-        return "REFUSED: the share holds data or its usage is not exactly 0 (Sander's photos); rollback never deletes data", []
+        return "REFUSED: the share holds data or its usage is not exactly 0; rollback never deletes data", []
     sn = list_snapshots(share)
     if sn is None:
         return "REFUSED: snapshot list not measured", []
