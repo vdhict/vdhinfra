@@ -8,6 +8,7 @@ import asyncio
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -59,6 +60,7 @@ from open_webui.models.files import FileForm, Files  # noqa: E402
 from open_webui.models.folders import FolderForm, Folders  # noqa: E402
 from open_webui.models.knowledge import KnowledgeForm, Knowledges  # noqa: E402
 from open_webui.models.models import ModelForm, Models  # noqa: E402
+from open_webui.models.notes import NoteForm, Notes  # noqa: E402
 from open_webui.models.users import Users  # noqa: E402
 from open_webui.retrieval import utils as RU  # noqa: E402
 from open_webui.tools import builtin as TB  # noqa: E402
@@ -291,6 +293,69 @@ class RemainingWays(unittest.TestCase):
                     items.append({'type': 'file', 'id': 'kidfile', 'context': 'full'})
                 self.assertNotIn(SECRET, json.dumps(run(_sources(items)), default=str))
 
+    def test_10_note_and_chat_items_in_retrieval(self):
+        kid_note, kid_chat, own_note = _notes_and_chat()
+        for item in ({'type': 'note', 'id': kid_note}, {'type': 'chat', 'id': kid_chat}):
+            with self.subTest(item=item['type']):
+                self.assertNotIn(SECRET, json.dumps(run(_sources([item])), default=str))
+                with mock.patch.object(RU, 'ENABLE_ADMIN_FILE_ACCESS', True):
+                    self.assertIn(SECRET, json.dumps(run(_sources([item])), default=str))
+        self.assertIn('own-note', json.dumps(run(_sources([{'type': 'note', 'id': own_note}])), default=str))
+
+    def test_10_note_tools(self):
+        kid_note, _, own_note = _notes_and_chat()
+        admin = user_dict('admin-1')
+        attached = [{'type': 'note', 'id': kid_note}]
+        calls = (
+            ('view_note', lambda: TB.view_note(kid_note, __request__=_Request(), __user__=admin)),
+            ('list_knowledge', lambda: TB.list_knowledge(
+                __request__=_Request(), __user__=admin, __model_knowledge__=attached)),
+            ('query_knowledge_files', lambda: TB.query_knowledge_files(
+                'synthetic', __request__=_Request(), __user__=admin, __model_knowledge__=attached)),
+        )
+        with mock.patch.object(app.state, 'EMBEDDING_FUNCTION', mock.AsyncMock(return_value=[[0.0]]), create=True):
+            for name, call in calls:
+                with self.subTest(tool=name):
+                    self.assertNotIn(kid_note if name == 'list_knowledge' else SECRET, run(call()))
+                    with mock.patch.object(TB, 'ENABLE_ADMIN_FILE_ACCESS', True):
+                        self.assertIn(kid_note if name == 'list_knowledge' else SECRET, run(call()))
+        self.assertIn('own-note', run(TB.view_note(own_note, __request__=_Request(), __user__=admin)))
+
+    def test_10_no_bare_admin_note_read_left_in_overlay(self):
+        bare = re.compile(r"(user\.role|user_role|get\('role'\)) == 'admin'\s+or note\.user_id")
+        for f in sorted((BIJLAGEN / 'files').glob('open_webui--*.py')):
+            with self.subTest(file=f.name):
+                self.assertIsNone(bare.search(f.read_text()))
+
+    def test_11_knowledge_file_names(self):
+        kb = KBS['kid-1']
+        for url in (f'/api/v1/knowledge/{kb}/files', f'/api/v1/knowledge/{kb}/files/pending'):
+            with self.subTest(url=url):
+                got = http('GET', url)
+                self.assertIn(got.status_code, (400, 401, 403, 404))
+                self.assertNotIn('kidfile', got.text)
+        own = http('GET', f"/api/v1/knowledge/{KBS['admin-1']}/files")
+        self.assertEqual(own.status_code, 200)
+        self.assertIn('adminfile', own.text)
+        self.assertIn('kidfile', http('GET', f'/api/v1/knowledge/{kb}/files', uid='kid-1').text)
+
+    def test_11_knowledge_file_names_in_write_answers(self):
+        kb = run(Knowledges.insert_new_knowledge('kid-1', KnowledgeForm(name='names', description='d')))
+        run(Files.insert_new_file('kid-1', FileForm(id='namedfile', filename='namedfile.txt', path='', data={}, meta={})))
+        run(Knowledges.add_file_to_knowledge_by_id(kb.id, 'namedfile', 'kid-1'))
+        url = f'/api/v1/knowledge/{kb.id}'
+        sync = http('POST', url + '/sync/diff', json={'manifest': []})
+        self.assertEqual(sync.status_code, 403)
+        self.assertNotIn('namedfile', sync.text)
+        for path, body in (('/update', {'name': 'names', 'description': 'd'}), ('/access/update', {'access_grants': []})):
+            with self.subTest(route=path):
+                got = http('POST', url + path, json=body)
+                self.assertEqual(got.status_code, 200)
+                self.assertNotIn('namedfile', got.text)
+        with mock.patch.object(sys.modules['open_webui.routers.knowledge'], 'ENABLE_ADMIN_FILE_ACCESS', True):
+            self.assertIn('namedfile', http('POST', url + '/sync/diff', json={'manifest': []}).text)
+            self.assertIn('namedfile', http('GET', url + '/files').text)
+
     def test_3_folder_files(self):
         entries = [{'type': 'file', 'id': 'kidfile'}, {'type': 'collection', 'id': KBS['kid-1']},
                    {'type': 'file', 'id': 'adminfile'}]
@@ -317,6 +382,15 @@ class RemainingWays(unittest.TestCase):
 
 class _Request:
     app = app
+
+
+def _notes_and_chat():
+    note = run(Notes.insert_new_note('kid-1', NoteForm(title='n', data={'content': {'md': SECRET}}, access_grants=[])))
+    own = run(Notes.insert_new_note('admin-1', NoteForm(title='o', data={'content': {'md': 'own-note'}}, access_grants=[])))
+    msg = {'id': 'm1', 'parentId': None, 'role': 'user', 'content': SECRET}
+    res = http('POST', '/api/v1/chats/new', uid='kid-1',
+               json={'chat': {'title': 't', 'history': {'currentId': 'm1', 'messages': {'m1': msg}}}})
+    return note.id, res.json()['id'], own.id
 
 
 async def _sources(items):

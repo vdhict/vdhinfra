@@ -2790,7 +2790,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         note_id = (chat.meta or {}).get('note_id')
         note = await Notes.get_note_by_id(note_id) if note_id else None
         if note and (
-            user.role == 'admin'
+            (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
             or note.user_id == user.id
             or await AccessGrants.has_access(
                 user_id=user.id,

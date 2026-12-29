@@ -153,6 +153,19 @@ def external_knowledge_error():
     )
 
 
+# Overlay (F11): file names of a base go to role admin only for his own or a granted base, unless the switch is on.
+async def _may_list_files(id: str, user, db: Optional[AsyncSession] = None) -> bool:
+    if user.role != 'admin' or ENABLE_ADMIN_FILE_ACCESS:
+        return True
+    return await Knowledges.check_access_by_user_id(id, user.id, 'read', db=db)
+
+
+async def _listed_files(id: str, user, db: Optional[AsyncSession] = None) -> list:
+    if not await _may_list_files(id, user, db=db):
+        return []
+    return await Knowledges.get_file_metadatas_by_id(id, db=db)
+
+
 async def _verify_directory_in_knowledge(
     id: str,
     directory_id: str | None,
@@ -1201,7 +1214,7 @@ async def update_knowledge_by_id(
         )
         response = KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id),
+            files=await _listed_files(knowledge.id, user),
         )
         await publish_event(
             request,
@@ -1270,7 +1283,7 @@ async def update_knowledge_access_by_id(
 
     response = KnowledgeFilesResponse(
         **knowledge.model_dump(),
-        files=await Knowledges.get_file_metadatas_by_id(id, db=db),
+        files=await _listed_files(id, user, db=db),
     )
     await publish_event(
         request,
@@ -1316,7 +1329,7 @@ async def get_pending_knowledge_files(
         )
 
     if not (
-        user.role == 'admin'
+        (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
         or knowledge.user_id == user.id
         or await AccessGrants.has_access(
             user_id=user.id,
@@ -1376,7 +1389,7 @@ async def get_knowledge_files_by_id(
         )
 
     if not (
-        user.role == 'admin'
+        (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
         or knowledge.user_id == user.id
         or await AccessGrants.has_access(
             user_id=user.id,
@@ -1510,7 +1523,7 @@ async def add_file_to_knowledge_by_id(
     if knowledge:
         response = KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+            files=await _listed_files(knowledge.id, user, db=db),
         )
         await publish_event(
             request,
@@ -1597,7 +1610,7 @@ async def update_file_from_knowledge_by_id(
     if knowledge:
         response = KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+            files=await _listed_files(knowledge.id, user, db=db),
         )
         await publish_event(
             request,
@@ -1686,7 +1699,7 @@ async def remove_file_from_knowledge_by_id(
     if knowledge:
         response = KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+            files=await _listed_files(knowledge.id, user, db=db),
         )
         await publish_event(
             request,
@@ -1893,6 +1906,8 @@ async def sync_knowledge_diff(
     which files need uploading, removing, and which directories to create/remove.
     """
     await _verify_knowledge_write_access(id, user, db)
+    if not await _may_list_files(id, user, db=db):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
 
     # ── Index existing state ──
     knowledge_files = await Knowledges.get_files_with_directory_ids(id, db=db)
@@ -2114,7 +2129,7 @@ async def add_files_to_knowledge_batch(
     if not new_entries:
         return KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+            files=await _listed_files(knowledge.id, user, db=db),
         )
 
     # Narrow the file list to only new files for processing
@@ -2150,7 +2165,7 @@ async def add_files_to_knowledge_batch(
         error_details = [f'{err.file_id}: {err.error}' for err in result.errors]
         return KnowledgeFilesResponse(
             **knowledge.model_dump(),
-            files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+            files=await _listed_files(knowledge.id, user, db=db),
             warnings={
                 'message': 'Some files failed to process',
                 'errors': error_details,
@@ -2159,7 +2174,7 @@ async def add_files_to_knowledge_batch(
 
     return KnowledgeFilesResponse(
         **knowledge.model_dump(),
-        files=await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db),
+        files=await _listed_files(knowledge.id, user, db=db),
     )
 
 

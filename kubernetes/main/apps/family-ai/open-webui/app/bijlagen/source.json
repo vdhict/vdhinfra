@@ -2,6 +2,8 @@
   "version": "0.11.4",
   "source": "local installed open_webui wheel, _toolchains/open-webui-0.11.4-test; upstream tag https://github.com/open-webui/open-webui/tree/v0.11.4 (tag web rendering has different line offsets; hashes are authoritative)",
   "sha256": {
+    "routers/notes.py": "1c7c0bf16bd4e5f115bf4aca5b8f08698044472e9d62fc5cccd34cd225bbc2cc",
+    "socket/main.py": "0f034d615ed0f237a52039511258d83627f256bf9a5d1cc85de37ded0428d6cb",
     "routers/files.py": "f9e1f6b72e8ebd356032656f09a8676b08f5b09f387e8adf61a323ff4502295f",
     "storage/provider.py": "a257c0800023a4d5bf424a07b7528bcec4f174af4bbfbedc840b241d3035f618",
     "utils/middleware.py": "bda81a45b4169ec2af351c3eed7a574b0e43cf1026c3d6945dada7290a5af497",

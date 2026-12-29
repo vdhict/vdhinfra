@@ -1458,7 +1458,7 @@ async def get_sources_from_items(
             note = await Notes.get_note_by_id(item.get('id'))
 
             if note and (
-                user.role == 'admin'
+                (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
                 or note.user_id == user.id
                 or await AccessGrants.has_access(
                     user_id=user.id,
@@ -1476,7 +1476,7 @@ async def get_sources_from_items(
         elif item.get('type') == 'chat':
             # Chat Attached
             chat = await Chats.get_chat_by_id(item.get('id'))
-            has_read_access = bool(chat and (user.role == 'admin' or chat.user_id == user.id))
+            has_read_access = bool(chat and ((user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS) or chat.user_id == user.id))
 
             if chat and not has_read_access:
                 has_read_access = await AccessGrants.has_access(
