@@ -360,6 +360,13 @@
       addLabels: ["renovate/container"],
     },
     {
+      // 2026-12-29: #445 bumped the image of this finished one-off Job. spec.template of a Job is immutable, so Flux
+      // could no longer apply restore-proef-check. A new run gets a new Job name and its image by hand.
+      description: "restore-proef: finished one-off Job, image never updated by Renovate",
+      matchFileNames: ["kubernetes/main/apps/restore-proef/check/job.yaml"],
+      enabled: false,
+    },
+    {
       // chg-2026-11-13-002 (Argus wq-140 G6 F4): the cluster-wires commit pin only moves by a reviewed vdhinfra
       // commit after an Argus range review (L6). Renovate never proposes or automerges it. Must stay BELOW every
       // automerge rule (later rules win); test: hack/ops/pin-guard/tests/test_pin_guard.py (F4).
