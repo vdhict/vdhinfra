@@ -68,7 +68,7 @@ def laad_tool():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     data = json.loads((mod.ROOT / "content" / "startsuggesties.json").read_text(encoding="utf-8"))
-    uitgesloten = {v["tekst"] for z in ("volwassen", "kind") for v in data[z] if v["id"] in {"V2", "V13", "K2"}}
+    uitgesloten = {v["tekst"] for z in ("volwassen", "kind") for v in data[z] if v["id"] in {"V2", "V11", "V12", "K7", "K10"}}
     origineel = mod.tegels
 
     def tegels(soort, kan, groen=None):
