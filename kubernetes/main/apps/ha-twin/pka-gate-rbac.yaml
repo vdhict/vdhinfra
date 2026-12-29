@@ -1,8 +1,10 @@
 ---
 # The team's deploy gate (pka-gate, a script outside the cluster) restarts the twin by patching its Deployment. Its
 # ServiceAccount has no mounted token: tokens are minted on demand with TokenRequest. The Role is namespaced to
-# ha-twin and names the one Deployment it may touch; no secrets, no pods, no other namespace (no home-automation,
-# no live HA).
+# ha-twin and names the one Deployment it may touch (get, patch). RBAC cannot limit WHAT a patch changes, so the
+# ValidatingAdmissionPolicy pka-gate-restart-only (below) refuses every change by this account except the
+# restartedAt annotation of the pod template: no image, command, mounts, ServiceAccount, labels or securityContext.
+# The Role grants no access to secrets, pods or any other namespace (no home-automation, no live HA).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -34,3 +36,72 @@ subjects:
   - kind: ServiceAccount
     name: pka-gate
     namespace: ha-twin
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pka-gate-restart-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["deployments"]
+  matchConditions:
+    - name: requester-is-pka-gate
+      expression: "request.userInfo.username == 'system:serviceaccount:ha-twin:pka-gate'"
+  variables:
+    # Optional maps and fields read as empty when absent, so a missing field never errors and never hides a change.
+    - name: oldAnn
+      expression: "has(oldObject.spec.template.metadata.annotations) ? oldObject.spec.template.metadata.annotations : {}"
+    - name: newAnn
+      expression: "has(object.spec.template.metadata.annotations) ? object.spec.template.metadata.annotations : {}"
+    - name: oldLabels
+      expression: "has(oldObject.spec.template.metadata.labels) ? oldObject.spec.template.metadata.labels : {}"
+    - name: newLabels
+      expression: "has(object.spec.template.metadata.labels) ? object.spec.template.metadata.labels : {}"
+    - name: oldMeta
+      expression: "has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: newMeta
+      expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldMetaAnn
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: newMetaAnn
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+  validations:
+    # Everything outside the pod template, and the pod template itself except one annotation, must be unchanged.
+    - expression: >-
+        variables.newMeta == variables.oldMeta &&
+        variables.newMetaAnn == variables.oldMetaAnn &&
+        object.metadata.name == oldObject.metadata.name &&
+        object.spec.template.spec == oldObject.spec.template.spec &&
+        variables.newLabels == variables.oldLabels &&
+        object.spec.selector == oldObject.spec.selector &&
+        object.spec.replicas == oldObject.spec.replicas &&
+        object.spec.strategy == oldObject.spec.strategy &&
+        has(object.spec.paused) == has(oldObject.spec.paused) &&
+        has(object.spec.minReadySeconds) == has(oldObject.spec.minReadySeconds) &&
+        has(object.spec.revisionHistoryLimit) == has(oldObject.spec.revisionHistoryLimit) &&
+        has(object.spec.progressDeadlineSeconds) == has(oldObject.spec.progressDeadlineSeconds) &&
+        (!has(object.spec.paused) || object.spec.paused == oldObject.spec.paused) &&
+        (!has(object.spec.minReadySeconds) || object.spec.minReadySeconds == oldObject.spec.minReadySeconds) &&
+        (!has(object.spec.revisionHistoryLimit) || object.spec.revisionHistoryLimit == oldObject.spec.revisionHistoryLimit) &&
+        (!has(object.spec.progressDeadlineSeconds) || object.spec.progressDeadlineSeconds == oldObject.spec.progressDeadlineSeconds) &&
+        variables.newAnn.all(k, k == 'kubectl.kubernetes.io/restartedAt' || (k in variables.oldAnn && variables.oldAnn[k] == variables.newAnn[k])) &&
+        variables.oldAnn.all(k, k == 'kubectl.kubernetes.io/restartedAt' || k in variables.newAnn)
+      message: "pka-gate may only restart the Deployment: nothing but the pod template annotation kubectl.kubernetes.io/restartedAt may change"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pka-gate-restart-only
+spec:
+  policyName: pka-gate-restart-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ha-twin
