@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
-# tsk-2026-11-13-108: logscrub for the v0.23.6 canary profiles only (profiel-test, profiel-test-kind). Replaces the
-# base hermes-logscrub ConfigMap content in the overlay that lists this component; profiles 1-4 keep base/.
+# tsk-2026-11-13-108: profiel-1, profiel-4, profiel-test and profiel-test-kind use this v0.23.6 component
+# to replace the base hermes-logscrub ConfigMap content. profiel-2 and profiel-3 keep the content from base/.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 configMapGenerator:
