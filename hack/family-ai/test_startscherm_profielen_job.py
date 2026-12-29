@@ -115,14 +115,18 @@ class StartschermJob(unittest.TestCase):
         before = copy.deepcopy(stand.models)
         seen = self.check_run(stand, code=0)
         self.assertEqual(stand.writes, PROFIELEN)
-        excluded = {v["tekst"] for z in ("volwassen", "kind") for v in DATA[z] if v["id"] in {"V2", "V13", "K2"}}
-        for mid, count in zip(PROFIELEN, (10, 10, 9, 9)):
+        texts = {v["id"]: v["tekst"] for z in ("volwassen", "kind") for v in DATA[z]}
+        excluded = {"V2", "V11", "V12", "K7", "K10"}
+        for mid, count, restored in zip(PROFIELEN, (10, 10, 8, 8), ("V13", "V13", "K2", "K2")):
             klass = "profiel_" + mid[-1]
             self.assertEqual(seen["dry_tiles", klass], count)
             self.assertEqual(seen["after_tiles", klass], count)
             tiles = stand.models[mid]["meta"]["suggestion_prompts"]
             self.assertEqual(len(tiles), count)
-            self.assertTrue(excluded.isdisjoint(t["content"] for t in tiles))
+            contents = {t["content"] for t in tiles}
+            for tile_id in excluded:
+                self.assertNotIn(texts[tile_id], contents)
+            self.assertIn(texts[restored], contents)
             self.assertIn("WAT JE KUNT\nVraagt de gebruiker", stand.models[mid]["params"]["system"])
         for mid in (TEST, KIND):
             self.assertEqual(stand.models[mid], before[mid])
