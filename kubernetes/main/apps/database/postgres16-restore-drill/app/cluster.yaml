@@ -5,6 +5,7 @@ metadata:
   name: postgres16-drill
 spec:
   instances: 1
+  enablePDB: false
   imageName: ghcr.io/cloudnative-pg/postgresql:16.6-3
   storage:
     size: 20Gi

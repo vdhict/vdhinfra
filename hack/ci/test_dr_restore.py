@@ -392,6 +392,7 @@ class RestoreDrillTest(unittest.TestCase):
         self.assertNotIn("backup", spec)
         self.assertEqual(drill["metadata"]["name"], name + "-drill")
         self.assertEqual(spec["instances"], 1)
+        self.assertIs(spec["enablePDB"], False)
         for key in ("imageName", "postgresql"):
             self.assertEqual(spec[key], source["spec"][key])
         self.assertTrue(spec["monitoring"]["enablePodMonitor"])
