@@ -1,0 +1,34 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: forge-pg-drill
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.9-22@sha256:cca50a94e2da46ddcaefb23260c805ed3b466763bd2a25e1617410176d5fd0ab
+  storage:
+    size: 10Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+  postgresql:
+    parameters:
+      max_connections: "100"
+      shared_buffers: 256MB
+  bootstrap:
+    recovery:
+      source: forge-pg-source
+  # Read the production archive only. Never enable WAL archiving here.
+  externalClusters:
+    - name: forge-pg-source
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: forge-pg
+          serverName: forge-pg
+  monitoring:
+    enablePodMonitor: true

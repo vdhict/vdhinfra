@@ -376,5 +376,59 @@ class Restore(unittest.TestCase):
         self.assertNotIn("create job", text)
 
 
+APPS = ROOT / "kubernetes/main/apps"
+
+
+def documents(*paths):
+    return json.loads(subprocess.check_output(["yq", "ea", "-o=json", "[.]", *paths]))
+
+
+@unittest.skipUnless(shutil.which("yq"), "requires mikefarah yq v4 on PATH")
+class RestoreDrillTest(unittest.TestCase):
+    def check_drill(self, source, store, drill):
+        name = source["metadata"]["name"]
+        spec = drill["spec"]
+        self.assertNotIn("plugins", spec)
+        self.assertNotIn("backup", spec)
+        self.assertEqual(drill["metadata"]["name"], name + "-drill")
+        self.assertEqual(spec["instances"], 1)
+        for key in ("imageName", "postgresql"):
+            self.assertEqual(spec[key], source["spec"][key])
+        self.assertTrue(spec["monitoring"]["enablePodMonitor"])
+
+        external, = spec["externalClusters"]
+        self.assertEqual(spec["bootstrap"], {"recovery": {"source": external["name"]}})
+        plugin = external["plugin"]
+        self.assertEqual(plugin["name"], "barman-cloud.cloudnative-pg.io")
+        self.assertEqual(store["metadata"]["name"], name)
+        self.assertEqual(plugin["parameters"], {"serverName": name, "barmanObjectName": name})
+
+    def test_restore_drills(self):
+        for path in ("database/postgres16", "devtools/forge-pg", "photos/immich-db"):
+            with self.subTest(path=path):
+                src = APPS / path / "app"
+                source = documents(src / "cluster.yaml")[0]
+                store, = documents(src / "objectstore.yaml")
+                name = source["metadata"]["name"]
+                app = src.parent.parent / f"{name}-restore-drill" / "app"
+                kustomization, = documents(app / "kustomization.yaml")
+                objects = documents(*(app / resource for resource in kustomization["resources"]))
+                kinds = ["Cluster"]
+                if name == "immich-pg":
+                    kinds.append("CiliumNetworkPolicy")
+                self.assertCountEqual([obj["kind"] for obj in objects], kinds)
+                drill = next(obj for obj in objects if obj["kind"] == "Cluster")
+                self.check_drill(source, store, drill)
+
+    def test_rejects_plugins(self):
+        src = APPS / "database/postgres16/app"
+        source = documents(src / "cluster.yaml")[0]
+        store, = documents(src / "objectstore.yaml")
+        drill, = documents(APPS / "database/postgres16-restore-drill/app/cluster.yaml")
+        drill["spec"]["plugins"] = source["spec"]["plugins"]
+        with self.assertRaisesRegex(AssertionError, "plugins"):
+            self.check_drill(source, store, drill)
+
+
 if __name__ == "__main__":
     unittest.main()
