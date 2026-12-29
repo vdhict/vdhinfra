@@ -1,0 +1,36 @@
+---
+# The team's deploy gate (pka-gate, a script outside the cluster) restarts the twin by patching its Deployment. Its
+# ServiceAccount has no mounted token: tokens are minted on demand with TokenRequest. The Role is namespaced to
+# ha-twin and names the one Deployment it may touch; no secrets, no pods, no other namespace (no home-automation,
+# no live HA).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [ha-twin]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pka-gate
+  namespace: ha-twin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pka-gate
+subjects:
+  - kind: ServiceAccount
+    name: pka-gate
+    namespace: ha-twin

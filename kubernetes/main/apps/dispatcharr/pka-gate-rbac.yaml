@@ -1,0 +1,40 @@
+---
+# The team's deploy gate (pka-gate, a script outside the cluster) reads the state of dispatcharr. Its ServiceAccount
+# has no mounted token: tokens are minted on demand with TokenRequest. The Role is read only and namespaced to
+# dispatcharr: get and list on pods, deployments and cronjobs; no secrets, no write verbs, no other namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pka-gate
+  namespace: dispatcharr
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pka-gate-status
+  namespace: dispatcharr
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pka-gate-status
+  namespace: dispatcharr
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pka-gate-status
+subjects:
+  - kind: ServiceAccount
+    name: pka-gate
+    namespace: dispatcharr

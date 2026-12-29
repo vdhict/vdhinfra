@@ -10,3 +10,4 @@ resources:
   - ./namespace.yaml
   - ./network-policies/install.yaml
   - ./dispatcharr/install.yaml
+  - ./pka-gate-rbac.yaml
