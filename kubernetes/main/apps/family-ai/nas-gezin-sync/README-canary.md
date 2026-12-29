@@ -24,6 +24,13 @@ Step 2, the family share. First: step 1 passed, nfs-guard refuses instead of aud
 in the same PR. SMB users and write rights per person are set in DSM by hand (the script cannot reach user APIs). Way
 back: take the component line out and remove `workspace/gezin` from the profile (the job never deletes).
 
+The same step 2 conditions apply to each personal folder. Start with `profiel-1`, then roll out `profiel-2` and
+`profiel-3` separately. Create the matching `gezin-profiel-N` share and add its owner by hand in DSM. Only `admin`
+gets access from the script. Add one line such as `- ../profiel-1` under `components` in `app/kustomization.yaml`.
+Check `dependsOn` in `install.yaml` and add the profile's dependency if needed (currently `family-ai-hermes`).
+Each job starts suspended. Unsuspend only that profile in its `job/kustomization.yaml`. It copies the personal
+share to `workspace/school` and `gezin` to `workspace/gezin`. Remove the component line to stop future syncs.
+
 An init step makes `workspace` on the profile volume as the profile's own uid (the kubelet would make it as root).
 The copy script never follows a symlink and stops at 500 MB or 5000 files per
 target, or when less than 512 MB would stay free (test: `python3 hack/ops/test-nas-gezin-sync.py`).

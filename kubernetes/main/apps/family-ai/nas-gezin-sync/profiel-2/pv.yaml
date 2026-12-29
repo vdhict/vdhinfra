@@ -1,0 +1,56 @@
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-gezin-profiel-2-nfs-ro
+spec:
+  capacity: {storage: 1Gi}
+  volumeMode: Filesystem
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: family-ai, name: nas-gezin-profiel-2-nfs-ro}
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/gezin-profiel-2
+    readOnly: true
+  mountOptions: [nfsvers=3, nconnect=8, hard, noatime, nolock, ro]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-gezin-profiel-2-nfs-ro
+  namespace: family-ai
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: nas-gezin-profiel-2-nfs-ro
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-gezin-for-profiel-2-nfs-ro
+spec:
+  capacity: {storage: 1Gi}
+  volumeMode: Filesystem
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: family-ai, name: nas-gezin-for-profiel-2-nfs-ro}
+  nfs:
+    server: ${NFS_SERVER}
+    path: /volume1/gezin
+    readOnly: true
+  mountOptions: [nfsvers=3, nconnect=8, hard, noatime, nolock, ro]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-gezin-for-profiel-2-nfs-ro
+  namespace: family-ai
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: nas-gezin-for-profiel-2-nfs-ro
+  resources: {requests: {storage: 1Gi}}
