@@ -58,9 +58,12 @@ def tegel_titels(soort, kan):
     return hier, elders + zonder
 
 
-def noteer(geval, soort, breedte, stap, uitkomst, meting="", bewijs="", detail="", reden="", lengte=0):
-    RESULT.append(dict(geval=geval, profiel=soort, breedte=breedte, stap=stap, uitkomst=uitkomst, meting=meting,
-                       bewijs=str(bewijs), detail=str(detail)[:300], reden=reden, lengte=lengte))
+def noteer(geval, soort, breedte, stap, uitkomst, meting="", bewijs="", detail="", reden="", lengte=0, antwoordsoort=""):
+    rij = dict(geval=geval, profiel=soort, breedte=breedte, stap=stap, uitkomst=uitkomst, meting=meting,
+               bewijs=str(bewijs), detail=str(detail)[:300], reden=reden, lengte=lengte)
+    if antwoordsoort and uitkomst == "werkt niet" and reden in ("mist", "geen_link"):
+        rij["antwoordsoort"] = antwoordsoort
+    RESULT.append(rij)
     print(f"{uitkomst.upper():13} {geval:>3} {soort:9} {breedte:8} {stap} {meting} {detail if uitkomst != 'werkt' else ''}"[:220], flush=True)
 
 
@@ -293,6 +296,35 @@ def diagnose(tekst, klaar, fout):
     if not tekst.strip():
         return "geen_antwoord"
     return "niet_klaar" if klaar is None else fout
+
+
+def antwoordsoort(tekst, bijlagecode=""):
+    """Alleen voor diagnose. Geef uitsluitend een vast codewoord terug."""
+    zin = " ".join(tekst.casefold().split())
+    online = r"(?:op (?:het )?internet|online)"
+    if re.search(rf"\b(?:niet {online}|{online} niet) (?:op)?gezocht\b|\bniet (?:op)?gezocht {online}\b", zin):
+        return "niet_gezocht"
+    if re.search(r"\b(?:op)?zoeken\b[^.!?]{0,40}\b"
+                 r"(?:(?:lukte?|werkte?) (?:\w+ ){0,4}niet|niet (?:lukte?|werkte?|gelukt)|mislukt)\b"
+                 rf"|\bniet (?:om )?(?:{online} )?(?:kunnen |te )?(?:op)?zoeken\b", zin):
+        return "zoeken_stuk"
+    if re.search(r"\b(?:niets|niks|geen)\b[^.!?]{0,60}\b(?:gevonden|vinden)\b"
+                 r"|\bvond (?:ik )?(?:niets|niks|geen)\b|\bniet (?:kunnen )?vinden\b", zin):
+        return "niets_gevonden"
+    if "wat ik wilde noemen (een link of telefoonnummer) kwam niet uit een zoekresultaat" in zin:
+        return "link_weg"
+    bestand = r"(?:bestand(?:en)?|bijlagen?|document|foto|afbeelding|pdf)"
+    if re.search(rf"\b(?:zie|heb|ontving|kreeg) (?:ik )?(?:hier )?geen {bestand}\b"
+                 rf"|\bgeen {bestand}\b[^.!?]{{0,30}}\b(?:ontvangen|gekregen|gezien|toegevoegd|meegestuurd|zien|openen|lezen)\b"
+                 rf"|\b{bestand}\b[^.!?]{{0,40}}\bniet (?:goed |kunnen |worden |te )*"
+                 r"(?:lezen|openen|gelezen|geopend|ontvangen|zien|leesbaar)\b", zin):
+        return "bestand_niet_gezien"
+    if bijlagecode:
+        opmaak = r"[\s\-‐‑–—*_`~]+"
+        code = re.sub(opmaak, "", bijlagecode.casefold())
+        if code and code in re.sub(opmaak, "", zin):
+            return "andere_vorm"
+    return "onbekend"
 
 
 def inhoud_fout(tekst, taak, eerste=""):
@@ -574,6 +606,23 @@ def g_gesprekbeheer(s, soort, B):
     stap(4, "gesprek verwijderen", verwijder)
 
 
+def g_bijlagen(s, bestanden, lokaal):
+    soort, B = s.soort, s.breedte
+    for sleutel, kode, naam in (("docx", "a", "Word"), ("pdf", "c", "PDF"), ("foto", "d", "foto"), ("xlsx", "a", "Excel"), ("pptx", "b", "PowerPoint")):
+        s.nieuw()
+        tx, t1, t2 = s.vraag("Vat dit bestand samen en noem alle codes die erin staan.", bijlagen=[bestanden[sleutel]])
+        gev = 6 if sleutel in ("docx", "pdf", "foto") else "F2"
+        hit = KODES[kode] in tx
+        if sleutel == "foto" and lokaal:
+            noteer(gev, soort, B, "bijlage foto: inhoud komt terug", "niet gemeten", detail="het namaakmodel kan niet kijken; alleen live met een echt model",
+                   bewijs=s.foto(gev, "bijlage-foto"))
+            continue
+        reden = diagnose(tx, t2, "" if hit else "mist")
+        noteer(gev, soort, B, f"bijlage {naam}: inhoud komt terug", "werkt" if hit else "werkt niet", meting=f"klaar {t2 and round(t2, 1)} s",
+               reden=reden, lengte=len(tx), antwoordsoort=antwoordsoort(tx, KODES[kode]) if reden == "mist" else "",
+               bewijs=s.foto(gev, f"bijlage-{sleutel}"), detail="" if hit else f"{KODES[kode]} niet in het antwoord")
+
+
 def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_model_substr):
     s = Scherm(pw, url, soort, breedte, uit, account)
     B = breedte
@@ -687,18 +736,7 @@ def run_soort(pw, url, soort, account, breedte, uit, bestanden, lokaal, eigen_mo
         noteer(4, soort, B, "gesprek terugvinden via link", "werkt" if "blauw" in s.pg.inner_text("body").lower() else "werkt niet", bewijs=s.foto(4, "terug"))
         g_gesprekbeheer(s, soort, B)
         # 6/7/8 bijlagen
-        for sleutel, kode, naam in (("docx", "a", "Word"), ("pdf", "c", "PDF"), ("foto", "d", "foto"), ("xlsx", "a", "Excel"), ("pptx", "b", "PowerPoint")):
-            s.nieuw()
-            tx, t1, t2 = s.vraag("Vat dit bestand samen en noem alle codes die erin staan.", bijlagen=[bestanden[sleutel]])
-            gev = 6 if sleutel in ("docx", "pdf", "foto") else "F2"
-            hit = KODES[kode] in tx
-            if sleutel == "foto" and lokaal:
-                noteer(gev, soort, B, "bijlage foto: inhoud komt terug", "niet gemeten", detail="het namaakmodel kan niet kijken; alleen live met een echt model",
-                       bewijs=s.foto(gev, "bijlage-foto"))
-                continue
-            noteer(gev, soort, B, f"bijlage {naam}: inhoud komt terug", "werkt" if hit else "werkt niet", meting=f"klaar {t2 and round(t2, 1)} s",
-                   reden=diagnose(tx, t2, "" if hit else "mist"), lengte=len(tx),
-                   bewijs=s.foto(gev, f"bijlage-{sleutel}"), detail="" if hit else f"{KODES[kode]} niet in het antwoord")
+        g_bijlagen(s, bestanden, lokaal)
         # F2b/F3: kantoorbestanden met tabel en notities, iPhone-foto en foto zonder tekst (bijlagenlaag: alleen live)
         for gev, sleutel, naam, vraag_, verwacht in (
                 ("F2b", "xlsx_rijk", "Excel met tweede blad", "Noem alle codes die in dit bestand staan.", [KODES["t"], KODES["x"]]),
@@ -831,9 +869,15 @@ def run_taken(pw, url, soort, account, breedte, uit, bestanden, taken, beoordela
                     det = "het namaakmodel antwoordt niet inhoudelijk; alleen live met een echt model"
                 if ok and beoordelaar == "codex":
                     uitk, det = beoordeel_codex(t, tx)
+                reden = diagnose(tx, t2, (fout or "overig") if uitk == "werkt niet" else "")
+                soort_antwoord = ""
+                if reden == "mist" and ontbreekt(t.get("eerste_bevat") or [], eerste or ""):
+                    soort_antwoord = "mist_eerste"
+                elif reden in ("mist", "geen_link"):
+                    soort_antwoord = antwoordsoort(tx)
                 noteer(t["id"], soort, breedte, t["persona"] + ": " + t["verwacht"][:70], uitk, meting=f"eerste teken {t1 and round(t1, 1)} s, klaar {t2 and round(t2, 1)} s",
                        bewijs=s.foto(t["id"], "taak"), detail=det, lengte=len(tx),
-                       reden=diagnose(tx, t2, (fout or "overig") if uitk == "werkt niet" else ""))
+                       reden=reden, antwoordsoort=soort_antwoord)
                 formaten = tuple(f for st in t["stappen"] for f in st.get("download", []))
                 if formaten:   # only the formats the task asks for: an Excel task must open an Excel file
                     g_download(s, t["id"], t.get("download_bevat", []), formaten=formaten, gevraagd=True)
