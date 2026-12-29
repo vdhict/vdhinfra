@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app immich-pg-restore-drill
+  namespace: flux-system
+spec:
+  suspend: false
+  targetNamespace: photos
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: photos
+  dependsOn:
+    - name: immich-db
+  path: ./kubernetes/main/apps/photos/immich-pg-restore-drill/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m

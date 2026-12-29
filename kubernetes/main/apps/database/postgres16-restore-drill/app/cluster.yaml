@@ -1,0 +1,35 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres16-drill
+spec:
+  instances: 1
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.6-3
+  storage:
+    size: 20Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+  postgresql:
+    parameters:
+      max_connections: "600"
+      shared_buffers: 512MB
+  bootstrap:
+    recovery:
+      source: postgres16-source
+  # Read the production archive only. Never enable WAL archiving here.
+  externalClusters:
+    - name: postgres16-source
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: postgres16
+          serverName: postgres16
+  monitoring:
+    enablePodMonitor: true
