@@ -47,3 +47,31 @@ spec:
             severity: warning
           annotations:
             summary: "ha-config-entry-exceptions has {{ $value }} unreadable item(s); they are not honoured"
+    - name: ha-updates
+      rules:
+        # The 5d window and the preceding hour rely on Prometheus retaining 14d of samples.
+        # Skip the server UPS plug (0xa4c138909e11e8e9): a firmware update could cut server power.
+        # localthings_vastgepind and smartthings_local_vastgepind are deliberately pinned.
+        - alert: HAUpdatePendingTooLong
+          expr: |
+            min_over_time(max by (entity) (ha_update_pending{entity!~"update[.](0xa4c138909e11e8e9|localthings_vastgepind|smartthings_local_vastgepind)"})[5d:]) == 1
+            and max by (entity) (max_over_time(ha_update_pending[1h] offset 5d)) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA update {{ $labels.entity }} has been pending for over 5 days"
+        - alert: HATeamJobBlocked
+          expr: max by (entity) (ha_team_job_blocked) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Nightly HA update job {{ $labels.entity }} has been blocked for over 1h"
+        - alert: HAUpdatePollFailing
+          expr: (ha_update_poll_success == 0) or absent(ha_update_poll_success)
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "ha-config-entry-exporter has been unable to read HA update states for over 1h"
