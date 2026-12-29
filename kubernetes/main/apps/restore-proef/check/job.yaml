@@ -66,7 +66,7 @@ spec:
           configMap: {name: restore-proef-check}
       containers:
         - name: check
-          image: docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+          image: docker.io/library/python:3.13-slim@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
           command: ["python3", "/script/check.py"]
           securityContext:
             allowPrivilegeEscalation: false
