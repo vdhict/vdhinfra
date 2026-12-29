@@ -450,8 +450,11 @@ Steps before the swap, in order:
    It signs in to DSM, so it cannot run from git, the cluster or an unattended run. Back: revert, then `remove`.
    If 4b is merged without the share: the Silo pod cannot mount `/volume1/silo` and stays in `ContainerCreating`, the
    HelmRelease `silo` fails and alerts may follow. MinIO, both Services and all data are not touched. Back: revert 4b.
-   Before 4b also review the environment the HelmRelease copies from MinIO (public URLs, audit webhook) and whether the
-   network policies let Silo reach Vector.
+   Review before 4b (Argus, 2026-12-27) found no network policy limiting Silo egress or Vector ingress.
+   Loki splits audit lines by `hostname="silo"` and `hostname="minio"`. After the swap all production audit has
+   `hostname="silo"`. Silo deliberately uses MinIO's public URLs because they will be correct after the swap.
+   Until then, do not log in to Silo's console. Login would go to MinIO. Silo intentionally shares MinIO's root
+   account from `minio-secret` because both serve the same data.
 3. Production inventory (read only): a Job with the production root credential runs `inventory`; Argus first.
 4. Before the first copy, Silo still empty (phase `settings`): `export` from `minio-migrate`, `import` into `silo-migrate`, then `compare`
    must give SETTINGS=PASS before the first object is written (default encryption must be there). Back: MinIO is not
@@ -551,8 +554,12 @@ standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
 
 Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the line `silo/install.yaml` in
 `storage/kustomization.yaml`, the migration pod and the cut-over commits. In git on `main` since line 4a, not wired in: Silo, the migration Services and the standby copy. Not made (not measured
-since 2026-12-25): the NAS share `/volume1/silo`. The
-Silo HelmRelease copies MinIO's environment, including the public URL and the audit webhook: review that before wiring.
+since 2026-12-25): the NAS share `/volume1/silo`.
+
+Review before 4b complete. No network policy limits Silo egress or Vector ingress (Argus, 2026-12-27).
+Loki distinguishes `hostname="minio"` from `hostname="silo"`. All production audit uses `hostname="silo"` after the swap.
+Silo keeps MinIO's public URLs for the swap. Do not log in to Silo's console beforehand because login goes to MinIO.
+Both servers intentionally use the same root account from `minio-secret` for the same data.
 
 ## Before
 
