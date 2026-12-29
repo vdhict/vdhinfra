@@ -112,30 +112,3 @@ spec:
   interval: 30m
   retryInterval: 10m
   timeout: 12m
----
-# tsk-2026-11-28-203: one-off Job, start screen on the four profile models; remove after use.
-# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: &app family-ai-teamtest-startscherm-profielen
-  namespace: flux-system
-spec:
-  targetNamespace: family-ai
-  commonMetadata:
-    labels:
-      app.kubernetes.io/part-of: family-ai
-      app.kubernetes.io/component: teamtest
-  dependsOn:
-    - name: family-ai-open-webui
-    - name: family-ai-network-policies
-  path: ./kubernetes/main/apps/family-ai/teamtest/startscherm-profielen
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
-  prune: true
-  wait: true
-  interval: 30m
-  retryInterval: 60m
-  timeout: 12m
