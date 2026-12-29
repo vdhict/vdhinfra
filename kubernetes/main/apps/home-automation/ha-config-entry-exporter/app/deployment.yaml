@@ -4,8 +4,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ha-config-entry-exporter
-  annotations:
-    configmap.reloader.stakater.com/reload: ha-config-entry-exporter-scripts
   labels:
     app.kubernetes.io/name: ha-config-entry-exporter
 spec:
@@ -17,6 +15,8 @@ spec:
       app.kubernetes.io/name: ha-config-entry-exporter
   template:
     metadata:
+      annotations:
+        vdhinfra/script-sha256: abd475ed044de58dc4f537fb57aa5ff003c4467b397422f15466e5c15b4e7a04
       labels:
         app.kubernetes.io/name: ha-config-entry-exporter
     spec:

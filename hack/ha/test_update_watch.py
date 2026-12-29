@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check HA update metrics and alerts (tsk-2026-11-22-120). Needs pyyaml."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -101,8 +102,9 @@ class UpdateWatch(unittest.TestCase):
 
     def test_reload_exporter_scripts(self):
         deployment = yaml.safe_load((APP / "deployment.yaml").read_text())
-        self.assertEqual(deployment["metadata"]["annotations"]["configmap.reloader.stakater.com/reload"],
-                         "ha-config-entry-exporter-scripts")
+        annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+        self.assertEqual(annotations["vdhinfra/script-sha256"],
+                         hashlib.sha256((APP / "scripts/exporter.py").read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":
