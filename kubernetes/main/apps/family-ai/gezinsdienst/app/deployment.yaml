@@ -53,7 +53,7 @@ spec:
           - {name: ndots, value: "1"}
       containers:
         - name: app
-          image: docker.io/library/python:3.13-slim@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
+          image: docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
           command: ["python", "/app/gezinsdienst.py"]
           ports:
             - name: http
