@@ -10323,3 +10323,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-29-004","event":"validated","payload":{"summary":"0 pre-plugin snapshots and contents left"},"ts":"2026-12-29T22:31:05Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-29-004","event":"closed","payload":{},"ts":"2026-12-29T22:31:09Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-29-005","event":"rejected","payload":{"reason":"auto mode refused token mint; nothing changed"},"ts":"2026-12-29T22:31:37Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-29-007","event":"requested","payload":{"reason":"","requested_by":"infra-ops","summary":"cluster-wires main: landingstak 103 plus image-scan landen via forge-land (PR 48, kaart 119)"},"resource":"cluster-wires","risk":"medium","ts":"2026-12-29T22:33:54Z"}
