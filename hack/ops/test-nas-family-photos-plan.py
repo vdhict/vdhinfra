@@ -44,6 +44,7 @@ elif m == "list" and api == "SYNO.Core.Share":
     R["data"] = {"shares": rows}
 elif m == "create" and api == "SYNO.Core.Share":
     s["shares"][kv["name"]] = 0
+    s["desc"] = json.loads(kv["shareinfo"])["desc"]
     if st.get("tamper") == "create": s["rules"]["DATA"] = [{"client": "tampered"}]
 elif m == "delete" and api == "SYNO.Core.Share":
     s["shares"].pop(json.loads(kv["name"])[0], None)
@@ -58,7 +59,7 @@ elif api == "SYNO.Core.Share.Permission" and m == "list":
     ty = kv["user_group_type"]; given = {x["name"]: x for x in s.get("perm", {}).get(ty, [])}
     names = ["administrators", "users"] if ty == "local_group" else ["sheijden", "admin", "plex"]
     R["data"] = {"items": [{"name": n, "is_writable": given.get(n, {}).get("is_writable", n == "administrators" and ty not in s.get("perm", {})),
-                            "is_readonly": False, "is_deny": False} for n in names]}
+                            "is_readonly": n == st.get("extra_reader"), "is_deny": False} for n in names]}
 elif m == "set_schedule": s["sched"] = True
 elif m == "get_schedule": R["data"] = {"enable_snapshot_schedule": s.get("sched", False), "schedule": {"hour": 4, "min": 55}}
 elif api == "SYNO.DisasterRecovery.Retention" and m == "set": s["ret"] = True
@@ -283,6 +284,21 @@ check("gezin-test canary: 7 steps read back, NFS ro for 3 nodes, other shares un
       and "other shares unchanged" in out)
 rc, out, st = run(base(), "--share", "gezin", "--execute")
 check("gezin real share: created ro", rc == 0 and all(r["privilege"] == "ro" for r in st["share"]["rules"]["gezin"]))
+check("gezin keeps both writers",
+      {p["name"] for p in st["share"]["perm"]["local_user"] if p["is_writable"]} == {"sheijden", "admin"})
+personal = ("gezin-profiel-1", "gezin-profiel-2", "gezin-profiel-3")
+for sh in personal:
+    rc, out, st = run(base(), "--share", sh, "--execute")
+    share = st["share"]
+    check(f"{sh} created with description, NFS ro on all nodes and only admin granted access",
+          rc == 0 and out.count("(read back)") == 7 and share["desc"] and len(share["rules"][sh]) == 3
+          and all(r["privilege"] == "ro" and r["root_squash"] == "all_admin" for r in share["rules"][sh])
+          and share["perm"]["local_user"] == [{"name": "admin", "is_writable": True, "is_readonly": False, "is_deny": False}])
+    rc, out, st = run(base(), "--share", sh, "--canary-nfs", "rw", "--execute")
+    check(f"{sh} cannot open NFS writing, zero DSM calls", rc == 2 and not st.get("log"))
+rc, out, st = run(base(extra_reader="sheijden"), "--share", personal[0], "--execute")
+check("personal share read-back refuses an extra reader before the snapshot",
+      rc == 1 and "STOP step perm-user" in out and not st["share"]["snaps"])
 rc, out, st = run(base(), "--share", "fp-canary", "--execute")
 check("fp-canary still rw", rc == 0 and all(r["privilege"] == "rw" for r in st["share"]["rules"]["fp-canary"]))
 s = base(); s["share"]["shares"]["gezin-test"] = 0
@@ -326,7 +342,7 @@ check("canary-nfs without --execute sends nothing", rc == 0 and not st.get("log"
 for extra in (("--share", "gezin"), ("--share", "family-photos"), ("--share", "fp-canary"), ("--share", "gezin-test", "--rollback")):
     rc, out, st = run(base(), *extra, "--canary-nfs", "rw", "--execute")
     check(f"canary-nfs refused for {' '.join(extra)}, zero DSM calls", rc == 2 and not st.get("log"))
-for sh in ("gezin", "family-photos"):
+for sh in ("gezin", "family-photos", *personal):
     s = base(); s["share"]["shares"][sh] = 0
     rc, out, st = run(s, "--share", sh, "--rollback", "--execute")
     check(f"{sh} can never be removed: zero DSM calls", rc == 2 and "REFUSED" in out and not st.get("log") and sh in st["share"]["shares"])
