@@ -182,6 +182,22 @@ jobs:
       - name: Every SOPS file is encrypted (no key, nothing decrypted, no values printed)
         run: python3 hack/ci/sops-encrypted-check.py .
 
+  unit-ha-silo:
+    # Offline tests of the Home Assistant packages and the MinIO audit label (tsk-2026-11-22-120, tsk-2026-12-20-121; AGR-085).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install PyYAML and Jinja2
+        run: python3 -m pip install --user "pyyaml==${PYYAML_VERSION}" "jinja2==3.1.6"
+      - run: python3 hack/ha/test_modules.py
+      - run: python3 hack/ha/test_herstart_herstel.py
+      - run: python3 hack/ha/test_speakerfirmware.py
+      - run: python3 hack/ha/test_update_watch.py
+      - run: python3 hack/ci/test_silo_audit_label.py
+
   flux-local:
     runs-on: ubuntu-latest
     timeout-minutes: 20
