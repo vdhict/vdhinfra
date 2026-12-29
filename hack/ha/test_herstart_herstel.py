@@ -20,11 +20,14 @@ def holds(cond, states):
     return states.get(cond["entity_id"]) in want
 
 
-def boot(states, comes_back_on_reload=False):
-    """One HA start: run the main automation and return the service calls."""
+def boot(states, comes_back_on_reload=False, *, platform="homeassistant"):
+    """Run the main automation and return service calls. None means no trigger."""
     calls = []
     for step in MAIN["actions"]:
-        if "repeat" in step:
+        if step.get("condition") == "template":
+            if platform != "homeassistant":
+                return calls
+        elif "repeat" in step:
             index = 1
             while holds(step["repeat"]["while"][0], states) and index <= 3:
                 calls.append(step["repeat"]["sequence"][0]["action"])
@@ -47,6 +50,15 @@ def back(states):
 
 
 class Recovery(unittest.TestCase):
+    def test_only_startup_can_run_recovery(self):
+        self.assertEqual(MAIN["actions"][0], {
+            "condition": "template",
+            "value_template": "{{ trigger is defined and trigger.platform == 'homeassistant' }}",
+        })
+        for platform in (None, "state"):
+            self.assertEqual(boot({GW: "unavailable", FLAG: "off"}, platform=platform), [], platform)
+        self.assertIn("homeassistant.restart", boot({GW: "unavailable", FLAG: "off"}, platform="homeassistant"))
+
     def test_at_most_one_restart(self):
         states = {GW: "unavailable", FLAG: "off"}
         first = boot(states)
