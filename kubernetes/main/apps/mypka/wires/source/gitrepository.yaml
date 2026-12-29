@@ -124,7 +124,9 @@ spec:
     # Rollback: back to aa8e9e5.
     # keukenbord DEV+UAT (chg-2026-12-23-012): f4663b7..bfb3628 = dev and uat follow their own image tag
     # (quick path for development, gezin-burrow scripts/snel.sh); prd stays on its digest. Rollback: back to f4663b7.
-    commit: bfb36289bd5cc83ebeda26c3aff38f57aa801ee1
+    # ortho pause (tsk-2026-12-20-901, Mack 2026-12-30): bfb3628..ed945cd = deploy/wires/ortho/cron-ortho only
+    # (suspend true), plus runner code and tests outside the deployed images; no image digest changes. Rollback: back to bfb3628.
+    commit: ed945cd453801db586a484d215fb30e3671d7cf3
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
