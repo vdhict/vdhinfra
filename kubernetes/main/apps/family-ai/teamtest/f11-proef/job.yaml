@@ -1,6 +1,7 @@
 ---
 # tsk-2026-11-28-202 (F11): one-off live check that role admin cannot read what a family member made. One temporary
 # account, synthetic data, admin requests are reads only. Output: code words and numbers. Uses no model.
+# Not covered here: whether admin still sees the name and description of someone else's knowledge base.
 apiVersion: batch/v1
 kind: Job
 metadata:
