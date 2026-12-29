@@ -11,6 +11,8 @@ import unittest
 try:
     import yaml
 except ImportError:  # CI image without pyyaml: nothing to parse with
+    if os.environ.get('CI'):
+        raise  # in CI a missing parser must fail the build, not skip it
     print('SKIP: pyyaml not installed')
     sys.exit(0)
 
@@ -24,7 +26,7 @@ KEY = 'kubectl.kubernetes.io/restartedAt'
 
 def base():
     return {
-        'metadata': {'name': 'ha-twin', 'labels': {'app': 'ha-twin'}, 'annotations': {'deployment.kubernetes.io/revision': '3'}},
+        'metadata': {'name': 'ha-twin', 'namespace': 'ha-twin', 'labels': {'app': 'ha-twin'}, 'annotations': {'deployment.kubernetes.io/revision': '3'}},
         'spec': {
             'replicas': 1, 'selector': {'matchLabels': {'app': 'ha-twin'}}, 'strategy': {'type': 'Recreate'},
             'revisionHistoryLimit': 10, 'progressDeadlineSeconds': 600,
@@ -60,7 +62,7 @@ except ImportError:
     celpy = None
 
 
-@unittest.skipIf(celpy is None, 'cel-python not installed: behaviour tested locally, static checks only here')
+@unittest.skipIf(celpy is None and not os.environ.get('CI'), 'cel-python not installed: behaviour tested locally, static checks only here')
 class Behaviour(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -80,8 +82,10 @@ class Behaviour(unittest.TestCase):
         ctx['variables'] = celpy.json_to_cel({k: _plain(v) for k, v in variables.items()})
         return bool(env.program(env.compile(' '.join(self.check.split()))).evaluate(ctx))
 
-    def change(self, fn):
+    def change(self, fn, before=None):
         old, new = base(), base()
+        if before:
+            before(old)
         fn(new)
         return self.allowed(old, new)
 
@@ -143,6 +147,17 @@ class Behaviour(unittest.TestCase):
 
     def test_strategy_denied(self):
         self.assertFalse(self.change(lambda d: d['spec'].update(strategy={'type': 'RollingUpdate'})))
+
+    def test_owner_reference_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['metadata'].update(ownerReferences=[{'apiVersion': 'v1', 'kind': 'ConfigMap', 'name': 'x', 'uid': 'u'}])))
+
+    def test_finalizer_added_denied(self):
+        self.assertFalse(self.change(lambda d: d['metadata'].update(finalizers=['example.com/hold'])))
+
+    def test_finalizer_removed_denied(self):
+        def add(d):
+            d['metadata']['finalizers'] = ['example.com/hold']
+        self.assertFalse(self.change(lambda d: d['metadata'].pop('finalizers', None), before=add))
 
     def test_paused_added_denied(self):
         self.assertFalse(self.change(lambda d: d['spec'].update(paused=True)))

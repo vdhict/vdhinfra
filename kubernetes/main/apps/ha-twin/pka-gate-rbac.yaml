@@ -4,6 +4,8 @@
 # ha-twin and names the one Deployment it may touch (get, patch). RBAC cannot limit WHAT a patch changes, so the
 # ValidatingAdmissionPolicy pka-gate-restart-only (below) refuses every change by this account except the
 # restartedAt annotation of the pod template: no image, command, mounts, ServiceAccount, labels or securityContext.
+# The policy also pins ownerReferences, finalizers, name and namespace. Order: the policy and the Role arrive in the same
+# Flux apply, and the gate gets no token until Larry has read the permissions back, so no token exists in between.
 # The Role grants no access to secrets, pods or any other namespace (no home-automation, no live HA).
 apiVersion: v1
 kind: ServiceAccount
@@ -77,6 +79,11 @@ spec:
         variables.newMeta == variables.oldMeta &&
         variables.newMetaAnn == variables.oldMetaAnn &&
         object.metadata.name == oldObject.metadata.name &&
+        object.metadata.namespace == oldObject.metadata.namespace &&
+        has(object.metadata.ownerReferences) == has(oldObject.metadata.ownerReferences) &&
+        (!has(object.metadata.ownerReferences) || object.metadata.ownerReferences == oldObject.metadata.ownerReferences) &&
+        has(object.metadata.finalizers) == has(oldObject.metadata.finalizers) &&
+        (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers) &&
         object.spec.template.spec == oldObject.spec.template.spec &&
         variables.newLabels == variables.oldLabels &&
         object.spec.selector == oldObject.spec.selector &&
