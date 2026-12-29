@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Export Home Assistant config-entry states as Prometheus metrics.
+"""Export Home Assistant config-entry and update states as Prometheus metrics.
 
-Source: GET /api/config/config_entries/entry (read-only, same bearer token the
+Config entries: GET /api/config/config_entries/entry (read-only, same bearer token the
 HA ServiceMonitor already uses). Only domain, entry_id and state are exported:
 no entry titles, so no personal names reach Prometheus. Disabled entries
 (disabled_by set) and ignored discoveries (source=ignore) are skipped: a switched-off entry is not a fault.
+
+GET /api/states (read-only) exports only entity IDs and pending or blocked flags for updates and
+the two nightly team jobs. Each endpoint keeps its last good metrics and has its own poll success gauge.
 
 Exception list (tsk-2026-11-22-103, team choice via Larry 12:31): /exceptions/exceptions.json, a list of
 {"domain", "entry_id", "reden", "herzien": "YYYY-MM-DD"}. An entry is excepted only while today (UTC) <= herzien and
@@ -59,11 +62,15 @@ def exceptions(today):
     return out
 
 
-def poll():
-    req = urllib.request.Request(HA + "/api/config/config_entries/entry",
+def get(path):
+    req = urllib.request.Request(HA + path,
                                  headers={"Authorization": "Bearer " + TOKEN})
     with urllib.request.urlopen(req, timeout=20) as r:
-        entries = json.load(r)
+        return json.load(r)
+
+
+def poll():
+    entries = get("/api/config/config_entries/entry")
     out = ["# HELP ha_config_entry_state 1 for the current state of each enabled HA config entry",
            "# TYPE ha_config_entry_state gauge"]
     n = 0
@@ -81,22 +88,42 @@ def poll():
     return "\n".join(out) + "\n"
 
 
+def poll_updates():
+    states = get("/api/states")
+    if not isinstance(states, list):
+        raise ValueError("expected a list of states")
+    out = ["# HELP ha_update_pending 1 if an HA update is pending",
+           "# TYPE ha_update_pending gauge",
+           "# HELP ha_team_job_blocked 1 if the nightly update job has stopped",
+           "# TYPE ha_team_job_blocked gauge"]
+    for e in states:
+        entity, state = e["entity_id"], e["state"]
+        if entity.startswith("update.") and state in ("on", "off"):
+            out.append('ha_update_pending{entity="%s"} %d' % (esc(entity), state == "on"))
+        elif entity in ("sensor.team_modules", "sensor.team_speakerfirmware") and state not in ("unavailable", "unknown"):
+            stopped = e.get("attributes", {}).get("gestopt")
+            blocked = stopped is True or stopped in ("True", "true")
+            out.append('ha_team_job_blocked{entity="%s"} %d' % (esc(entity), blocked))
+    return "\n".join(out) + "\n"
+
+
+def refresh(fetch, previous):
+    try:
+        return fetch(), 1
+    except Exception as ex:  # keep serving; the success gauge tells Prometheus
+        print("%s failed: %s" % (fetch.__name__, type(ex).__name__), flush=True)
+        return previous, 0
+
+
 def loop():
     global body
+    entries, updates = "# no data yet\n", ""
     while True:
-        try:
-            b = poll()
-            ok = 1
-        except Exception as ex:  # keep serving; the success gauge tells Prometheus
-            b = None
-            ok = 0
-            print("poll failed: %s" % type(ex).__name__, flush=True)
+        entries, ok = refresh(poll, entries)
+        updates, update_ok = refresh(poll_updates, updates)
         with lock:
-            if b is not None:
-                body = b
-            body = "\n".join(l for l in body.split("\n") if not l.startswith("ha_config_entry_poll_success")
-                             and "poll_success" not in l) + "\n"
-            body += "# TYPE ha_config_entry_poll_success gauge\nha_config_entry_poll_success %d\n" % ok
+            body = (entries + "# TYPE ha_config_entry_poll_success gauge\nha_config_entry_poll_success %d\n" % ok
+                    + updates + "# TYPE ha_update_poll_success gauge\nha_update_poll_success %d\n" % update_ok)
         time.sleep(INTERVAL)
 
 
@@ -113,5 +140,6 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
 
-threading.Thread(target=loop, daemon=True).start()
-HTTPServer(("", PORT), H).serve_forever()
+if __name__ == "__main__":
+    threading.Thread(target=loop, daemon=True).start()
+    HTTPServer(("", PORT), H).serve_forever()
