@@ -153,17 +153,11 @@ def external_knowledge_error():
     )
 
 
-# Overlay (F11): file names of a base go to role admin only for his own or a granted base, unless the switch is on.
-async def _may_list_files(id: str, user, db: Optional[AsyncSession] = None) -> bool:
+# Overlay (F11): admin maintenance rights alone do not grant read access to names or files.
+async def _may_read_knowledge(id: str, user, db: Optional[AsyncSession] = None) -> bool:
     if user.role != 'admin' or ENABLE_ADMIN_FILE_ACCESS:
         return True
     return await Knowledges.check_access_by_user_id(id, user.id, 'read', db=db)
-
-
-async def _listed_files(id: str, user, db: Optional[AsyncSession] = None) -> list:
-    if not await _may_list_files(id, user, db=db):
-        return []
-    return await Knowledges.get_file_metadatas_by_id(id, db=db)
 
 
 async def _verify_directory_in_knowledge(
@@ -198,7 +192,7 @@ async def get_knowledge_bases(
     groups = await Groups.get_groups_by_member_id(user.id, db=db)
     user_group_ids = {group.id for group in groups}
 
-    if not user.role == 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL:
+    if not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS and BYPASS_ADMIN_ACCESS_CONTROL):
         if groups:
             filter['group_ids'] = [group.id for group in groups]
 
@@ -263,7 +257,7 @@ async def search_knowledge_bases(
     groups = await Groups.get_groups_by_member_id(user.id, db=db)
     user_group_ids = {group.id for group in groups}
 
-    if not user.role == 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL:
+    if not (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS and BYPASS_ADMIN_ACCESS_CONTROL):
         if groups:
             filter['group_ids'] = [group.id for group in groups]
 
@@ -1115,13 +1109,22 @@ class KnowledgeFilesResponse(KnowledgeResponse):
     write_access: bool | None = False
 
 
+async def _maintenance_response(knowledge, user, db: Optional[AsyncSession] = None, **extra):
+    data = knowledge.model_dump()
+    if await _may_read_knowledge(knowledge.id, user, db=db):
+        data['files'] = await Knowledges.get_file_metadatas_by_id(knowledge.id, db=db)
+    else:
+        data.update(name='', description='', files=[])
+    return KnowledgeFilesResponse(**data, **extra)
+
+
 @router.get('/{id}', response_model=KnowledgeFilesResponse | None)
 async def get_knowledge_by_id(id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
     knowledge = await Knowledges.get_knowledge_by_id(id=id, db=db)
 
     if knowledge:
         if (
-            user.role == 'admin'
+            (user.role == 'admin' and ENABLE_ADMIN_FILE_ACCESS)
             or knowledge.user_id == user.id
             or await AccessGrants.has_access(
                 user_id=user.id,
@@ -1212,10 +1215,7 @@ async def update_knowledge_by_id(
             knowledge.name,
             knowledge.description,
         )
-        response = KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user),
-        )
+        response = await _maintenance_response(knowledge, user)
         await publish_event(
             request,
             EVENTS.KNOWLEDGE_UPDATED,
@@ -1281,10 +1281,7 @@ async def update_knowledge_access_by_id(
 
     knowledge.access_grants = await AccessGrants.set_access_grants('knowledge', id, form_data.access_grants, db=db)
 
-    response = KnowledgeFilesResponse(
-        **knowledge.model_dump(),
-        files=await _listed_files(id, user, db=db),
-    )
+    response = await _maintenance_response(knowledge, user, db=db)
     await publish_event(
         request,
         EVENTS.KNOWLEDGE_ACCESS_UPDATED,
@@ -1521,10 +1518,7 @@ async def add_file_to_knowledge_by_id(
         )
 
     if knowledge:
-        response = KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user, db=db),
-        )
+        response = await _maintenance_response(knowledge, user, db=db)
         await publish_event(
             request,
             EVENTS.KNOWLEDGE_FILE_ADDED,
@@ -1608,10 +1602,7 @@ async def update_file_from_knowledge_by_id(
         MAINTENANCE_FILE_ID.reset(token)
 
     if knowledge:
-        response = KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user, db=db),
-        )
+        response = await _maintenance_response(knowledge, user, db=db)
         await publish_event(
             request,
             EVENTS.KNOWLEDGE_FILE_UPDATED,
@@ -1697,10 +1688,7 @@ async def remove_file_from_knowledge_by_id(
         await delete_file_resource(file, db)
 
     if knowledge:
-        response = KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user, db=db),
-        )
+        response = await _maintenance_response(knowledge, user, db=db)
         await publish_event(
             request,
             EVENTS.KNOWLEDGE_FILE_REMOVED,
@@ -1865,6 +1853,8 @@ async def reset_knowledge_by_id(
             subject_id=id,
             data={'include_directories': include_directories},
         )
+        if not await _may_read_knowledge(id, user, db=db):
+            return knowledge.model_copy(update={'name': '', 'description': ''})
     return knowledge
 
 
@@ -1906,7 +1896,7 @@ async def sync_knowledge_diff(
     which files need uploading, removing, and which directories to create/remove.
     """
     await _verify_knowledge_write_access(id, user, db)
-    if not await _may_list_files(id, user, db=db):
+    if not await _may_read_knowledge(id, user, db=db):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
 
     # ── Index existing state ──
@@ -2127,10 +2117,7 @@ async def add_files_to_knowledge_batch(
             new_entries.append(form)
 
     if not new_entries:
-        return KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user, db=db),
-        )
+        return await _maintenance_response(knowledge, user, db=db)
 
     # Narrow the file list to only new files for processing
     new_file_ids = {form.file_id for form in new_entries}
@@ -2163,19 +2150,17 @@ async def add_files_to_knowledge_batch(
     # If there were any errors, include them in the response
     if result.errors:
         error_details = [f'{err.file_id}: {err.error}' for err in result.errors]
-        return KnowledgeFilesResponse(
-            **knowledge.model_dump(),
-            files=await _listed_files(knowledge.id, user, db=db),
+        return await _maintenance_response(
+            knowledge,
+            user,
+            db=db,
             warnings={
                 'message': 'Some files failed to process',
                 'errors': error_details,
             },
         )
 
-    return KnowledgeFilesResponse(
-        **knowledge.model_dump(),
-        files=await _listed_files(knowledge.id, user, db=db),
-    )
+    return await _maintenance_response(knowledge, user, db=db)
 
 
 ############################
