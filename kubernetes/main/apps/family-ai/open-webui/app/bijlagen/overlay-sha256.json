@@ -10,7 +10,7 @@
   "open_webui--retrieval--loaders--pdf.py": "c5637d51ff2757febd0ff3b0d3d4a490e347d9718145ed4bf88defa1462c6026",
   "open_webui--retrieval--utils.py": "a3b56cb99e5900ae0f0f60de21f225b36d18f113e9dbbd7f32ae1bb389c62df7",
   "open_webui--routers--files.py": "6f6a607964492c4f57d1355518f47a35c42aae2a5d9f0289c5b93222b4ef8ce4",
-  "open_webui--routers--groups.py": "0b2f84a3e1c35d28330ccebd9743957d2072aee166ad4a6de5c04b9b7771f60c",
+  "open_webui--routers--groups.py": "92b02732a8e86a94dfaa1e44e0a02189cac7e5ca4179d00602d2f3634c4f573b",
   "open_webui--routers--knowledge.py": "7186ae956c70bd3e9a9a4a3e05484487a610f7c28f307a0f710399bb618e3a6f",
   "open_webui--models--chats.py": "bae0e51d3a3898a6094bdfe2a7caeacdea223f72dccdc1d9a07201a18bcdcf0c",
   "open_webui--routers--chats.py": "952eada8d78816bbd2c60ba8dd2c4d2afb67dbd0eababed908e4a9c40c14844d",

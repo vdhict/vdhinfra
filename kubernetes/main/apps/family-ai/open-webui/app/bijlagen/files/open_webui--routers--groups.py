@@ -349,6 +349,8 @@ async def _filter_preview(preview, user, db):
 
 
 # The users router is not mounted by this overlay. Wrap its preview before main includes both routers.
+# Vendor declares only get_admin_user and get_async_session, with no other route options.
+# test_owui_admin_knowledge_names_app.py compares the wrapper with the vendor route.
 users.router.routes.remove(next(route for route in users.router.routes if route.endpoint is users.get_user_preview))
 
 

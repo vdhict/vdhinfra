@@ -4,6 +4,7 @@
 """
 import asyncio
 import importlib.util
+import inspect
 import os
 import shutil
 import sys
@@ -49,6 +50,7 @@ sys.path.insert(0, str(TMP))
 if sys.platform == 'darwin':
     sys.modules['transformers'] = None
 
+from fastapi import FastAPI  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from open_webui.main import app  # noqa: E402
 from open_webui.models.access_grants import AccessGrants  # noqa: E402
@@ -57,9 +59,10 @@ from open_webui.models.groups import GroupForm, Groups  # noqa: E402
 from open_webui.models.knowledge import KnowledgeForm, Knowledges  # noqa: E402
 from open_webui.models.users import Users  # noqa: E402
 from open_webui.retrieval import utils as retrieval_utils  # noqa: E402
-from open_webui.routers import groups, knowledge, retrieval  # noqa: E402
+from open_webui.routers import groups, knowledge, retrieval, users  # noqa: E402
 from open_webui.tools import builtin, knowledge_fs  # noqa: E402
 from open_webui.utils.auth import create_token  # noqa: E402
+from starlette.routing import Match  # noqa: E402
 
 client = AsyncClient(transport=ASGITransport(app=app), base_url='http://testserver')
 loop = asyncio.new_event_loop()
@@ -87,9 +90,92 @@ attached = [{'type': 'collection', 'id': kb.id} for kb in bases]
 context = {'__request__': mock.Mock(app=app), '__user__': admin.model_dump()}
 
 
-def http(path, user=admin, body=None):
+def http(path, user=admin, body=None, *, client=client):
     headers = {'Authorization': 'Bearer ' + create_token(data={'id': user.id})}
     return run(client.request('GET' if body is None else 'POST', path, headers=headers, json=body))
+
+
+class UserPreviewParity(unittest.TestCase):
+    prefix = '/api/v1/users'
+    path = prefix + '/{user_id}/preview'
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('vendor_users', VENDOR / 'routers/users.py')
+        cls.vendor = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.vendor
+        cls.addClassCleanup(sys.modules.pop, spec.name)
+        spec.loader.exec_module(cls.vendor)
+        cls.reference = FastAPI()
+        cls.reference.include_router(cls.vendor.router, prefix=cls.prefix)
+        cls.vendor_client = AsyncClient(transport=ASGITransport(app=cls.reference), base_url='http://testserver')
+        cls.addClassCleanup(lambda: run(cls.vendor_client.aclose()))
+
+    def test_route(self):
+        def preview(application):
+            matches = [r for r in application.routes if r.path == self.path and 'GET' in r.methods]
+            self.assertEqual(len(matches), 1, matches)
+            return matches[0]
+
+        def dependencies(node):
+            return [(d.name, d.call, dependencies(d)) for d in node.dependencies]
+
+        actual, expected = preview(app), preview(self.reference)
+        scope = {'type': 'http', 'method': 'GET', 'path': self.path.format(user_id=kid.id)}
+        first = next(r for r in app.routes if r.matches(scope)[0] == Match.FULL)
+        self.assertIs(first, actual)
+        self.assertIs(actual.endpoint, groups.get_user_preview)
+        self.assertIs(expected.endpoint, self.vendor.get_user_preview)
+        self.assertEqual(dependencies(actual.dependant), dependencies(expected.dependant))
+        self.assertEqual(
+            list(inspect.signature(actual.endpoint).parameters), list(inspect.signature(expected.endpoint).parameters)
+        )
+        for attr in ('dependencies', 'status_code', 'response_model', 'methods'):
+            self.assertEqual(getattr(actual, attr), getattr(expected, attr), attr)
+
+    def test_users_router(self):
+        # The wrapper keeps the vendor endpoint name, so compare the entire ordered list.
+        def routes(router):
+            return [(r.path, r.methods, r.endpoint.__name__) for r in router.routes]
+
+        self.assertEqual(routes(users.router), routes(self.vendor.router))
+
+    def test_denials(self):
+        pending = run(Users.insert_new_user('pending-1', 'Pending', 'pending@example.invalid', '/user.png', 'pending'))
+        for role, token, target, status in (
+            ('missing', None, kid.id, 401),
+            ('invalid', 'bad-token', kid.id, 401),
+            ('user', create_token(data={'id': kid.id}), kid.id, 401),
+            ('pending', create_token(data={'id': pending.id}), kid.id, 401),
+            ('admin', create_token(data={'id': admin.id}), 'unknown', 404),
+        ):
+            with self.subTest(role=role):
+                url = self.path.format(user_id=target)
+                headers = {'Authorization': f'Bearer {token}'} if token else {}
+                expected = run(self.vendor_client.get(url, headers=headers))
+                actual = run(client.get(url, headers=headers))
+                self.assertEqual(expected.status_code, status)
+                self.assertEqual(actual.status_code, expected.status_code)
+                self.assertEqual(actual.content, expected.content)
+
+    def test_admin_preview(self):
+        # Two readable bases survive, so their relative order matters.
+        grant = ('knowledge', own.id, 'user', kid.id, 'read')
+        run(AccessGrants.grant_access(*grant))
+        self.addCleanup(lambda: run(AccessGrants.revoke_access(*grant)))
+        url = self.path.format(user_id=kid.id)
+        vendor = http(url, client=self.vendor_client)
+        self.assertEqual(vendor.status_code, 200)
+        items = vendor.json()['knowledge']['items']
+        self.assertCountEqual([item['id'] for item in items], [private.id, shared.id, own.id])
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled), mock.patch.object(groups, 'ENABLE_ADMIN_FILE_ACCESS', enabled):
+                expected = vendor.json()
+                if not enabled:
+                    expected['knowledge']['items'] = [item for item in items if item['id'] != private.id]
+                actual = http(url)
+                self.assertEqual(actual.status_code, vendor.status_code)
+                self.assertEqual(actual.json(), expected)
 
 
 class KnowledgeNames(unittest.TestCase):
