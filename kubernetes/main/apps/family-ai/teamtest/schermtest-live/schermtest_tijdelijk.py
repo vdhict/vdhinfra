@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Live schermtest voor Open WebUI 0.11.4 met tijdelijke accounts.
 
-Per account blijft een willekeurig wachtwoord alleen in het geheugen.
-Na SIGKILL kan een volgende Job het wachtwoord van een achterblijver
-ouder dan 11400 seconden opnieuw instellen. Eigen accounts ruimen we
-direct op, ook bij afgebroken aanmaak. Zonder geldige aanmaaktijd blijven
-accounts ongemoeid. Alleen vaste codes in de log, nooit foutteksten.
+Het mailadres bevat een willekeurige nonce en een eigendomsmerk dat we
+met het beheerderswachtwoord berekenen. Het willekeurige accountwachtwoord
+staat daar los van en blijft alleen in het geheugen. Zonder geldig merk
+of geldige aanmaaktijd blijven accounts ongemoeid. Na SIGKILL kan een
+volgende Job het wachtwoord van een achterblijver ouder dan 11400 seconden
+opnieuw instellen. Accounts van de huidige Job ruimen we direct op, ook bij
+afgebroken aanmaak. Alleen vaste codes in de log, nooit foutteksten.
 """
 from contextlib import contextmanager
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -28,6 +32,7 @@ import urllib.request
 
 MAP = Path(__file__).resolve().parent
 PREFIX = "schermtest-tijdelijk-"
+PBKDF2_ITERATIES = 600_000
 RESTLEEFTIJD = 11400  # activeDeadlineSeconds 10800 plus tien minuten marge
 GROEPEN = {"volwassen": "owui-profiel-test", "kind": "owui-profiel-test-kind"}
 PADEN = (
@@ -87,9 +92,21 @@ def paginas(api, pad, token, sleutel="items"):
         pagina += 1
 
 
+def eigendomsmerk(nonce):
+    return hashlib.pbkdf2_hmac(
+        "sha256", os.environ["WEBUI_ADMIN_PASSWORD"].encode(),
+        b"schermtest-eigenaar:" + nonce.encode("ascii"), PBKDF2_ITERATIES,
+    ).hex()[:24]
+
+
+def geldig_merk(mail):
+    match = re.fullmatch(re.escape(PREFIX) + r"([0-9a-f]{16})([0-9a-f]{24})@example\.invalid", mail)
+    return match is not None and hmac.compare_digest(match[2], eigendomsmerk(match[1]))
+
+
 def vind(api, admin):
     return [u for u in paginas(api, "users/?query=" + PREFIX, admin, "users")
-            if re.fullmatch(PREFIX + r"[^@\s]+@example\.invalid", u["email"]) and u["role"] == "user"]
+            if u["role"] == "user" and geldig_merk(u["email"])]
 
 
 def identificatie(rij):
@@ -228,7 +245,8 @@ def maak(api, admin, wachtwoorden):
     groepen = {g["name"]: identificatie(g) for g in api("groups/", admin)}
     accounts = {}
     for soort, naam in GROEPEN.items():
-        mail = PREFIX + secrets.token_hex(16) + "@example.invalid"
+        nonce = secrets.token_hex(8)
+        mail = PREFIX + nonce + eigendomsmerk(nonce) + "@example.invalid"
         wachtwoorden[mail] = nieuw_wachtwoord()  # Ook bij een verloren antwoord kunnen we opruimen.
         u = api("auths/add", admin, dict(email=mail, password=wachtwoorden[mail], name="Schermtest", role="user"))
         if u["email"] != mail or u["role"] != "user":
