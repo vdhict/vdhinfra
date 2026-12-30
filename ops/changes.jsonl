@@ -10378,3 +10378,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-10-05-031","event":"validated","payload":{"boot_id":"6ce0abad-8f3e-4e09-b64c-de6baec34864","jobs":1,"result":"up","ssh_rc":0,"step":"vdhwslin01 wake","team_boot_marker":true,"woke_at":"2026-12-30T06:42:15Z"},"ts":"2026-12-30T06:43:37Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 14% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 14% free"},"ts":"2026-12-30T06:57:36Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 14% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 14% free"},"ts":"2026-12-30T07:27:40Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T07:57:44Z"}
