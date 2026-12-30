@@ -10405,3 +10405,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-010","event":"executed","payload":{"summary":"PR 763 merged (31f88400) on Sander in-session yes 14:02; keyGeneration 2 applied; mds, mon, mgr, osd restarted one at a time"},"ts":"2026-12-30T14:10:27Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-010","event":"validated","payload":{"summary":"15:10 measured: HEALTH_WARN (was HEALTH_ERR); AUTH_INSECURE_SERVICE_KEY_TYPE gone, all daemon keys aes256k; 3 OSDs up, 81 PGs active+clean; remaining warnings: 5 csi/rbd-mirror client keys on aes (kernel 6.18 < 7.0) and mons allowing aes; volsync oldest sync 13:17Z"},"ts":"2026-12-30T14:10:32Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-010","event":"closed","payload":{},"ts":"2026-12-30T14:10:36Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-30-008","event":"closed","payload":{},"ts":"2026-12-30T14:10:40Z"}
