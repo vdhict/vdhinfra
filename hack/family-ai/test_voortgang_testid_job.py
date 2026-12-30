@@ -51,8 +51,8 @@ class Stand:
             del self.functions["gezin_voortgang_test"]
         elif path == "/api/v1/models/model/update":
             self.models[body["id"]] = body
-            if self.bederf:
-                self.models[FAM]["name"], self.bederf = "anders", False
+        if self.bederf and path in (f + "/update", "/api/v1/models/model/update"):
+            self.models[FAM]["name"], self.bederf = "anders", False
         return None
 
 
@@ -107,9 +107,12 @@ class Test(unittest.TestCase):
         s = Stand()
         r = self.run_job(s, "install")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        s.models[TEST[0]]["meta"]["filterIds"].insert(0, "ander_filter")
         voor = copy.deepcopy((s.models, s.functions["gezin_voortgang"]))
+        s.writes.clear()
         r = self.run_job(s, "update", content="# nieuw\n")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("/api/v1/models/model/update", s.writes)
         self.assertEqual(s.functions["gezin_voortgang_test"]["content"], "# nieuw\n")
         self.assertEqual((s.models, s.functions["gezin_voortgang"]), voor)
 
@@ -120,17 +123,33 @@ class Test(unittest.TestCase):
         self.assertIn("gezin_voortgang_test", r.stdout)
         self.assertEqual(s.writes, [])
 
+    def test_update_requires_installed_filters(self):
+        s = Stand()
+        r = self.run_job(s, "install")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for ids in (["gezin_voortgang", "gezin_voortgang_test"], ["gezin_voortgang_test", "ander_filter"], None):
+            with self.subTest(ids=ids):
+                if ids is None:
+                    del s.models[TEST[1]]
+                else:
+                    s.models[TEST[1]]["meta"]["filterIds"] = ids
+                s.writes.clear()
+                r = self.run_job(s, "update")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(TEST[1], r.stdout)
+                self.assertEqual(s.writes, [])
+
     def test_update_undone_when_family_model_changes(self):
         s = Stand()
         r = self.run_job(s, "install")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        for m in TEST:   # force a filter write on each test model so both need restoring
-            s.models[m]["meta"]["filterIds"] = ["gezin_voortgang"]
         voor = copy.deepcopy(([s.models[m] for m in TEST], s.functions))
+        s.writes.clear()
         s.bederf = True
         r = self.run_job(s, "update", content="# nieuw\n")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertEqual(s.models[FAM]["name"], "anders")
+        self.assertNotIn("/api/v1/models/model/update", s.writes)
         self.assertEqual(s.writes.count("/api/v1/functions/id/gezin_voortgang_test/update"), 2)
         self.assertEqual(([s.models[m] for m in TEST], s.functions), voor)
 

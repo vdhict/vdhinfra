@@ -55,6 +55,15 @@ def main():
         elif actie == "update":
             if mod.functie(api, mod.FID) is None:
                 stop(f"{mod.FID} bestaat niet; niets gewijzigd")
+            modellen = mod.modellen(api)
+            for mid in mod.TEST:
+                if mid not in modellen:
+                    stop(f"testmodel {mid} ontbreekt; niets gewijzigd")
+                ids = mod.ids(modellen[mid])
+                if ids != [i for i in ids if i not in (mod.OUD, mod.FID)] + [mod.FID]:
+                    stop(f"testmodel {mid} heeft afwijkende filters; niets gewijzigd")
+            # Neither install nor its undo may write filters if they change after this check.
+            mod.zet_filters = lambda api, mid, wanted: None
             actie = "install"
         else:
             with open(STATE, "w", encoding="utf-8") as h:
