@@ -34,9 +34,11 @@ spec:
 
     # Pin Ceph so chart bumps never move it (v1.20 chart default is v20 Tentacle).
     # rook-ceph-cluster v1.19+ renders spec.cephVersion from cephImage only.
+    # v19.2.9, the last Squid (tsk-2026-12-27-103): carries the 70390 fix and the MDS trim fix.
+    # Ceph does not support going back to 19.2.1; existing OSDs need a deep fsck afterwards.
     cephImage:
       repository: quay.io/ceph/ceph
-      tag: v19.2.1
+      tag: v19.2.9@sha256:6638fbf477869b1d4e84dc5ae3e777bd4d97d3104c9fc0f910fb3613cfccb013
       allowUnsupported: false
 
     cephClusterSpec:

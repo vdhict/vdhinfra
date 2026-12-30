@@ -3,10 +3,12 @@ toolbox:
 monitoring:
   enabled: false
   createPrometheusRules: false
+# Match production: Ceph Squid v19.2.9 (the chart renders spec.cephVersion from cephImage)
+cephImage:
+  repository: quay.io/ceph/ceph
+  tag: v19.2.9@sha256:6638fbf477869b1d4e84dc5ae3e777bd4d97d3104c9fc0f910fb3613cfccb013
+  allowUnsupported: false
 cephClusterSpec:
-  # Match production: Ceph Squid v19.2.1
-  cephVersion:
-    image: quay.io/ceph/ceph:v19.2.1
   crashCollector:
     disable: true
   dashboard:
