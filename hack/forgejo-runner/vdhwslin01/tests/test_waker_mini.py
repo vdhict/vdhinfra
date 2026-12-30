@@ -174,8 +174,18 @@ class Helpers(unittest.TestCase):
         self.assertEqual(w.matching_jobs(rows, status=6), [6])
 
     def test_parse_rows_psql_output(self):
-        self.assertEqual(w.parse_rows('["docker"]\t1762094664\t5\n\n["x86-linux"]\t1762094700\t6\n'),
-                         [(["docker"], 1762094664, 5), (["x86-linux"], 1762094700, 6)])
+        rows = w.parse_rows('["docker"]\t1\t5\n\n["x86-linux"]\t2\t5\tschedule\n'
+                            '["docker"]\t3\t6\tpush\n["docker"]\t4\t5\t\n')
+        self.assertEqual(rows, [(["docker"], 1, 5, ""), (["x86-linux"], 2, 5, "schedule"),
+                                (["docker"], 3, 6, "push"), (["docker"], 4, 5, "")])
+
+    def test_only_schedule_is_deferred(self):
+        events = ["push", "pull_request", "workflow_dispatch", "unknown", "", "schedule"]
+        rows = [(["docker"], i, 5, event) for i, event in enumerate(events)]
+        rows.append((["docker"], 6, 5))
+        self.assertEqual(w.matching_jobs(rows, ["docker"], 5), list(range(7)))
+        self.assertEqual(w.matching_jobs(rows, kind="urgent"), [0, 1, 2, 3, 4, 6])
+        self.assertEqual(w.matching_jobs(rows, kind="scheduled"), [5])
 
     def test_night_window(self):
         self.assertTrue(w.is_night(NIGHT))
@@ -192,6 +202,97 @@ class Helpers(unittest.TestCase):
         self.assertTrue(w.QUERY_SQL.lstrip().upper().startswith("SELECT"))
         self.assertIn("lower_name = 'vdhict'", w.QUERY_SQL)
         self.assertIn("status IN (5, 6)", w.QUERY_SQL)
+        self.assertIn("j.status, r.trigger_event", w.QUERY_SQL)
+        self.assertIn("JOIN action_run r ON r.id = j.run_id", w.QUERY_SQL)
+
+
+class BatchGate(unittest.TestCase):
+    path = os.path.join(os.environ["WAKER_CONF_DIR"], "batch-window.json")
+
+    def write_gate(self, start=None, end=None, written=DAY):
+        with open(self.path, "w") as f:
+            json.dump({"written": written, "start": start, "end": end}, f)
+
+    def tearDown(self):
+        if os.path.isdir(self.path):
+            os.rmdir(self.path)
+        elif os.path.exists(self.path):
+            os.unlink(self.path)
+
+    def scheduled(self, age=3600):
+        return (["docker"], DAY - age, 5, "schedule")
+
+    def test_missing_unreadable_or_bad_json_allows_wake(self):
+        io = FakeIO(jobs=[self.scheduled()])
+        self.assertEqual(run(io, st(), dry=True)[0], "wake")
+        with open(self.path, "w") as f:
+            f.write("{")
+        self.assertEqual(run(io, st(), dry=True)[0], "wake")
+        os.unlink(self.path)
+        os.mkdir(self.path)
+        self.assertEqual(run(io, st(), dry=True)[0], "wake")
+
+    def test_malformed_plan_fails_open(self):
+        for gate in (None, [], {}, {"written": DAY}, {"written": "bad", "start": None, "end": None},
+                     {"written": DAY, "start": DAY, "end": None},
+                     {"written": DAY, "start": DAY, "end": DAY - 1},
+                     {"written": DAY, "start": False, "end": DAY},
+                     {"written": DAY, "start": DAY, "end": float("nan")}):
+            with self.subTest(gate=gate):
+                self.assertTrue(w.batch_gate_open(DAY, gate, 0))
+
+    def test_stale_plan_fails_open_after_1800_seconds(self):
+        io = FakeIO(jobs=[self.scheduled()])
+        self.write_gate(written=DAY - 1800)
+        self.assertEqual(run(io, st(), dry=True)[0], "none")
+        io.t += 1
+        self.assertEqual(run(io, st(), dry=True)[0], "wake")
+
+    def test_closed_window_holds_scheduled_jobs_without_spending_a_wake(self):
+        self.write_gate(DAY + 60, DAY + 600)
+        io, s = FakeIO(jobs=[self.scheduled(), self.scheduled(30)]), st()
+        action, out = run(io, s)
+        self.assertEqual((action, io.webhooks, io.events, io.notes, s["wakes_today"]), ("none", [], [], [], 0))
+        self.assertIn("scheduled_held=2 (outside batch window)", out)
+        self.assertIn("jobs=0 oldest=0s", out)
+
+    def test_closed_window_counts_only_urgent_for_webhook_and_age(self):
+        self.write_gate()
+        io = FakeIO(jobs=[self.scheduled(), (["docker"], DAY - 12, 5, "push")], ports=box_boots())
+        action, out = run(io, st())
+        self.assertEqual((action, io.webhooks), ("wake", [1]))
+        self.assertEqual(io.events[0][1]["oldest_wait_s"], 12)
+        self.assertIn("scheduled_held=1 (no batch window planned)", out)
+
+    def test_box_report_includes_held_jobs(self):
+        self.write_gate()
+        io = FakeIO(jobs=[self.scheduled(), (["docker"], DAY - 12, 5, "push")], ports=lambda io, p: p == 22)
+        self.assertEqual(run(io, st())[0], "none")
+        self.assertEqual(io.reports, [w.queue_report_cmd(True, 2, 0, 3600, 0)])
+
+    def test_window_includes_start_and_end_plus_slack(self):
+        self.write_gate(DAY, DAY + 600)
+        io = FakeIO(jobs=[self.scheduled(), (["docker"], DAY - 12, 5, "push")], ports=box_boots())
+        self.assertEqual(run(io, st())[0], "wake")
+        self.assertEqual(io.webhooks, [2])
+        self.assertEqual(io.events[0][1]["oldest_wait_s"], 3600)
+        self.write_gate(DAY - 3600, DAY - 1800)
+        io = FakeIO(jobs=[self.scheduled()])
+        self.assertEqual(run(io, st(), dry=True)[0], "wake")
+        io.t += 1
+        self.assertEqual(run(io, st(), dry=True)[0], "none")
+
+    def test_26_hour_guard_still_respects_daily_cap(self):
+        self.write_gate()
+        io = FakeIO(jobs=[self.scheduled(26 * 3600 - 1), self.scheduled(60)])
+        self.assertEqual(run(io, st())[0], "none")
+        io.t += 1
+        self.assertEqual(run(io, st(wakes_today=4))[0], "cap_hit")
+        self.assertEqual(io.events[0][1]["reason"], "cap_reached")
+        self.assertEqual(io.webhooks, [])
+        s = st(wakes_today=3)
+        self.assertEqual(run(io, s)[0], "wake")
+        self.assertEqual((io.webhooks, s["wakes_today"]), ([2], 4))
 
 
 class Ticks(unittest.TestCase):
@@ -333,10 +434,14 @@ class QueueGuard(unittest.TestCase):
     def test_summary_counts_waiting_and_running_our_labels_only(self):
         rows = [(["docker"], DAY - 100, 5), (["x86-linux"], DAY - 40, 6),
                 (["gpu"], DAY - 900, 5), (["docker"], DAY - 5000, 1)]
-        self.assertEqual(w.queue_summary(rows, DAY), {"ok": True, "waiting": 1, "running": 1, "oldest_s": 100})
+        self.assertEqual(w.queue_summary(rows, DAY),
+                         {"ok": True, "waiting": 1, "running": 1, "oldest_s": 100,
+                          "waiting_urgent": 1, "waiting_scheduled": 0, "oldest_scheduled_s": 0})
 
     def test_summary_empty(self):
-        self.assertEqual(w.queue_summary([], DAY), {"ok": True, "waiting": 0, "running": 0, "oldest_s": 0})
+        self.assertEqual(w.queue_summary([], DAY),
+                         {"ok": True, "waiting": 0, "running": 0, "oldest_s": 0,
+                          "waiting_urgent": 0, "waiting_scheduled": 0, "oldest_scheduled_s": 0})
 
     def test_report_cmd_integers_only(self):
         c = w.queue_report_cmd(True, 2, 1, 99, 0)
@@ -386,8 +491,12 @@ class QueueGuard(unittest.TestCase):
         return f
 
     def test_queue_json_ok(self):
-        rc, out = self._qj(FakeIO(jobs=[(["docker"], DAY - 30, 5)]), self._pins())
-        self.assertEqual((rc, out), (0, {"ok": True, "waiting": 1, "running": 0, "oldest_s": 30}))
+        rows = [(["docker"], DAY - 30, 5), (["docker"], DAY - 60, 5, "schedule"),
+                (["docker"], DAY - 45, 5, "schedule"), (["docker"], DAY - 90, 6, "schedule"),
+                (["gpu"], DAY - 120, 5, "schedule")]
+        rc, out = self._qj(FakeIO(jobs=rows), self._pins())
+        self.assertEqual((rc, out), (0, {"ok": True, "waiting": 3, "running": 1, "oldest_s": 90,
+                                         "waiting_urgent": 1, "waiting_scheduled": 2, "oldest_scheduled_s": 60}))
 
     def test_queue_json_with_dry_run_flag_as_pka_run_calls_it(self):
         rc, out = self._qj(FakeIO(jobs=[]), self._pins() + ["--dry-run"])
