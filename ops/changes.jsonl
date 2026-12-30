@@ -10438,3 +10438,4 @@
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-014","event":"executed","payload":{"deploy_key_id":147,"fingerprint":"SHA256:0m5kDuJWHMoqTyFa6ctmU+bYWOepH0g2kSTYcoBUFlg","key_file":"~/.ssh/forge-studio-imagegen-push","mode":"write","public_key_id":155,"repo":"VDHICT/studio-imagegen"},"ts":"2026-12-30T22:57:04Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-014","event":"executed","payload":{"main_lock":"FAILED","repo":"VDHICT/studio-imagegen"},"ts":"2026-12-30T22:57:12Z"}
 {"actor":"k8s-engineer","chg":"chg-2026-12-30-014","event":"executed","payload":{"deploy_key_id":148,"fingerprint":"SHA256:ZsPS8PKAwkR0VRLdFFz0wRwfxolIsHZvfgNu4OmS2s8","key_file":"~/.ssh/forge-local-triage-push","mode":"write","public_key_id":156,"repo":"VDHICT/local-triage"},"ts":"2026-12-30T22:57:18Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-30-014","event":"executed","payload":{"main_lock":"FAILED","repo":"VDHICT/local-triage"},"ts":"2026-12-30T22:57:26Z"}
