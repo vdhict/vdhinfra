@@ -9,6 +9,7 @@ resources:
   - ./networkpolicy.yaml
   - ./clusterwide-networkpolicy.yaml
   - ./admission-policy.yaml
+  - ./volsync-mover-guard.yaml
   # Read-only pull credential for forge.bluejungle.net/wires-publisher/cluster-wires
   # (cluster-wires v8+, chg-2026-10-22-002). Forgejo token of the bot user
   # wires-publisher (non-admin, private, owns the cluster-wires, teamregie and keukenbord packages), scope

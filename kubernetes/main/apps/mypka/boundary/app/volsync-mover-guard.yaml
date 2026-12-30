@@ -1,0 +1,110 @@
+---
+# VolSync mover guard (tsk-2026-12-29-132, review finding 2). The mover egress policy selects pods by label
+# vdhinfra.io/role, and the repository Secrets are named <app>-volsync-secret. A tenant must not be able to claim the
+# label or mount those Secrets. Both are refused unless the pod is created by the Job controller for a Job that the
+# VolSync controller itself created. system:masters is exempt so a break-glass restore by the team still works.
+# Jobs: CREATE by system:serviceaccount:storage:volsync only. Pods: CREATE by system:serviceaccount:kube-system:job-controller
+# only (so a tenant Deployment, CronJob or bare Pod with the label or the Secret is refused).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: mypka-volsync-mover-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  variables:
+    - name: admin
+      expression: "'system:masters' in request.userInfo.groups"
+    - name: mover
+      expression: >-
+        has(object.metadata.labels) && 'vdhinfra.io/role' in object.metadata.labels &&
+        object.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover']
+    - name: containers
+      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])"
+    - name: backup
+      expression: >-
+        (has(object.spec.volumes) && object.spec.volumes.exists(v,
+          (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
+          (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
+        variables.containers.exists(c,
+          (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
+          (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
+            e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret'))))
+  validations:
+    - expression: >-
+        variables.admin || !(variables.mover || variables.backup) ||
+        (variables.mover && request.userInfo.username == 'system:serviceaccount:kube-system:job-controller')
+      message: "mypka: the VolSync mover label and the *-volsync-secret Secrets are for VolSync mover pods only."
+      reason: Forbidden
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: mypka-volsync-mover-pods
+spec:
+  policyName: mypka-volsync-mover-pods
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: mypka
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: mypka-volsync-mover-jobs
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["jobs"]
+  variables:
+    - name: admin
+      expression: "'system:masters' in request.userInfo.groups"
+    - name: tpl
+      expression: "object.spec.template"
+    - name: mover
+      expression: >-
+        has(variables.tpl.metadata) && has(variables.tpl.metadata.labels) && 'vdhinfra.io/role' in variables.tpl.metadata.labels &&
+        variables.tpl.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover']
+    - name: containers
+      expression: "variables.tpl.spec.containers + (has(variables.tpl.spec.initContainers) ? variables.tpl.spec.initContainers : [])"
+    - name: backup
+      expression: >-
+        (has(variables.tpl.spec.volumes) && variables.tpl.spec.volumes.exists(v,
+          (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
+          (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
+        variables.containers.exists(c,
+          (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
+          (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
+            e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret'))))
+  validations:
+    - expression: >-
+        variables.admin || !(variables.mover || variables.backup) ||
+        request.userInfo.username == 'system:serviceaccount:storage:volsync'
+      message: "mypka: Jobs with the VolSync mover label or the *-volsync-secret Secrets may only be created by VolSync."
+      reason: Forbidden
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: mypka-volsync-mover-jobs
+spec:
+  policyName: mypka-volsync-mover-jobs
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: mypka

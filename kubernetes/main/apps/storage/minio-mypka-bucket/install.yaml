@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Versioning and a 14 day noncurrent-version lifecycle on mypka-volsync (tsk-2026-12-29-132, review finding: a stolen
+# per-app key may delete objects, so a delete must never destroy a restore copy). Additive and idempotent.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: minio-mypka-bucket
+  namespace: flux-system
+spec:
+  targetNamespace: storage
+  path: ./kubernetes/main/apps/storage/minio-mypka-bucket/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: false
+  interval: 30m
+  timeout: 5m
