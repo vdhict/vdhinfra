@@ -10383,3 +10383,4 @@
 {"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"evcc-wachtwoord vervangen na lek in sessie, HA-integratie bijgewerkt, nieuw item evcc-admin in 1P"},"resource":"evcc","risk":"low","ts":"2026-12-30T08:58:37Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"executed","payload":{},"ts":"2026-12-30T08:58:58Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"validated","payload":{},"ts":"2026-12-30T08:59:02Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"closed","payload":{},"ts":"2026-12-30T08:59:06Z"}
