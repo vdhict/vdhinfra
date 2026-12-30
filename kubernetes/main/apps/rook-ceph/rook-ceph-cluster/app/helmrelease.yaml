@@ -112,6 +112,21 @@ spec:
             memory: 128Mi
           limits:
             memory: 256Mi
+      # CephX AES256K rotation (tsk-2026-12-27-105, Rook docs cephx-key-rotation.md).
+      # daemon: mon, mgr, osd, MDS keys move to aes256k (Rook autodetects the type);
+      # roll back by reverting this commit (keys stay valid, aes stays allowed).
+      # csi and rbdMirrorPeer stay on aes: node kernels are 6.18 (< 7.0), no rotation
+      # policy set. Do NOT set allowedCiphers: [aes256k] until every entity in
+      # `ceph auth dump-keys` reports aes256k.
+      security:
+        cephx:
+          daemon:
+            keyRotationPolicy: KeyGeneration
+            keyGeneration: 2
+          csi:
+            keyType: aes
+          rbdMirrorPeer:
+            keyType: aes
       storage:
         useAllNodes: false
         useAllDevices: false
