@@ -57,8 +57,10 @@ fails=0
 t() {
   local name=$1 want=$2 calls=$3 text=$4 out rc got why=; shift 4
   : > "$LOG"; rm -f "$T/name" "$T/auth" "$T/secret"
-  rm -rf "$T/lock"; case " $* " in *" HOLD_LOCK=1 "*) mkdir "$T/lock" ;; esac
-  out=$(env HOME="$T/home" PP_ROTATE_LOCK="$T/lock" PATH="$T/bin:$PATH" "$@" "${BASH_UNDER_TEST:-/bin/bash}" "$here/pp-release-token-rotate.sh" 2>&1); rc=$?
+  rm -rf "$T/home/.local"; case " $* " in *" HOLD_LOCK=1 "*) mkdir -p "$T/home/.local/state/pp-release-token-rotate.lock" ;; esac
+  # own PATH (fakes, then system tools only) and empty KUBECONFIG: a call the fakes miss cannot reach a real cluster,
+  # it fails with "command not found" and the script stops closed
+  out=$(env -i HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" KUBECONFIG= PP_ROTATE_LOCK="$T/otherlock" REAL_PY="$REAL_PY" T="$T" LOG="$LOG" "$@" "${BASH_UNDER_TEST:-/bin/bash}" "$here/pp-release-token-rotate.sh" 2>&1); rc=$?
   got=$(tr '\n' ' ' < "$LOG"); got=${got% }
   { [ "$want" = ok ] && [ $rc != 0 ]; } && why="exit $rc"
   { [ "$want" = fail ] && [ $rc = 0 ]; } && why="exit 0"
@@ -74,6 +76,7 @@ t() {
 
 t "happy path"                ok   "preflight mint write apply delete-old"  "deleted 1 older token(s)"
 t "second rotation refused"   fail ""                                       "another rotation is running" HOLD_LOCK=1
+t "lock path cannot be overridden" fail ""                                  "another rotation is running" HOLD_LOCK=1 PP_ROTATE_LOCK=/nonexistent/x
 t "build machine unreachable" fail "preflight"                              "nothing changed"            FAIL_PREFLIGHT=1
 t "mint fails"                fail "preflight mint delete-new"              "deleted again"              FAIL_MINT=1
 t "registry rejects"          fail "preflight mint delete-new"              "HTTP 401"                   REG_CODE=401
@@ -83,5 +86,5 @@ t "write fails or unknown"    fail "preflight mint write"                   "bot
 t "killed during the write"   fail "preflight mint write"                   ""                           KILL_AT_WRITE=1
 t "Secret apply fails"        fail "preflight mint write"                   "older tokens kept"          FAIL_APPLY=1
 t "old tokens not deleted"    fail "preflight mint write apply delete-old"  "STILL VALID"                FAIL_DELETE_OLD=1
-[ ! -d "$T/lock" ] || { echo "FAIL lock left behind"; fails=$((fails+1)); }
+[ ! -d "$T/home/.local/state/pp-release-token-rotate.lock" ] || { echo "FAIL lock left behind"; fails=$((fails+1)); }
 [ $fails = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

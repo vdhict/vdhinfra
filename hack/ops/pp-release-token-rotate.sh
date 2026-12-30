@@ -16,7 +16,7 @@ cd "$(dirname "$0")/../.."
 U=pka-release; NAME=pp-release-$(date -u +%Y%m%d-%H%M%S); DUE=$(date -u -v+90d +%F 2>/dev/null || date -u -d '+90 days' +%F)
 umask 077; TMP=$(mktemp -d); UNUSED=0
 # One rotation at a time: a second run would delete the token of the first. mkdir is atomic; the lock goes with this run.
-LOCK=${PP_ROTATE_LOCK:-${TMPDIR:-/tmp}/pp-release-token-rotate.lock}; LOCKED=0
+LOCK=$HOME/.local/state/pp-release-token-rotate.lock; LOCKED=0  # fixed path, no environment override
 cleanup() {
   rc=$?
   [ "$LOCKED" = 0 ] || rmdir "$LOCK" 2>/dev/null || true
@@ -30,7 +30,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
-mkdir "$LOCK" 2>/dev/null || { echo "another rotation is running (lock $LOCK); nothing changed" >&2; exit 1; }
+mkdir -p "$(dirname "$LOCK")" 2>/dev/null; mkdir "$LOCK" 2>/dev/null || { echo "another rotation is running (lock $LOCK); nothing changed" >&2; exit 1; }
 LOCKED=1
 ssh -o BatchMode=yes -o ConnectTimeout=10 vdhwslin01 true </dev/null \
   || { echo "vdhwslin01 not reachable: wake it (pka-run) and run again; nothing changed" >&2; exit 1; }
