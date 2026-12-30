@@ -32,11 +32,11 @@ What was lost?
 | 3 | Talos secret bundle | `kubernetes/main/talos/talsecret.sops.yaml` (encrypted with #2) | Recoverable from git as long as #2 survives |
 | 4 | Flux bootstrap age secret | `kubernetes/main/bootstrap/sops-age.sops.yaml` (encrypted with #2) | Same as #3 |
 | 5 | 1Password vault | 1Password cloud | If 1Password account is lost, all runtime credentials are gone. 1Password keeps its own offsite versioning; recovery requires the 1P emergency kit. |
-| 6 | MinIO buckets | Synology `/volume1/minio` (`cnpg-backups`, `volsync`) | **Single point of failure** — if the NAS dies, all backups die with it. See §C — gap analysis. |
-| 7 | `VOLSYNC_REPO_PASSWORD` | 1Password `minio` item | Encryption password for every restic repo. If 1P + this password are both lost, even an intact MinIO bucket is unrecoverable. |
+| 6 | MinIO buckets | Synology `/volume1/minio` | Check mirror coverage and freshness per repository in §C.1. Losing the NAS can destroy the only copy of in-house backups. |
+| 7 | `VOLSYNC_REPO_PASSWORD` | 1Password `minio` item | Encryption password for the house restic repos. Forge, family-ai and mypka use separate passwords. If 1P + this password are both lost, even an intact MinIO bucket is unrecoverable. |
 | 8 | MinIO IAM (forge identities `forge-pg`, `forge-volsync`) | MinIO `/data/.minio.sys/config/iam/` on the Synology export — **NOT in Git**; values in 1Password `minio-forge-pg` / `minio-forge-volsync` | Flux cannot restore it. After a MinIO rebuild from an empty volume, forge-pg barman and forgejo VolSync fail with AccessDenied until §A.4b is run. |
 | 9 | Forge restic password | 1Password `minio-forge-volsync` → `RESTIC_PASSWORD` | **Separate from #7.** Encrypts only `s3://forge-volsync/forgejo`. Lost = the forge's git object backups are unrecoverable even with the bucket intact. |
-| 10 | family-ai MinIO IAM + restic password (`family-ai-volsync`) | MinIO IAM on the Synology export (NOT in Git; `IAM_SET=family-ai hack/minio-iam/run.sh apply`); values in 1Password `minio-family-ai-volsync` (`ACCESS_KEY`, `SECRET_KEY`, `RESTIC_PASSWORD`) | Same as #8/#9 for `s3://family-ai-volsync/` (open-webui + three Hermes profiles). Lost `RESTIC_PASSWORD` = those backups unrecoverable. |
+| 10 | family-ai backup keys | Per-app IAM keys in SOPS set `volsync-family`. Restic password in 1Password `minio-family-ai-volsync` | `family-ai-volsync` holds open-webui, four Hermes profiles, gezinsdienst and three cloud state repositories. This bucket stays on the NAS and is excluded from off-site mirroring. |
 | 11 | family-ai RAG model cache | PVC `family-ai/open-webui-models` - **NOT backed up by design** (reproducible). Only other copy: `~/family-ai-models` on the Mac Mini (HF cache layout, `SHA256SUMS` sha256 `e4d43631c08186772a7ebcd28829be55f8dcef6fa71f93aec046979de5f0a1b4`, 19 files) | Restore = re-copy `~/family-ai-models` into the new PVC (one-off pod + `kubectl cp`) OR re-download the pinned revisions (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42`, `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825`, same file subset), then `sha256sum -c SHA256SUMS` in the pod BEFORE Open WebUI mounts it. Without it Knowledge (RAG) fails; chat itself keeps working. |
 | 12 | **MinIO container image** (`RELEASE.2024-09-09T16-59-28Z`, linux/amd64 `sha256:820c1d8460a7b494442049a40d05c975325db89b420f1369489ee01def3bb2b9`) | Offline OCI image layout on the Mac Mini: `~/Code/homelab-migration/backups/minio-image/minio-RELEASE.2024-09-09T16-59-28Z-linux-amd64-820c1d84.oci.tar` (sha256 `c3b9707f963bb3f44238ab0dd5fb573d3dff6c328dbc4706adebaae73a1ff830`, sums file next to it) + forge registry `forge.bluejungle.net/vdhict/minio` (private). Upstream quay.io/docker.io no longer serve it (MinIO archived, anonymous pulls 401; chg-2026-11-28-106). | Without it MinIO cannot start on a rebuilt cluster, so NO backup can be restored (every VolSync repo, both CNPG archives). Load it from the offline copy FIRST, see §A.3b. |
 
@@ -56,7 +56,7 @@ Print it, scan it, store it. It is 184 bytes — fits on a sticky note.
 - The age private key from item #2 above
 - 1Password access (for runtime secrets)
 - 6 nodes (3 control plane + 3 worker) booted from the Talos ISO at `https://factory.talos.dev/image/4b3cd373a192c8469e859b7a0cfbed3ecc3577c4a2d346a37b0aeff9cd17cdb0/v1.12.6/metal-amd64.iso`
-- The Synology NAS reachable at 172.16.2.246 with the existing MinIO data (or restored from offsite mirror — see §C)
+- The Synology NAS reachable at 172.16.2.246 with the existing MinIO data. Azure can restore only the mirrored prefixes listed in §C.1.
 
 ### A.1. Clone the repo and restore the age key
 
@@ -142,7 +142,7 @@ Run **immediately** after step A.3 (literally seconds matter — stateful apps m
 hack/disaster-recovery/15-pause-stateful.sh
 ```
 
-This suspends postgres16 and the distinct Flux Kustomizations, then pauses existing ReplicationSources, for all 19
+This suspends postgres16 and the distinct Flux Kustomizations, then pauses existing ReplicationSources, for all 48
 VolSync sources, including immich-db. Check warnings for missing Kustomizations
 and rerun after they appear. The script saves positive replica counts before scaling to zero.
 Keep `DR_STATE_DIR` (default `$HOME/.local/state/vdhinfra-dr`) across retries.
@@ -207,8 +207,55 @@ This:
 
 Recovery time: **~5–10 minutes** for current ~300 MiB of data. WAL replay adds time proportional to how much WAL has accumulated since the last base backup.
 
+### A.5a. Scoped VolSync credentials
+
+For the initial expansion only, run these from the repo root on the Mini with
+age decryption and the mypka-cluster service account available. Include both
+updated encrypted storage Secrets in the same change before Flux reconciles.
+
+```bash
+hack/minio-iam/keys-volsync-home.sh extend
+hack/minio-iam/keys-to-sops.sh volsync-family
+hack/minio-iam/keys-mypka.sh create
+```
+
+The eleven new mypka sources must stay in the house. Before their first sync,
+apply the `volsync-mypka` set below. Its `iam-apply.sh` step pre-creates
+`mypka-volsync` as root. Each new user can list and modify only its own
+`mypka-volsync/<app>/` prefix. Tenant movers use the S3 hostname on
+envoy-internal. Keep `keukenbord` on `volsync/keukenbord`. See §C.1 for Azure coverage.
+
+The first two commands add missing pairs to the existing SOPS sets. Keep the
+encrypted files and their age key for DR. The original `minio-volsync-home`
+item holds the original users only. The tenant command adds one 1Password
+item per new source. Losing a tenant item's `RESTIC_PASSWORD` loses that
+repository. For recovery, recover the original items and encrypted files
+before provisioning IAM. Never create replacements for lost credentials.
+
+Flux runs the home and family Jobs through `minio-iam-rest`. Verify that
+`minio-iam-volsync-home` and `minio-iam-volsync-family` complete in storage.
+For mypka, run the approved IAM change on the Mini with storage/MinIO
+available. Only the IAM pairs are staged. The trap removes the temporary
+Secret even if verification fails.
+
+```bash
+(
+  set -e
+  hack/minio-iam/keys-mypka.sh stage
+  trap 'hack/minio-iam/keys-mypka.sh unstage' EXIT
+  IAM_SET=volsync-mypka hack/minio-iam/run.sh apply /private/tmp/volsync-mypka-iam.log
+)
+```
+
+Verify each ExternalSecret is Ready and each source has a successful sync.
+Check for unreadable files and drill a restore before relying on the backups.
+To roll back, revert the new sources and Jobs. Keep the keys and repositories
+for restores. Never remove a whole IAM set to undo a single addition.
+
 ### A.6. Recover VolSync PVCs
 
+Before restore-all, handle the manual claims below. The pause script
+suspends their backup Kustomizations. Stop their writers separately.
 Inspect all snapshots per app. Choose a common cutoff before data loss and
 any empty rebuild backups. Use a past RFC3339 timestamp
 with Z or a numeric offset such as +02:00. Replace the example below.
@@ -221,10 +268,30 @@ export DR_RESTORE_AS_OF='2025-01-02T03:04:05Z'
 DR_USE_TABLE_SIZE=1 hack/disaster-recovery/30-restore-volsync-all.sh
 ```
 
-Restore-all handles 18 claims, starting with home automation. It skips
-`photos/immich-db`. Recover that database manually through CNPG and resume
-its Kustomization separately. Each other Kustomization resumes once at the
-end if all its claims succeeded. The first pass uses `DR_NO_RESUME=1` for
+Of 48 sources in [the restore inventory](../../hack/disaster-recovery/lib.sh), restore-all handles 30 claims.
+This includes both Home Assistant claims under one Helm release and `gezinsdienst-data`.
+The other 18 require manual recovery. Keep those sources paused until you have verified their data.
+Suspending a backup-only Kustomization does not stop the writers in other deployments or repositories.
+
+| Manual recovery | Procedure |
+|---|---|
+| `photos/immich-db` | Recover through CNPG. |
+| `node-red-config`, `influxdb-influxdb2` | These retained claims have no workload. Recover to a new scratch claim and verify it. Leave the original intact and outside Flux ownership. The old `node-red` repository is separate. |
+| `family-cloud-digest-state`, `hermes-cloud-spend-shared`, `hermes-profiel-cloud-spend-3` | Stop digest jobs and spend writers before recovery. Use CephFS RWX for the first two, block RWO for the third. Inspect spend snapshots in isolation. **Never roll back a live ledger** to an earlier total, which could allow the same budget to be spent twice. Reconcile current spending and digest delivery before restarting. |
+| All 12 `mypka` sources | Coordinate with `cluster-wires` to stop writers. Use [the kitchen board proof](../../hack/ops/keukenbord-restore-proof.sh) as a reference only. Use each source’s own Secret, UID, labels, resources and snapshot class. Only keukenbord uses CephFS here. Keep the platform admission rules in place. |
+
+For `keukenbord`, restore from `volsync/keukenbord`. For the other eleven, restore
+from the local `mypka-volsync/<source>` repository. The source names are
+`ortho`, `school`, `tennis`, `voetbal`, `travel-vdh`, `trip-autopilot`, `flight-checkin`,
+`weerbutler`, `teamregie` (PVC `teamregie-state`), `mypka-runner` (PVC `mypka-runner-data`)
+and `print3d-work`. Confirm each claim size with the tenant before provisioning a scratch claim.
+
+For a manual recovery, use `restic-list.sh <source>` and the source’s own settings to populate a
+ReplicationDestination with a fresh name and a manual trigger. Verify the selected snapshot ID and
+mount a scratch PVC from the resulting snapshot read-only before deciding on a cutover.
+Resume each suspended backup Kustomization separately when all claims it references are ready.
+
+Restore-all resumes each automatically managed Kustomization once all its claims succeed. The first pass uses `DR_NO_RESUME=1` for
 volumes only. The second finishes each workload and unpauses its source
 after rollout. Check restored data as described in §B.1a.
 
@@ -289,40 +356,20 @@ A missing Hermes sibling leaves Flux suspended. Verify data before step 95.
 
 ### §B.1a. Tested restic restore procedure (drill 2026-12-16, chg-2026-12-16-017)
 
-All VolSync backups are **restic** (`components/volsync`, VolSync 0.13.1) to
+The standard house backups use **restic** (`components/volsync`, VolSync 0.13.1) to
 `s3:http://minio.storage.svc.cluster.local:9000/volsync/<APP>`, password
 `VOLSYNC_REPO_PASSWORD` from 1Password item `minio`. `components/volsync-restore`
 was kopia until 2026-12-16 (VolSync 0.13 rejects `spec.kopia`); it is restic now
 (8edc7427). It needs the `${APP}-volsync-secret` that `components/volsync`
-creates, so add it NEXT TO `../volsync`. forgejo and the family-ai apps use their
-own Secrets/buckets and are NOT covered by this component.
+creates, so add it NEXT TO `../volsync`. Forgejo, family-ai and mypka use their
+own ExternalSecrets. See §A.6 for manual restores.
 
-Tested sequence (non-destructive drill into a scratch namespace; for a real
-restore use the app namespace and the app's PVC name after suspend + scale 0 +
-PVC delete, see the component header):
-
-```bash
-# 1. Render ExternalSecret + RD + PVC from the components for one app
-export APP=esphome VOLSYNC_CLAIM=esphome-config-drill   # real restore: the app's claim
-# S3 key for the ExternalSecret; set it, the component's defaults are not to be relied on.
-# Drill: root, because the per-app key stores do not admit the scratch namespace.
-# Real restore in the app namespace: use the app's own VOLSYNC_S3_STORE, _ITEM,
-# _AK_FIELD and _SK_FIELD from its install.yaml instead.
-export VOLSYNC_S3_ITEM=minio VOLSYNC_S3_AK_FIELD=MINIO_ROOT_USER VOLSYNC_S3_SK_FIELD=MINIO_ROOT_PASSWORD
-for f in kubernetes/main/components/volsync/secrets.yaml \
-         kubernetes/main/components/volsync-restore/replicationdestination.yaml \
-         kubernetes/main/components/volsync-restore/pvc.yaml; do
-  flux envsubst < "$f" | yq '.metadata.namespace = "volsync-drill"'; echo '---'
-done > restore.yaml
-kubectl create ns volsync-drill && kubectl apply -f restore.yaml
-# 2. Wait for the restore (trigger manual: restore-once runs on create)
-kubectl -n volsync-drill get replicationdestination esphome-dst \
-  -o jsonpath='{.status.lastManualSync} {.status.latestImage.name} {.status.latestMoverStatus.result}'
-# 3. PVC (dataSourceRef -> RD) goes Bound; mount it read-only in a busybox pod and
-#    count only: files, dirs, du -sk, newest mtime. Compare with the source PVC.
-# 4. Drill only: kubectl delete ns volsync-drill, then read back NotFound for the
-#    ns, its Secret, the VolumeSnapshotContent and the PV (class deletionPolicy Delete).
-```
+For a new drill use a fresh destination and PVC in the source namespace with
+the app’s scoped repository Secret. Keep the original PVC in place. Use the
+source’s mover settings and a manual trigger. Check `lastManualSync`,
+`latestImage.name` and `latestMoverStatus.result`. Once the scratch PVC is
+Bound, mount it read-only and compare counts, total size and newest mtime.
+Remove only the drill resources after checking the result.
 
 > **WARNING (Argus M1):** the restic mover runs `restic init` when the repo does
 > not exist. A wrong `APP` or repository URL therefore creates a NEW empty repo
@@ -376,33 +423,20 @@ If the new node has a different MAC, update `kubernetes/main/talos/talconfig.yam
 
 ## §C — Gap analysis (what's NOT yet covered)
 
-### C.1. **MinIO offsite mirror — single point of failure**
+### C.1. MinIO mirror coverage
 
-Currently: `cnpg-backups` + `volsync` buckets exist only on the Synology NAS at `/volume1/minio`. If the NAS dies (disk failure, lightning strike, theft), **all backups die with it**.
+The [off-site mirror CronJob](../../kubernetes/main/apps/storage/minio-offsite-mirror/app/cronjob.yaml)
+copies only **`cnpg-backups` and `volsync` to Azure each night**. It skips the
+`immich-db` and `immich-pg` prefixes. The mirrored `volsync` repositories include
+`keukenbord`, `home-assistant-homedir`, `node-red-config` and `influxdb-influxdb2`.
+Check the last successful run and the target repository before relying on it.
+A sync can propagate deletions.
 
-Mitigation options, in order of operational simplicity:
-
-**Option 1: Synology Hyper Backup (NAS-side)**
-- Configure Hyper Backup task on the Synology
-- Source: `/volume1/minio`
-- Target: Backblaze B2, AWS S3, Azure, or another Synology
-- Pros: zero cluster involvement, encryption at rest, NAS-native scheduling
-- Cons: tied to Synology UI, no in-cluster visibility
-
-**Option 2: In-cluster `mc mirror` CronJob**
-- Add a CronJob in `storage` ns running `minio/mc:latest`
-- Daily `mc mirror local/{cnpg-backups,volsync} remote/...`
-- Credentials from a new 1P field (`MINIO_OFFSITE_*`)
-- Pros: same secret-management pattern as everything else, observable from cluster-health
-- Cons: additional cluster surface area, requires offsite credentials
-
-**Option 3: rclone CronJob (more provider support)**
-- Same as option 2 but with rclone for non-S3 targets (Google Drive, OneDrive, Dropbox, etc.)
-- Useful if you want to put backups in a personal cloud you already have
-
-**Recommendation**: Option 1 (Synology Hyper Backup → Backblaze B2) is the cheapest and least invasive. ~$0.005/GB/month at B2 — your ~600 MiB of backups would cost <$0.01/month. Configure once, forget.
-
-**Until this is in place**, treat the Synology as a hot copy and **manually rsync `/volume1/minio` to a USB drive monthly**. Don't skip this.
+**In-house only** — `mypka-volsync`, `family-ai-volsync`, `forge-volsync`,
+`forge-backups` and `immich-backups` have no Azure copy. Keep them out of the
+mirror loop and its `offsite-mirror-ro` policy. Never mirror the whole MinIO
+share off-site. If the NAS is lost, the local backups may be lost with it.
+Recreating a bucket and its IAM users does not restore snapshots.
 
 ### C.2. Age key not yet backed up offline
 

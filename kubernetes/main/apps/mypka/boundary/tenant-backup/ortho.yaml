@@ -1,0 +1,62 @@
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ortho-volsync
+  namespace: mypka
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword-mypka
+  target:
+    name: ortho-volsync-secret
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        RESTIC_REPOSITORY: s3:https://s3-volsync.${SECRET_DOMAIN}/mypka-volsync/ortho
+        RESTIC_PASSWORD: "{{ .RESTIC_PASSWORD }}"
+        AWS_ACCESS_KEY_ID: "{{ .ACCESS_KEY }}"
+        AWS_SECRET_ACCESS_KEY: "{{ .SECRET_KEY }}"
+  data:
+    - secretKey: RESTIC_PASSWORD
+      remoteRef: {key: ortho-backup, property: RESTIC_PASSWORD}
+    - secretKey: ACCESS_KEY
+      remoteRef: {key: ortho-backup, property: ACCESS_KEY}
+    - secretKey: SECRET_KEY
+      remoteRef: {key: ortho-backup, property: SECRET_KEY}
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: ortho
+  namespace: mypka
+spec:
+  sourcePVC: ortho-data
+  trigger:
+    schedule: 2 * * * *
+  restic:
+    repository: ortho-volsync-secret
+    copyMethod: Snapshot
+    accessModes: [ReadWriteOnce]
+    storageClassName: rook-ceph-block
+    volumeSnapshotClassName: csi-ceph-blockpool
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    moverSecurityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}
+    moverPodLabels:
+      vdhinfra.io/role: tenant-volsync-mover
+    moverResources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 7

@@ -1,7 +1,7 @@
 ---
-# MinIO S3 on envoy-internal for ONE restic repository, volsync/keukenbord (tsk-2026-12-22-515). The mypka namespace may
+# MinIO S3 on envoy-internal for the enumerated mypka restic repositories. The mypka namespace may
 # reach envoy-internal but no pod in storage, so its VolSync mover comes in here.
-# Reachable: the objects under /volsync/keukenbord/ and the bucket call itself (/volsync/: list and location, which S3
+# Reachable: the listed app prefixes and exact bucket paths for list and location (which S3
 # sends without the prefix in the path). No other bucket, no other repository's objects, no admin API, no console, no STS:
 # Envoy answers 404. MinIO still checks the signature of every request. LAN and WireGuard only: no Cloudflare record
 # (controller: none), external-dns-unifi writes the LAN record. Nothing new is exposed: S3 is already on the LAN (minio-lb).
@@ -24,6 +24,19 @@ spec:
   rules:
     - matches:
         - path: {type: PathPrefix, value: /volsync/keukenbord}
+        - path: {type: PathPrefix, value: /mypka-volsync/ortho}
+        - path: {type: PathPrefix, value: /mypka-volsync/school}
+        - path: {type: PathPrefix, value: /mypka-volsync/tennis}
+        - path: {type: PathPrefix, value: /mypka-volsync/voetbal}
+        - path: {type: PathPrefix, value: /mypka-volsync/travel-vdh}
+        - path: {type: PathPrefix, value: /mypka-volsync/trip-autopilot}
+        - path: {type: PathPrefix, value: /mypka-volsync/flight-checkin}
+        - path: {type: PathPrefix, value: /mypka-volsync/weerbutler}
+        - path: {type: PathPrefix, value: /mypka-volsync/teamregie}
+        - path: {type: PathPrefix, value: /mypka-volsync/mypka-runner}
+        - path: {type: PathPrefix, value: /mypka-volsync/print3d-work}
+        - path: {type: Exact, value: /mypka-volsync/}
+        - path: {type: Exact, value: /mypka-volsync}
         - path: {type: Exact, value: /volsync/}
         - path: {type: Exact, value: /volsync}
       backendRefs:

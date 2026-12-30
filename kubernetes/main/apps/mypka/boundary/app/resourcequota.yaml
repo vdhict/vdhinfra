@@ -25,10 +25,12 @@ spec:
     requests.memory: 8Gi
     limits.memory: 16Gi
     pods: "30"
-    persistentvolumeclaims: "20"
+    # Preserve the previous headroom with 11 more 1Gi caches and 11 simultaneous snapshot clones.
+    persistentvolumeclaims: "42"
     requests.storage: 150Gi
     services: "20"
-    secrets: "60"
+    # One repository Secret per additional source.
+    secrets: "71"
     configmaps: "60"
     # Hard guards. The Cilium l2-pool is 172.16.2.0/23, which overlaps the
     # CLIENT-VLAN DHCP range: a tenant LoadBalancer would claim a household

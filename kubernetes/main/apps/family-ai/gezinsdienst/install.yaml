@@ -16,6 +16,8 @@ spec:
     - name: family-ai-network-policies
     - name: external-secrets-stores
     - name: rook-ceph-cluster
+    - name: volsync
+    - name: minio
   path: ./kubernetes/main/apps/family-ai/gezinsdienst/app
   sourceRef:
     kind: GitRepository

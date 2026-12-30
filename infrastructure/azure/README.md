@@ -11,7 +11,12 @@ Bicep manifest for the Azure resources backing the cluster's offsite backup mirr
 | Lifecycle policy | >90d → Archive, >365d → Delete | reduces cost over time |
 | Soft-delete (14 days) | Recover from accidental rclone prune | free |
 
-The cluster's `minio-offsite-mirror` CronJob (in `kubernetes/main/apps/storage/minio-offsite-mirror/`) writes to this container daily at 04:30 Europe/Amsterdam, mirroring `s3://cnpg-backups` and `s3://volsync` from the in-cluster MinIO.
+The cluster's `minio-offsite-mirror` CronJob (in `kubernetes/main/apps/storage/minio-offsite-mirror/`) writes to this container daily at 04:30 Europe/Amsterdam, mirroring `s3://cnpg-backups` and `s3://volsync` from the in-cluster MinIO. It skips the `immich-db` and `immich-pg` prefixes.
+
+The home set and `volsync/keukenbord` leave the house. The other eleven mypka
+repositories stay in `mypka-volsync` on the NAS. Keep that bucket, `family-ai-volsync`
+and `forge-volsync` out of both the sync loop and the mirror's read-only policy.
+See [DR mirror coverage](../../docs/runbooks/disaster-recovery.md#c1-minio-mirror-coverage).
 
 ## First-time deployment
 

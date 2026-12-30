@@ -136,9 +136,22 @@ do_apply() {
     # policy create overwrites an existing policy of the same name (idempotent).
     run admin policy create "$A" "$pol" "$POLICY_DIR/$pol.json" >/dev/null || fail "policy create $pol"
 
-    # user add on an existing user resets its secret to the 1P value (idempotent).
-    mc admin user add "$A" "$ak" "$sk" >/dev/null 2>&1 || fail "user add $ak"
-    echo "  user $ak present (secret set from 1Password, not printed)"
+    # mc user add is an upsert. For incremental sets require a successful inventory
+    # and keep existing users unchanged. The scoped checks catch any key drift.
+    present=false
+    if [ "${PRESERVE_USERS:-false}" = true ]; then
+      users=$(mc --json admin user list "$A" 2>/dev/null) || fail "cannot list users"
+      while IFS= read -r line; do
+        case "$line" in
+          *"\"accessKey\":\"$ak\""*) present=true ;;
+          *'"accessKey":"'*|"") ;;
+          *) fail "unexpected user list format" ;;
+        esac
+      done <<< "$users"
+    fi
+    if [ "$present" = false ]; then
+      mc admin user add "$A" "$ak" "$sk" >/dev/null 2>&1 || fail "user add $ak"
+    fi
 
     info=$(mc --json admin user info "$A" "$ak" 2>&1) || fail "user info $ak"
     case "$info" in

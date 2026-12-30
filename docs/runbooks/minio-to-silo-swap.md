@@ -68,7 +68,7 @@ settings.
 
 | writer | endpoint | how it stops |
 |---|---|---|
-| VolSync/restic (21 ReplicationSources) | `minio` | `spec.paused: true` via git, merged while no mover runs ("Pausing VolSync") |
+| VolSync/restic (48 ReplicationSources) | `minio` including the internal mypka S3 route | `spec.paused: true` via git, merged while no mover runs ("Pausing VolSync") |
 | CNPG `database/postgres16`, `devtools/forge-pg`, `photos/immich-pg` | `minio` | cannot be paused: archiving fails and queues locally |
 | `ha-twin/ha-twin-export` | `minio` | suspend, wait for active Job |
 | Mac Mini backup, rclone (`com.sheijden.claude-backup`) | `minio-lb` 172.16.2.245 | boot the launchd job out on the Mini (below); the fence closes the path |
@@ -76,8 +76,8 @@ settings.
 
 Check the list again on the day (`kubectl get replicationsource,cronjob -A`, CNPG clusters).
 
-Writer commits, prepared on branch `heph/silo-writers-prep` (not merged), both part of line 9 of "The list for the night":
-`volsync: pause all 21 ReplicationSources` (component plus 7 own manifests) and `ha-twin: suspend the export`. Resume
+Refresh the historical writer commits on branch `heph/silo-writers-prep` before line 9.
+The old pause commit covers only 21 sources. Include every source in `hack/disaster-recovery/lib.sh` and suspend the ha-twin export. Resume
 goes in groups, after "open Silo" (below). For the export: wait until no export Job is active.
 
 ### Pausing VolSync
@@ -90,12 +90,12 @@ round off, it does not let it finish. So:
 - Choose the moment BEFORE the merge: no pod with label `app.kubernetes.io/created-by=volsync` in phase Running. On
   2026-12-25 rounds started between the hour and 55 minutes after it, so the quiet window is short. Read it again right
   before Flux applies the commit; a round that is cut off is not lost data, it runs again after resuming.
-- Paused is proven by: Flux shows the revision, all 21 ReplicationSources have `spec.paused: true`, and no pod with that
+- Paused is proven by: Flux shows the revision, all 48 ReplicationSources have `spec.paused: true`, and no pod with that
   label is Running (`pka-gate-kube get pod -A -l app.kubernetes.io/created-by=volsync`). Pods in phase Succeeded do not
   count.
 - A cut-off round can leave a restic lock in its repository. A lock from a cut-off backup stops a later prune, a
   lock from a cut-off prune also stops backups. The mover log then says the repository is locked: `restic unlock` for that repository, after its writers are idle.
-- Resume in groups, never all 21 at once: every source that missed its hour starts immediately on a Silo that has just
+- Resume in groups, never all at once: every source that missed its hour starts immediately on a Silo that has just
   opened. First one small source, read a complete round, then the rest.
 
 Mac Mini (launchd, not in git), on `vdhmini01`:
@@ -508,7 +508,7 @@ revision before the next one; `deploy` always jumps to the newest `main`, so nob
 | 6 | night before | "phase copy" | `MIGRATE=PASS phase=copy`, last error count 0 | revert |
 | 7 | evening | "no Helm rollback for minio" with "no rollback for silo either" | strategy `RetryOnFailure` on both HelmReleases; fresh NAS snapshot | revert |
 | 8 | evening | "minio-offsite-mirror: suspend" | no active mirror Job | revert |
-| 9 | quiet moment | "pause all 21" with "ha-twin: suspend"; Mac Mini job out | "Pausing VolSync", no export Job active | revert |
+| 9 | quiet moment | "pause all sources" with "ha-twin: suspend"; Mac Mini job out | "Pausing VolSync", no export Job active | revert |
 | 10 | write stop starts | "fence MinIO" | both addresses refuse, also from the Mini | revert lines 10, 9, 8: MinIO is unchanged |
 | 11 | write stop | "phase final"; when it fails: read why, then "reserve Job final-2" | `MIGRATE=PASS phase=final`, checks before "open Silo" | as line 10 |
 | 12 | write stop ends | "open Silo" | exactly one pod with the label, and it is Silo; WAL archiving works | **from here only the way back below** |

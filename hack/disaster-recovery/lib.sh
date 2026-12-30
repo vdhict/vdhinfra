@@ -84,6 +84,7 @@ require_cluster() {
 
 # In restore order. Paths relative to kubernetes/main/apps.
 # Plex is a hand-applied existing claim. Handle it like a plain PVC.
+# manual: retained claims or shared state without one scalable workload. A dash means externally managed or unknown.
 # namespace source claim kustomization path install workload size owner kind replicas
 VOLSYNC_APPS=(
   "home-automation evcc evcc-data evcc home-automation/evcc/app home-automation/evcc/install.yaml evcc-web 1Gi helm deployment 1"
@@ -96,11 +97,18 @@ VOLSYNC_APPS=(
   "home-automation matter-server data-matter-server-0 matter-server home-automation/matter-server/app home-automation/matter-server/install.yaml matter-server 1Gi helm statefulset 1"
   "home-automation zigbee2mqtt zigbee2mqtt-config zigbee2mqtt home-automation/zigbee2mqtt/app home-automation/zigbee2mqtt/install.yaml zigbee2mqtt 2Gi helm deployment 1"
   "home-automation home-assistant home-assistant-config home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 75Gi helm deployment 1"
+  "home-automation home-assistant-homedir home-assistant-homedir home-assistant home-automation/home-assistant/app home-automation/home-assistant/install.yaml home-assistant 10Gi helm deployment 1"
+  "home-automation node-red-config node-red-config node-red-config home-automation/node-red-config/app home-automation/node-red-config/install.yaml - 5Gi manual - 0"
   "home-automation esphome esphome-config esphome home-automation/esphome/app home-automation/esphome/install.yaml esphome-web 1Gi helm deployment 1"
   "home-automation mealie mealie mealie home-automation/mealie/app home-automation/mealie/install.yaml mealie 15Gi helm deployment 1"
+  "database influxdb-influxdb2 influxdb-influxdb2 influxdb-influxdb2 database/influxdb-influxdb2/app database/influxdb-influxdb2/install.yaml - 50Gi manual - 0"
   "database pgadmin pgadmin-config pgadmin database/pgadmin/app database/pgadmin/install.yaml pgadmin-web 5Gi helm deployment 1"
   "devtools forgejo forgejo-data forgejo devtools/forgejo/app devtools/forgejo/install.yaml forgejo 50Gi helm deployment 1"
   "dispatcharr dispatcharr dispatcharr-data dispatcharr dispatcharr/dispatcharr/app dispatcharr/dispatcharr/install.yaml dispatcharr-web 10Gi git deployment 1"
+  "family-ai gezinsdienst gezinsdienst-data family-ai-gezinsdienst family-ai/gezinsdienst/app family-ai/gezinsdienst/install.yaml gezinsdienst 1Gi git deployment 1"
+  "family-ai family-cloud-digest-state family-cloud-digest-state family-ai-cloud-backup family-ai/cloud-backup/app family-ai/cloud-backup/install.yaml - 1Gi manual - 0"
+  "family-ai hermes-cloud-spend-shared hermes-cloud-spend-shared family-ai-cloud-backup family-ai/cloud-backup/app family-ai/cloud-backup/install.yaml - 1Gi manual - 0"
+  "family-ai hermes-profiel-cloud-spend-3 hermes-profiel-cloud-spend-3 family-ai-cloud-backup family-ai/cloud-backup/app family-ai/cloud-backup/install.yaml - 1Gi manual - 0"
   "family-ai hermes-profiel-1 hermes-profiel-data-1 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-1 5Gi git deployment 1"
   "family-ai hermes-profiel-2 hermes-profiel-data-2 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-2 5Gi git deployment 1"
   "family-ai hermes-profiel-3 hermes-profiel-data-3 family-ai-hermes family-ai/hermes family-ai/hermes/install.yaml hermes-profiel-3 5Gi git deployment 1"
@@ -113,6 +121,17 @@ VOLSYNC_APPS=(
   "media radarr radarr-config radarr media/radarr/app media/radarr/install.yaml radarr-web 2Gi helm deployment 1"
   # tenant: the workload is applied from cluster-wires, so restore is by hand (hack/ops/keukenbord-restore-proof.sh shows the ReplicationDestination).
   "mypka keukenbord keukenbord-data mypka-keukenbord-backup mypka/boundary/keukenbord-backup mypka/boundary/install.yaml keukenbord 1Gi tenant deployment 1"
+  "mypka ortho ortho-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka school school-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka tennis tennis-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka voetbal voetbal-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka travel-vdh travel-vdh-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka trip-autopilot trip-autopilot-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka flight-checkin flight-checkin-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka weerbutler weerbutler-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka teamregie teamregie-state mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 1Gi tenant - 0"
+  "mypka mypka-runner mypka-runner-data mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 2Gi tenant - 0"
+  "mypka print3d-work print3d-work mypka-tenant-backup mypka/boundary/tenant-backup mypka/boundary/install.yaml - 5Gi tenant - 0"
   "network headscale headscale-data headscale network/headscale/app network/headscale/install.yaml headscale 1Gi helm deployment 1"
   "ntfy ntfy ntfy ntfy ntfy/ntfy/app ntfy/ntfy/install.yaml ntfy 1Gi git deployment 1"
   "photos immich-db immich-pg-1 immich-db photos/immich-db/app photos/immich-db/install.yaml immich-pg 5Gi cnpg deployment 1"
@@ -125,6 +144,14 @@ lookup_app() {
     # shellcheck disable=SC2034 # Fields used by callers
     read -r ns app pvc ks dir install workload size owner kind replicas <<< "$row"
     if [[ $app == "$1" ]]; then
+      # Inventory paths use the source name, even when the PVC has a different name.
+      case "$ns/$app" in
+        mypka/keukenbord) repo="volsync/$app" ;;
+        mypka/*) repo="mypka-volsync/$app" ;;
+        family-ai/*) repo="family-ai-volsync/$app" ;;
+        devtools/forgejo) repo="forge-volsync/$app" ;;
+        *) repo="volsync/$app" ;;
+      esac
       secret="$app-volsync-secret"
       return
     fi
@@ -133,10 +160,14 @@ lookup_app() {
 }
 
 render_app() {
-  local root
+  local root url
   root="$(dirname "${BASH_SOURCE[0]}")/../../kubernetes/main/apps"
   rendered=$(flux build kustomization "$ks" --path "$root/$dir" \
     --kustomization-file "$root/$install" --dry-run)
+  url=$(SECRET="$secret" yq -N '
+    select(.kind == "ExternalSecret" and .spec.target.name == strenv(SECRET))
+    | .spec.target.template.data.RESTIC_REPOSITORY' <<< "$rendered")
+  [[ $url =~ ^s3:https?://[^/]+/"$repo"$ ]] || fatal "Expected repository $repo for $ns/$app"
   # shellcheck disable=SC2034 # Used by restore and snapshot listing
   restic=$(APP="$app" NS="$ns" PVC="$pvc" SECRET="$secret" yq -e -N -o=json -I=0 '
     select(.kind == "ReplicationSource" and .metadata.name == strenv(APP)

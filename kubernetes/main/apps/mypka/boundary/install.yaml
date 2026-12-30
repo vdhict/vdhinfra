@@ -89,3 +89,27 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: mypka-tenant-backup
+  namespace: flux-system
+spec:
+  targetNamespace: mypka
+  dependsOn:
+    - name: mypka-boundary
+    - name: external-secrets-stores-mypka
+    - name: rook-ceph-cluster
+    - name: volsync
+    - name: minio
+  path: ./kubernetes/main/apps/mypka/boundary/tenant-backup
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

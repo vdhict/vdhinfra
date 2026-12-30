@@ -1,0 +1,89 @@
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: home-assistant-homedir-volsync
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword-connect
+  target:
+    name: home-assistant-homedir-volsync-secret
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        RESTIC_REPOSITORY: s3:http://minio.storage.svc.cluster.local:9000/volsync/home-assistant-homedir
+        RESTIC_PASSWORD: "{{ .RESTIC_PASSWORD }}"
+        AWS_ACCESS_KEY_ID: "{{ .ACCESS_KEY }}"
+        AWS_SECRET_ACCESS_KEY: "{{ .SECRET_KEY }}"
+  data:
+    - secretKey: RESTIC_PASSWORD
+      remoteRef: {key: minio, property: VOLSYNC_REPO_PASSWORD}
+    - secretKey: ACCESS_KEY
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-home}}
+      remoteRef: {key: minio-iam-keys-volsync-home, property: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY}
+    - secretKey: SECRET_KEY
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-home}}
+      remoteRef: {key: minio-iam-keys-volsync-home, property: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY}
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: home-assistant-homedir
+spec:
+  sourcePVC: home-assistant-homedir
+  trigger:
+    schedule: 3 * * * *
+  restic:
+    repository: home-assistant-homedir-volsync-secret
+    copyMethod: Snapshot
+    accessModes: [ReadWriteOnce]
+    storageClassName: rook-ceph-block
+    volumeSnapshotClassName: csi-ceph-blockpool
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    moverSecurityContext:
+      runAsUser: 0
+      runAsGroup: 0
+      fsGroup: 0
+      runAsNonRoot: false
+      seccompProfile: {type: RuntimeDefault}
+    moverPodLabels:
+      vdhinfra.io/role: home-assistant-homedir-mover
+    moverResources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 7
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: home-assistant-homedir-mover
+spec:
+  endpointSelector:
+    matchLabels:
+      vdhinfra.io/role: home-assistant-homedir-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: storage
+            storage.vdhict.nl/s3-front: "true"
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchPattern: "**.cluster.local"

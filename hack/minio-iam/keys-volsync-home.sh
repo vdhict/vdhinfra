@@ -5,10 +5,14 @@
 # no symlink or group/other permissions.
 # A retry after failed encryption reuses the 1Password item.
 set -euo pipefail
-[ "$#" -eq 0 ] || { echo "usage: $0" >&2; exit 1; }
 # Use builtins so no helper inherits the incoming token before exec.
 dir=${0%/*}
 [[ $dir != "$0" ]] || dir=.
+# Extend the deployed SOPS set in place. The original 1Password item stays untouched.
+if [[ $# == 1 && $1 == extend ]]; then
+    exec /usr/bin/python3 -I "$dir/keysets.py" volsync-home
+fi
+[ "$#" -eq 0 ] || { echo "usage: $0 [extend]" >&2; exit 1; }
 CDPATH= cd -- "$dir/../.."
 exec /usr/bin/python3 -I - <<'PY'
 import fcntl

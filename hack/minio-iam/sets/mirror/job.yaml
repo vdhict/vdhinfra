@@ -81,7 +81,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "MIRROR_RO|ro|cnpg-backups,volsync|mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
+            - {name: IDS, value: "MIRROR_RO|ro|cnpg-backups,volsync|mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync"}
             - name: MIRROR_RO_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-backup-infra, key: MIRROR_RO_ACCESS_KEY}}
             - name: MIRROR_RO_SECRET_KEY

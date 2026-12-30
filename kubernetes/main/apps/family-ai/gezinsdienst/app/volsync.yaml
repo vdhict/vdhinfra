@@ -1,0 +1,62 @@
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: gezinsdienst-volsync
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword-connect
+  target:
+    name: gezinsdienst-volsync-secret
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        RESTIC_REPOSITORY: s3:http://minio.storage.svc.cluster.local:9000/family-ai-volsync/gezinsdienst
+        RESTIC_PASSWORD: "{{ .RESTIC_PASSWORD }}"
+        AWS_ACCESS_KEY_ID: "{{ .ACCESS_KEY }}"
+        AWS_SECRET_ACCESS_KEY: "{{ .SECRET_KEY }}"
+  data:
+    - secretKey: RESTIC_PASSWORD
+      remoteRef: {key: minio-family-ai-volsync, property: RESTIC_PASSWORD}
+    - secretKey: ACCESS_KEY
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-family}}
+      remoteRef: {key: minio-iam-keys-volsync-family, property: FA_GEZINSDIENST_ACCESS_KEY}
+    - secretKey: SECRET_KEY
+      sourceRef: {storeRef: {kind: ClusterSecretStore, name: minio-keys-family}}
+      remoteRef: {key: minio-iam-keys-volsync-family, property: FA_GEZINSDIENST_SECRET_KEY}
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: gezinsdienst
+spec:
+  sourcePVC: gezinsdienst-data
+  trigger:
+    schedule: 8 * * * *
+  restic:
+    repository: gezinsdienst-volsync-secret
+    copyMethod: Snapshot
+    accessModes: [ReadWriteOnce]
+    storageClassName: rook-ceph-block
+    volumeSnapshotClassName: csi-ceph-blockpool
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    moverSecurityContext:
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}
+    moverPodLabels:
+      family-ai/role: volsync-mover
+    moverResources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 7

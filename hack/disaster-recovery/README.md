@@ -15,13 +15,14 @@ Verify the snapshot before restoring and check the files afterwards.
 | `15-pause-stateful.sh` | After bootstrap | Suspends Flux, pauses existing sources and scales workloads to zero |
 | `20-restore-postgres.sh` | Data recovery | Recovers postgres16 from barman. Supports `--pitr` for point-in-time recovery |
 | `30-restore-volsync-app.sh` | Data recovery | Restores ONE VolSync app's PVC from MinIO. Pass app name as arg |
-| `30-restore-volsync-all.sh` | Data recovery | Restores 18 claims, skipping immich-db for manual CNPG recovery |
+| `30-restore-volsync-all.sh` | Data recovery | Restores 30 of 48 claims. See §A.6 for 18 manual recoveries including tenant, retained, shared state and CNPG volumes |
 | `restic-list.sh <app>` | Inspection | Lists all snapshots in a temporary pod in the app namespace |
 | `90-verify.sh` | Post-recovery | Checks cluster health and PVC binding |
 | `95-resume-backups.sh` | Post-recovery | Triggers a postgres16 backup, unpauses sources with marked claims, fails while any source is not on its schedule |
 
 VolSync scripts take the ReplicationSource name from `lib.sh`. They render
-settings from Git and use the live PVC size when available. Only postgres16
+settings from Git, check the repository path against the inventory and use
+the live PVC size when available. Only postgres16
 uses a static template in `recovery-templates/`.
 
 ## Required CLI tools
@@ -44,6 +45,12 @@ export SOPS_AGE_KEY_FILE=~/Code/homelab-migration/config/age.key
 ```
 
 ## VolSync recovery
+
+Azure receives only `cnpg-backups` and `volsync` nightly, excluding the
+`immich-db` and `immich-pg` prefixes. The home set and `volsync/keukenbord`
+are mirrored. The other eleven mypka sources use `mypka-volsync/<source>`.
+That bucket, `family-ai-volsync` and `forge-volsync` stay in the house.
+Their snapshots require surviving local data.
 
 Pause first. Inspect all relevant repositories and choose a cutoff before
 data loss or empty backups. Set `DR_RESTORE_AS_OF` to an RFC3339 timestamp

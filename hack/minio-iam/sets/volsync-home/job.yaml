@@ -12,6 +12,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: minio-iam-volsync-home
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1800
@@ -49,9 +51,10 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: PRESERVE_USERS, value: "true"}
             - {name: POLICY_DIR, value: /iam}
             - {name: MC_CONFIG_DIR, value: /tmp/mc-apply}
-            - {name: IDENTITIES, value: "volsync-headscale-rw:volsync:VS_HEADSCALE:volsync-headscale volsync-evcc-rw:volsync:VS_EVCC:volsync-evcc volsync-evcc-state-rw:volsync:VS_EVCC_STATE:volsync-evcc-state volsync-mosquitto-rw:volsync:VS_MOSQUITTO:volsync-mosquitto volsync-music-assistant-rw:volsync:VS_MUSIC_ASSISTANT:volsync-music-assistant volsync-scrypted-rw:volsync:VS_SCRYPTED:volsync-scrypted volsync-calibre-rw:volsync:VS_CALIBRE:volsync-calibre volsync-qbittorrent-rw:volsync:VS_QBITTORRENT:volsync-qbittorrent volsync-pgadmin-rw:volsync:VS_PGADMIN:volsync-pgadmin"}
+            - {name: IDENTITIES, value: "volsync-headscale-rw:volsync:VS_HEADSCALE:volsync-headscale volsync-evcc-rw:volsync:VS_EVCC:volsync-evcc volsync-evcc-state-rw:volsync:VS_EVCC_STATE:volsync-evcc-state volsync-mosquitto-rw:volsync:VS_MOSQUITTO:volsync-mosquitto volsync-music-assistant-rw:volsync:VS_MUSIC_ASSISTANT:volsync-music-assistant volsync-scrypted-rw:volsync:VS_SCRYPTED:volsync-scrypted volsync-calibre-rw:volsync:VS_CALIBRE:volsync-calibre volsync-qbittorrent-rw:volsync:VS_QBITTORRENT:volsync-qbittorrent volsync-pgadmin-rw:volsync:VS_PGADMIN:volsync-pgadmin volsync-home-assistant-homedir-rw:volsync:VS_HOME_ASSISTANT_HOMEDIR:volsync-home-assistant-homedir volsync-node-red-config-rw:volsync:VS_NODE_RED_CONFIG:volsync-node-red-config volsync-influxdb-influxdb2-rw:volsync:VS_INFLUXDB_INFLUXDB2:volsync-influxdb-influxdb2"}
             - {name: RB_IF_EMPTY, value: ""}
             - name: MINIO_ROOT_USER
               valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
@@ -93,6 +96,18 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_ACCESS_KEY}}
             - name: VS_PGADMIN_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_SECRET_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY}}
+            - name: VS_NODE_RED_CONFIG_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_ACCESS_KEY}}
+            - name: VS_NODE_RED_CONFIG_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_SECRET_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_SECRET_KEY}}
           volumeMounts:
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp-root, mountPath: /tmp}
@@ -112,7 +127,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "VS_HEADSCALE|volsync/headscale VS_EVCC|volsync/evcc VS_EVCC_STATE|volsync/evcc-state VS_MOSQUITTO|volsync/mosquitto VS_MUSIC_ASSISTANT|volsync/music-assistant VS_SCRYPTED|volsync/scrypted VS_CALIBRE|volsync/calibre VS_QBITTORRENT|volsync/qbittorrent VS_PGADMIN|volsync/pgadmin"}
+            - {name: IDS, value: "VS_HEADSCALE|volsync/headscale VS_EVCC|volsync/evcc VS_EVCC_STATE|volsync/evcc-state VS_MOSQUITTO|volsync/mosquitto VS_MUSIC_ASSISTANT|volsync/music-assistant VS_SCRYPTED|volsync/scrypted VS_CALIBRE|volsync/calibre VS_QBITTORRENT|volsync/qbittorrent VS_PGADMIN|volsync/pgadmin VS_HOME_ASSISTANT_HOMEDIR|volsync/home-assistant-homedir VS_NODE_RED_CONFIG|volsync/node-red-config VS_INFLUXDB_INFLUXDB2|volsync/influxdb-influxdb2"}
             - name: VS_HEADSCALE_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HEADSCALE_ACCESS_KEY}}
             - name: VS_HEADSCALE_SECRET_KEY
@@ -149,6 +164,18 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_ACCESS_KEY}}
             - name: VS_PGADMIN_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_SECRET_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY}}
+            - name: VS_NODE_RED_CONFIG_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_ACCESS_KEY}}
+            - name: VS_NODE_RED_CONFIG_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_SECRET_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_SECRET_KEY}}
           volumeMounts: &mounts
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp, mountPath: /tmp}
@@ -165,7 +192,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "VS_HEADSCALE|rw|volsync/headscale|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_EVCC|rw|volsync/evcc|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_EVCC_STATE|rw|volsync/evcc-state|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_MOSQUITTO|rw|volsync/mosquitto|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_MUSIC_ASSISTANT|rw|volsync/music-assistant|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_SCRYPTED|rw|volsync/scrypted|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_CALIBRE|rw|volsync/calibre|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_QBITTORRENT|rw|volsync/qbittorrent|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_PGADMIN|rw|volsync/pgadmin|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
+            - {name: IDS, value: "VS_HEADSCALE|rw|volsync/headscale|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_EVCC|rw|volsync/evcc|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_EVCC_STATE|rw|volsync/evcc-state|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_MOSQUITTO|rw|volsync/mosquitto|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_MUSIC_ASSISTANT|rw|volsync/music-assistant|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_SCRYPTED|rw|volsync/scrypted|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_CALIBRE|rw|volsync/calibre|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_QBITTORRENT|rw|volsync/qbittorrent|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_PGADMIN|rw|volsync/pgadmin|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_HOME_ASSISTANT_HOMEDIR|rw|volsync/home-assistant-homedir|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_NODE_RED_CONFIG|rw|volsync/node-red-config|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync VS_INFLUXDB_INFLUXDB2|rw|volsync/influxdb-influxdb2|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync,mypka-volsync"}
             - name: VS_HEADSCALE_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HEADSCALE_ACCESS_KEY}}
             - name: VS_HEADSCALE_SECRET_KEY
@@ -202,6 +229,18 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_ACCESS_KEY}}
             - name: VS_PGADMIN_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_PGADMIN_SECRET_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_ACCESS_KEY}}
+            - name: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_HOME_ASSISTANT_HOMEDIR_SECRET_KEY}}
+            - name: VS_NODE_RED_CONFIG_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_ACCESS_KEY}}
+            - name: VS_NODE_RED_CONFIG_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_NODE_RED_CONFIG_SECRET_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_ACCESS_KEY}}
+            - name: VS_INFLUXDB_INFLUXDB2_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-home, key: VS_INFLUXDB_INFLUXDB2_SECRET_KEY}}
           volumeMounts: *mounts
           securityContext: *csc
           resources:

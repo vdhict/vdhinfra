@@ -12,6 +12,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: minio-iam-volsync-family
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1800
@@ -49,9 +51,10 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: PRESERVE_USERS, value: "true"}
             - {name: POLICY_DIR, value: /iam}
             - {name: MC_CONFIG_DIR, value: /tmp/mc-apply}
-            - {name: IDENTITIES, value: "family-ai-hermes-profiel-1-rw:family-ai-volsync:FA_HERMES_PROFIEL_1:family-ai-hermes-profiel-1 family-ai-hermes-profiel-2-rw:family-ai-volsync:FA_HERMES_PROFIEL_2:family-ai-hermes-profiel-2 family-ai-hermes-profiel-3-rw:family-ai-volsync:FA_HERMES_PROFIEL_3:family-ai-hermes-profiel-3 family-ai-hermes-profiel-4-rw:family-ai-volsync:FA_HERMES_PROFIEL_4:family-ai-hermes-profiel-4 family-ai-open-webui-rw:family-ai-volsync:FA_OPEN_WEBUI:family-ai-open-webui"}
+            - {name: IDENTITIES, value: "family-ai-hermes-profiel-1-rw:family-ai-volsync:FA_HERMES_PROFIEL_1:family-ai-hermes-profiel-1 family-ai-hermes-profiel-2-rw:family-ai-volsync:FA_HERMES_PROFIEL_2:family-ai-hermes-profiel-2 family-ai-hermes-profiel-3-rw:family-ai-volsync:FA_HERMES_PROFIEL_3:family-ai-hermes-profiel-3 family-ai-hermes-profiel-4-rw:family-ai-volsync:FA_HERMES_PROFIEL_4:family-ai-hermes-profiel-4 family-ai-open-webui-rw:family-ai-volsync:FA_OPEN_WEBUI:family-ai-open-webui family-ai-gezinsdienst-rw:family-ai-volsync:FA_GEZINSDIENST:family-ai-gezinsdienst family-ai-family-cloud-digest-state-rw:family-ai-volsync:FA_FAMILY_CLOUD_DIGEST_STATE:family-ai-family-cloud-digest-state family-ai-hermes-cloud-spend-shared-rw:family-ai-volsync:FA_HERMES_CLOUD_SPEND_SHARED:family-ai-hermes-cloud-spend-shared family-ai-hermes-profiel-cloud-spend-3-rw:family-ai-volsync:FA_HERMES_PROFIEL_CLOUD_SPEND_3:family-ai-hermes-profiel-cloud-spend-3"}
             - {name: RB_IF_EMPTY, value: ""}
             - name: MINIO_ROOT_USER
               valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
@@ -77,6 +80,22 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_ACCESS_KEY}}
             - name: FA_OPEN_WEBUI_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_SECRET_KEY}}
+            - name: FA_GEZINSDIENST_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_ACCESS_KEY}}
+            - name: FA_GEZINSDIENST_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_SECRET_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY}}
           volumeMounts:
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp-root, mountPath: /tmp}
@@ -96,7 +115,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "FA_HERMES_PROFIEL_1|family-ai-volsync/hermes-profiel-1 FA_HERMES_PROFIEL_2|family-ai-volsync/hermes-profiel-2 FA_HERMES_PROFIEL_3|family-ai-volsync/hermes-profiel-3 FA_HERMES_PROFIEL_4|family-ai-volsync/hermes-profiel-4 FA_OPEN_WEBUI|family-ai-volsync/open-webui"}
+            - {name: IDS, value: "FA_HERMES_PROFIEL_1|family-ai-volsync/hermes-profiel-1 FA_HERMES_PROFIEL_2|family-ai-volsync/hermes-profiel-2 FA_HERMES_PROFIEL_3|family-ai-volsync/hermes-profiel-3 FA_HERMES_PROFIEL_4|family-ai-volsync/hermes-profiel-4 FA_OPEN_WEBUI|family-ai-volsync/open-webui FA_GEZINSDIENST|family-ai-volsync/gezinsdienst FA_FAMILY_CLOUD_DIGEST_STATE|family-ai-volsync/family-cloud-digest-state FA_HERMES_CLOUD_SPEND_SHARED|family-ai-volsync/hermes-cloud-spend-shared FA_HERMES_PROFIEL_CLOUD_SPEND_3|family-ai-volsync/hermes-profiel-cloud-spend-3"}
             - name: FA_HERMES_PROFIEL_1_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_1_ACCESS_KEY}}
             - name: FA_HERMES_PROFIEL_1_SECRET_KEY
@@ -117,6 +136,22 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_ACCESS_KEY}}
             - name: FA_OPEN_WEBUI_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_SECRET_KEY}}
+            - name: FA_GEZINSDIENST_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_ACCESS_KEY}}
+            - name: FA_GEZINSDIENST_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_SECRET_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY}}
           volumeMounts: &mounts
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp, mountPath: /tmp}
@@ -133,7 +168,7 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "FA_HERMES_PROFIEL_1|rw|family-ai-volsync/hermes-profiel-1|family-ai-volsync/hermes-profiel-2,family-ai-volsync/hermes-profiel-3,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync FA_HERMES_PROFIEL_2|rw|family-ai-volsync/hermes-profiel-2|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-3,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync FA_HERMES_PROFIEL_3|rw|family-ai-volsync/hermes-profiel-3|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync FA_HERMES_PROFIEL_4|rw|family-ai-volsync/hermes-profiel-4|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync FA_OPEN_WEBUI|rw|family-ai-volsync/open-webui|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync"}
+            - {name: IDS, value: "FA_HERMES_PROFIEL_1|rw|family-ai-volsync/hermes-profiel-1|family-ai-volsync/hermes-profiel-2,family-ai-volsync/hermes-profiel-3,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_HERMES_PROFIEL_2|rw|family-ai-volsync/hermes-profiel-2|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-3,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_HERMES_PROFIEL_3|rw|family-ai-volsync/hermes-profiel-3|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_HERMES_PROFIEL_4|rw|family-ai-volsync/hermes-profiel-4|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_OPEN_WEBUI|rw|family-ai-volsync/open-webui|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_GEZINSDIENST|rw|family-ai-volsync/gezinsdienst|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_FAMILY_CLOUD_DIGEST_STATE|rw|family-ai-volsync/family-cloud-digest-state|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_HERMES_CLOUD_SPEND_SHARED|rw|family-ai-volsync/hermes-cloud-spend-shared|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync FA_HERMES_PROFIEL_CLOUD_SPEND_3|rw|family-ai-volsync/hermes-profiel-cloud-spend-3|family-ai-volsync/hermes-profiel-1,family-ai-volsync/hermes-profiel-2,family-ai-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,mypka-volsync"}
             - name: FA_HERMES_PROFIEL_1_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_1_ACCESS_KEY}}
             - name: FA_HERMES_PROFIEL_1_SECRET_KEY
@@ -154,6 +189,22 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_ACCESS_KEY}}
             - name: FA_OPEN_WEBUI_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_OPEN_WEBUI_SECRET_KEY}}
+            - name: FA_GEZINSDIENST_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_ACCESS_KEY}}
+            - name: FA_GEZINSDIENST_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_GEZINSDIENST_SECRET_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_ACCESS_KEY}}
+            - name: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_FAMILY_CLOUD_DIGEST_STATE_SECRET_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_ACCESS_KEY}}
+            - name: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_CLOUD_SPEND_SHARED_SECRET_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_ACCESS_KEY}}
+            - name: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-family, key: FA_HERMES_PROFIEL_CLOUD_SPEND_3_SECRET_KEY}}
           volumeMounts: *mounts
           securityContext: *csc
           resources:

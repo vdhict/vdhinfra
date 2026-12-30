@@ -1,5 +1,5 @@
 ---
-# NOT backed up, by decision (Sander + Mack, chg-2026-09-26-001).
+# Backed up in-house with restic on the NAS via MinIO, never off-site.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

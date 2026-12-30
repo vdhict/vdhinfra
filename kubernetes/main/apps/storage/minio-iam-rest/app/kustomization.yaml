@@ -9,4 +9,5 @@ resources:
   - ../../../../../../hack/minio-iam/sets/mac-mini
   - ../../../../../../hack/minio-iam/sets/volsync-desktop
   - ../../../../../../hack/minio-iam/sets/volsync-home
+  - ../../../../../../hack/minio-iam/sets/volsync-family
   - ./networkpolicy.yaml

@@ -20,3 +20,4 @@ resources:
   - ./evcc/install.yaml
   - ./tesla-public-key/install.yaml
   - ./tesla-http-proxy/install.yaml
+  - ./node-red-config/install.yaml

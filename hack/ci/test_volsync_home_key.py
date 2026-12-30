@@ -19,7 +19,8 @@ SCRIPT = IAM / "keys-volsync-home.sh"
 GEN = IAM / "sets/gen.py"
 SECRET = "FakeKey123" * 4
 APPS = ["headscale", "evcc", "evcc-state", "mosquitto", "music-assistant",
-        "scrypted", "calibre", "qbittorrent", "pgadmin"]
+        "scrypted", "calibre", "qbittorrent", "pgadmin",
+        "home-assistant-homedir", "node-red-config", "influxdb-influxdb2"]
 PREFIXES = {app: "VS_" + app.upper().replace("-", "_") for app in APPS}
 
 FAKE = r'''#!/usr/bin/python3 -I
@@ -59,7 +60,7 @@ elif action == "create":
     assert obj["title"] == item
     fields = {f["label"]: f for f in obj["fields"]}
     assert obj["category"] == "API_CREDENTIAL"
-    assert len(fields) == len(obj["fields"]) == 18
+    assert len(fields) == len(obj["fields"]) == 2 * len(prefixes)
     keys = set()
     for app, prefix in prefixes.items():
         ak, sk = fields[prefix + "_ACCESS_KEY"], fields[prefix + "_SECRET_KEY"]
@@ -68,7 +69,7 @@ elif action == "create":
         key = sk["value"]
         assert len(key) == 40 and key.isascii() and key.isalnum()
         keys.add(key)
-    assert len(keys) == 9
+    assert len(keys) == len(prefixes)
     state.write_text(json.dumps(obj))
     print(json.dumps(obj))
 elif action == "get":
@@ -233,6 +234,8 @@ class VolsyncHomeKey(unittest.TestCase):
         self.invoke("", "exists")
         self.assertEqual((self.root / OUT).read_text(), "original")
 
+
+class VolsyncHomeManifests(unittest.TestCase):
     def test_network_policy_selects_job(self):
         job = yaml.safe_load((ROOT / IAM / "sets/volsync-home/job.yaml").read_text())
         policy = yaml.safe_load((ROOT / JOBS.with_name("networkpolicy.yaml")).read_text())
@@ -243,6 +246,11 @@ class VolsyncHomeKey(unittest.TestCase):
                             and label in expr["values"] for expr in expressions))
 
     def test_generator(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / GEN).parent.mkdir(parents=True)
+        shutil.copy(ROOT / GEN, self.root / GEN)
         (self.root / IAM / "policies").mkdir()
         listing = subprocess.check_output([sys.executable, "-I", self.root / GEN], text=True)
         self.assertIn("volsync-home: minio-volsync-home", listing)
