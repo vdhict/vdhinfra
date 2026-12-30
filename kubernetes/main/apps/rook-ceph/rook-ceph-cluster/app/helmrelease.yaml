@@ -112,12 +112,20 @@ spec:
             memory: 128Mi
           limits:
             memory: 256Mi
-      # CephX AES256K rotation (tsk-2026-12-27-105, Rook docs cephx-key-rotation.md).
-      # daemon: mon, mgr, osd, MDS keys move to aes256k (Rook autodetects the type);
-      # roll back by reverting this commit (keys stay valid, aes stays allowed).
-      # csi and rbdMirrorPeer stay on aes: node kernels are 6.18 (< 7.0), no rotation
-      # policy set. Do NOT set allowedCiphers: [aes256k] until every entity in
-      # `ceph auth dump-keys` reports aes256k.
+      # CephX AES256K rotation (tsk-2026-12-27-105, chg-2026-12-30-009).
+      # Basis: Rook v1.21.5 docs Storage-Configuration/Advanced/cephx-key-rotation.md
+      # (quick resolution guide step 3 is this patch); CRD fields security.cephx.daemon
+      # exist in v1.21.5; Ceph is v19.2.9 (AES256K and rotation need >= 19.2.6).
+      # daemon: mon, mgr, osd, MDS keys move to aes256k (Rook autodetects the type).
+      # csi and rbdMirrorPeer stay on aes with no rotation policy: node kernels are
+      # 6.18 (< 7.0). allowedCiphers stays unset, so aes is still accepted.
+      # Reverting this commit does NOT restore old keys; it only stops further
+      # rotation (keyGeneration cannot decrease). Keys already rotated stay valid,
+      # and a failed daemon login is recovered per the Rook docs "Fixing cluster
+      # unavailability": allowedCiphers [aes, aes256k] plus daemon.keyType aes
+      # (rotates back to aes). Pre-change auth export (mode 600, on the Mini):
+      # ~/.local/state/ceph-auth-backup. Before merge: 81 PGs active+clean, 30
+      # VolSync sources < 1h; daemons restart one at a time, PGs watched.
       security:
         cephx:
           daemon:
