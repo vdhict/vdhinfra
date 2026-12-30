@@ -60,9 +60,12 @@ def main():
                 stop(f"{mod.FID} bestaat niet; niets gewijzigd")
             if functie["is_global"]:
                 stop(f"{mod.FID} is globaal; niets gewijzigd")
-            inhoud = functie["content"]
-            huidig = hashlib.sha256(inhoud.encode()).hexdigest() if isinstance(inhoud, str) else None
-            if huidig not in (PREVIOUS_SHA256, hashlib.sha256(mod.bron().encode()).hexdigest()):
+
+            def sha256(inhoud):
+                return hashlib.sha256(inhoud.encode()).hexdigest() if isinstance(inhoud, str) else None
+
+            huidig = sha256(functie["content"])
+            if huidig not in (PREVIOUS_SHA256, sha256(mod.bron())):
                 stop(f"{mod.FID} heeft onbekende inhoud; niets gewijzigd")
             modellen = mod.modellen(api)
             for mid, model in modellen.items():
@@ -75,6 +78,23 @@ def main():
                 if ids != [i for i in ids if i not in (mod.OUD, mod.FID)] + [mod.FID]:
                     stop(f"testmodel {mid} heeft afwijkende filters; niets gewijzigd")
             print(f"{mod.FID} voor update: sha256 {huidig}", flush=True)
+            # Open WebUI has no conditional update, leaving a one-request window. Only this one-off Job
+            # writes this test-only function, and it may replace only content pinned in git.
+            write = mod.write
+            verwacht = huidig
+
+            def guarded_write(api, method, path, body=None):
+                nonlocal verwacht
+                nu = api.call("GET", mod.FPAD) or {}
+                if (path not in (mod.FPAD + "/update", mod.FPAD + "/toggle") or not verwacht
+                        or nu.get("is_global") != functie["is_global"] or sha256(nu.get("content")) != verwacht):
+                    verwacht = None  # Block the installer's undo too.
+                    raise mod.Fout(f"{mod.FID} is gewijzigd; schrijven geweigerd")
+                if path == mod.FPAD + "/update":
+                    verwacht = sha256(body["content"])  # Undo may replace only our own update.
+                return write(api, method, path, body)
+
+            mod.write = guarded_write
             # Neither install nor its undo may write filters if they change after this check.
             mod.zet_filters = lambda api, mid, wanted: None
             actie = "install"

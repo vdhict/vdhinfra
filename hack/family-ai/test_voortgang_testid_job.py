@@ -27,6 +27,7 @@ def model(mid):
 class Stand:
     def __init__(self, bederf=False):
         self.bederf, self.writes = bederf, []
+        self.edit_after_reads = 0
         self.models = {m: model(m) for m in (FAM,) + TEST}
         self.functions = {"gezin_voortgang": {"id": "gezin_voortgang", "name": "g", "content": "x", "meta": {},
                                               "is_active": True, "is_global": False}}
@@ -42,7 +43,12 @@ class Stand:
         if path == "/api/v1/functions/":
             return [{"id": i} for i in self.functions]
         if path.startswith("/api/v1/functions/id/") and method == "GET":
-            return self.functions[path.rsplit("/", 1)[1]]
+            functie = self.functions[path.rsplit("/", 1)[1]]
+            if path == f and self.edit_after_reads:
+                self.edit_after_reads -= 1
+                if not self.edit_after_reads:
+                    self.functions[functie["id"]] = dict(functie, content="andere wijziging")
+            return functie
         if path == "/api/v1/functions/create":
             self.functions[body["id"]] = dict(body, is_active=False, is_global=False)
         elif path == f + "/update":
@@ -154,6 +160,17 @@ class Test(unittest.TestCase):
                 self.assertIn(fout, r.stdout)
                 self.assertNotIn("geheime wijziging", r.stdout + r.stderr)
                 self.assertEqual(s.writes, [])
+
+    def test_update_preserves_concurrent_edit(self):
+        s = Stand()
+        r = self.run_job(s, "install", content=PREVIOUS)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        s.writes.clear()
+        s.edit_after_reads = 2  # After preflight and the installer's undo snapshot.
+        r = self.run_job(s, "update")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(s.writes, [])
+        self.assertEqual(s.functions["gezin_voortgang_test"]["content"], "andere wijziging")
 
     def test_update_without_function(self):
         s = Stand()
