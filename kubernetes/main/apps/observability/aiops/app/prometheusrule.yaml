@@ -110,9 +110,9 @@ spec:
             description: CronJob renovate/renovate has had no successful run for over 48 h (or never). Check `kubectl -n renovate get jobs` and the run log in Loki ({namespace="renovate"}).
         - alert: RenovateNoContainerCommit14d
           # RenovateNoRun48h stayed green through the 2026-10 stall: the bot
-          # kept touching issues/PRs while nothing landed. This asks the
-          # outcome question instead: did a renovate[bot] "(container)"
-          # commit reach main in the last 14 days? 0 = none in the last 30 days.
+          # kept touching issues/PRs while nothing landed. Did a "(container)"
+          # commit by sheijden-mac-mini-agent[bot] reach main in the last 14 days?
+          # A zero timestamp means none landed in the last 30 days.
           expr: time() - renovate_last_main_container_commit_timestamp_seconds > 14 * 86400
           for: 1h
           labels:
@@ -120,7 +120,7 @@ spec:
             component: aiops-renovate
           annotations:
             summary: "No Renovate container update landed on main for {{ $value | humanizeDuration }}"
-            description: Renovate is active but no "(container)" commit by renovate[bot] reached main in 14 days. Check the Dependency Dashboard for stuck/awaiting-schedule updates, the automerge rules and failing checks on open Renovate PRs.
+            description: No "(container)" commit by sheijden-mac-mini-agent[bot] reached main in the last 14 days. Check the Dependency Dashboard for stuck/awaiting-schedule updates, the automerge rules and failing checks on open Renovate PRs.
         - alert: RenovatePROlderThan14d
           expr: time() - renovate_pr_created_timestamp_seconds > 14 * 86400
           for: 1h

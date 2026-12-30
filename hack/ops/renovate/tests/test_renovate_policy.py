@@ -419,6 +419,17 @@ class C2KeyOnlyInInit(unittest.TestCase):
         self.assertIn("FAIL CLOSED", js)
 
 
+class ExporterIdentity(unittest.TestCase):
+    def test_only_self_hosted_renovate_is_monitored(self):
+        manifest = (EXPORTER.parents[1] / "exporter.yaml").read_text()
+        env = re.findall(r"^ *- name: (RENOVATE_BOT_LOGINS|RENOVATE_AUTHOR_EMAILS)\s+value: (.+)$", manifest, re.M)
+        bot = "sheijden-mac-mini-agent[bot]"
+        self.assertCountEqual([(name, value.strip().strip("\"'")) for name, value in env], [
+            ("RENOVATE_BOT_LOGINS", bot),
+            ("RENOVATE_AUTHOR_EMAILS", f"274214848+{bot}@users.noreply.github.com"),
+        ])
+
+
 class ExporterLastContainerCommit(unittest.TestCase):
     """tsk-2026-12-16-907: the App writes far more than 100 commits a day, so one page per author misses the landings."""
 
