@@ -3,8 +3,8 @@
 # Runs the script with /bin/bash (3.2 on the Mini); BASH_UNDER_TEST overrides.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir "$T/bin" "$T/home"
+T=$(mktemp -d) && [ -n "$T" ] && [ -d "$T" ] || { echo "mktemp failed, nothing run" >&2; exit 1; }; trap 'rm -rf "$T"' EXIT
+mkdir "$T/bin" "$T/home" || { echo "setup failed, nothing run" >&2; exit 1; }
 REAL_PY=$(command -v python3); export REAL_PY T LOG="$T/calls"
 TOKEN=faketoken0123456789012345678901234567890
 AUTH=$(printf 'pka-release:%s' "$TOKEN" | base64 | tr -d '\n')

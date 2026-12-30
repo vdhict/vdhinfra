@@ -19,12 +19,13 @@ umask 077; TMP=$(mktemp -d); UNUSED=0
 LOCK=$HOME/.local/state/pp-release-token-rotate.lock; LOCKED=0  # fixed path, no environment override
 cleanup() {
   rc=$?
-  [ "$LOCKED" = 0 ] || rmdir "$LOCK" 2>/dev/null || true
   if [ "$UNUSED" = 1 ]; then
     psql "delete from access_token where name='$NAME' and uid=(select id from \"user\" where name='$U')" >/dev/null \
       && echo "new token $NAME deleted again, older tokens kept; run again before the next build" >&2 \
       || echo "delete the unused token $NAME of $U by hand" >&2
   fi
+  # the lock is released only after the unused token is gone: a retry cannot race this cleanup
+  [ "$LOCKED" = 0 ] || rmdir "$LOCK" 2>/dev/null || true
   rm -rf "$TMP"
   exit "$rc"
 }
