@@ -3,8 +3,8 @@
 
     python3 hack/ops/test_gezin_route_metrics.py
 
-The router (family-cloud) writes 'count=<category> profile=pN' and 'cloud_attempt=<outcome> profile=pN'. The counters
-may carry only those fixed words as added labels; any other line of a family-ai pod must count nothing.
+The router (family-cloud) reports routes, cloud attempts and judge outcomes. Only the first two
+counters carry a profile label. Other lines from family-ai pods must count nothing.
 """
 import re
 import unittest
@@ -31,11 +31,23 @@ def strings(block, stage):
 
 
 class RouteMetrics(unittest.TestCase):
-    def check(self, name, metric, label, words):
+    def check_counter(self, name, metric, source, labels, regex_count=1):
         block = blocks()[name]
         self.assertIn('selector = "{namespace=\\"family-ai\\", container=\\"app\\", pod=~\\"hermes-.*\\"}"', block)
-        self.assertNotIn('action = "drop"', block)  # never drops a line
-        self.assertEqual(re.findall(r'^\t\tstage\.(\w+)', block, re.M), ['regex', 'labels', 'metrics', 'label_drop'])
+        self.assertNotRegex(block, r'action\s*=\s*"drop"')
+        self.assertEqual(re.findall(r'^\t\tstage\.(\w+)', block, re.M),
+                         ['regex'] * regex_count + ['labels', 'metrics', 'label_drop'])
+        self.assertCountEqual(re.findall(r'(\w+)\s*=\s*([^,\s]+)', strings(block, 'labels')),
+                              [(label, 'null') for label in labels])
+        self.assertCountEqual(re.findall(r'"(\w+)"', strings(block, 'label_drop')), labels)
+        field = {k: v.strip('"') for k, v in re.findall(r'^\t{4}(\w+) += (.*)$', block, re.M)}
+        self.assertEqual(field['prefix'] + field['name'], metric)
+        self.assertIn('metric.counter', block)
+        self.assertEqual((field['source'], field['action'], field['max_idle_duration']), (source, 'inc', '168h0m0s'))
+        return block
+
+    def check(self, name, metric, label, words):
+        block = self.check_counter(name, metric, label, [label, 'route_profile'])
         rx = re.compile(re.search(r'expression = "(.*)"\n', block)[1])
         self.assertEqual(sorted(rx.groupindex), sorted([label, 'route_profile']))
         key = 'count' if label == 'route_category' else 'cloud_attempt'
@@ -47,14 +59,6 @@ class RouteMetrics(unittest.TestCase):
                      f'{key}={words[0]} profile=p1 and more', f'{key}=name profile=p1',
                      f'{key}={words[0]} profile=name'):
             self.assertIsNone(rx.search(line), line)
-        self.assertEqual(sorted(re.findall(r'(\w+) += null', strings(block, 'labels'))),
-                         sorted([label, 'route_profile']))
-        self.assertEqual(sorted(re.findall(r'"(\w+)"', strings(block, 'label_drop'))),
-                         sorted([label, 'route_profile']))  # Loki streams stay as they are
-        field = {k: v.strip('"') for k, v in re.findall(r'^\t{4}(\w+) += (.*)$', block, re.M)}
-        self.assertEqual(field['prefix'] + field['name'], metric)
-        self.assertIn('metric.counter', block)
-        self.assertEqual((field['source'], field['action'], field['max_idle_duration']), (label, 'inc', '168h0m0s'))
 
     def test_cri_stage_stays_first(self):
         self.assertEqual(re.search(r'loki\.process "kubernetes_pods" \{.*?(stage\.\w+)', config(), re.S)[1],
@@ -66,6 +70,33 @@ class RouteMetrics(unittest.TestCase):
     def test_cloud_attempts(self):
         self.check('gezin_cloud_attempts', 'gezinschat_cloud_attempts_total', 'cloud_outcome',
                    ('ok', 'failed', 'refused'))
+
+    def test_judge_turns(self):
+        block = self.check_counter('gezin_judge_turns', 'gezinschat_judge_turns_total',
+                                   'judge_outcome', ['judge_outcome'], regex_count=2)
+        first, second = re.findall(r'stage\.regex \{([^}]*)\}', block)
+        self.assertNotIn('source', first)
+        self.assertRegex(second, r'source\s*=\s*"judge_result"')
+        validate = re.compile(re.search(r'expression = "(.*)"', first)[1])
+        extract = re.compile(re.search(r'expression = "(.*)"', second)[1])
+        self.assertEqual(list(validate.groupindex), ['judge_result'])
+        self.assertEqual(list(extract.groupindex), ['judge_outcome'])
+
+        for key, outcomes in (('judge', ('ok', 'skipped')), ('judge_error', ('timeout', 'http', 'unreadable'))):
+            wrong_key = 'judge_error' if key == 'judge' else 'judge'
+            for outcome in outcomes:
+                for number in range(1, 10):
+                    line = f'{key}={outcome} profile=p{number}'
+                    result = validate.search(line)
+                    self.assertIsNotNone(result, line)
+                    self.assertEqual(extract.search(result['judge_result'])['judge_outcome'], outcome, line)
+                self.assertIsNone(validate.search(f'{wrong_key}={outcome} profile=p1'))
+                self.assertIsNone(validate.search(f'{key}={outcome} profile=unknown'))
+
+        for line in ('synthetic chat text', 'prefix judge=ok profile=p1', 'judge=ok profile=p1 extra',
+                     'judge=failed profile=p1', 'judge_error=failed profile=p1', 'judge=ok',
+                     'judge=ok profile=p0', 'judge_error=http profile=p10', 'judge=ok profile=1'):
+            self.assertIsNone(validate.search(line), line)
 
 
 if __name__ == '__main__':
