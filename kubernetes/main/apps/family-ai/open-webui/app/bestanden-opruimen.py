@@ -23,6 +23,8 @@ reference that appeared since the first look keeps the file (alsnog_behouden). I
 and removes nothing more (Argus, PR 403, condition 4). Disk and row go per file, never as one batch at the end.
 
 Output: one JSON line with COUNTS. Never an id, file name, user or path; an error prints its class only.
+The same line goes to the existing Kubernetes termination log (BESTANDEN_MELDING, default /dev/termination-log).
+oudste_afgesproken_dagen gives the oldest 'afgesproken' file's age in whole days before other checks (0 if unknown).
 BESTANDEN_PROFIEL has no default: empty or unknown refuses. "test" looks at the test profile only; "alle" looks at every
 profile group and is for dry runs only. A real run accepts "test" and nothing else (Argus, PR 403, condition 1), and an
 owner who is also in another profile group is left alone.
@@ -134,7 +136,7 @@ def kies(con, uploads, dagen, nu, profiel):
     if not eigenaren:
         raise Geweigerd("de profielgroepen hebben geen leden")
     t = dict.fromkeys(("bestanden", "gemaakt", "te_jong", "buiten_afspraak_soort", "buiten_afspraak_eigenaar",
-                       "afwijkend_op_schijf", "nog_verwezen", "kandidaten"), 0)
+                       "afwijkend_op_schijf", "nog_verwezen", "kandidaten", "oudste_afgesproken_dagen"), 0)
     over = []
     for rij in con.execute("SELECT id, user_id, hash, filename, path, data, meta, created_at FROM file"):
         t["bestanden"] += 1
@@ -142,6 +144,9 @@ def kies(con, uploads, dagen, nu, profiel):
         if s is None:
             continue
         t["gemaakt"] += 1
+        if s == "afgesproken" and rij["created_at"]:
+            leeftijd = int((nu - rij["created_at"]) // 86400)
+            t["oudste_afgesproken_dagen"] = max(t["oudste_afgesproken_dagen"], leeftijd)
         if not rij["created_at"] or rij["created_at"] >= nu - dagen * 86400:
             t["te_jong"] += 1
         elif s == "anders":
@@ -256,7 +261,14 @@ def main(env=os.environ, nu=None, wis=wis_rijen):
         rc, uit = 4, {"niet_geopend": "de app houdt de database nu niet open, de volgende run probeert het opnieuw"}
     except Exception as e:   # the class only: a message can hold ids or names
         rc, uit = 3, {"fout": type(e).__name__}
-    print(json.dumps({"job": "bestanden-opruimen", **uit}), flush=True)
+    regel = json.dumps({"job": "bestanden-opruimen", **uit}) + "\n"
+    print(regel, end="", flush=True)
+    try:
+        pad = env.get("BESTANDEN_MELDING", "/dev/termination-log")
+        with os.fdopen(os.open(pad, os.O_WRONLY | os.O_TRUNC), "w", encoding="utf-8") as melding:
+            melding.write(regel)
+    except OSError:
+        pass
     return rc
 
 

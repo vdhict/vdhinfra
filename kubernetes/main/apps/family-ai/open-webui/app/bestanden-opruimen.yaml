@@ -13,6 +13,7 @@
 # The image digest MUST equal the app's (deployment.yaml).
 # Script source: family-ai-cluster service/bestanden_opruimen.py (tests there).
 # A failed run ends non-zero, so KubeJobFailed fires.
+# The counts line is also the pod's termination message (status of the last pod).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
