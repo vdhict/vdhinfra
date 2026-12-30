@@ -1,6 +1,6 @@
 ---
-# Silo's own share. NOT inside /volume1/minio: Silo must never mount the MinIO datadir (runbook). The share does not
-# exist yet; create it like silo-uid-test (NFS rule equal to the share minio).
+# Silo's own share. NOT inside /volume1/minio: Silo must never mount the MinIO datadir (runbook). The share was made
+# on 2026-12-29 with hack/minio-silo/silo_share.py (NFS rule equal to the share minio).
 apiVersion: v1
 kind: PersistentVolume
 metadata:

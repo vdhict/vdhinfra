@@ -552,9 +552,10 @@ Step 2 found more than "Which pod the Services select" lists: `restore-proef`, `
 Prepared since, also not wired in: `minio-migrate` and `silo-migrate` (`storage/silo/app/services-migrate.yaml`) and the
 standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
 
-Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the line `silo/install.yaml` in
-`storage/kustomization.yaml`, the migration pod and the cut-over commits. In git on `main` since line 4a, not wired in: Silo, the migration Services and the standby copy. Not made (not measured
-since 2026-12-25): the NAS share `/volume1/silo`.
+Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the migration pod and the cut-over
+commits. In git on `main` since line 4a: Silo and the migration Services (wired into `storage/kustomization.yaml` with
+line 4b) and the standby copy (not wired in). The NAS share `/volume1/silo` was made on 2026-12-29 (NFS rule equal to
+the share minio, measured).
 
 Review before 4b complete. No network policy limits Silo egress or Vector ingress (Argus, 2026-12-27).
 Loki distinguishes `hostname="minio"` from `hostname="silo"`. All production audit uses `hostname="silo"` after the swap.
