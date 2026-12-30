@@ -1,5 +1,6 @@
 # tsk-2026-11-28-202: one-off wrapper around owui-voortgang-test.py (family-ai-cluster 30980a8, copied unchanged).
-# Signs in with the Open WebUI admin seed of the Secret, runs install or rollback, signs out. The installer writes only
+# voortgang.py is family-ai-cluster 63e7c93 (F10: Dutch error and wait sentence, repeated progress line).
+# Signs in with the Open WebUI admin seed of the Secret, runs install, update or rollback, signs out. The installer writes only
 # the function gezin_voortgang_test and the two test models and undoes its own changes on any failure.
 # Never prints the password or the token. The STATE line (filter ids of the two test models) is the input for a rollback.
 import importlib.util, json, os, signal, sys, time, urllib.error, urllib.request
@@ -31,8 +32,8 @@ def signin():
 
 def main():
     actie = os.environ.get("ACTION", "")
-    if actie not in ("install", "rollback"):
-        stop("ACTION moet install of rollback zijn")
+    if actie not in ("install", "update", "rollback"):
+        stop("ACTION moet install, update of rollback zijn")
     spec = importlib.util.spec_from_file_location("installer", os.path.join(JOB, "bin", "owui-voortgang-test.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -51,6 +52,10 @@ def main():
             modellen = mod.modellen(api)
             filters = {m: mod.ids(modellen[m]) for m in mod.TEST if m in modellen}
             print("STATE " + json.dumps({"functie": None, "filters": filters}), flush=True)
+        elif actie == "update":
+            if mod.functie(api, mod.FID) is None:
+                stop(f"{mod.FID} bestaat niet; niets gewijzigd")
+            actie = "install"
         else:
             with open(STATE, "w", encoding="utf-8") as h:
                 json.dump(json.loads(os.environ["ROLLBACK_STATE"]), h)

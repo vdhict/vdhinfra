@@ -1,8 +1,9 @@
 ---
-# tsk-2026-11-28-202: one-off install Job. Remove after use: this directory and its Flux Kustomization in ../install.yaml.
-# Removing it does NOT undo the function in Open WebUI. Undo = the rollback Job: rename the Job to
-# owui-voortgang-testid-rollback, set ACTION=rollback and add env ROLLBACK_STATE = the JSON of the STATE line in the
-# install log (read that log before the install Job is pruned).
+# tsk-2026-11-28-202: one-off update Job. Remove after use: this directory and its Flux Kustomization in ../install.yaml.
+# Removing it does NOT undo the update in Open WebUI. To undo, run the same update Job with a new name and
+# the previous voortgang.py from git. For full removal, rename the Job to owui-voortgang-testid-rollback,
+# set ACTION=rollback and add env ROLLBACK_STATE (the install log is gone, this equals its STATE line):
+# {"functie": null, "filters": {"hermes-agent-profiel-test": ["gezin_voortgang"], "hermes-agent-profiel-test-kind": ["gezin_voortgang"]}}
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

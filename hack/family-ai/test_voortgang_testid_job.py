@@ -1,4 +1,4 @@
-"""tsk-2026-11-28-202: run the one-off Job script against a small stand-in for Open WebUI: install, rollback, and
+"""tsk-2026-11-28-202: run the one-off Job script against a small stand-in for Open WebUI: install, update, rollback, and
 automatic undo when a family model changes underneath."""
 import copy
 import json
@@ -43,6 +43,8 @@ class Stand:
             return self.functions[path.rsplit("/", 1)[1]]
         if path == "/api/v1/functions/create":
             self.functions[body["id"]] = dict(body, is_active=False, is_global=False)
+        elif path == f + "/update":
+            self.functions[body["id"]].update(body)
         elif path == f + "/toggle":
             self.functions["gezin_voortgang_test"]["is_active"] ^= True
         elif path == f + "/delete":
@@ -55,7 +57,7 @@ class Stand:
 
 
 class Test(unittest.TestCase):
-    def run_job(self, stand, actie, **env):
+    def run_job(self, stand, actie, content=None, **env):
         class H(BaseHTTPRequestHandler):
             def do(h):
                 n = int(h.headers.get("Content-Length") or 0)
@@ -81,6 +83,8 @@ class Test(unittest.TestCase):
                              ("test-kind.json", "content/test-profielen/test-kind/profile.json")):
                 Path(t, dst).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(DIR / src, Path(t, dst))
+            if content is not None:
+                Path(t, "owui/voortgang.py").write_text(content, encoding="utf-8")
             e = dict(os.environ, OWUI_URL=f"http://127.0.0.1:{srv.server_port}", JOB_DIR=t, ACTION=actie,
                      STATE_FILE=str(Path(t, "state.json")), WEBUI_ADMIN_EMAIL="a@b", WEBUI_ADMIN_PASSWORD="p", **env)
             return subprocess.run([sys.executable, "-I", "-B", str(Path(t, "run.py"))], env=e,
@@ -98,6 +102,37 @@ class Test(unittest.TestCase):
         r = self.run_job(s, "rollback", ROLLBACK_STATE=staat)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((s.models, s.functions), voor)
+
+    def test_update(self):
+        s = Stand()
+        r = self.run_job(s, "install")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        voor = copy.deepcopy((s.models, s.functions["gezin_voortgang"]))
+        r = self.run_job(s, "update", content="# nieuw\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(s.functions["gezin_voortgang_test"]["content"], "# nieuw\n")
+        self.assertEqual((s.models, s.functions["gezin_voortgang"]), voor)
+
+    def test_update_without_function(self):
+        s = Stand()
+        r = self.run_job(s, "update")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("gezin_voortgang_test", r.stdout)
+        self.assertEqual(s.writes, [])
+
+    def test_update_undone_when_family_model_changes(self):
+        s = Stand()
+        r = self.run_job(s, "install")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for m in TEST:   # force a filter write on each test model so both need restoring
+            s.models[m]["meta"]["filterIds"] = ["gezin_voortgang"]
+        voor = copy.deepcopy(([s.models[m] for m in TEST], s.functions))
+        s.bederf = True
+        r = self.run_job(s, "update", content="# nieuw\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(s.models[FAM]["name"], "anders")
+        self.assertEqual(s.writes.count("/api/v1/functions/id/gezin_voortgang_test/update"), 2)
+        self.assertEqual(([s.models[m] for m in TEST], s.functions), voor)
 
     def test_family_model_changes_so_own_changes_are_undone(self):
         s = Stand(bederf=True)

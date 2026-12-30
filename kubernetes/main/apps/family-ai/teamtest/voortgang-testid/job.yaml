@@ -1,10 +1,10 @@
 ---
-# tsk-2026-11-28-202: one-off. Puts the progress function under its own id on the two TEST models only.
+# tsk-2026-11-28-202: one-off. Updates the progress function on the two TEST models only.
 # Family models and gezin_voortgang are read back and must be equal, else the script undoes its own changes and fails.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: owui-voortgang-testid-install
+  name: owui-voortgang-testid-update
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 600
@@ -30,7 +30,7 @@ spec:
           image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
           command: ["python3", "-I", "-B", "/job/run.py"]
           env:
-            - {name: ACTION, value: install}
+            - {name: ACTION, value: update}
             - name: WEBUI_ADMIN_EMAIL
               valueFrom:
                 secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_EMAIL}
