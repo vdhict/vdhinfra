@@ -1,0 +1,25 @@
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: home-assistant-homedir
+spec:
+  sourcePVC: home-assistant-homedir
+  trigger:
+    schedule: 3 * * * *
+  restic:
+    copyMethod: Snapshot
+    accessModes: [ReadWriteOnce]
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    storageClassName: rook-ceph-block
+    volumeSnapshotClassName: csi-ceph-blockpool
+    moverSecurityContext:
+      runAsUser: 0
+      runAsGroup: 0
+      fsGroup: 0
+    repository: home-assistant-homedir-volsync-secret
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 7

@@ -128,7 +128,7 @@ class Restore(unittest.TestCase):
           for row in "${VOLSYNC_APPS[@]}"; do
             read -r _ name _ <<< "$row"
             lookup_app "$name"
-            [[ $owner != cnpg && $owner != tenant ]] || continue
+            [[ $owner == helm || $owner == git ]] || continue
             render_app
             echo "$workload $kind $replicas"
             yq -N -o=json -I=0 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "HelmRelease")' <<< "$rendered"
@@ -330,18 +330,18 @@ class Restore(unittest.TestCase):
         self.assertIn("flux suspend ks immich-db", self.calls)
         self.script(DR / "30-restore-volsync-all.sh", ABSENT="1", MISSING="1", DR_USE_TABLE_SIZE="1")
         self.assertEqual(self.calls.count("flux resume ks family-ai-hermes"), 1)
-        self.assertEqual(self.calls.count("flux resume ks "), 24)
-        self.assertEqual(self.calls.count("ExternalSecret"), 28)
-        self.assertEqual(self.calls.count("rollout status"), 28)
-        self.assertEqual(self.calls.count("PersistentVolumeClaim"), 28)
+        self.assertEqual(self.calls.count("flux resume ks "), 25)
+        self.assertEqual(self.calls.count("ExternalSecret"), 30)
+        self.assertEqual(self.calls.count("rollout status"), 30)
+        self.assertEqual(self.calls.count("PersistentVolumeClaim"), 30)
         self.script(DR / "95-resume-backups.sh", fail=True)
         self.assertIn("media/plex(missing)", self.messages)
         self.assertNotIn("patch replicationsource plex", self.calls)
         self.assertNotIn("patch replicationsource immich-db", self.calls)
         self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
-        self.assertEqual(self.calls.count("patch replicationsource "), 27)
-        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
         self.assertEqual(self.calls.count("patch replicationsource "), 29)
+        self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
+        self.assertEqual(self.calls.count("patch replicationsource "), 36)
 
     def test_list(self):
         self.script(DR / "restic-list.sh", "ntfy")

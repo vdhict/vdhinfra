@@ -33,13 +33,17 @@ VOLSYNC_APPS = [
 THREAD_APPS = ["otbr", "matter-server"]
 # Sets volsync-photos (immich-db, still root) and volsync-family (the five family-ai repos
 # that shared one user), tsk-2026-12-16-104. No 1Password: the Jobs read minio-iam-keys-<set>.
-FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
+FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + [
+    "open-webui", "gezinsdienst-data", "family-cloud-digest-state",
+    "hermes-cloud-spend-shared", "hermes-profiel-cloud-spend-3",
+]
 # Kitchen board, set volsync-mypka (tsk-2026-12-22-515). Keys: 1Password vault mypka-cluster, staged by keys-mypka.sh.
 MYPKA_APPS = ["keukenbord"]
 DESKTOP_APPS = ["desktop-vm"]
 HOME_APPS = [
     "headscale", "evcc", "evcc-state", "mosquitto", "music-assistant",
     "scrypted", "calibre", "qbittorrent", "pgadmin",
+    "home-assistant-homedir", "node-red-config", "influxdb-influxdb2",
 ]
 # Sets whose Job reads Secret minio-iam-keys-<set> directly, without an ExternalSecret. Flux runs them itself
 # (kubernetes/main/apps/storage/minio-iam-rest), except volsync-mypka: run.sh, with the Secret staged for the run.

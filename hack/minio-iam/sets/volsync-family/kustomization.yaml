@@ -27,6 +27,10 @@ configMapGenerator:
       - ../../policies/family-ai-hermes-profiel-3-rw.json
       - ../../policies/family-ai-hermes-profiel-4-rw.json
       - ../../policies/family-ai-open-webui-rw.json
+      - ../../policies/family-ai-gezinsdienst-data-rw.json
+      - ../../policies/family-ai-family-cloud-digest-state-rw.json
+      - ../../policies/family-ai-hermes-cloud-spend-shared-rw.json
+      - ../../policies/family-ai-hermes-profiel-cloud-spend-3-rw.json
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

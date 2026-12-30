@@ -1,5 +1,4 @@
 ---
-# NOT backed up, by decision (Sander + Mack, chg-2026-09-26-001).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

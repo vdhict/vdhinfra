@@ -31,6 +31,9 @@ configMapGenerator:
       - ../../policies/volsync-calibre-rw.json
       - ../../policies/volsync-qbittorrent-rw.json
       - ../../policies/volsync-pgadmin-rw.json
+      - ../../policies/volsync-home-assistant-homedir-rw.json
+      - ../../policies/volsync-node-red-config-rw.json
+      - ../../policies/volsync-influxdb-influxdb2-rw.json
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
