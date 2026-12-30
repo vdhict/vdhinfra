@@ -3,11 +3,13 @@
 # Signs in with the Open WebUI admin seed of the Secret, runs install, update or rollback, signs out. The installer writes only
 # the function gezin_voortgang_test and the two test models and undoes its own changes on any failure.
 # Never prints the password or the token. The STATE line (filter ids of the two test models) is the input for a rollback.
-import importlib.util, json, os, signal, sys, time, urllib.error, urllib.request
+import hashlib, importlib.util, json, os, signal, sys, time, urllib.error, urllib.request
 
 URL = os.environ.get("OWUI_URL", "http://open-webui.family-ai.svc.cluster.local:8080")
 JOB = os.environ.get("JOB_DIR", "/job")
 STATE = os.environ.get("STATE_FILE", "/tmp/voortgang-testid.json")
+# Durable copy: voortgang.py at b3ddfeca, rendered by bron() with teksten.json and both test profiles.
+PREVIOUS_SHA256 = "2d9ebb6dbd8a39d2972210fae01da3fd74da900f51d79ce0283d2828b3e93964"
 
 
 def stop(tekst):
@@ -53,15 +55,26 @@ def main():
             filters = {m: mod.ids(modellen[m]) for m in mod.TEST if m in modellen}
             print("STATE " + json.dumps({"functie": None, "filters": filters}), flush=True)
         elif actie == "update":
-            if mod.functie(api, mod.FID) is None:
+            functie = mod.functie(api, mod.FID)
+            if functie is None:
                 stop(f"{mod.FID} bestaat niet; niets gewijzigd")
+            if functie["is_global"]:
+                stop(f"{mod.FID} is globaal; niets gewijzigd")
+            inhoud = functie["content"]
+            huidig = hashlib.sha256(inhoud.encode()).hexdigest() if isinstance(inhoud, str) else None
+            if huidig not in (PREVIOUS_SHA256, hashlib.sha256(mod.bron().encode()).hexdigest()):
+                stop(f"{mod.FID} heeft onbekende inhoud; niets gewijzigd")
             modellen = mod.modellen(api)
+            for mid, model in modellen.items():
+                if mid not in mod.TEST and mod.FID in mod.ids(model):
+                    stop(f"{mod.FID} hangt aan model {mid}; niets gewijzigd")
             for mid in mod.TEST:
                 if mid not in modellen:
                     stop(f"testmodel {mid} ontbreekt; niets gewijzigd")
                 ids = mod.ids(modellen[mid])
                 if ids != [i for i in ids if i not in (mod.OUD, mod.FID)] + [mod.FID]:
                     stop(f"testmodel {mid} heeft afwijkende filters; niets gewijzigd")
+            print(f"{mod.FID} voor update: sha256 {huidig}", flush=True)
             # Neither install nor its undo may write filters if they change after this check.
             mod.zet_filters = lambda api, mid, wanted: None
             actie = "install"
