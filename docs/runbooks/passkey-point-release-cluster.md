@@ -40,14 +40,18 @@ release shows it. Both are idempotent.
 
 ## Registry token (pka-release)
 
-Forgejo access tokens have no expiry field, so the expiry is the rotation: token name `pp-release-YYYYMMDD`, 90 days.
+Forgejo access tokens have no expiry field, so the expiry is the rotation: token name `pp-release-YYYYMMDD-HHMMSS`, 90 days.
 Scopes write:package and read:repository; user `pka-release` in team release-write (packages write, code read, repo
 passkey-point only). Rotate: `hack/ops/pp-release-token-rotate.sh` on the Mini (mints, checks against the registry,
 updates vdhwslin01 auth.json and the Secret, deletes the older tokens). Current: issued 2026-12-21, rotate by 2027-03-21
-(card tsk-2026-12-21-906). Leak: run the script at once.
+(card tsk-2026-12-21-906). Leak: run the script at once. The script needs cluster write rights (exec in `devtools`,
+apply in `pp-release`), so it runs from a team session that has them, not from an unattended round. It checks vdhwslin01
+before it mints; a failure before the auth.json write starts deletes the new token again; after any failure, run it
+again.
+Test without touching anything: `bash hack/ops/test-pp-release-token-rotate.sh`.
 
 The Secret `pp-release-registry` is made by that script, not by ExternalSecret: there is no 1Password item for the token yet and
-agents do not write to 1Password. When item `forgejo-pka-release` (field `token`, a dockerconfigjson) exists, use
+the team's unattended 1Password helper only creates items, it cannot store a rotated value. When item `forgejo-pka-release` (field `token`, a dockerconfigjson) exists, use
 `externalsecret-registry.yaml.example` in the app directory and drop the `kubectl apply` line of the script.
 
 ## E2E harness image (wq-454, 2026-12-21)
