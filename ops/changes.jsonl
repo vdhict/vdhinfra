@@ -10381,3 +10381,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T07:57:44Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T08:27:47Z"}
 {"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"requested","payload":{"reason":"","requested_by":"ha-engineer","summary":"evcc-wachtwoord vervangen na lek in sessie, HA-integratie bijgewerkt, nieuw item evcc-admin in 1P"},"resource":"evcc","risk":"low","ts":"2026-12-30T08:58:37Z"}
+{"actor":"ha-engineer","chg":"chg-2026-12-30-006","event":"executed","payload":{},"ts":"2026-12-30T08:58:58Z"}
