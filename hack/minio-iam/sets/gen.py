@@ -5,12 +5,11 @@ docs/design/minio-per-app-users-20261216.md).
 Writes static, reviewable files; run it again after editing the tables below:
     python3 -I hack/minio-iam/sets/gen.py
 
-Output (all committed, nothing applied by Flux - hack/ is outside kubernetes/main):
+Output (committed, selected sets included by Flux via minio-iam-rest):
     hack/minio-iam/policies/<policy>.json
     hack/minio-iam/sets/<set>/{kustomization,externalsecret,job}.yaml
 
-No credential is generated here. Keys come from 1Password items that Sander
-creates with hack/minio-iam/keys-to-1password.sh (his yes, his Touch ID).
+No credentials are generated here. See docs/runbooks/disaster-recovery.md §A.5a for incremental sets.
 """
 import json
 import pathlib
@@ -34,13 +33,22 @@ THREAD_APPS = ["otbr", "matter-server"]
 # Sets volsync-photos (immich-db, still root) and volsync-family (the five family-ai repos
 # that shared one user), tsk-2026-12-16-104. No 1Password: the Jobs read minio-iam-keys-<set>.
 FAMILY_APPS = [f"hermes-profiel-{n}" for n in (1, 2, 3, 4)] + ["open-webui"]
-# Kitchen board, set volsync-mypka (tsk-2026-12-22-515). Keys: 1Password vault mypka-cluster, staged by keys-mypka.sh.
-MYPKA_APPS = ["keukenbord"]
+# Tenant backups, set volsync-mypka (tsk-2026-12-22-515). Keys: 1Password vault mypka-cluster, staged by keys-mypka.sh.
+# Only keukenbord uses the mirrored bucket. Add new tenants to the in-house list.
+MYPKA_BUCKET = "mypka-volsync"
+MYPKA_LOCAL_APPS = [
+    "ortho", "school", "tennis", "voetbal", "travel-vdh", "trip-autopilot",
+    "flight-checkin", "weerbutler", "teamregie", "mypka-runner", "print3d-work",
+]
+MYPKA_APPS = ["keukenbord", *MYPKA_LOCAL_APPS]
 DESKTOP_APPS = ["desktop-vm"]
 HOME_APPS = [
     "headscale", "evcc", "evcc-state", "mosquitto", "music-assistant",
     "scrypted", "calibre", "qbittorrent", "pgadmin",
 ]
+# Existing storage Secrets must already contain every other identity. Never
+# silently regenerate a lost key when extending one of these sets.
+ADDITIONS = {"volsync-home": set(), "volsync-family": set()}
 # Sets whose Job reads Secret minio-iam-keys-<set> directly, without an ExternalSecret. Flux runs them itself
 # (kubernetes/main/apps/storage/minio-iam-rest), except volsync-mypka: run.sh, with the Secret staged for the run.
 GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "mac-mini", "volsync-mypka", "volsync-desktop", "volsync-home"}
@@ -48,8 +56,12 @@ GITOPS_SETS = {"volsync-photos", "volsync-family", "cnpg", "mirror", "mac-mini",
 # It reads the CNPG_PG16 keys of the backup-infra key file.
 # mirror: the offsite mirror alone, MIRROR_RO keys of the same file.
 KEYS_FROM = {"cnpg": "backup-infra", "mirror": "backup-infra", "mac-mini": "backup-infra"}
+# Baseline denial probes shared with completed, immutable Mini and desktop Jobs.
 ALL_BUCKETS = ["cnpg-backups", "volsync", "mac-mini-backups", "thanos",
                "forge-backups", "forge-volsync", "family-ai-volsync"]
+# Extend the denial probes for the updated sets without rerunning unrelated root Jobs.
+PROBE_BUCKETS = ALL_BUCKETS + [MYPKA_BUCKET]
+MIRROR_BUCKETS = ["cnpg-backups", "volsync"]
 
 
 def pfx(name):
@@ -115,20 +127,22 @@ def buckets_ro(buckets):
 
 
 # identity: access key (== 1Password item name without "minio-"), policy,
-# bucket (pre-created by root; all exist today), env prefix, verify mode,
+# bucket (pre-created by iam-apply.sh as root), env prefix, verify mode,
 # own target, foreign targets for the AccessDenied proof.
 def identities():
     out = []
     for app in VOLSYNC_APPS + THREAD_APPS + MYPKA_APPS + DESKTOP_APPS + HOME_APPS:
-        others = [a for a in VOLSYNC_APPS if a != app]
+        local = app in MYPKA_LOCAL_APPS
+        bucket = MYPKA_BUCKET if local else "volsync"
+        peers = MYPKA_LOCAL_APPS if local else VOLSYNC_APPS
+        others = [a for a in peers if a != app]
+        probes = PROBE_BUCKETS if local else ALL_BUCKETS
         out.append(dict(
-            ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw("volsync", app),
-            bucket="volsync", pfx=f"VS_{pfx(app)}", mode="restic+rw",
-            own=f"volsync/{app}",
-            # another app's prefix (the Larry/Argus proof), the bucket root,
-            # and every other bucket.
-            foreign=[f"volsync/{o}" for o in others[:2]] + ["volsync"]
-            + [b for b in ALL_BUCKETS if b != "volsync"]))
+            ak=f"volsync-{app}", policy=f"volsync-{app}-rw", doc=prefix_rw(bucket, app),
+            bucket=bucket, pfx=f"VS_{pfx(app)}", mode="restic+rw",
+            own=f"{bucket}/{app}",
+            foreign=[f"{bucket}/{o}" for o in others[:2]] + [bucket]
+            + [b for b in probes if b != bucket]))
     out.append(dict(
         ak="volsync-immich-db", policy="volsync-immich-db-rw", doc=prefix_rw("volsync", "immich-db"),
         bucket="volsync", pfx="VS_IMMICH_DB", mode="restic+rw", own="volsync/immich-db",
@@ -147,9 +161,9 @@ def identities():
         bucket="cnpg-backups", pfx="CNPG_PG16", mode="rw+barman", own="cnpg-backups/postgres16",
         foreign=[b for b in ALL_BUCKETS if b != "cnpg-backups"]))
     out.append(dict(
-        ak="offsite-mirror-ro", policy="offsite-mirror-ro", doc=buckets_ro(["cnpg-backups", "volsync"]),
-        bucket="volsync", pfx="MIRROR_RO", mode="ro", own="cnpg-backups,volsync",
-        foreign=[b for b in ALL_BUCKETS if b not in ("cnpg-backups", "volsync")]))
+        ak="offsite-mirror-ro", policy="offsite-mirror-ro", doc=buckets_ro(MIRROR_BUCKETS),
+        bucket="volsync", pfx="MIRROR_RO", mode="ro", own=",".join(MIRROR_BUCKETS),
+        foreign=[b for b in ALL_BUCKETS if b not in MIRROR_BUCKETS]))
     out.append(dict(
         ak="mac-mini-backup", policy="mac-mini-backups-rw", doc=bucket_rw("mac-mini-backups"),
         bucket="mac-mini-backups", pfx="MAC_MINI", mode="rw", own="mac-mini-backups",
@@ -184,13 +198,18 @@ def render_set(name, ids):
     # kustomization
     files = ["../../iam-apply.sh", "../../iam-verify.sh", "../../iam-verify-ro.sh",
              "../../restic-check.sh", "../../each.sh", "../../barman-check.sh"] + [f"../../policies/{i['policy']}.json" for i in ids]
+    if name == "volsync-mypka":
+        instructions = "# Stage with keys-mypka.sh before run.sh and unstage afterwards. See disaster-recovery.md §A.5a.\n"
+    else:
+        instructions = (
+            "# NOT under kubernetes/main: Flux never applies it. Run with\n"
+            f"#   IAM_SET={name} hack/minio-iam/run.sh apply <evidence-file>\n"
+            "# (needs kubectl kustomize --load-restrictor LoadRestrictionsNone; run.sh sets it).\n")
     (d / "kustomization.yaml").write_text(
         "# yaml-language-server: $schema=https://json.schemastore.org/kustomization\n"
         f"# GENERATED by ../gen.py - do not edit. One-shot MinIO IAM set '{name}'.\n"
-        "# NOT under kubernetes/main: Flux never applies it. Run with\n"
-        f"#   IAM_SET={name} hack/minio-iam/run.sh apply <evidence-file>\n"
-        "# (needs kubectl kustomize --load-restrictor LoadRestrictionsNone; run.sh sets it).\n"
-        "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: storage\n"
+        + instructions
+        + "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: storage\n"
         f"labels:\n  - pairs:\n      app.kubernetes.io/name: {job}\n      app.kubernetes.io/part-of: minio-iam\n"
         "    includeSelectors: false\n"
         "resources:\n" + ("" if name in GITOPS_SETS else "  - ./externalsecret.yaml\n") + "  - ./job.yaml\n"
@@ -366,10 +385,16 @@ spec:
         # Keys straight from the SOPS Secret. No ttl: Flux would recreate the Job and run root again.
         job_yaml = job_yaml.replace(f"secretKeyRef: {{name: {job}, ", f"secretKeyRef: {{name: minio-iam-keys-{KEYS_FROM.get(name, name)}, ")
         job_yaml = job_yaml.replace("  ttlSecondsAfterFinished: 600\n", "")
+    if name == "volsync-mypka":
+        # Never reset an existing MinIO password when adding identities.
+        job_yaml = job_yaml.replace("            - {name: POLICY_DIR",
+                                    '            - {name: PRESERVE_USERS, value: "true"}\n            - {name: POLICY_DIR')
     if name == "cnpg":
+        # The pod template of a completed Flux Job is immutable.
         job_yaml = job_yaml.replace(f"metadata:\n  name: {job}\n",
                                     f"metadata:\n  name: {job}\n  annotations:\n"
                                     "    kustomize.toolkit.fluxcd.io/force: enabled\n", 1)
+    if name == "cnpg":
         job_yaml = job_yaml.replace(f"        app.kubernetes.io/name: {job}\n",
                                     f"        app.kubernetes.io/name: {job}\n      annotations:\n"
                                     "        revision: \"variant-b\"\n", 1)
@@ -384,8 +409,14 @@ def main():
         render_set(name, [ids[a] for a in aks])
     print("items Sander creates (keys-to-1password.sh):")
     for name, aks in SETS.items():
+        if name == "volsync-mypka":
+            print("  volsync-mypka (keys-mypka.sh):", *(f"{app}-backup" for app in MYPKA_APPS))
+            continue
+        if name == "volsync-family":
+            print("  volsync-family: keys-to-sops.sh volsync-family")
+            continue
         if name == "volsync-home":
-            print("  volsync-home: minio-volsync-home (keys-volsync-home.sh)")
+            print("  volsync-home: minio-volsync-home (keys-volsync-home.sh extend for existing SOPS)")
             continue
         print(f"  {name}: " + " ".join(f"minio-{a}" for a in aks))
 

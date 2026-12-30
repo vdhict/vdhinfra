@@ -89,12 +89,15 @@ class Restore(unittest.TestCase):
             read -r _ name _ <<< "$row"
             lookup_app "$name"
             render_app
-            echo "$ns $app $(yq '.moverSecurityContext.runAsUser' <<< "$restic")"
+            echo "$ns $app $repo $(yq '.moverSecurityContext.runAsUser' <<< "$restic")"
           done
         """).splitlines()
         inventory = []
         for row in rows:
-            ns, app, uid = row.split()
+            ns, app, repo, uid = row.split()
+            bucket = {"mypka": "mypka-volsync", "family-ai": "family-ai-volsync",
+                      "devtools": "forge-volsync"}.get(ns, "volsync")
+            self.assertEqual(repo, ("volsync" if app == "keukenbord" else bucket) + "/" + app)
             self.assertTrue(uid.isdigit(), row)
             inventory.append((ns, app))
 
@@ -122,13 +125,23 @@ class Restore(unittest.TestCase):
                 sources.extend(tuple(line.split()) for line in found.splitlines() if line.strip())
         self.assertCountEqual(inventory, sources)
 
+    def test_tenant_rejects_mirrored_path(self):
+        self.script("bash", "-c", """
+          source hack/disaster-recovery/lib.sh
+          lookup_app teamregie
+          flux() { command flux "$@" | sed 's@/mypka-volsync/teamregie@/volsync/teamregie@g'; }
+          render_app
+        """, fail=True)
+        self.assertIn("Expected repository mypka-volsync/teamregie", self.messages)
+        self.assertNotIn("kubectl", self.calls)
+
     def test_workloads(self):
         rows = self.script("bash", "-c", """
           source hack/disaster-recovery/lib.sh
           for row in "${VOLSYNC_APPS[@]}"; do
             read -r _ name _ <<< "$row"
             lookup_app "$name"
-            [[ $owner != cnpg && $owner != tenant ]] || continue
+            [[ $owner == helm || $owner == git ]] || continue
             render_app
             echo "$workload $kind $replicas"
             yq -N -o=json -I=0 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "HelmRelease")' <<< "$rendered"
@@ -324,6 +337,13 @@ class Restore(unittest.TestCase):
         self.assertIn("Missing sibling PVC evcc-data", self.messages)
         self.assertNotIn("flux resume", self.calls)
 
+    def test_manual_sources(self):
+        for name in ("teamregie", "print3d-work"):
+            with self.subTest(name=name):
+                self.restore(name, fail=True)
+                self.assertEqual(self.calls, "")
+                self.assertRegex(self.messages, "manual recovery|tenant repo")
+
     def test_batch(self):
         self.script(DR / "15-pause-stateful.sh")
         self.assertEqual(self.calls.count("flux suspend ks family-ai-hermes"), 1)
@@ -341,7 +361,7 @@ class Restore(unittest.TestCase):
         self.assertIn("DR_UNPAUSE_ALL=1", self.messages)
         self.assertEqual(self.calls.count("patch replicationsource "), 27)
         self.script(DR / "95-resume-backups.sh", DR_UNPAUSE_ALL="1", fail=True)
-        self.assertEqual(self.calls.count("patch replicationsource "), 29)
+        self.assertEqual(self.calls.count("patch replicationsource "), 40)
 
     def test_list(self):
         self.script(DR / "restic-list.sh", "ntfy")

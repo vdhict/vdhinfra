@@ -49,9 +49,10 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
+            - {name: PRESERVE_USERS, value: "true"}
             - {name: POLICY_DIR, value: /iam}
             - {name: MC_CONFIG_DIR, value: /tmp/mc-apply}
-            - {name: IDENTITIES, value: "volsync-keukenbord-rw:volsync:VS_KEUKENBORD:volsync-keukenbord"}
+            - {name: IDENTITIES, value: "volsync-keukenbord-rw:volsync:VS_KEUKENBORD:volsync-keukenbord volsync-ortho-rw:mypka-volsync:VS_ORTHO:volsync-ortho volsync-school-rw:mypka-volsync:VS_SCHOOL:volsync-school volsync-tennis-rw:mypka-volsync:VS_TENNIS:volsync-tennis volsync-voetbal-rw:mypka-volsync:VS_VOETBAL:volsync-voetbal volsync-travel-vdh-rw:mypka-volsync:VS_TRAVEL_VDH:volsync-travel-vdh volsync-trip-autopilot-rw:mypka-volsync:VS_TRIP_AUTOPILOT:volsync-trip-autopilot volsync-flight-checkin-rw:mypka-volsync:VS_FLIGHT_CHECKIN:volsync-flight-checkin volsync-weerbutler-rw:mypka-volsync:VS_WEERBUTLER:volsync-weerbutler volsync-teamregie-rw:mypka-volsync:VS_TEAMREGIE:volsync-teamregie volsync-mypka-runner-rw:mypka-volsync:VS_MYPKA_RUNNER:volsync-mypka-runner volsync-print3d-work-rw:mypka-volsync:VS_PRINT3D_WORK:volsync-print3d-work"}
             - {name: RB_IF_EMPTY, value: ""}
             - name: MINIO_ROOT_USER
               valueFrom: {secretKeyRef: {name: minio-secret, key: MINIO_ROOT_USER}}
@@ -61,6 +62,50 @@ spec:
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_ACCESS_KEY}}
             - name: VS_KEUKENBORD_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_SECRET_KEY}}
+            - name: VS_ORTHO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_ACCESS_KEY}}
+            - name: VS_ORTHO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_SECRET_KEY}}
+            - name: VS_SCHOOL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_ACCESS_KEY}}
+            - name: VS_SCHOOL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_SECRET_KEY}}
+            - name: VS_TENNIS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_ACCESS_KEY}}
+            - name: VS_TENNIS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_SECRET_KEY}}
+            - name: VS_VOETBAL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_ACCESS_KEY}}
+            - name: VS_VOETBAL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_SECRET_KEY}}
+            - name: VS_TRAVEL_VDH_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_ACCESS_KEY}}
+            - name: VS_TRAVEL_VDH_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_SECRET_KEY}}
+            - name: VS_TRIP_AUTOPILOT_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_ACCESS_KEY}}
+            - name: VS_TRIP_AUTOPILOT_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_SECRET_KEY}}
+            - name: VS_FLIGHT_CHECKIN_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_ACCESS_KEY}}
+            - name: VS_FLIGHT_CHECKIN_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_SECRET_KEY}}
+            - name: VS_WEERBUTLER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_ACCESS_KEY}}
+            - name: VS_WEERBUTLER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_SECRET_KEY}}
+            - name: VS_TEAMREGIE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_ACCESS_KEY}}
+            - name: VS_TEAMREGIE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_SECRET_KEY}}
+            - name: VS_MYPKA_RUNNER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_ACCESS_KEY}}
+            - name: VS_MYPKA_RUNNER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_SECRET_KEY}}
+            - name: VS_PRINT3D_WORK_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_ACCESS_KEY}}
+            - name: VS_PRINT3D_WORK_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_SECRET_KEY}}
           volumeMounts:
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp-root, mountPath: /tmp}
@@ -80,11 +125,55 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "VS_KEUKENBORD|volsync/keukenbord"}
+            - {name: IDS, value: "VS_KEUKENBORD|volsync/keukenbord VS_ORTHO|mypka-volsync/ortho VS_SCHOOL|mypka-volsync/school VS_TENNIS|mypka-volsync/tennis VS_VOETBAL|mypka-volsync/voetbal VS_TRAVEL_VDH|mypka-volsync/travel-vdh VS_TRIP_AUTOPILOT|mypka-volsync/trip-autopilot VS_FLIGHT_CHECKIN|mypka-volsync/flight-checkin VS_WEERBUTLER|mypka-volsync/weerbutler VS_TEAMREGIE|mypka-volsync/teamregie VS_MYPKA_RUNNER|mypka-volsync/mypka-runner VS_PRINT3D_WORK|mypka-volsync/print3d-work"}
             - name: VS_KEUKENBORD_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_ACCESS_KEY}}
             - name: VS_KEUKENBORD_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_SECRET_KEY}}
+            - name: VS_ORTHO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_ACCESS_KEY}}
+            - name: VS_ORTHO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_SECRET_KEY}}
+            - name: VS_SCHOOL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_ACCESS_KEY}}
+            - name: VS_SCHOOL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_SECRET_KEY}}
+            - name: VS_TENNIS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_ACCESS_KEY}}
+            - name: VS_TENNIS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_SECRET_KEY}}
+            - name: VS_VOETBAL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_ACCESS_KEY}}
+            - name: VS_VOETBAL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_SECRET_KEY}}
+            - name: VS_TRAVEL_VDH_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_ACCESS_KEY}}
+            - name: VS_TRAVEL_VDH_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_SECRET_KEY}}
+            - name: VS_TRIP_AUTOPILOT_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_ACCESS_KEY}}
+            - name: VS_TRIP_AUTOPILOT_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_SECRET_KEY}}
+            - name: VS_FLIGHT_CHECKIN_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_ACCESS_KEY}}
+            - name: VS_FLIGHT_CHECKIN_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_SECRET_KEY}}
+            - name: VS_WEERBUTLER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_ACCESS_KEY}}
+            - name: VS_WEERBUTLER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_SECRET_KEY}}
+            - name: VS_TEAMREGIE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_ACCESS_KEY}}
+            - name: VS_TEAMREGIE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_SECRET_KEY}}
+            - name: VS_MYPKA_RUNNER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_ACCESS_KEY}}
+            - name: VS_MYPKA_RUNNER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_SECRET_KEY}}
+            - name: VS_PRINT3D_WORK_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_ACCESS_KEY}}
+            - name: VS_PRINT3D_WORK_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_SECRET_KEY}}
           volumeMounts: &mounts
             - {name: iam, mountPath: /iam, readOnly: true}
             - {name: tmp, mountPath: /tmp}
@@ -101,11 +190,55 @@ spec:
             - {name: HOME, value: /tmp}
             - {name: TMPDIR, value: /tmp}
             - {name: MINIO_ENDPOINT, value: "http://minio.storage.svc.cluster.local:9000"}
-            - {name: IDS, value: "VS_KEUKENBORD|rw|volsync/keukenbord|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
+            - {name: IDS, value: "VS_KEUKENBORD|rw|volsync/keukenbord|volsync/esphome,volsync/home-assistant,volsync,cnpg-backups,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_ORTHO|rw|mypka-volsync/ortho|mypka-volsync/school,mypka-volsync/tennis,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_SCHOOL|rw|mypka-volsync/school|mypka-volsync/ortho,mypka-volsync/tennis,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_TENNIS|rw|mypka-volsync/tennis|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_VOETBAL|rw|mypka-volsync/voetbal|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_TRAVEL_VDH|rw|mypka-volsync/travel-vdh|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_TRIP_AUTOPILOT|rw|mypka-volsync/trip-autopilot|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_FLIGHT_CHECKIN|rw|mypka-volsync/flight-checkin|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_WEERBUTLER|rw|mypka-volsync/weerbutler|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_TEAMREGIE|rw|mypka-volsync/teamregie|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_MYPKA_RUNNER|rw|mypka-volsync/mypka-runner|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync VS_PRINT3D_WORK|rw|mypka-volsync/print3d-work|mypka-volsync/ortho,mypka-volsync/school,mypka-volsync,cnpg-backups,volsync,mac-mini-backups,thanos,forge-backups,forge-volsync,family-ai-volsync"}
             - name: VS_KEUKENBORD_ACCESS_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_ACCESS_KEY}}
             - name: VS_KEUKENBORD_SECRET_KEY
               valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_KEUKENBORD_SECRET_KEY}}
+            - name: VS_ORTHO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_ACCESS_KEY}}
+            - name: VS_ORTHO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_ORTHO_SECRET_KEY}}
+            - name: VS_SCHOOL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_ACCESS_KEY}}
+            - name: VS_SCHOOL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_SCHOOL_SECRET_KEY}}
+            - name: VS_TENNIS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_ACCESS_KEY}}
+            - name: VS_TENNIS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TENNIS_SECRET_KEY}}
+            - name: VS_VOETBAL_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_ACCESS_KEY}}
+            - name: VS_VOETBAL_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_VOETBAL_SECRET_KEY}}
+            - name: VS_TRAVEL_VDH_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_ACCESS_KEY}}
+            - name: VS_TRAVEL_VDH_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRAVEL_VDH_SECRET_KEY}}
+            - name: VS_TRIP_AUTOPILOT_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_ACCESS_KEY}}
+            - name: VS_TRIP_AUTOPILOT_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TRIP_AUTOPILOT_SECRET_KEY}}
+            - name: VS_FLIGHT_CHECKIN_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_ACCESS_KEY}}
+            - name: VS_FLIGHT_CHECKIN_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_FLIGHT_CHECKIN_SECRET_KEY}}
+            - name: VS_WEERBUTLER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_ACCESS_KEY}}
+            - name: VS_WEERBUTLER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_WEERBUTLER_SECRET_KEY}}
+            - name: VS_TEAMREGIE_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_ACCESS_KEY}}
+            - name: VS_TEAMREGIE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_TEAMREGIE_SECRET_KEY}}
+            - name: VS_MYPKA_RUNNER_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_ACCESS_KEY}}
+            - name: VS_MYPKA_RUNNER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_MYPKA_RUNNER_SECRET_KEY}}
+            - name: VS_PRINT3D_WORK_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_ACCESS_KEY}}
+            - name: VS_PRINT3D_WORK_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-iam-keys-volsync-mypka, key: VS_PRINT3D_WORK_SECRET_KEY}}
           volumeMounts: *mounts
           securityContext: *csc
           resources:

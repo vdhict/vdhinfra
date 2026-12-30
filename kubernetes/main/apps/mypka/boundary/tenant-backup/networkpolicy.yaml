@@ -1,0 +1,24 @@
+---
+# DNS comes from platform-allow-dns. MinIO is reached via envoy-internal only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: platform-tenant-volsync-mover
+  namespace: mypka
+  labels:
+    vdhinfra.io/boundary: platform
+spec:
+  endpointSelector:
+    matchLabels:
+      vdhinfra.io/role: tenant-volsync-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            k8s:gateway.envoyproxy.io/owning-gateway-namespace: network
+      toPorts:
+        - ports:
+            - {port: "10443", protocol: TCP}
+          # The internal gateway also serves unrelated applications. Restrict TLS SNI.
+          serverNames: ["s3-volsync.${SECRET_DOMAIN}"]

@@ -1,0 +1,19 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Match cluster-wires ed945cd, deploy/template and deploy/print3d (10001),
+# deploy/runner (10010) and deploy/teamregie (10020). The teamregie Job
+# mounts only a snapshot clone, never the admission-protected live claim.
+resources:
+  - ./networkpolicy.yaml
+  - ./ortho.yaml
+  - ./school.yaml
+  - ./tennis.yaml
+  - ./voetbal.yaml
+  - ./travel-vdh.yaml
+  - ./trip-autopilot.yaml
+  - ./flight-checkin.yaml
+  - ./weerbutler.yaml
+  - ./teamregie.yaml
+  - ./mypka-runner.yaml
+  - ./print3d-work.yaml
