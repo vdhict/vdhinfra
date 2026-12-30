@@ -1,0 +1,23 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: family-ai-cloud-backup
+  namespace: flux-system
+spec:
+  targetNamespace: family-ai
+  dependsOn:
+    - name: family-ai-network-policies
+    - name: external-secrets-stores
+    - name: rook-ceph-cluster
+    - name: volsync
+    - name: minio
+  path: ./kubernetes/main/apps/family-ai/cloud-backup/app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

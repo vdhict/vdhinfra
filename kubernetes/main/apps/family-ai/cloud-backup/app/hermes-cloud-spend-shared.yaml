@@ -1,0 +1,30 @@
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: hermes-cloud-spend-shared
+spec:
+  sourcePVC: hermes-cloud-spend-shared
+  trigger:
+    schedule: 55 * * * *
+  restic:
+    copyMethod: Snapshot
+    accessModes: [ReadWriteOnce]
+    cacheAccessModes: [ReadWriteOnce]
+    cacheCapacity: 1Gi
+    cacheStorageClassName: openebs-hostpath
+    storageClassName: rook-ceph-block
+    volumeSnapshotClassName: csi-ceph-blockpool
+    moverSecurityContext:
+      runAsUser: 10000
+      runAsGroup: 10000
+      fsGroup: 10000
+    moverPodLabels:
+      family-ai/role: volsync-mover
+    moverResources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    repository: hermes-cloud-spend-shared-volsync-secret
+    retain:
+      hourly: 24
+      daily: 7
+    pruneIntervalDays: 1

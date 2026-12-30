@@ -6,6 +6,8 @@ resources:
   - ./externalsecret.yaml
   - ./config.sops.yaml   # config.json: names + login map -> SOPS only (public repo)
   - ./pvc.yaml
+  - ./volsync-secret.yaml
+  - ./volsync.yaml
   - ./deployment.yaml
   - ./service.yaml
 # Mack's code and texts, imported by hack/family-ai/import-gezinsdienst.sh,
@@ -22,4 +24,3 @@ generatorOptions:
   annotations:
     # Python / JSON: Flux postBuild must not touch ${...} in them.
     kustomize.toolkit.fluxcd.io/substitute: disabled
-# NO VolSync for gezinsdienst-data - by decision (Sander + Mack).
