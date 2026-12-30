@@ -207,3 +207,6 @@ feb89616622a48df21023e4dfa910cf0b3018544:ops/cmdb.yaml:generic-api-key:1781
 b6172a4adf74cb3c9ee87f17f550c12fa5cdb649:hack/ops/forge-push/deploy-keys.json:generic-api-key:148
 ba2d22f77ce9452eb20895162beeeb7fb572c05f:hack/ops/forge-push/deploy-keys.json:generic-api-key:156
 d652d86ae1ec4b6c899b87b1adbe45b69fcda634:hack/ops/forge-push/forge-identities.py:generic-api-key:131
+# tsk-2026-12-16-104 (Heph/Mack 2026-12-29): both hits are the secret FIELD NAME (secretKey: CNPG_PG16_SECRET_KEY, a key-name set in a test), no key material; triaged by shape, checked against the redacted value.
+dc39288ea1d5e6bb7f9ceb691244c2ad52360143:hack/ci/test_minio_store_scope.py:generic-api-key:104
+dc39288ea1d5e6bb7f9ceb691244c2ad52360143:kubernetes/main/apps/storage/minio/app/keys-cnpg.yaml:generic-api-key:20
