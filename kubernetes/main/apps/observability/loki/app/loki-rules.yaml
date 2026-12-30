@@ -609,7 +609,7 @@ data:
           # once however many keys it carries).
           - alert: MinioScopedKeyDeleteBurst
             expr: |
-              sum by (app) (count_over_time({job="minio-audit", app!~"other:.*|anonymous"} |~ `Delete(Object|MultipleObjects)` [1h])) > 1000
+              sum by (hostname, app) (count_over_time({job="minio-audit", app!~"other:.*|anonymous"} |~ `Delete(Object|MultipleObjects)` [1h])) > 1000
             for: 0s
             labels:
               severity: warning
@@ -617,7 +617,7 @@ data:
               cause: storage # wq-390
               source: minio-audit
             annotations:
-              summary: "MinIO: {{ $labels.app }} sent {{ $value }} delete requests in 1 h"
+              summary: "S3 ({{ $labels.hostname }}): {{ $labels.app }} sent {{ $value }} delete requests in 1 h"
               description: |
                 A scoped backup key deletes far more than its restic/barman prune
                 baseline. Possible wiped prefix. Old versions stay recoverable for

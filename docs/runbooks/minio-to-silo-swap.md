@@ -390,45 +390,6 @@ NO-GO for lines 6 to 17 stays (Argus, 2026-12-27) until:
 - On the day: the hard stops above, the writer list, a fresh NAS snapshot, DSM login, free space, room for WAL.
 - A merge stop on `main` for lines 7 to 15 is agreed before the evening.
 
-The share `silo-uid-test` is empty.
-- At least 150 GB free on the NAS volume (seed refuses below that); the data takes about 70 GB on the share. The share has no recycle bin and no
-  snapshot schedule, otherwise the space does not come back.
-- Ceph `HEALTH_OK` (`ceph_health_status` 0): about 206 GB raw, at most 290 GB at the 90Gi quota. No node upgrade or
-  database switch running.
-
-Start, at night (NAS load): add `- ./nfs-full/install.yaml` to `minio-canary/kustomization.yaml` and merge. Start
-about 23:30, so that the deadline ends it by 04:00, before the off-site mirror of 04:30. Expected 1.5 to 3 hours,
-estimated and not measured (writing to old MinIO on CephFS ran at 66 MiB/s on 22-12: about 17 minutes of seeding);
-deadline 4.5 hours. A step that waits too long for the one before (a killed container writes nothing) gives up after
-2 hours (check: 3 hours), so check still runs, reports FAIL and empties the share.
-Nothing pushes or sounds; a failed Job makes a silent `KubeJobFailed` card.
-
-Read: `pka-gate-kube get pod -n minio-canary -o json`, pod `nfs-full-1-*`, termination message of container `check`:
-`FULL=PASS` (written only after the share was emptied) or `FULL=FAIL step=...`, with `seed`, `copy <bucket>`, `check` and `control` seconds; progress in the logs
-of `seed`, `copy` and `check`. A pod without a result is no PASS.
-
-Clean up, also after FAIL: take `./nfs-full/install.yaml` out again. Flux prunes the Job, the Ceph PVC (reclaim Delete,
-space back) and the PV object (the share stays, reclaim Retain). The Job empties the share itself
-(`share emptied left=0`). Without that line (deadline, lost pod, start guard) empty the folder `silo-uid-test` by hand
-in DSM, the hidden `.minio.sys` included, and nothing outside it. Never re-run on top of left-overs. After point 5:
-remove the share and its line in `storage/nfs-admission/app/nfs-guard.yaml`.
-
-Not shown: a writer during the copy (point 3), production buckets and object shapes, the load of the real writers,
-barman and restic on this volume.
-
-### Still to do before a production switch
-
-Point 5 passed, so the eight points are proven. NO-GO stays until:
-
-- The proofs are read against the barman-cloud plugin, which production uses now; the drills used the in-tree
-  `barmanObjectStore`.
-- Argus gives a verdict on the production change itself (the earlier NO-GO covers the switch, the GO was for the design).
-- Reviewed, days before (prepared, see "The list for the night"): the `s3-front` label and selectors, the fence policy, the Silo Deployment, PV,
-  Services and new NAS share, the standby workers, the mirror alarm for namespace `storage`, the alarm for the hourly
-  pass.
-- Export and import of bucket settings (encryption, lifecycle, policies) tried; not proven by any point.
-- On the day: the hard stops above, the writer list, NAS snapshot, DSM login, free space, room for WAL.
-
 The share `silo-uid-test` is empty. It and its line in `storage/nfs-admission/app/nfs-guard.yaml` can be removed; that
 has not been done.
 
@@ -549,8 +510,8 @@ at once. Way back is `git revert` of that one commit, newest first.
 Step 2 found more than "Which pod the Services select" lists: `restore-proef`, `minio-iam-rest`,
 `minio-versioning-check`, `ntfy` and `vikunja`; line 2 of the night list added `minio-swap-inventory`.
 
-Prepared since, also not wired in: `minio-migrate` and `silo-migrate` (`storage/silo/app/services-migrate.yaml`) and the
-standby copy with its alarms (`storage/silo-standby`, see "Standby copy").
+Prepared since: `minio-migrate` and `silo-migrate` (`storage/silo/app/services-migrate.yaml`, wired in with line 4b) and
+the standby copy with its alarms (`storage/silo-standby`, not wired in, see "Standby copy").
 
 Prepared later on `heph/silo-cutover-prep` and `heph/silo-writers-prep` (not merged): the migration pod and the cut-over
 commits. In git on `main` since line 4a: Silo and the migration Services (wired into `storage/kustomization.yaml` with
