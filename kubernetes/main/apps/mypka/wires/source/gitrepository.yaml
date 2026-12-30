@@ -126,7 +126,10 @@ spec:
     # (quick path for development, gezin-burrow scripts/snel.sh); prd stays on its digest. Rollback: back to f4663b7.
     # ortho pause (tsk-2026-12-20-901, Mack 2026-12-30): bfb3628..ed945cd = deploy/wires/ortho/cron-ortho only
     # (suspend true), plus runner code and tests outside the deployed images; no image digest changes. Rollback: back to bfb3628.
-    commit: ed945cd453801db586a484d215fb30e3671d7cf3
+    # images (tsk-2026-12-23-107, Mack 2026-12-30): ed945cd..ea830ef = deploy/kustomization.yaml only: cluster-wires base9-9f8d321
+    # (d52c59e9) and mypka-runner v7-9f8d321 (5a616b80, now under wires-publisher), both scanned, critical with fix 0.
+    # Rollback: back to ed945cd.
+    commit: ea830ef63ec13c980cf5ff2eb2dcb37e5ca88245
   # Fetch only what the tenant Kustomization applies (as Mack proposed).
   ignore: |
     /*
