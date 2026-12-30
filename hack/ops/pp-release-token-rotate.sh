@@ -5,7 +5,7 @@
 # cluster Secret pp-release-registry -> checked against the registry -> the older tokens of the user are deleted.
 # Forgejo access tokens carry no expiry of their own, so the expiry is this rotation: the token name holds the issue
 # date (pp-release-YYYYMMDD-HHMMSS, UTC) and the due date is issue + 90 days. The token is never printed.
-# The build machine is checked before anything is minted. A failure before auth.json is being written deletes the new
+# One run at a time (lock directory). The build machine is checked before anything is minted. A failure before auth.json is being written deletes the new
 # token again. From that write on it may be in use, so it stays; run again and the next good run removes the leftovers.
 # Needs cluster write rights (exec in devtools, apply in pp-release): not possible from an unattended team round.
 # If the 1Password item forgejo-pka-release (field token) exists, replace the Secret by externalsecret-registry.yaml.example
@@ -15,8 +15,11 @@ export PATH=$PATH:$HOME/.local/share/mise/shims
 cd "$(dirname "$0")/../.."
 U=pka-release; NAME=pp-release-$(date -u +%Y%m%d-%H%M%S); DUE=$(date -u -v+90d +%F 2>/dev/null || date -u -d '+90 days' +%F)
 umask 077; TMP=$(mktemp -d); UNUSED=0
+# One rotation at a time: a second run would delete the token of the first. mkdir is atomic; the lock goes with this run.
+LOCK=${PP_ROTATE_LOCK:-${TMPDIR:-/tmp}/pp-release-token-rotate.lock}; LOCKED=0
 cleanup() {
   rc=$?
+  [ "$LOCKED" = 0 ] || rmdir "$LOCK" 2>/dev/null || true
   if [ "$UNUSED" = 1 ]; then
     psql "delete from access_token where name='$NAME' and uid=(select id from \"user\" where name='$U')" >/dev/null \
       && echo "new token $NAME deleted again, older tokens kept; run again before the next build" >&2 \
@@ -27,6 +30,8 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+mkdir "$LOCK" 2>/dev/null || { echo "another rotation is running (lock $LOCK); nothing changed" >&2; exit 1; }
+LOCKED=1
 ssh -o BatchMode=yes -o ConnectTimeout=10 vdhwslin01 true </dev/null \
   || { echo "vdhwslin01 not reachable: wake it (pka-run) and run again; nothing changed" >&2; exit 1; }
 PG=$(kubectl -n devtools get pods -l cnpg.io/cluster=forge-pg,cnpg.io/instanceRole=primary -o name | head -1)
