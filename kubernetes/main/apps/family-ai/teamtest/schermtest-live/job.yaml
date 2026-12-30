@@ -1,0 +1,109 @@
+---
+# Choices a reviewer should know:
+# - Plain HTTP to open-webui: the Service offers no TLS. The traffic stays inside the cluster; Cilium IPsec
+#   encrypts it between nodes (kube-system/cilium/app/helmrelease.yaml).
+# - Chromium --no-sandbox: its own sandbox needs extra pod rights. The browser container gets no admin
+#   credentials, runs non-root with a read-only root and no capabilities, and the pod can reach only open-webui
+#   and cluster DNS (networkpolicy.yaml).
+# - One-off: this directory and its Kustomization block, including both network policies, are removed in a
+#   follow-up PR once the log has been read (prune: true).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: owui-schermtest-6
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 10800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: owui-schermtest
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 300
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      dnsConfig:
+        options: [{name: ndots, value: "1"}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: browser
+          restartPolicy: Always
+          image: mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
+          env:
+            - {name: HOME, value: /tmp}
+          command:
+            - /bin/bash
+            - -c
+            - |
+              shell=$(find /ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) -print -quit)
+              exec "$shell" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu \
+                --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --user-data-dir=/tmp/chrome about:blank
+          startupProbe:
+            exec:
+              command: ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9222"]
+            periodSeconds: 2
+            failureThreshold: 60
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - {name: browser, mountPath: /tmp}
+            - {name: deel, mountPath: /deel}
+      containers:
+        - name: app
+          image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
+          command: ["python3", "-B", "/job/eval/schermtest_tijdelijk.py", "--taak", "S2,H1"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: TMPDIR, value: /deel}
+            - {name: SCHERMTEST_PRIVE, value: /prive}
+            - {name: OWUI_URL, value: "http://open-webui.family-ai.svc.cluster.local:8080"}
+            - {name: SCHERMTEST_CDP, value: "http://127.0.0.1:9222"}
+            - {name: SCHERMTEST_LOKALE_POORT, value: "8080"}
+            - name: WEBUI_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_EMAIL}
+            - name: WEBUI_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_PASSWORD}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: script, mountPath: /job, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: deel, mountPath: /deel}
+            - {name: prive, mountPath: /prive}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: browser
+          emptyDir: {sizeLimit: 1Gi}
+        - name: deel
+          emptyDir: {sizeLimit: 1Gi}
+        - name: prive
+          emptyDir: {sizeLimit: 16Mi}
+        - name: script
+          configMap:
+            name: owui-schermtest
+            items:
+              - {key: schermtest.py, path: eval/schermtest.py}
+              - {key: schermtest_tijdelijk.py, path: eval/schermtest_tijdelijk.py}
+              - {key: schermtest-taken.json, path: eval/schermtest-taken.json}
+              - {key: testaccount.py, path: eval/testaccount.py}
+              - {key: kunnen.json, path: content/kunnen.json}
+              - {key: startsuggesties.json, path: content/startsuggesties.json}

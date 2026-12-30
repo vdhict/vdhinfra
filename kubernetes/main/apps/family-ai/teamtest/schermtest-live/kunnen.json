@@ -1,0 +1,218 @@
+{
+  "_toelichting": "Een feit, een plek: wat de gezinschat kan en nog niet kan (kaart tsk-2026-11-28-203). Elke mogelijkheid heeft een sleutel; bin/owui-startscherm --kan <sleutels> bepaalt welke aan staan. Een sleutel hoort pas in de lijst als de mogelijkheid op het scherm van dit profiel gemeten werkt (eval/schermtest.py). De zinnen zijn gewoon Nederlands, zonder vaktaal (AGR-125).",
+  "nu_aan": [
+    "schrijven",
+    "uitleg",
+    "quiz",
+    "geheugen",
+    "tabel",
+    "bijlage_tekst",
+    "foto_tekst",
+    "voorlezen",
+    "word",
+    "pdf",
+    "excel",
+    "pptx",
+    "web",
+    "lesstof"
+  ],
+  "mogelijkheden": [
+    {
+      "sleutel": "schrijven",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "teksten schrijven, herschrijven en verbeteren, ook in een andere taal",
+      "nog_niet": "een tekst namens jou versturen of opsturen"
+    },
+    {
+      "sleutel": "uitleg",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "iets uitleggen op elk niveau, van kleuter tot student",
+      "nog_niet": "iets uitleggen met een filmpje of plaatje erbij"
+    },
+    {
+      "sleutel": "quiz",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een quiz, een puzzel of een spel bedenken voor thuis",
+      "nog_niet": "een spel bedenken dat je op het scherm kunt spelen"
+    },
+    {
+      "sleutel": "geheugen",
+      "soorten": [
+        "volwassen"
+      ],
+      "kan": "dingen onthouden die jij me vertelt, ook voor een volgend gesprek",
+      "nog_niet": "dingen onthouden die jij me niet zelf hebt verteld"
+    },
+    {
+      "sleutel": "tabel",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een lijst ordenen en in een tabel zetten",
+      "nog_niet": "rekenen met grote tabellen of een grafiek tekenen"
+    },
+    {
+      "sleutel": "bijlage_tekst",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een bijlage lezen en samenvatten (Word, PDF of tekst, tot 25 MB en 40 pagina's)",
+      "nog_niet": "bijlagen lezen"
+    },
+    {
+      "sleutel": "foto_tekst",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een foto van een brief, opgave of bord lezen en daar iets mee doen",
+      "nog_niet": "foto's lezen"
+    },
+    {
+      "sleutel": "foto_beschrijven",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een foto beschrijven, ook als er geen tekst op staat (een plant, een apparaat, de inhoud van de koelkast)",
+      "nog_niet": "een foto beschrijven waar geen tekst op staat (ik lees alleen de tekst die erop staat)"
+    },
+    {
+      "sleutel": "heic",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een foto rechtstreeks van je iPhone lezen",
+      "nog_niet": "een foto rechtstreeks van een iPhone lezen: zet hem eerst om naar JPEG of maak een schermafdruk"
+    },
+    {
+      "sleutel": "word",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "van een antwoord een Word-bestand maken om te downloaden",
+      "nog_niet": "een Word-bestand maken om te downloaden"
+    },
+    {
+      "sleutel": "pdf",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "van een antwoord een PDF maken om te downloaden of te printen",
+      "nog_niet": "een PDF maken om te downloaden of te printen"
+    },
+    {
+      "sleutel": "excel",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een tabel uit een antwoord als Excel-bestand geven",
+      "nog_niet": "een Excel-bestand maken"
+    },
+    {
+      "sleutel": "pptx",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "van een antwoord een presentatie maken (PowerPoint), een dia per kopje",
+      "nog_niet": "een presentatie (PowerPoint) maken"
+    },
+    {
+      "sleutel": "lesstof",
+      "soorten": [
+        "kind"
+      ],
+      "kan": "je overhoren met je eigen lesstof en oefenen met uitleg",
+      "nog_niet": "je overhoren met je eigen lesstof"
+    },
+    {
+      "sleutel": "web",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "iets opzoeken op internet en de bron erbij noemen",
+      "nog_niet": "iets opzoeken op internet"
+    },
+    {
+      "sleutel": "rekenen",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "sommen en gegevens echt uitrekenen met een rekenprogramma, zodat het klopt",
+      "nog_niet": "gegevens uitrekenen met een rekenprogramma (ik reken uit het hoofd en kan me vergissen)"
+    },
+    {
+      "sleutel": "beeld",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een plaatje of tekening voor je maken",
+      "nog_niet": "een plaatje of tekening maken"
+    },
+    {
+      "sleutel": "agenda",
+      "soorten": [
+        "volwassen"
+      ],
+      "kan": "in de gezinsagenda kijken wat er gepland staat",
+      "nog_niet": "in de agenda kijken of er iets in zetten"
+    },
+    {
+      "sleutel": "voorlezen",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "een antwoord hardop voorlezen",
+      "nog_niet": "een antwoord hardop voorlezen"
+    },
+    {
+      "sleutel": "dicteren",
+      "soorten": [
+        "volwassen",
+        "kind"
+      ],
+      "kan": "naar je luisteren: inspreken in plaats van typen",
+      "nog_niet": "naar je luisteren: je moet nog typen"
+    },
+    {
+      "sleutel": "herinneren",
+      "soorten": [
+        "volwassen"
+      ],
+      "kan": "je op een afgesproken moment herinneren aan iets, of elke week iets voor je klaarzetten",
+      "nog_niet": "je op een afgesproken moment herinneren"
+    }
+  ],
+  "altijd_niet": {
+    "volwassen": [
+      "een website voor je bedienen, zoals bankieren of boodschappen bestellen",
+      "een Excel- of PowerPoint-bijlage lezen (dat komt later)",
+      "bestanden van je eigen computer lezen of opslaan"
+    ],
+    "kind": [
+      "een website voor je bedienen",
+      "een Excel- of PowerPoint-bijlage lezen (dat komt later)",
+      "bestanden van je eigen computer lezen of opslaan"
+    ]
+  }
+}
