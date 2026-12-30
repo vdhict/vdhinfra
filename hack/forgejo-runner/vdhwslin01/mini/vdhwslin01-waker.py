@@ -5,7 +5,7 @@ launchd (net.vdhict.vdhwslin01-waker) runs this every 2 minutes. It only WAKES a
 UNLOCKS. It never powers the box off: the box's own idle-poweroff.timer does that,
 and only for a boot that this waker started.
 
-  waiting forge jobs for our labels in org vdhict AND box off (22 + 2222 closed)
+  eligible waiting forge jobs for our labels in org vdhict AND box off (22 + 2222 closed)
     -> POST the local-only HA webhook (HA presses WoL, HA enforces 4/day)
     -> wait for the initramfs ssh server on 2222 (ssh alias vdhwslin01-unlock:
        pinned host key, StrictHostKeyChecking yes)
@@ -16,6 +16,10 @@ and only for a boot that this waker started.
   box up -> never woken or unlocked. Each tick only reports the queue to the box
     (tsk-2026-12-14-122): ssh alias vdhwslin01 (agent, existing key) writes
     /run/vdh-queue/state, which idle-poweroff reads before it powers off.
+
+Only schedule triggers may wait for the cheap electricity window in batch-window.json.
+A missing, invalid or stale plan allows immediate wakes, as does a 26 hour wait.
+The box always sees the full queue.
 
 A FAILED WAKE IS NEVER SILENT. Each of these writes one change-log line
 (`executed`, result wake_failed) and one ntfy message:
@@ -59,7 +63,8 @@ Installed (Argus B4) by mini/install-waker.sh from a commit on origin/main to
   --dry-run        probe + query + decide, print the decision. No webhook, no unlock,
                    no change-log line, no ntfy, no state write, no queue report.
   --queue-json     (tsk-2026-12-14-122) read-only: print the queue this runner can take as
-                   one JSON line {"ok","waiting","running","oldest_s"} and exit 0 (ok) or 2
+                   one JSON line with ok, waiting, running, oldest_s, waiting_urgent,
+                   waiting_scheduled and oldest_scheduled_s. Exit 0 (ok) or 2
                    (query failed). Pins it does not get on the command line are read from
                    INSTALLED next to this file. pka-run --off calls this before a poweroff,
                    so the waker's query is the only implementation. No lock, no state.
@@ -68,6 +73,7 @@ Stdlib only, Python 3.9 (/usr/bin/python3 on macOS).
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -96,10 +102,14 @@ WAIT_SSH_S = 300
 NOTIFY_EVERY_S = 3600        # same failure reason: at most one line + ntfy per hour
 STUCK_AFTER_S = 1800         # box up but a job has waited this long -> report
 QUERY_FAIL_GRACE_S = 600     # one blip is not a failure; 10 min of them is
+BATCH_MAX_AGE_S = 1800
+BATCH_SLACK_S = 1800
+MAX_SCHEDULED_WAIT_S = 26 * 3600
 
 HOME = os.path.expanduser("~")
 CONF = os.environ.get("WAKER_CONF_DIR", os.path.join(HOME, ".config", "vdhwslin01"))
 STATE_FILE = os.path.join(CONF, "waker-state.json")
+BATCH_FILE = os.path.join(CONF, "batch-window.json")
 LOCK_FILE = os.path.join(CONF, "waker.lock")
 WEBHOOK_FILE = os.path.join(CONF, "ha-webhook-id")
 PASS_FILE = os.path.join(CONF, "team-luks.key")   # team keyslot only (B5 = a)
@@ -115,8 +125,9 @@ UNLOCK_ALIAS = "vdhwslin01-unlock"
 BOX_ALIAS = "vdhwslin01"          # agent ssh, same alias pka-run uses
 
 QUERY_SQL = (
-    "SELECT j.runs_on, j.created, j.status FROM action_run_job j "
-    "JOIN repository r ON r.id = j.repo_id JOIN \"user\" u ON u.id = r.owner_id "
+    "SELECT j.runs_on, j.created, j.status, r.trigger_event FROM action_run_job j "
+    "JOIN action_run r ON r.id = j.run_id "
+    "JOIN repository repo ON repo.id = j.repo_id JOIN \"user\" u ON u.id = repo.owner_id "
     "WHERE u.lower_name = '%s' AND j.status IN (5, 6)" % ORG)  # 5 = waiting, 6 = running
 
 
@@ -144,22 +155,57 @@ def roll_day(state, now):
     return state
 
 
-def matching_jobs(rows, labels=LABELS, status=5):
-    """rows: [(runs_on list, created epoch, status)]. A job matches if its runs_on is
-    a non-empty subset of our labels and it has the given status (5 waiting, 6 running)."""
+def matching_jobs(rows, labels=LABELS, status=5, kind=None):
+    """Return creation times for matching jobs. Legacy rows without a trigger are urgent."""
     out = []
-    for runs_on, created, st in rows or []:
+    labels = set(labels)
+    for row in rows or []:
+        runs_on, created, st = row[:3]
+        job_kind = "scheduled" if len(row) == 4 and row[3] == "schedule" else "urgent"
+        if kind is not None and kind != job_kind:
+            continue
         s = set(runs_on or [])
-        if s and s <= set(labels) and int(st) == status:
+        if s and s <= labels and int(st) == status:
             out.append(int(created))
     return out
 
 
+def queue_groups(rows):
+    return (matching_jobs(rows, kind="urgent"), matching_jobs(rows, kind="scheduled"),
+            matching_jobs(rows, status=6))
+
+
+def oldest_age(jobs, now):
+    return max(0, int(now - min(jobs))) if jobs else 0
+
+
 def queue_summary(rows, now):
     """The one filter for 'work this runner can take' (waker, pka-run --off, idle-poweroff)."""
-    waiting, running = matching_jobs(rows), matching_jobs(rows, status=6)
-    oldest = (now - min(waiting + running)) if (waiting or running) else 0
-    return {"ok": True, "waiting": len(waiting), "running": len(running), "oldest_s": max(0, int(oldest))}
+    urgent, scheduled, running = queue_groups(rows)
+    return {"ok": True, "waiting": len(urgent) + len(scheduled), "running": len(running),
+            "oldest_s": oldest_age(urgent + scheduled + running, now),
+            "waiting_urgent": len(urgent), "waiting_scheduled": len(scheduled),
+            "oldest_scheduled_s": oldest_age(scheduled, now)}
+
+
+def batch_gate_open(now, gate, oldest_scheduled_s):
+    """Only a fresh, valid plan can defer scheduled jobs."""
+    if oldest_scheduled_s >= MAX_SCHEDULED_WAIT_S:
+        return True
+    if not isinstance(gate, dict) or not {"written", "start", "end"} <= gate.keys():
+        return True
+
+    def epoch(value):
+        return type(value) is int or (type(value) is float and math.isfinite(value))
+
+    written, start, end = gate["written"], gate["start"], gate["end"]
+    if not epoch(written) or now - written > BATCH_MAX_AGE_S:
+        return True
+    if start is None and end is None:
+        return False
+    if not epoch(start) or not epoch(end) or end < start:
+        return True
+    return start <= now <= end + BATCH_SLACK_S
 
 
 def queue_report_cmd(ok, waiting, running, oldest_s, fail_for_s):
@@ -180,8 +226,11 @@ def parse_rows(text):
     for line in (text or "").splitlines():
         if not line.strip():
             continue
-        runs_on, created, status = line.rsplit("\t", 2)
-        rows.append((json.loads(runs_on), int(created), int(status)))
+        fields = line.split("\t")
+        if len(fields) == 3:
+            fields.append("")
+        runs_on, created, status, trigger = fields
+        rows.append((json.loads(runs_on), int(created), int(status), trigger))
     return rows
 
 
@@ -214,7 +263,7 @@ def decide(now, state, n_jobs, oldest_age, box, has_host_key, cap=DAILY_CAP, n_r
     if pending is not None and not live:
         return "expire", "no unlock server within %ds of our wake" % PENDING_TTL_S
     if n_jobs == 0:
-        return "none", "no waiting jobs"
+        return "none", "no waiting jobs eligible to wake the box"
     if pending is not None:
         return "none", "woke %ds ago, still waiting" % (now - pending)
     if not has_host_key:
@@ -429,6 +478,14 @@ def load_state():
         return {}
 
 
+def load_batch_gate():
+    try:
+        with open(BATCH_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
 def save_state(state):
     tmp = STATE_FILE + ".new"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -467,24 +524,21 @@ def tick(io, state, dry=False):
     else:
         box = "off"
 
-    jobs, running, query_ok = [], [], True
+    urgent, scheduled, running, query_ok = [], [], [], True
     try:
-        rows = io.query_jobs()
-        jobs, running = matching_jobs(rows), matching_jobs(rows, status=6)
+        urgent, scheduled, running = queue_groups(io.query_jobs())
         state.pop("query_fail_since", None)
     except Exception as e:  # noqa: BLE001 - any failure means "unknown queue"
         query_ok = False
         state.setdefault("query_fail_since", now)
         log("queue query failed (%s)" % err_detail(e))
-    n = len(jobs)
-    oldest = (now - min(jobs)) if jobs else 0
 
     if box == "up" and not dry:
         # tsk-2026-12-14-122: idle-poweroff on the box has no forge read access; it reads this.
         fail_for = (now - state["query_fail_since"]) if not query_ok else 0
-        both = jobs + running
-        q_oldest = (now - min(both)) if both else 0
-        rc = io.report_queue(queue_report_cmd(query_ok, n, len(running), q_oldest, fail_for))
+        waiting = urgent + scheduled
+        q_oldest = oldest_age(waiting + running, now)
+        rc = io.report_queue(queue_report_cmd(query_ok, len(waiting), len(running), q_oldest, fail_for))
         if rc != 0:
             log("queue report to the box failed (rc %s); the box treats a stale report as unknown" % rc)
 
@@ -497,9 +551,20 @@ def tick(io, state, dry=False):
         if state.get("pending_wake_ts") is None:
             return "none"
 
+    jobs = urgent
+    batch_log = ""
+    if scheduled:
+        gate = load_batch_gate()
+        if batch_gate_open(now, gate, oldest_age(scheduled, now)):
+            jobs = urgent + scheduled
+            batch_log = " scheduled_held=0"
+        else:
+            why = "no batch window planned" if gate["start"] is None else "outside batch window"
+            batch_log = " scheduled_held=%d (%s)" % (len(scheduled), why)
+    n, oldest = len(jobs), oldest_age(jobs, now)
     action, reason = decide(now, state, n, oldest, box, io.has_host_key(), n_running=len(running))
-    log("box=%s jobs=%d oldest=%ds wakes_today=%d action=%s: %s"
-        % (box, n, oldest, state.get("wakes_today", 0), action, reason))
+    log("box=%s jobs=%d oldest=%ds wakes_today=%d action=%s: %s%s"
+        % (box, n, oldest, state.get("wakes_today", 0), action, reason, batch_log))
     if dry:
         return action
 
