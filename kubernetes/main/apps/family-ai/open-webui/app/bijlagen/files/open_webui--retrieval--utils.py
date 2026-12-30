@@ -1333,6 +1333,9 @@ async def filter_accessible_collections(
             return safe_names
         allowed = set()
         for name in safe_names:
+            # The system index contains every base's name and description, without per-base grants.
+            if name == 'knowledge-bases' and access_type == 'read':
+                continue
             if name.startswith('file-'):
                 if await has_access_to_file(file_id=name[len('file-') :], access_type=access_type, user=user):
                     allowed.add(name)

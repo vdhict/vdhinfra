@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from open_webui.config import CACHE_DIR
+from open_webui.config import CACHE_DIR, ENABLE_ADMIN_FILE_ACCESS
 from open_webui.constants import ERROR_MESSAGES
 from open_webui.events import EVENTS, publish_event
 from open_webui.internal.db import get_async_session
@@ -21,6 +21,7 @@ from open_webui.models.knowledge import Knowledges
 from open_webui.models.models import Models
 from open_webui.models.tools import Tools
 from open_webui.models.users import UserInfoResponse, Users
+from open_webui.routers import users
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -335,6 +336,27 @@ async def delete_group_by_id(
 ############################
 
 
+# Overlay (F11): a preview shows the target's grants, which may exceed the viewing admin's.
+async def _filter_preview(preview, user, db):
+    if not ENABLE_ADMIN_FILE_ACCESS:
+        groups = await Groups.get_groups_by_member_id(user.id, db=db)
+        visible = await Knowledges.search_knowledge_bases(
+            user.id, filter={'user_id': user.id, 'group_ids': [g.id for g in groups]}, limit=0, db=db
+        )
+        ids = {kb.id for kb in visible.items}
+        preview['knowledge']['items'] = [item for item in preview['knowledge']['items'] if item['id'] in ids]
+    return preview
+
+
+# The users router is not mounted by this overlay. Wrap its preview before main includes both routers.
+users.router.routes.remove(next(route for route in users.router.routes if route.endpoint is users.get_user_preview))
+
+
+@users.router.get('/{user_id}/preview')
+async def get_user_preview(user_id: str, user=Depends(get_admin_user), db: AsyncSession = Depends(get_async_session)):
+    return await _filter_preview(await users.get_user_preview(user_id, user, db), user, db)
+
+
 @router.get('/id/{id}/preview')
 async def preview_group_access(
     id: str,
@@ -384,7 +406,7 @@ async def preview_group_access(
 
     active_models = [m for m in all_models if m.is_active]
 
-    return {
+    preview = {
         'group': {'id': group.id, 'name': group.name},
         'models': {
             'items': [{'id': m.id, 'name': m.name} for m in active_models if m.id in accessible_model_ids],
@@ -400,3 +422,4 @@ async def preview_group_access(
         },
         'permissions': group.permissions or {},
     }
+    return await _filter_preview(preview, user, db)
