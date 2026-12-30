@@ -153,6 +153,41 @@ spec:
           		}
           		pipeline_name = "gezin_cloud_attempts"
           	}
+
+          	stage.match {
+          		selector = "{namespace=\"family-ai\", container=\"app\", pod=~\"hermes-.*\"}"
+
+          		stage.regex {
+          			expression = "^(?P<judge_result>judge=(ok|skipped)|judge_error=(timeout|http|unreadable)) profile=p[1-9]$"
+          		}
+
+          		stage.regex {
+          			source     = "judge_result"
+          			expression = "^[^=]+=(?P<judge_outcome>[a-z]+)$"
+          		}
+
+          		stage.labels {
+          			values = {
+          				judge_outcome = null,
+          			}
+          		}
+
+          		stage.metrics {
+          			metric.counter {
+          				name              = "judge_turns_total"
+          				description       = "Judged turns per outcome"
+          				source            = "judge_outcome"
+          				prefix            = "gezinschat_"
+          				max_idle_duration = "168h0m0s"
+          				action            = "inc"
+          			}
+          		}
+
+          		stage.label_drop {
+          			values = ["judge_outcome"]
+          		}
+          		pipeline_name = "gezin_judge_turns"
+          	}
           }
 
           discovery.relabel "kubernetes_pods" {
