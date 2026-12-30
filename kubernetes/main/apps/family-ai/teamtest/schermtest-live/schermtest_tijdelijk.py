@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Live schermtest voor Open WebUI 0.11.4. Draai maar één Job tegelijk.
+"""Live schermtest voor Open WebUI 0.11.4 met tijdelijke accounts.
 
-Een volgende Job met hetzelfde beheerderswachtwoord ruimt ook na SIGKILL op.
-Geen foutteksten naar de log: ook een exception kan sessiegegevens bevatten.
+Per account blijft een willekeurig wachtwoord alleen in het geheugen.
+Na SIGKILL kan een volgende Job het wachtwoord van een achterblijver
+ouder dan 11400 seconden opnieuw instellen. Eigen accounts ruimen we
+direct op, ook bij afgebroken aanmaak. Zonder geldige aanmaaktijd blijven
+accounts ongemoeid. Alleen vaste codes in de log, nooit foutteksten.
 """
 from contextlib import contextmanager
-import hmac
 import json
 import os
 from pathlib import Path
@@ -26,6 +28,7 @@ import urllib.request
 
 MAP = Path(__file__).resolve().parent
 PREFIX = "schermtest-tijdelijk-"
+RESTLEEFTIJD = 11400  # activeDeadlineSeconds 10800 plus tien minuten marge
 GROEPEN = {"volwassen": "owui-profiel-test", "kind": "owui-profiel-test-kind"}
 PADEN = (
     ("automations/list", "automations/{}/delete"),
@@ -95,15 +98,12 @@ def identificatie(rij):
     return rij["id"]
 
 
-def gegevens(mail):
-    # Willekeurige nonce in het adres. Zo kan ook de volgende Job als deze
-    # gebruiker inloggen zonder opgeslagen wachtwoord of beheerder-reset.
-    sleutel = os.environ["WEBUI_ADMIN_PASSWORD"].encode()
-    return {"email": mail, "password": "Aa1!" + hmac.digest(sleutel, mail.encode(), "sha256").hex()}
+def nieuw_wachtwoord():
+    return "Aa1!" + secrets.token_urlsafe(32)
 
 
-def sessie(api, gebruiker):
-    login = api("auths/signin", data=gegevens(gebruiker["email"]))
+def sessie(api, gebruiker, wachtwoord):
+    login = api("auths/signin", data={"email": gebruiker["email"], "password": wachtwoord})
     if (login["id"] != identificatie(gebruiker) or login["email"] != gebruiker["email"]
             or login["role"] != "user" or not login["token"]):
         raise ValueError
@@ -134,15 +134,15 @@ def eigen(api, token, uid, pad):
 
 def opruimfout(n, stap, fout):
     klasse = fout if isinstance(fout, str) else type(fout).__name__
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", klasse):
+    if klasse not in ("Rest", "Refused", "HTTPError", "URLError", "TimeoutError", "ValueError", "RuntimeError"):
         klasse = "Exception"
     meld(f"opruim_a{n}_{stap}", klasse, fout.code if isinstance(fout, urllib.error.HTTPError) else 0)
 
 
-def ruim_account_op(api, admin, gebruiker, n):
+def ruim_account_op(api, admin, gebruiker, n, wachtwoord):
     try:
         uid = identificatie(gebruiker)
-        token = sessie(api, gebruiker)
+        token = sessie(api, gebruiker, wachtwoord)
     except Exception as fout:
         opruimfout(n, "signin", fout)
         return False
@@ -175,7 +175,7 @@ def ruim_account_op(api, admin, gebruiker, n):
     return False
 
 
-def opruimen(api, admin):
+def opruimen(api, admin, wachtwoorden):
     # Zonder accountnummer gebruiken we a1 voor fouten bij het ophalen van de lijst.
     try:
         gebruikers = vind(api, admin)
@@ -184,38 +184,58 @@ def opruimen(api, admin):
         return False
 
     schoon = True
+    grens = int(time.time()) - RESTLEEFTIJD
+    nummers = {}
     for n, gebruiker in enumerate(gebruikers, 1):
+        wachtwoord = wachtwoorden.get(gebruiker["email"])
+        aangemaakt = gebruiker.get("created_at")
+        if type(aangemaakt) is not int or (wachtwoord is None and aangemaakt >= grens):
+            meld("opruim_overgeslagen", "skip", 0)
+            if wachtwoord is not None:
+                schoon = False
+            continue
+        uid = gebruiker["id"]  # Al gecontroleerd door paginas.
+        nummers[uid] = n
         for poging in range(3):
             if poging:
                 time.sleep(0.2)
-            if ruim_account_op(api, admin, gebruiker, n):
+            if wachtwoord is None:
+                # 0.11.4 UserUpdateForm laat alle weggelaten velden ongemoeid.
+                nieuw = nieuw_wachtwoord()
+                try:
+                    api(f"users/{uid}/update", admin, {"password": nieuw}, method="POST")
+                except Exception as fout:
+                    opruimfout(n, "reset", fout)
+                    continue
+                wachtwoord = nieuw
+            if ruim_account_op(api, admin, gebruiker, n, wachtwoord):
                 break
         else:
             schoon = False
     if not schoon:
         return False
     try:
-        rest = vind(api, admin)
+        rest = [u for u in vind(api, admin) if u["id"] in nummers]
     except Exception as fout:
         opruimfout(1, "list_accounts", fout)
         return False
-    nummers = {u["id"]: n for n, u in enumerate(gebruikers, 1)}
     for u in rest:
-        opruimfout(nummers.get(u["id"], 1), "list_accounts", "Rest")
+        opruimfout(nummers[u["id"]], "list_accounts", "Rest")
     return not rest
 
 
-def maak(api, admin):
+def maak(api, admin, wachtwoorden):
     groepen = {g["name"]: identificatie(g) for g in api("groups/", admin)}
     accounts = {}
     for soort, naam in GROEPEN.items():
         mail = PREFIX + secrets.token_hex(16) + "@example.invalid"
-        u = api("auths/add", admin, dict(gegevens(mail), name="Schermtest", role="user"))
+        wachtwoorden[mail] = nieuw_wachtwoord()  # Ook bij een verloren antwoord kunnen we opruimen.
+        u = api("auths/add", admin, dict(email=mail, password=wachtwoorden[mail], name="Schermtest", role="user"))
         if u["email"] != mail or u["role"] != "user":
             raise ValueError
         if not api(f"groups/id/{groepen[naam]}/users/add", admin, {"user_ids": [identificatie(u)]}):
             raise ValueError
-        accounts[soort] = {"token": sessie(api, u)}
+        accounts[soort] = {"token": sessie(api, u, wachtwoorden[mail])}
     return accounts
 
 
@@ -277,8 +297,9 @@ def meet(url, accounts, extra):
             if code not in GEVALLEN:
                 code, klasse = "unknown", "invalid"
             else:
-                code = f"g{code}_{rij['profiel']}_{rij['breedte']}"
-                code = re.sub(r"[^A-Za-z0-9_]", "_", code[:40])
+                profiel = rij["profiel"] if rij["profiel"] in GROEPEN else "unknown"
+                breedte = rij["breedte"] if rij["breedte"] in ("laptop", "telefoon") else "_"
+                code = f"g{code}_{profiel}_{breedte}"
             meld(code, klasse, status)
             if klasse == "fail":
                 reden, lengte = rij.get("reden"), rij.get("lengte")
@@ -292,6 +313,7 @@ def meet(url, accounts, extra):
 
 def main(extra, api=None):
     status, schoon, admin = 2, False, None
+    wachtwoorden = {}
 
     def stop(*_):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -306,14 +328,14 @@ def main(extra, api=None):
         if login["role"] != "admin" or not login["token"]:
             raise ValueError
         admin = login["token"]
-        if opruimen(api, admin):
-            status = meet(url, maak(api, admin), extra)
+        if opruimen(api, admin, wachtwoorden):
+            status = meet(url, maak(api, admin, wachtwoorden), extra)
     except (Exception, KeyboardInterrupt):
         meld("runner", "invalid", status)
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
-            schoon = bool(admin) and opruimen(api, admin)
+            schoon = bool(admin) and opruimen(api, admin, wachtwoorden)
         except Exception:
             schoon = False
         signal.signal(signal.SIGTERM, oud)

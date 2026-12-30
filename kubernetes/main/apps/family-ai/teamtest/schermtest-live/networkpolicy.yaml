@@ -29,6 +29,8 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: owui-schermtest-ingress
+# Additive only: network-policies/app/open-webui.yaml already selects open-webui for ingress, so no existing
+# client loses access. Removed together with the Job.
 spec:
   endpointSelector:
     matchLabels:

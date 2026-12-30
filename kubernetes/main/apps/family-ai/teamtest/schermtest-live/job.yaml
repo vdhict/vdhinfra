@@ -1,4 +1,12 @@
 ---
+# Choices a reviewer should know:
+# - Plain HTTP to open-webui: the Service offers no TLS. The traffic stays inside the cluster; Cilium IPsec
+#   encrypts it between nodes (kube-system/cilium/app/helmrelease.yaml).
+# - Chromium --no-sandbox: its own sandbox needs extra pod rights. The browser container gets no admin
+#   credentials, runs non-root with a read-only root and no capabilities, and the pod can reach only open-webui
+#   and cluster DNS (networkpolicy.yaml).
+# - One-off: this directory and its Kustomization block, including both network policies, are removed in a
+#   follow-up PR once the log has been read (prune: true).
 apiVersion: batch/v1
 kind: Job
 metadata:
