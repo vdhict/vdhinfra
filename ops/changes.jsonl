@@ -10393,3 +10393,4 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T10:58:07Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T11:28:12Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 13% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 13% free"},"ts":"2026-12-30T11:58:16Z"}
+{"actor":"k8s-engineer","chg":"chg-2026-12-30-008","event":"executed","payload":{"summary":"PR 657 (Ceph v19.2.9 by digest) and PR 762 (Rook v1.21.5, 286d7a63) merged; operator and cluster chart on v1.21.5; all 11 daemons on 19.2.9"},"ts":"2026-12-30T12:14:34Z"}
