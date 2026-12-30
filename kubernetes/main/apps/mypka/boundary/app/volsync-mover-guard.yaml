@@ -6,6 +6,8 @@
 # Jobs: CREATE by system:serviceaccount:storage:volsync only. Pods: CREATE by system:serviceaccount:kube-system:job-controller
 # only (so a tenant Deployment, CronJob or bare Pod with the label or the Secret is refused).
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
+# UPDATE: the label and the Secret references may not appear or change on a pod or Job (admin exempt).
+# yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicy_v1.json
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -16,7 +18,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
-        operations: ["CREATE"]
+        operations: ["CREATE", "UPDATE"]
         resources: ["pods"]
   variables:
     - name: admin
@@ -25,22 +27,36 @@ spec:
       expression: >-
         has(object.metadata.labels) && 'vdhinfra.io/role' in object.metadata.labels &&
         object.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover']
-    - name: containers
-      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])"
     - name: backup
       expression: >-
         (has(object.spec.volumes) && object.spec.volumes.exists(v,
           (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
           (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
-        variables.containers.exists(c,
+        (object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])).exists(c,
           (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
           (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
             e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret'))))
+    - name: oldMover
+      expression: >-
+        request.operation == 'UPDATE' && (has(oldObject.metadata.labels) && 'vdhinfra.io/role' in oldObject.metadata.labels &&
+        oldObject.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover'])
+    - name: oldBackup
+      expression: >-
+        request.operation == 'UPDATE' && ((has(oldObject.spec.volumes) && oldObject.spec.volumes.exists(v,
+          (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
+          (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
+        (oldObject.spec.containers + (has(oldObject.spec.initContainers) ? oldObject.spec.initContainers : [])).exists(c,
+          (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
+          (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
+            e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret')))))
   validations:
+    # CREATE: only the Job controller. UPDATE: the label and the Secret references may not appear or change
+    # (a tenant with patch rights must not add the label to a pod it already runs).
     - expression: >-
-        variables.admin || !(variables.mover || variables.backup) ||
-        (variables.mover && request.userInfo.username == 'system:serviceaccount:kube-system:job-controller')
-      message: "mypka: the VolSync mover label and the *-volsync-secret Secrets are for VolSync mover pods only."
+        variables.admin ||
+        (request.operation == 'UPDATE' ? (variables.mover == variables.oldMover && variables.backup == variables.oldBackup) :
+          (!(variables.mover || variables.backup) || (variables.mover && request.userInfo.username == 'system:serviceaccount:kube-system:job-controller')))
+      message: "mypka: the VolSync mover label and the *-volsync-secret Secrets are for VolSync mover pods only, and cannot be added later."
       reason: Forbidden
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.zinn.ca/admissionregistration.k8s.io/validatingadmissionpolicybinding_v1.json
@@ -67,32 +83,44 @@ spec:
     resourceRules:
       - apiGroups: ["batch"]
         apiVersions: ["v1"]
-        operations: ["CREATE"]
+        operations: ["CREATE", "UPDATE"]
         resources: ["jobs"]
   variables:
     - name: admin
       expression: "'system:masters' in request.userInfo.groups"
-    - name: tpl
-      expression: "object.spec.template"
     - name: mover
       expression: >-
-        has(variables.tpl.metadata) && has(variables.tpl.metadata.labels) && 'vdhinfra.io/role' in variables.tpl.metadata.labels &&
-        variables.tpl.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover']
-    - name: containers
-      expression: "variables.tpl.spec.containers + (has(variables.tpl.spec.initContainers) ? variables.tpl.spec.initContainers : [])"
+        has(object.spec.template.metadata.labels) && 'vdhinfra.io/role' in object.spec.template.metadata.labels &&
+        object.spec.template.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover']
     - name: backup
       expression: >-
-        (has(variables.tpl.spec.volumes) && variables.tpl.spec.volumes.exists(v,
+        (has(object.spec.template.spec.volumes) && object.spec.template.spec.volumes.exists(v,
           (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
           (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
-        variables.containers.exists(c,
+        (object.spec.template.spec.containers + (has(object.spec.template.spec.initContainers) ? object.spec.template.spec.initContainers : [])).exists(c,
           (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
           (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
             e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret'))))
+    - name: oldMover
+      expression: >-
+        request.operation == 'UPDATE' && (has(oldObject.spec.template.metadata.labels) && 'vdhinfra.io/role' in oldObject.spec.template.metadata.labels &&
+        oldObject.spec.template.metadata.labels['vdhinfra.io/role'] in ['tenant-volsync-mover', 'keukenbord-volsync-mover'])
+    - name: oldBackup
+      expression: >-
+        request.operation == 'UPDATE' && ((has(oldObject.spec.template.spec.volumes) && oldObject.spec.template.spec.volumes.exists(v,
+          (has(v.secret) && v.secret.secretName.endsWith('-volsync-secret')) ||
+          (has(v.projected) && v.projected.sources.exists(s, has(s.secret) && s.secret.name.endsWith('-volsync-secret'))))) ||
+        (oldObject.spec.template.spec.containers + (has(oldObject.spec.template.spec.initContainers) ? oldObject.spec.template.spec.initContainers : [])).exists(c,
+          (has(c.envFrom) && c.envFrom.exists(e, has(e.secretRef) && e.secretRef.name.endsWith('-volsync-secret'))) ||
+          (has(c.env) && c.env.exists(e, has(e.valueFrom) && has(e.valueFrom.secretKeyRef) &&
+            e.valueFrom.secretKeyRef.name.endsWith('-volsync-secret')))))
   validations:
+    # CREATE: only VolSync. UPDATE: the label and the Secret references may not appear or change
+    # (a tenant with patch rights must not add the label to a pod it already runs).
     - expression: >-
-        variables.admin || !(variables.mover || variables.backup) ||
-        request.userInfo.username == 'system:serviceaccount:storage:volsync'
+        variables.admin ||
+        (request.operation == 'UPDATE' ? (variables.mover == variables.oldMover && variables.backup == variables.oldBackup) :
+          (!(variables.mover || variables.backup) || request.userInfo.username == 'system:serviceaccount:storage:volsync'))
       message: "mypka: Jobs with the VolSync mover label or the *-volsync-secret Secrets may only be created by VolSync."
       reason: Forbidden
 ---

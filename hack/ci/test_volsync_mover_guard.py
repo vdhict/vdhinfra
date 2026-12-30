@@ -35,9 +35,9 @@ class Static(unittest.TestCase):
             self.assertEqual(binding['spec']['matchResources']['namespaceSelector']['matchLabels'], {'kubernetes.io/metadata.name': 'mypka'})
             self.assertEqual(POLICIES[name]['spec']['failurePolicy'], 'Fail')
 
-    def test_only_create(self):
+    def test_create_and_update(self):
         for policy in POLICIES.values():
-            self.assertEqual(policy['spec']['matchConstraints']['resourceRules'][0]['operations'], ['CREATE'])
+            self.assertEqual(policy['spec']['matchConstraints']['resourceRules'][0]['operations'], ['CREATE', 'UPDATE'])
 
     def test_bucket_script_keeps_current_versions(self):
         script = open(os.path.join(BUCKET, 'bucket.sh')).read()
@@ -82,17 +82,18 @@ def job(**kw):
 
 @unittest.skipIf(celpy is None and not os.environ.get('CI'), 'cel-python not installed: static checks only')
 class Behaviour(unittest.TestCase):
-    def allowed(self, policy, obj, user, groups=()):
+    def allowed(self, policy, obj, user, groups=(), old=None):
         env = celpy.Environment()
         spec = POLICIES[policy]['spec']
-        request = {'userInfo': {'username': user, 'groups': list(groups)}}
-        ctx = {'object': celpy.json_to_cel(obj), 'request': celpy.json_to_cel(request)}
+        request = {'operation': 'UPDATE' if old is not None else 'CREATE', 'userInfo': {'username': user, 'groups': list(groups)}}
+        empty = {'metadata': {}, 'spec': {'containers': [], 'template': {'metadata': {}, 'spec': {'containers': []}}}}
+        ctx = {'object': celpy.json_to_cel(obj), 'request': celpy.json_to_cel(request),
+               'oldObject': celpy.json_to_cel(old if old is not None else empty)}
         variables = {}
         for var in spec['variables']:
             value = env.program(env.compile(' '.join(var['expression'].split()))).evaluate({**ctx, 'variables': celpy.json_to_cel(variables)})
-            variables[var['name']] = value
-            variables = {k: (bool(v) if isinstance(v, celpy.celtypes.BoolType) else v) for k, v in variables.items()}
-        ctx['variables'] = celpy.json_to_cel({k: (bool(v) if isinstance(v, celpy.celtypes.BoolType) else [dict(c) for c in v] if isinstance(v, list) else v) for k, v in variables.items()})
+            variables[var['name']] = bool(value)
+        ctx['variables'] = celpy.json_to_cel(variables)
         return bool(env.program(env.compile(' '.join(spec['validations'][0]['expression'].split()))).evaluate(ctx))
 
     P, J = 'mypka-volsync-mover-pods', 'mypka-volsync-mover-jobs'
@@ -128,6 +129,65 @@ class Behaviour(unittest.TestCase):
         self.assertFalse(self.allowed(self.J, mover, TENANT))
         self.assertFalse(self.allowed(self.J, job(env_from='ortho-volsync-secret'), TENANT))
         self.assertFalse(self.allowed(self.J, job(labels={ROLE: 'tenant-volsync-mover'}), 'system:serviceaccount:kube-system:cronjob-controller'))
+
+    def test_update_cannot_add_label_or_secret(self):
+        for build, pol in ((pod, 'mypka-volsync-mover-pods'), (job, 'mypka-volsync-mover-jobs')):
+            plain = build()
+            for new in (build(labels={ROLE: 'tenant-volsync-mover'}), build(env_from='ortho-volsync-secret')):
+                self.assertFalse(self.allowed(pol, new, TENANT, old=plain))
+            self.assertTrue(self.allowed(pol, plain, TENANT, old=plain))
+
+    def test_update_of_existing_mover_unchanged_allowed(self):
+        mover = pod({ROLE: 'tenant-volsync-mover'}, env_from='ortho-volsync-secret')
+        self.assertTrue(self.allowed('mypka-volsync-mover-pods', mover, JOBCTL, old=mover))
+
+    def test_update_cannot_drop_label_to_hide(self):
+        self.assertFalse(self.allowed('mypka-volsync-mover-pods', pod(), TENANT, old=pod({ROLE: 'tenant-volsync-mover'})))
+
+
+class BucketScript(unittest.TestCase):
+    """bucket.sh against a fake mc: exact versioning and lifecycle verification."""
+    SCRIPT = os.path.join(BUCKET, 'bucket.sh')
+    GOOD = '{"Rules":[{"ID":"a","Status":"Enabled","NoncurrentVersionExpiration":{"NoncurrentDays": 14}}]}'
+
+    def run_script(self, export, info, add_ok=True):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory(dir='/var/tmp') as d:
+            mc = os.path.join(d, 'mc')
+            with open(mc, 'w') as fh:
+                fh.write('#!/bin/bash\ncase "$*" in\n'
+                         '"ilm rule export"*) printf %s "$FAKE_EXPORT";;\n'
+                         '"version info"*) printf %s "$FAKE_INFO";;\n'
+                         '"ilm rule add"*) [ "$ADD_OK" = 1 ] || exit 1;;\n'
+                         'esac\nexit 0\n')
+            os.chmod(mc, 0o755)
+            result = os.path.join(d, 'result')
+            env = {'PATH': d + ':/usr/bin:/bin', 'RESULT_FILE': result, 'MC_CONFIG_DIR': os.path.join(d, 'cfg'),
+                   'MINIO_ROOT_USER': 'u', 'MINIO_ROOT_PASSWORD': 'p', 'FAKE_EXPORT': export, 'FAKE_INFO': info,
+                   'ADD_OK': '1' if add_ok else '0'}
+            code = subprocess.run(['bash', self.SCRIPT], env=env, capture_output=True).returncode
+            return code, (open(result).read() if os.path.exists(result) else '')
+
+    def test_exact_rule_and_enabled_pass(self):
+        code, out = self.run_script(self.GOOD, 'local/mypka-volsync versioning is enabled')
+        self.assertEqual((code, 'RESULT=OK' in out), (0, True))
+
+    def test_other_days_fail(self):
+        self.assertEqual(self.run_script(self.GOOD.replace('14', '7'), 'versioning is enabled', add_ok=False)[0], 1)
+
+    def test_14_in_the_id_only_fails(self):
+        bad = '{"Rules":[{"ID":"x14","NoncurrentVersionExpiration":{"NoncurrentDays": 3}}]}'
+        self.assertEqual(self.run_script(bad, 'versioning is enabled', add_ok=False)[0], 1)
+
+    def test_current_version_expiry_fails(self):
+        bad = '{"Rules":[{"Expiration":{"Days": 14},"NoncurrentVersionExpiration":{"NoncurrentDays": 14}}]}'
+        self.assertEqual(self.run_script(bad, 'versioning is enabled', add_ok=False)[0], 1)
+
+    def test_not_enabled_fails(self):
+        for info in ('versioning is suspended', 'versioning is unversioned'):
+            self.assertEqual(self.run_script(self.GOOD, info)[0], 1)
+
 
 
 if __name__ == '__main__':

@@ -103,6 +103,8 @@ spec:
     - name: rook-ceph-cluster
     - name: volsync
     - name: minio
+    # versioning and the 14 day lifecycle on mypka-volsync must be applied (Job complete) before any source deploys
+    - name: minio-mypka-bucket
   path: ./kubernetes/main/apps/mypka/boundary/tenant-backup
   sourceRef:
     kind: GitRepository
