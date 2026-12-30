@@ -10,6 +10,7 @@ resources:
   - ./externalsecret-autodienst.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./snapshot.yaml
+  - ./securitypolicy.yaml
 components:
   - ../../../../components/volsync
 configMapGenerator:
