@@ -10350,3 +10350,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-30-004","event":"requested","payload":{"reason":"tsk-2026-12-29-132: 18 PVCs zonder VolSync-bron","requested_by":"infra-ops","summary":"18 nieuwe ReplicationSources, scoped MinIO-gebruikers in volsync-home, volsync-family, volsync-mypka (+ bucket mypka-volsync, in huis); rollback: PR terugdraaien, gebruikers blijven ongebruikt"},"resource":"volsync/18-data-pvcs","risk":"low","ts":"2026-12-30T00:20:15Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-29-009","event":"validated","payload":{"readback":"forge main MATCH, CI green"},"ts":"2026-12-30T00:23:09Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-29-009","event":"closed","payload":{},"ts":"2026-12-30T00:23:13Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-30-002","event":"validated","payload":{"readback":"forge main MATCH, CI green"},"ts":"2026-12-30T00:23:17Z"}
