@@ -10351,3 +10351,4 @@
 {"actor":"infra-ops","chg":"chg-2026-12-29-009","event":"validated","payload":{"readback":"forge main MATCH, CI green"},"ts":"2026-12-30T00:23:09Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-29-009","event":"closed","payload":{},"ts":"2026-12-30T00:23:13Z"}
 {"actor":"infra-ops","chg":"chg-2026-12-30-002","event":"validated","payload":{"readback":"forge main MATCH, CI green"},"ts":"2026-12-30T00:23:17Z"}
+{"actor":"infra-ops","chg":"chg-2026-12-30-002","event":"closed","payload":{},"ts":"2026-12-30T00:23:21Z"}
