@@ -232,6 +232,36 @@
    "pka-forge-pr",
    "sheijden"
   ],
+  "repo": "vdhict/calendar-stitch",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/calendar-stitch",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
   "repo": "vdhict/cluster-wires",
   "rule": "**",
   "whitelist": "true"
@@ -620,6 +650,36 @@
    "pka-forge-pr",
    "sheijden"
   ],
+  "repo": "vdhict/local-triage",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/local-triage",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
   "repo": "vdhict/mail-afspraken",
   "rule": "**",
   "whitelist": "true"
@@ -630,10 +690,40 @@
   "deploy_keys": "true",
   "kind": "branch",
   "merge_users": [],
-  "merge_whitelist": "false",
+  "merge_whitelist": "true",
   "push_teams": [],
   "push_users": [],
   "repo": "vdhict/mail-afspraken",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/mail-draft",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/mail-draft",
   "rule": "main",
   "whitelist": "true"
  },
@@ -660,7 +750,7 @@
   "deploy_keys": "true",
   "kind": "branch",
   "merge_users": [],
-  "merge_whitelist": "false",
+  "merge_whitelist": "true",
   "push_teams": [],
   "push_users": [],
   "repo": "vdhict/mailcontrole",
@@ -1137,6 +1227,36 @@
    "sheijden"
   ],
   "repo": "vdhict/studio-family-ai",
+  "rule": "main",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "false",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "false",
+  "push_teams": [],
+  "push_users": [
+   "admforgejo",
+   "pka-forge-pr",
+   "sheijden"
+  ],
+  "repo": "vdhict/studio-imagegen",
+  "rule": "**",
+  "whitelist": "true"
+ },
+ {
+  "admins": "true",
+  "can_push": "true",
+  "deploy_keys": "true",
+  "kind": "branch",
+  "merge_users": [],
+  "merge_whitelist": "true",
+  "push_teams": [],
+  "push_users": [],
+  "repo": "vdhict/studio-imagegen",
   "rule": "main",
   "whitelist": "true"
  },
