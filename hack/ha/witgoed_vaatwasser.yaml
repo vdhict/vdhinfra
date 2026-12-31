@@ -1,0 +1,336 @@
+# tsk-2026-10-06-001. Plan de vaatwasser na een druk op Slim of Spoed.
+# Voor een gesproken foutmelding is script.witgoed_omroep uit witgoed_meldingen.yaml nodig.
+# Rollback: haal dit bestand uit /config/packages en herlaad automatiseringen, scripts en invoerhelpers.
+# Laden doet niets totdat de stand op advies of live staat. De eerste stand is uit.
+input_button:
+  vaatwasser_slim:
+    name: Vaatwasser slim starten
+  vaatwasser_spoed:
+    name: Vaatwasser spoed
+input_select:
+  vaatwasser_slim_stand:
+    name: Vaatwasser stand
+    options: [uit, advies, live]
+input_text:
+  # Leeg of bron|start|modus|knopdruk met beide tijden in epochseconden.
+  vaatwasser_slim_plan:
+    name: Vaatwasser plan
+    max: 64
+  vaatwasser_slim_status:
+    name: Vaatwasser planstatus
+    max: 120
+input_datetime:
+  vaatwasser_slim_start:
+    name: Vaatwasser geplande start
+    has_date: true
+    has_time: true
+
+script:
+  vaatwasser_slim_plan:
+    alias: Vaatwasser plannen op prijs en zon
+    mode: parallel
+    fields:
+      modus: {required: true, example: slim}
+    sequence:
+      - action: forecast_solar.get_forecast
+        data:
+          config_entry: 01JD89X0ZVS09KJ8SSS811CVAW
+          resolution: hourly
+        response_variable: zf
+        continue_on_error: true
+      - variables:
+          prog: &programma "{{ states('select.vaatwasser_geselecteerd_programma') | replace('dishcare_dishwasher_program_', '') }}"
+          # Eco gemeten op 279 tot 281 minuten, met 20 minuten marge aan beide kanten.
+          # Die smalle grenzen gelden alleen zonder opties die de duur veranderen. Anders kan elke
+          # duur van 0 tot 330 minuten, zodat de eindpiep nooit voor 07:00 valt.
+          eco: &eco >-
+            {{ states('select.vaatwasser_geselecteerd_programma') == 'dishcare_dishwasher_program_eco_50'
+               and is_state('switch.vaatwasser_vario_speed', 'off') and is_state('switch.vaatwasser_halve_lading', 'off')
+               and is_state('switch.vaatwasser_intensieve_zone', 'off')
+               and not is_state('switch.vaatwasser_extra_stille_modus', 'on') }}
+          duur: "{{ 281 if eco else 180 }}"
+          kort: "{{ 259 if eco else 0 }}"
+          lang: "{{ 301 if eco else 330 }}"
+          plan: >-
+            {%- set lokaal = now() -%}
+            {%- set n = lokaal.timestamp() | int -%}
+            {%- set dag = 7 <= lokaal.hour < 18 -%}
+            {%- set uur = lokaal.replace(minute=0, second=0, microsecond=0) -%}
+            {%- set grens = uur.replace(hour=16).timestamp() -%}
+            {%- set nacht = uur.replace(hour=23).timestamp() -%}
+            {%- set ochtend = (uur.replace(hour=7) + timedelta(days=1 if lokaal.hour >= 7 else 0)).timestamp() -%}
+            {%- set r = namespace(eerste=none, opties=[], binnen_drie=false) -%}
+            {# Nu en 30 uur aan kwartieren. Reken in seconden, ook bij de klokwisseling. #}
+            {%- set grid = (n // 900 + 1) * 900 -%}
+            {%- for s in [n] + range(grid, grid + 30 * 3600, 900) | list -%}
+              {%- set vroeg = as_local(as_datetime(s + kort * 60)) -%}
+              {%- set laat = as_local(as_datetime(s + lang * 60)) -%}
+              {%- if vroeg.hour >= 7 and vroeg.date() == laat.date() and laat.hour < 23 -%}
+                {%- if r.eerste is none -%}{%- set r.eerste = s -%}{%- endif -%}
+                {%- if s <= n + 10800 -%}{%- set r.binnen_drie = true -%}{%- endif -%}
+                {%- if modus == 'spoed' and s <= n + 3600
+                    or modus == 'slim' and dag and s <= n + 10800 and s + lang * 60 <= grens
+                    or modus == 'slim' and not dag and (
+                      (lokaal.hour >= 18 and s + lang * 60 < nacht)
+                      or ochtend <= s + kort * 60 <= ochtend + 1800) -%}
+                  {%- set r.opties = r.opties + [s] -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {# Lees hier de oorspronkelijke datums. Een scriptvariabele zou ze naar tekst omzetten. #}
+            {%- set data = state_attr('sensor.zonneplan_current_quarter_hourly_electricity_tariff', 'forecast') -%}
+            {%- set ns = namespace(prijs={}, zon={}, kosten=[], volledig=true) -%}
+            {%- for x in (data if data is sequence and data is not string and data is not mapping else []) -%}
+              {%- if x is mapping and x.price_tax_included is mapping and x.price_tax_included.amount is integer -%}
+                {%- set t = as_timestamp(x.start_date | default(''), none) -%}
+                {%- if t is not none and t % 900 == 0 -%}
+                  {%- set ns.prijs = dict(ns.prijs, **{(t | int // 900) | string: x.price_tax_included.amount / 10000000}) -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if zf is defined and zf is mapping and zf.watts is mapping -%}
+              {%- for k, w in zf.watts.items() if w is number -%}
+                {%- set t = as_timestamp(k, none) -%}
+                {%- if t is not none -%}
+                  {%- set ns.zon = dict(ns.zon, **{(t | int // 3600) | string: w}) -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {# Weeg elk kwartier naar de werkelijke overlap, ook bij een start tussen kwartieren. #}
+            {%- set opties = r.opties or ([r.eerste] if r.eerste is not none else []) -%}
+            {%- for s in opties -%}
+              {%- set einde = s + duur * 60 -%}
+              {%- set som = namespace(euro=0) -%}
+              {%- for q in range(s // 900, (einde + 899) // 900) -%}
+                {%- set prijs = ns.prijs.get(q | string) -%}
+                {%- if prijs is none -%}
+                  {%- set ns.volledig = false -%}
+                {%- else -%}
+                  {%- set sec = [einde, (q + 1) * 900] | min - [s, q * 900] | max -%}
+                  {%- set zon = ns.zon.get((q // 4) | string, 0) -%}
+                  {%- set net = [480 - [zon - 957, 0] | max, 0] | max -%}
+                  {%- set som.euro = som.euro + sec * net * prijs / 3600000 -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- set ns.kosten = ns.kosten + [som.euro] -%}
+            {%- endfor -%}
+            {# Bij ontbrekende kwartieren zijn alle opties gelijk. Binnen 2% wint de vroegste. #}
+            {%- set start = r.eerste -%}
+            {%- set reden = 'geen_start' -%}
+            {%- if opties -%}
+              {%- set kosten = ns.kosten if ns.volledig else [0] * (opties | length) -%}
+              {%- set minimum = kosten | min -%}
+              {%- set grensprijs = minimum + 0.02 * minimum | abs + 0.000001 -%}
+              {%- set spoedgrens = kosten[0] - 0.05 * (duur / 60 * 0.480) - 0.000000001 -%}
+              {%- if modus == 'direct' -%}
+                {%- set reden = 'direct' -%}
+              {%- elif not r.opties -%}
+                {%- set reden = 'spoed_terugval' if modus == 'spoed' else
+                    ('zacht_onhaalbaar' if dag and r.binnen_drie else 'terugval') -%}
+              {%- elif modus == 'spoed' and minimum >= spoedgrens -%}
+                {%- set reden = 'spoed_nu' -%}
+              {%- else -%}
+                {%- set reden = 'spoed_uur' if modus == 'spoed' else 'slim' -%}
+                {%- set gelijk = kosten | select('le', grensprijs) | list -%}
+                {%- set beste = (gelijk | select('lt', spoedgrens) | first) if modus == 'spoed' else gelijk[0] -%}
+                {%- set start = opties[kosten.index(beste)] -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{ {'ok': start is not none, 'start': start, 'reden': reden, 'prog': prog,
+                'kosten': kosten[opties.index(start)] | round(4) if opties else 0} }}
+      - stop: Plan berekend
+        response_variable: plan
+
+automation:
+  - id: vaatwasser_slim_plannen
+    alias: Vaatwasser plannen na knopdruk
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: input_button.vaatwasser_slim
+        not_to: [unavailable, unknown]
+        id: slim
+      - trigger: state
+        entity_id: input_button.vaatwasser_spoed
+        not_to: [unavailable, unknown]
+        id: spoed
+    conditions:
+      - &ingeschakeld
+        condition: template
+        value_template: "{{ states('input_select.vaatwasser_slim_stand') in ['advies', 'live'] }}"
+      # Alleen een echte, recente druk. Herstellen of hernoemen telt niet.
+      # Een nieuwe knop staat tot de eerste druk op unknown, die druk telt wel.
+      - condition: template
+        value_template: >-
+          {% set f = trigger.from_state %}
+          {% set t = trigger.to_state %}
+          {{ f is not none and t is not none and (f.state == 'unknown' or as_timestamp(f.state, none) is not none)
+             and f.state != t.state and 0 <= now().timestamp() - as_timestamp(t.state, 0) < 30 }}
+    actions:
+      - variables:
+          stand: "{{ states('input_select.vaatwasser_slim_stand') }}"
+          modus: >-
+            {{ 'spoed' if trigger.id == 'spoed' else
+               ('direct' if is_state('input_boolean.witgoed_direct', 'on') else 'slim') }}
+          armed: "{{ as_timestamp(trigger.to_state.state) | int }}"
+      # De machine weigert een wijziging van bestaand uitstel (gemeten 2026-10-15).
+      - &controle
+        variables:
+          tracker: &tracker >-
+            {% set p = states('input_text.vaatwasser_slim_plan').split('|') %}
+            {{ {'bron': p[0], 'start': p[1] | int} if p | length == 4 and p[0] in ['ha', 'advies']
+               and p[1].isdecimal() and p[2] in ['slim', 'spoed', 'direct'] and p[3].isdecimal() else {} }}
+          reden: >-
+            {% set st = states('sensor.vaatwasser_status') %}
+            {% if st == 'delayedstart' %}
+              Al gepland{{ ' om ' ~ as_local(as_datetime(tracker.start)).strftime('%H:%M') if tracker.get('bron') == 'ha' and tracker.start > now().timestamp() else '' }}
+            {% elif st != 'ready' %}De vaatwasser is niet gereed.
+            {% elif not is_state('binary_sensor.vaatwasser_start_op_afstand', 'on') %}Start op afstand staat uit.
+            {% elif not is_state('sensor.vaatwasser_deur', 'closed') %}De deur is niet dicht.
+            {% endif %}
+      - &afwijzen
+        if:
+          - condition: template
+            value_template: "{{ reden != '' }}"
+        then:
+          - action: input_text.set_value
+            target: &status {entity_id: input_text.vaatwasser_slim_status}
+            data: {value: "{{ reden }}"}
+          - stop: Geen nieuwe planning
+      - action: script.vaatwasser_slim_plan
+        data: {modus: "{{ modus }}"}
+        response_variable: plan
+      # Tijdens het ophalen van de prognose kan iemand de machine hebben bediend.
+      - *controle
+      - *afwijzen
+      - variables:
+          prog: *programma
+          eco: *eco
+          nu: "{{ now().timestamp() | int }}"
+          start: "{{ [plan.start, nu + 60] | max if plan.ok else 0 }}"
+          secs: "{{ start - nu }}"
+          # Onafhankelijke eindcontrole op de effectieve start, inclusief minimaal uitstel.
+          veilig: >-
+            {% set vroeg = as_local(as_datetime(start + (259 if eco else 0) * 60)) %}
+            {% set laat = start + (301 if eco else 330) * 60 %}
+            {{ start > 0 and prog == plan.prog and vroeg.hour >= 7 and
+               laat < vroeg.replace(hour=23, minute=0, second=0, microsecond=0).timestamp() }}
+      - if:
+          - condition: template
+            value_template: "{{ not veilig }}"
+        then:
+          - action: input_text.set_value
+            target: *status
+            data: {value: "Geen veilige start voor dit programma."}
+          - stop: Onveilig plan
+      - condition: template
+        value_template: "{{ stand in ['advies', 'live'] and is_state('input_select.vaatwasser_slim_stand', stand) }}"
+      - action: input_text.set_value
+        target: &plan {entity_id: input_text.vaatwasser_slim_plan}
+        data:
+          value: "{{ 'ha' if stand == 'live' else 'advies' }}|{{ start }}|{{ modus }}|{{ armed }}"
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.vaatwasser_slim_start}
+        data: {timestamp: "{{ start }}"}
+      - variables:
+          uitleg: "Start om {{ as_local(as_datetime(start)).strftime('%H:%M') }} ({{ modus }}, {{ plan.reden }})"
+      - if:
+          - condition: template
+            value_template: "{{ stand == 'advies' }}"
+        then:
+          - action: input_text.set_value
+            target: *status
+            data: {value: "Advies: {{ uitleg }}"}
+          - stop: Alleen advies
+      - action: home_connect.start_selected_program
+        continue_on_error: true
+        data:
+          device_id: "{{ device_id('sensor.vaatwasser_status') }}"
+          b_s_h_common_option_start_in_relative: "{{ secs }}"
+      - wait_template: >-
+          {{ is_state('sensor.vaatwasser_status', 'run') or
+             (is_state('sensor.vaatwasser_status', 'delayedstart') and
+              (states('number.vaatwasser_begin_relatief') | float(-99999) - secs) | abs < 180) }}
+        timeout: "00:02:00"
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed and is_state('sensor.vaatwasser_status', 'delayedstart') }}"
+        then:
+          - action: input_text.set_value
+            target: *status
+            data: {value: "{{ uitleg }}"}
+        else:
+          - variables:
+              fout: >-
+                {{ 'De vaatwasser negeerde het uitstel en is nu al gestart.' if is_state('sensor.vaatwasser_status', 'run')
+                   else 'De vaatwasser staat uitgesteld, maar de starttijd klopt niet. Kijk even op de machine.'
+                   if is_state('sensor.vaatwasser_status', 'delayedstart') else 'De vaatwasser kon niet starten.' }}
+          # De volger reageert op dezelfde statuswissel. Deze foutmelding moet als laatste blijven staan.
+          - delay: "00:00:02"
+          - &wissen
+            action: input_text.set_value
+            target: *plan
+            data: {value: ""}
+          - action: input_text.set_value
+            target: *status
+            data: {value: "{{ fout }}"}
+          - action: script.witgoed_omroep
+            continue_on_error: true
+            data: {tekst: "{{ fout }}"}
+
+  - id: vaatwasser_slim_volgen
+    alias: Vaatwasser volgen bij handmatige bediening
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.vaatwasser_status
+        to: [delayedstart, run]
+        id: actief
+      - trigger: state
+        entity_id: sensor.vaatwasser_status
+        from: delayedstart
+        to: [ready, inactive, actionrequired, error, aborting, pause]
+        id: geannuleerd
+      - trigger: state
+        entity_id: sensor.vaatwasser_status
+        to: finished
+        id: afgelopen
+    conditions:
+      - *ingeschakeld
+    actions:
+      - variables:
+          tracker: *tracker
+      # Alleen het eigen plan opruimen. De meldingen staan in witgoed_meldingen.yaml.
+      - if:
+          - condition: template
+            value_template: "{{ trigger.id == 'afgelopen' }}"
+        then:
+          - if:
+              - condition: template
+                value_template: "{{ tracker.get('bron') == 'ha' }}"
+            then:
+              - *wissen
+          - stop: Plan afgerond
+      - variables:
+          melding: >-
+            {% if trigger.id == 'geannuleerd' %}
+              {% if tracker.get('bron') == 'ha' %}Plan op de machine geannuleerd.{% endif %}
+            {% elif not tracker %}
+              Met de hand {{ 'uitgesteld' if trigger.to_state.state == 'delayedstart' else 'gestart' }}.
+            {% elif tracker.bron == 'advies' %}
+              Met de hand gestart (advies was {{ as_local(as_datetime(tracker.start)).strftime('%H:%M') }}).
+            {% elif trigger.to_state.state == 'run' and now().timestamp() < tracker.start - 600 %}
+              Met de hand eerder gestart. Het plan is vervallen.
+            {% endif %}
+      - condition: template
+        value_template: "{{ melding != '' }}"
+      - if:
+          - condition: template
+            value_template: "{{ tracker != {} }}"
+        then:
+          - *wissen
+      - action: input_text.set_value
+        target: *status
+        data: {value: "{{ melding }}"}
