@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-# Admission guard for NFS volumes (tsk-2026-12-21-137). Audit and Warn only: nothing is blocked.
+# Admission guard for NFS volumes (tsk-2026-12-21-137). Enforced (Deny) since 31-12-2026.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
