@@ -30,7 +30,7 @@ spec:
           git-clone:
             image:
               repository: alpine/git
-              tag: 2.45.2
+              tag: v2.56.1
             command:
               - sh
               - -c
