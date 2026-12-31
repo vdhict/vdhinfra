@@ -163,6 +163,10 @@ spec:
             } else {
               "airmax-unknown"
             }
+            # Empty source label: the loki sink labels on it, and an absent field
+            # makes Vector warn on every event. Loki drops an empty label, so
+            # the existing streams and selectors stay the same.
+            .source = ""
             # Override timestamp to receive time — airOS sends RFC 3164 with
             # local-time timestamps, same issue as UDM (CEST=UTC+2 without TZ).
             .timestamp = now()
@@ -186,6 +190,8 @@ spec:
             # Empty device label so the loki sink schema stays consistent
             # with airmax_normalize (which sets a non-empty device label).
             .device = ""
+            # Same for source (see airmax_normalize).
+            .source = ""
             # UDM sends RFC 3164 timestamps in local time (CEST=UTC+2)
             # without a timezone field, so parse_syslog reads them as
             # UTC and Loki rejects with "timestamp too new". Override
@@ -224,6 +230,8 @@ spec:
             # device label kept for loki-sink schema parity with the syslog
             # paths; left empty (device identity lives in the message body).
             .device = ""
+            # app label kept for the same parity; this route has no app name.
+            .app = ""
             .hostname = "udm-pro"
             # Use receive time — Alarm Manager webhook timestamp format is not
             # yet known; receive time is always valid UTC and avoids Loki
