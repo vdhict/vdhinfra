@@ -1,0 +1,250 @@
+# tsk-2026-10-06-001. Meldt via Sonos welk witgoed klaar is en herinnert één keer aan de vaat.
+# Rollback: haal dit bestand uit /config/packages en herlaad automatiseringen, scripts en invoerhelpers.
+input_boolean:
+  witgoed_meldingen_uit:
+    name: Witgoedmeldingen uit
+  witgoed_meldingen_proef:
+    name: Witgoedmeldingen alleen in het logboek
+input_button:
+  witgoed_uitgeruimd:
+    name: Witgoed uitgeruimd
+input_text:
+  # Vul in Home Assistant handmatig kommagescheiden paren in van persoon en speaker,
+  # bijvoorbeeld person.kind_a=media_player.slaapkamer_a
+  witgoed_kamerspeakers:
+    name: Witgoed kamerspeakers
+    max: 255
+  # Leeg of klaar|aantal|laatste melding, beide tijden in epochseconden.
+  witgoed_klaar_vaatwasser:
+    name: Vaatwasser klaar
+    max: 100
+  witgoed_klaar_wasmachine:
+    name: Wasmachine klaar
+    max: 100
+  witgoed_klaar_droger:
+    name: Droger klaar
+    max: 100
+
+automation:
+  - id: witgoed_melding_registreer
+    alias: Witgoed klaar of uitgeruimd registreren
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.vaatwasser_status
+        not_from: &ongeldig [unavailable, unknown]
+        to: finished
+        id: vaatwasser
+      - trigger: state
+        entity_id: sensor.samsung_washer_da_wm_tp1_21_common_voortgang
+        not_from: *ongeldig
+        to: finish
+        id: wasmachine
+      - trigger: state
+        entity_id: sensor.samsung_dryer_da_wm_tp1_21_common_voortgang
+        not_from: *ongeldig
+        to: finish
+        id: droger
+      - trigger: state
+        entity_id: sensor.vaatwasser_deur
+        to: open
+        id: vaat_weg
+      - trigger: state
+        entity_id: sensor.vaatwasser_status
+        to: run
+        id: vaat_weg
+      - trigger: state
+        entity_id: sensor.samsung_washer_da_wm_tp1_21_common_machinestatus
+        to: active
+        id: was_weg
+      - trigger: state
+        entity_id: sensor.samsung_dryer_da_wm_tp1_21_common_machinestatus
+        not_from: *ongeldig
+        to: active
+        id: droger_start
+      - trigger: state
+        entity_id: input_button.witgoed_uitgeruimd
+        not_from: [unavailable]
+        not_to: *ongeldig
+        id: alles_weg
+    actions:
+      - if:
+          - condition: template
+            value_template: "{{ trigger.id in ['vaatwasser', 'wasmachine', 'droger'] }}"
+        then:
+          - condition: template
+            value_template: "{{ is_state('input_boolean.witgoed_meldingen_uit', 'off') }}"
+          - variables:
+              doel: "input_text.witgoed_klaar_{{ trigger.id }}"
+              nu: "{{ now().timestamp() | int }}"
+          - condition: template
+            value_template: >-
+              {% set klaar = states(doel).split('|')[0] | int(0) %}
+              {{ not (0 <= nu - klaar < 7200) }}
+          - action: input_text.set_value
+            target:
+              entity_id: "{{ doel }}"
+            data:
+              value: "{{ nu }}|0|0"
+        else:
+          # Bij de start van de droger is ook de natte was verplaatst.
+          - action: input_text.set_value
+            target:
+              entity_id: >-
+                {% set wissen = {'vaat_weg': ['vaatwasser'], 'was_weg': ['wasmachine'],
+                  'droger_start': ['droger', 'wasmachine'],
+                  'alles_weg': ['vaatwasser', 'wasmachine', 'droger']} %}
+                {% set ns = namespace(doelen=[]) %}
+                {% for naam in wissen[trigger.id] %}
+                  {% set ns.doelen = ns.doelen + ['input_text.witgoed_klaar_' ~ naam] %}
+                {% endfor %}
+                {{ ns.doelen }}
+            data:
+              value: ""
+
+  - id: witgoed_melding_uitspreken
+    alias: Klaar witgoed samen melden
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: &records
+          - input_text.witgoed_klaar_vaatwasser
+          - input_text.witgoed_klaar_wasmachine
+          - input_text.witgoed_klaar_droger
+    actions:
+      # Eén momentopname voor opruimen, tellen en voorlezen.
+      - variables:
+          nu: "{{ now().timestamp() | int }}"
+          records: *records
+          leesbaar: >-
+            {% set ns = namespace(r=[]) %}
+            {% for e in records %}
+              {% set waarde = states(e) %}
+              {% set p = waarde.split('|') %}
+              {% if p | length == 3 and p[0].isdecimal() and p[1].isdecimal() and p[2].isdecimal() %}
+                {% set ns.r = ns.r + [e ~ '|' ~ waarde] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.r }}
+          verlopen: >-
+            {% set ns = namespace(r=[]) %}
+            {% for r in leesbaar %}
+              {% set e, klaar, aantal, laatst = r.split('|') %}
+              {% if nu - klaar | int > 86400 %}
+                {% set ns.r = ns.r + [e] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.r }}
+      - if:
+          - condition: template
+            value_template: "{{ verlopen | length > 0 }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: "{{ verlopen }}"
+            data:
+              value: ""
+      - &spreektijd
+        condition: template
+        value_template: "{{ '07:00' <= now().strftime('%H:%M') < '22:58' }}"
+      - condition: template
+        value_template: >-
+          {{ is_state('input_boolean.witgoed_meldingen_uit', 'off') and
+             states('zone.home') | int(0) > 0 }}
+      - variables:
+          melden: >-
+            {% set ns = namespace(r=[]) %}
+            {% for r in leesbaar %}
+              {% set e, klaar, aantal, laatst = r.split('|') %}
+              {% if e not in verlopen and (aantal | int == 0 or
+                    (e == 'input_text.witgoed_klaar_vaatwasser' and aantal | int == 1
+                     and nu - laatst | int >= 2700)) %}
+                {% set ns.r = ns.r + [r] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.r }}
+      - condition: template
+        value_template: "{{ melden | length > 0 }}"
+      - condition: template
+        value_template: >-
+          {{ not is_state('media_player.keuken', 'unavailable') or
+             not is_state('media_player.woonkamer', 'unavailable') }}
+      - repeat:
+          for_each: "{{ melden }}"
+          sequence:
+            - action: input_text.set_value
+              target:
+                entity_id: "{{ repeat.item.split('|')[0] }}"
+              data:
+                value: >-
+                  {% set e, klaar, aantal, laatst = repeat.item.split('|') %}
+                  {{ klaar }}|{{ aantal | int + 1 }}|{{ nu }}
+      - action: script.witgoed_omroep
+        data:
+          tekst: >-
+            {% set zinnen = {
+              'input_text.witgoed_klaar_vaatwasser': 'De vaatwasser is klaar. Wil iemand hem uitruimen?',
+              'input_text.witgoed_klaar_wasmachine': 'De wasmachine is klaar. Wil iemand de was in de droger doen of ophangen?',
+              'input_text.witgoed_klaar_droger': 'De droger is klaar. Wil iemand de was eruit halen?'} %}
+            {% set ns = namespace(z=[]) %}
+            {% for r in melden %}
+              {% set e, klaar, aantal, laatst = r.split('|') %}
+              {% set ns.z = ns.z + [zinnen[e] if aantal | int == 0 else
+                'De vaatwasser is nog niet uitgeruimd. Wil iemand dat even doen?'] %}
+            {% endfor %}
+            {{ ns.z | join(' ') }}
+
+script:
+  witgoed_omroep:
+    alias: Witgoed omroepen via Sonos
+    mode: queued
+    fields:
+      tekst:
+        name: Tekst
+        required: true
+        selector:
+          text: {}
+    sequence:
+      - *spreektijd
+      - variables:
+          speakers: >-
+            {% set ns = namespace(s=['media_player.keuken', 'media_player.woonkamer']) %}
+            {% if '09:00' <= now().strftime('%H:%M') < '21:00' %}
+              {% for paar in states('input_text.witgoed_kamerspeakers').split(',') %}
+                {% set delen = paar.split('=') %}
+                {% if delen | length == 2 %}
+                  {% set persoon, speaker = delen | map('trim') %}
+                  {% if persoon is match('^person[.][a-z0-9]+(_[a-z0-9]+)*$')
+                        and speaker is match('^media_player[.][a-z0-9]+(_[a-z0-9]+)*$')
+                        and is_state(persoon, 'home')
+                        and states(speaker) != 'unknown' %}
+                    {% set ns.s = ns.s + [speaker] %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+            {{ ns.s | unique | reject('is_state', 'unavailable') | list }}
+      - condition: template
+        value_template: "{{ speakers | length > 0 }}"
+      - if:
+          - condition: template
+            value_template: "{{ is_state('input_boolean.witgoed_meldingen_proef', 'on') }}"
+        then:
+          - action: logbook.log
+            data:
+              name: Witgoed proef
+              message: "{{ speakers | join(', ') }}: {{ tekst }}"
+        else:
+          - action: media_player.play_media
+            continue_on_error: true
+            target:
+              entity_id: "{{ speakers }}"
+            data:
+              media_content_type: music
+              announce: true
+              extra:
+                volume: 25
+              media_content_id: "media-source://tts/tts.home_assistant_cloud?message={{ tekst | urlencode }}&language=nl-NL"
