@@ -33,26 +33,11 @@ spec:
     controllers:
       ha-twin:
         strategy: Recreate
-        initContainers:
-          # Canary voor productie (tsk-2026-11-23-105, tsk-2026-12-27-102); uitslag in de termination message.
-          storage-opruim:
-            image: &haimage
-              repository: ghcr.io/home-operations/home-assistant
-              tag: 2026.12.2@sha256:5eeac1a1a11e751d20d436400ecd34d7fd50f5e63db244129ae8501171276aa4
-            command: ["/bin/sh", "-c", "timeout 60 python3 -I /scripts/opruim.py || echo 'storage-opruim: script niet gedraaid'; exit 0"]
-            resources:
-              requests:
-                cpu: 10m
-                memory: 32Mi
-              limits:
-                memory: 256Mi
-            securityContext:
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities: { drop: ["ALL"] }
         containers:
           app:
-            image: *haimage
+            image:
+              repository: ghcr.io/home-operations/home-assistant
+              tag: 2026.12.2@sha256:5eeac1a1a11e751d20d436400ecd34d7fd50f5e63db244129ae8501171276aa4
             env:
               TZ: Europe/Amsterdam
               HOME: /tmp/home
@@ -119,14 +104,6 @@ spec:
         size: 10Gi
         globalMounts:
           - path: /config
-      storage-opruim:
-        type: configMap
-        name: ha-storage-opruim
-        advancedMounts:
-          ha-twin:
-            storage-opruim:
-              - path: /scripts
-                readOnly: true
       tmp:
         type: emptyDir
         sizeLimit: 512Mi
