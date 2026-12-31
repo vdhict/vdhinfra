@@ -41,6 +41,34 @@ class AuditLabel(unittest.TestCase):
         self.assertEqual(minio.path, self.source["path"])
         self.assertEqual(self.source["query_parameters"], ["server"])
 
+    def test_silo_egress(self):
+        app = APPS / "storage/silo/app"
+        resources = yaml.safe_load((app / "kustomization.yaml").read_text())["resources"]
+        self.assertIn("networkpolicy.yaml", resources)
+        policy = yaml.safe_load((app / "networkpolicy.yaml").read_text())
+        self.assertEqual(policy["kind"], "CiliumNetworkPolicy")
+        self.assertEqual(policy["metadata"]["name"], "silo-egress")
+        self.assertNotIn("specs", policy)
+        spec = policy["spec"]
+        self.assertEqual(set(spec), {"endpointSelector", "egress"})
+        self.assertEqual(spec["endpointSelector"], {"matchLabels": {"app.kubernetes.io/name": "silo"}})
+
+        service = yaml.safe_load((APPS / "observability/vector/app/minio-audit-service.yaml").read_text())
+        selector = service["spec"]["selector"]
+        self.assertEqual(selector, {"app.kubernetes.io/name": "vector", "app.kubernetes.io/instance": "vector"})
+        self.assertEqual(endpoint("silo").port, 8687)
+        namespace = "k8s:io.kubernetes.pod.namespace"
+        self.assertCountEqual(spec["egress"], [
+            {
+                "toEndpoints": [{"matchLabels": {namespace: "kube-system", "k8s-app": "kube-dns"}}],
+                "toPorts": [{"ports": [{"port": "53", "protocol": "UDP"}, {"port": "53", "protocol": "TCP"}]}],
+            },
+            {
+                "toEndpoints": [{"matchLabels": {namespace: "observability", **selector}}],
+                "toPorts": [{"ports": [{"port": "8687", "protocol": "TCP"}]}],
+            },
+        ])
+
     @unittest.skipUnless(VECTOR_BIN, "Set VECTOR_BIN to run the local Vector audit POST test")
     def test_vector(self):
         with socket.socket() as sock:
