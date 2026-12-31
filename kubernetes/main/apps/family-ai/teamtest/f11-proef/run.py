@@ -2,6 +2,7 @@
 
 Uses one temporary account and synthetic data only. Every admin request is a read. Prints one
 line per check (code words and a number) and never an id, name, token or response body.
+The knowledge_* checks (tsk-2026-12-24-104) cover the name and description of a knowledge base.
 F11_SKIP lists comma-separated check names to report as skip without requesting them. It defaults to empty.
 """
 
