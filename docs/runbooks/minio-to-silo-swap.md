@@ -411,7 +411,10 @@ Steps before the swap, in order:
    It signs in to DSM, so it cannot run from git, the cluster or an unattended run. Back: revert, then `remove`.
    If 4b is merged without the share: the Silo pod cannot mount `/volume1/silo` and stays in `ContainerCreating`, the
    HelmRelease `silo` fails and alerts may follow. MinIO, both Services and all data are not touched. Back: revert 4b.
-   Review before 4b (Argus, 2026-12-27) found no network policy limiting Silo egress or Vector ingress.
+   `silo-egress` limits Silo egress to DNS and the Vector audit receiver. Vector ingress remains unrestricted.
+   On 2026-12-31 the public names `s3`, `minio` and `prometheus` under `${SECRET_DOMAIN}` had no route.
+   Silo cannot reach the console URLs in its environment through this policy. If a route is added for
+   Silo's console, add a matching rule to `silo-egress`.
    Loki splits audit lines by `hostname="silo"` and `hostname="minio"`. After the swap all production audit has
    `hostname="silo"`. Silo deliberately uses MinIO's public URLs because they will be correct after the swap.
    Until then, do not log in to Silo's console. Login would go to MinIO. Silo intentionally shares MinIO's root
@@ -518,7 +521,8 @@ commits. In git on `main` since line 4a: Silo and the migration Services (wired 
 line 4b) and the standby copy (not wired in). The NAS share `/volume1/silo` was made on 2026-12-29 (NFS rule equal to
 the share minio, measured).
 
-Review before 4b complete. No network policy limits Silo egress or Vector ingress (Argus, 2026-12-27).
+Review before 4b complete. `silo-egress` limits Silo egress to DNS and the Vector audit receiver.
+Vector ingress remains unrestricted.
 Loki distinguishes `hostname="minio"` from `hostname="silo"`. All production audit uses `hostname="silo"` after the swap.
 Silo keeps MinIO's public URLs for the swap. Do not log in to Silo's console beforehand because login goes to MinIO.
 Both servers intentionally use the same root account from `minio-secret` for the same data.
