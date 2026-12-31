@@ -1,0 +1,63 @@
+---
+# OUD in run.py is the pre-change copy. VolSync backs up the whole Open WebUI volume
+# including grants hourly (open-webui/app/volsync.yaml).
+# MODUS=terug under a new Job name writes OUD exactly. Update both policy selectors too.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: owui-startscherm-k10-1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: owui-startscherm-k10
+        job-run: owui-startscherm-k10-1
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      dnsConfig:
+        options: [{name: ndots, value: "1"}]
+      # Required podAffinity keeps the admin login request on the node with the single Open WebUI pod.
+      # Other family-ai jobs also reach Open WebUI over plain HTTP inside the cluster.
+      # Cilium encrypts inter-node pod traffic with IPsec (kube-system/cilium/app/helmrelease.yaml, encryption.type).
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: open-webui
+              topologyKey: kubernetes.io/hostname
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
+          command: ["python3", "-I", "-B", "/job/run.py"]
+          env:
+            - {name: MODUS, value: zet}
+            - name: WEBUI_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_EMAIL}
+            - name: WEBUI_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_PASSWORD}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: script, mountPath: /job, readOnly: true}
+      volumes:
+        - name: script
+          configMap:
+            name: owui-startscherm-k10
