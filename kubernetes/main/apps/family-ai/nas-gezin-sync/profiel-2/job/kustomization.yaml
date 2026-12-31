@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+nameSuffix: "-2"
+resources:
+  - ../../base
+patches:
+  - target: {kind: CronJob}
+    patch: |-
+      - op: replace
+        path: /spec/suspend
+        value: true
+      - op: replace
+        path: /spec/jobTemplate/spec/template/metadata/labels/app.kubernetes.io~1instance
+        value: nas-gezin-sync-profiel-2
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/affinity/podAffinity/requiredDuringSchedulingIgnoredDuringExecution/0/labelSelector/matchLabels/app.kubernetes.io~1instance
+        value: hermes-profiel-2
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/volumes/0/persistentVolumeClaim/claimName
+        value: nas-gezin-profiel-2-nfs-ro
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/volumes/1/persistentVolumeClaim/claimName
+        value: nas-gezin-for-profiel-2-nfs-ro
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/volumes/2/persistentVolumeClaim/claimName
+        value: hermes-profiel-data-2
