@@ -28,6 +28,7 @@ class LogClean(unittest.TestCase):
         self.d = Path(tmp.name) / "data"
         self.d.mkdir()
         self.mark = self.d / ".family-ai-logclean-502-1"
+        self.status = Path(tmp.name) / "termination-log"
 
     def plant(self, names=LOGS + KEEP):
         for rel in names:
@@ -39,9 +40,10 @@ class LogClean(unittest.TestCase):
         return [r for r in names if (self.d / r).exists()]
 
     def run_sh(self):
-        r = subprocess.run(["/bin/sh", str(SH)], env={"PATH": os.environ["PATH"], "LOGCLEAN_DATA": str(self.d)},
-                           capture_output=True, text=True, timeout=20)
+        env = {"PATH": os.environ["PATH"], "LOGCLEAN_DATA": str(self.d), "LOGCLEAN_STATUS": str(self.status)}
+        r = subprocess.run(["/bin/sh", str(SH)], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stderr, "")
         return r.stdout
 
     def test_removes_only_the_known_log_files(self):
@@ -49,14 +51,17 @@ class LogClean(unittest.TestCase):
         out = self.run_sh()
         self.assertEqual(self.left(LOGS), [])
         self.assertEqual(self.left(KEEP), KEEP)
-        self.assertIn(f"removed {len(LOGS)}", out)
+        self.assertEqual(out, f"logclean: removed {len(LOGS)} log files, failed 0\n")
+        self.assertEqual(self.status.read_text(), f"removed {len(LOGS)} log files, failed 0\n")
         self.assertTrue(self.mark.exists())
 
     def test_once_then_again_after_seven_days(self):
         self.plant()
         self.run_sh()
         self.plant(LOGS)
-        self.run_sh()
+        out = self.run_sh()
+        self.assertEqual(out, "logclean: skipped, last clean less than 7 days ago\n")
+        self.assertEqual(self.status.read_text(), "skipped, last clean less than 7 days ago\n")
         self.assertEqual(self.left(LOGS), LOGS)
         self.mark.write_text(f"{int(time.time()) - 8 * 86400}\n")
         self.run_sh()
@@ -109,16 +114,26 @@ class LogClean(unittest.TestCase):
 
     @unittest.skipIf(os.getuid() == 0, "root ignores permissions")
     def test_failure_exits_zero_and_retries(self):
-        self.plant()
+        self.plant(["logs/agent.log"])
         (self.d / "logs").chmod(0o500)
         self.addCleanup((self.d / "logs").chmod, 0o700)
         out = self.run_sh()
-        self.assertIn("failed", out)
+        self.assertEqual(out, "logclean: removed 0 log files, failed 1\n")
+        self.assertEqual(self.status.read_text(), "removed 0 log files, failed 1, marker not written\n")
         self.assertFalse(self.mark.exists())
 
     def test_unwritable_volume_exits_zero(self):
         self.d = self.d / "missing"
-        self.run_sh()
+        out = self.run_sh()
+        self.assertEqual(out, "logclean: marker not written\nlogclean: removed 0 log files, failed 0\n")
+        self.assertEqual(self.status.read_text(), "removed 0 log files, failed 0, marker not written\n")
+
+    def test_unwritable_status_is_silent(self):
+        self.status.mkdir()  # A directory cannot be opened for writing, even as root.
+        self.plant()
+        self.assertEqual(self.run_sh(), f"logclean: removed {len(LOGS)} log files, failed 0\n")
+        self.assertEqual(self.left(LOGS), [])
+        self.assertEqual(self.run_sh(), "logclean: skipped, last clean less than 7 days ago\n")
 
 
 if __name__ == "__main__":

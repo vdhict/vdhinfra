@@ -10,6 +10,10 @@ D=${LOGCLEAN_DATA:-/opt/data}
 L=$D/logs
 MARK=$D/.family-ai-logclean-502-1
 
+write_status() {
+  { printf '%s\n' "$1" > "${LOGCLEAN_STATUS:-/dev/termination-log}"; } 2>/dev/null || :
+}
+
 now=$(date +%s)
 # the marker is read and written only as a regular file: never follow a symlink or open a FIFO there (Argus 582-1)
 if [ -L "$MARK" ] || { [ -e "$MARK" ] && [ ! -f "$MARK" ]; }; then rm -f -- "$MARK" 2>/dev/null; fi
@@ -17,7 +21,9 @@ last=
 if [ -f "$MARK" ] && [ ! -L "$MARK" ]; then last=$(cat "$MARK" 2>/dev/null); fi
 case "$last" in ''|0*|*[!0-9]*) last=0 ;; esac
 if [ $((now - last)) -lt 604800 ]; then
-  echo "logclean: skipped, last clean less than 7 days ago"
+  outcome="skipped, last clean less than 7 days ago"
+  echo "logclean: $outcome"
+  write_status "$outcome"
   exit 0
 fi
 
@@ -48,12 +54,16 @@ if [ -d "$L" ] && [ ! -L "$L" ] && ! unreadable "$L"; then
   fi
 fi
 
+marker_status=", marker not written"
 if [ "$bad" -eq 0 ]; then
-  if [ -L "$MARK" ] || { [ -e "$MARK" ] && [ ! -f "$MARK" ]; }; then
+  if [ -L "$MARK" ] || { [ -e "$MARK" ] && [ ! -f "$MARK" ]; } ||
+     ! { printf '%s\n' "$now" > "$MARK"; } 2>/dev/null; then
     echo "logclean: marker not written"
   else
-    { printf '%s\n' "$now" > "$MARK"; } 2>/dev/null || echo "logclean: marker not written"
+    marker_status=
   fi
 fi
-echo "logclean: removed $n log files, failed $bad"
+outcome="removed $n log files, failed $bad"
+echo "logclean: $outcome"
+write_status "$outcome$marker_status"
 exit 0
