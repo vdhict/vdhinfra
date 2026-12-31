@@ -229,7 +229,6 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
-   "pka-forge-pr",
    "sheijden"
   ],
   "repo": "vdhict/calendar-stitch",
@@ -647,7 +646,6 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
-   "pka-forge-pr",
    "sheijden"
   ],
   "repo": "vdhict/local-triage",
@@ -707,7 +705,6 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
-   "pka-forge-pr",
    "sheijden"
   ],
   "repo": "vdhict/mail-draft",
@@ -1240,7 +1237,6 @@
   "push_teams": [],
   "push_users": [
    "admforgejo",
-   "pka-forge-pr",
    "sheijden"
   ],
   "repo": "vdhict/studio-imagegen",
