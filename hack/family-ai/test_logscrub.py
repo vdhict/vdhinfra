@@ -5,6 +5,7 @@ Hermes (synthetic home, fake local model, synthetic sentence) and reads every lo
 ~/Code/pka-wires/_toolchains/hermes-agent-v0.22.5 is missing (CI).
 Run: python3 -m unittest hack/family-ai/test_logscrub.py
 """
+import asyncio
 import http.server
 import json
 import logging
@@ -27,14 +28,56 @@ SENTENCE = "paarse giraf telt kwartjes zq7"
 
 
 class Records(unittest.TestCase):
+    scrub = SCRUB
+
+    def setUp(self):
+        self.addCleanup(logging.setLogRecordFactory, logging.getLogRecordFactory())
+        exec(compile(self.scrub.read_text(), str(self.scrub), "exec"), {"__name__": "scrub"})
+        self.factory = logging.getLogRecordFactory()
+
     def render(self, fmt, *args, name="x", exc_info=None, stack_info=None):
-        before = logging.getLogRecordFactory()
-        try:
-            exec(compile(SCRUB.read_text(), str(SCRUB), "exec"), {"__name__": "scrub"})
-            record = logging.getLogRecordFactory()(name, logging.INFO, "f", 1, fmt, args, exc_info, sinfo=stack_info)
-            return logging.Formatter().format(record)
-        finally:
-            logging.setLogRecordFactory(before)
+        record = self.factory(name, logging.INFO, "f", 1, fmt, args, exc_info, sinfo=stack_info)
+        return logging.Formatter().format(record)
+
+    def test_factory_failure(self):
+        self.assertEqual(self.render("%d", SENTENCE), "[redacted]")
+        record = self.factory("worker", logging.WARNING, "worker.py", 42, "%d", (SENTENCE,),
+                              (ValueError, ValueError(SENTENCE), None), sinfo=SENTENCE)
+        self.assertEqual((record.name, record.levelno, record.pathname, record.lineno),
+                         ("worker", logging.WARNING, "worker.py", 42))
+        self.assertEqual(logging.Formatter().format(record), "[redacted]")
+        self.assertEqual((record.args, record.exc_info, record.exc_text, record.stack_info), ((), None, None, None))
+        record = self.factory(name="worker", level=[], pathname=None, lineno=7)
+        self.assertEqual((record.name, record.levelno, record.pathname, record.lineno),
+                         ("worker", logging.ERROR, "", 7))
+        self.assertEqual(record.getMessage(), "[redacted]")
+
+    def test_exception_sets(self):
+        for container in (set, frozenset):
+            with self.subTest(container=container):
+                out = self.render("%r", container([RuntimeError(SENTENCE)]))
+                self.assertEqual(out, repr(container(["RuntimeError"])))
+
+    def test_asyncio_repr(self):
+        head = "Future exception was never retrieved\nfuture: <Future finished exception=ValueError("
+        self.assertEqual(self.render(head + "'x')>\n\"%s\")>", SENTENCE), head + "[redacted])")
+
+    def test_asyncio_handler(self):
+        async def fail():
+            raise RuntimeError(SENTENCE)
+
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        task = loop.create_task(fail())
+        loop.run_until_complete(asyncio.wait([task]))
+        with self.assertLogs("asyncio", level="ERROR") as logs:
+            loop.default_exception_handler({"message": "Task exception was never retrieved",
+                                            "future": task, "exception": task.exception()})
+        out = logs.output[0]
+        self.assertNotIn(SENTENCE, out)
+        self.assertIn("exception=RuntimeError([redacted])", out)
+        self.assertIn("[RuntimeError]", out)
+        self.assertIn("in fail", out)
 
     def test_exception_arguments(self):
         error = RuntimeError(SENTENCE)

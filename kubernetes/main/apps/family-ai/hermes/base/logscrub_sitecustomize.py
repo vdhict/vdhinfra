@@ -85,10 +85,13 @@ _PRINT = re.compile(
     "|(?:\u26a0|\U0001f480|\U0001f4dd|\U0001f50c|\U0001f4cb)[^\\n]*?(?:\\bHTTP \\d{3}: |Error code: \\d{3} - |Provider message: "
     "|Final error: |Details: |Error: |\\bfailed(?: \\([^)\\n]*\\))?: |Invalid API response [^\\n]*?: ))"
     "(?:Error code: \\d{3} - |HTTP \\d{3}: )?).*?(\\n?)\\Z")
+# asyncio embeds the exception repr in Task/Future text. Its arguments can span lines and contain closing delimiters.
+_EXCEPTION_REPR = re.compile(r"(?s)\b(exception=[\w.]+\().*")
 _orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
+    text = _EXCEPTION_REPR.sub(r"\1[redacted])", text)
     text = _ERR.sub(r"\g<head>\g<status>[redacted]\g<tail>", text)
     text = _PROMPT.sub(r"\1[redacted]", text)
     text = _REPLY.sub(r"\1: [redacted]", _MSG.sub(r"\1='[redacted]'", text))
@@ -131,6 +134,10 @@ def _safe_arg(value):
         return tuple(_safe_arg(v) for v in value)
     if isinstance(value, list):
         return [_safe_arg(v) for v in value]
+    if isinstance(value, set):
+        return {_safe_arg(v) for v in value}
+    if isinstance(value, frozenset):
+        return frozenset(_safe_arg(v) for v in value)
     return value
 
 
@@ -161,7 +168,15 @@ def _factory(*args, **kwargs):
         record.msg, record.args, record.exc_info = msg, (), None
         return record
     except Exception:  # cyclic containers, broken formatters or record factories
-        return logging.LogRecord("logscrub", logging.ERROR, "", 0, "[redacted]", (), None)
+        def field(index, key, default):
+            value = args[index] if index < len(args) else kwargs.get(key)
+            return value if type(value) is type(default) else default
+
+        try:
+            return logging.LogRecord(field(0, "name", "logscrub"), field(1, "level", logging.ERROR),
+                                     field(2, "pathname", ""), field(3, "lineno", 0), "[redacted]", (), None)
+        except Exception:
+            return logging.LogRecord("logscrub", logging.ERROR, "", 0, "[redacted]", (), None)
 
 
 def _scrub_prints(stream):

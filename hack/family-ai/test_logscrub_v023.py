@@ -2,7 +2,6 @@
 
 Run: python3 -m unittest hack/family-ai/test_logscrub_v023.py
 """
-import logging
 import os
 import sys
 import unittest
@@ -20,14 +19,9 @@ SENTENCE = "paarse giraf telt kwartjes zq7"
 
 
 class Records(unittest.TestCase):
-    def render(self, fmt, *args, name="x", exc_info=None, stack_info=None):
-        before = logging.getLogRecordFactory()
-        try:
-            exec(compile(SCRUB.read_text(), str(SCRUB), "exec"), {"__name__": "scrub"})
-            record = logging.getLogRecordFactory()(name, logging.INFO, "f", 1, fmt, args, exc_info, sinfo=stack_info)
-            return logging.Formatter().format(record)
-        finally:
-            logging.setLogRecordFactory(before)
+    scrub = SCRUB
+    setUp = base.Records.setUp
+    render = base.Records.render
 
     def test_inbound_message(self):
         for quoted in (SENTENCE, "it's " + SENTENCE, 'zeg "hoi" ' + SENTENCE):
@@ -51,6 +45,10 @@ class Records(unittest.TestCase):
         self.assertEqual(out, "[webhook] Response for webhook:p:1 (42 chars)")
 
     # same rules as base/: run the base tests for them against this copy
+    test_factory_failure = base.Records.test_factory_failure
+    test_exception_sets = base.Records.test_exception_sets
+    test_asyncio_repr = base.Records.test_asyncio_repr
+    test_asyncio_handler = base.Records.test_asyncio_handler
     test_exception_arguments = base.Records.test_exception_arguments
     test_response_status = base.Records.test_response_status
     test_os_error = base.Records.test_os_error
