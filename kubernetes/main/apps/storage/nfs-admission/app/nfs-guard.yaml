@@ -22,6 +22,12 @@
 #     immich-library-nfs|photos|NFS_SERVER|/volume1/family-photos
 #     nas-gezin-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-test  (nas-gezin-sync, read-only, not active yet)
 #     nas-gezin-for-test-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin   (nas-gezin-sync, read-only, not active yet)
+#     nas-gezin-profiel-1-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-profiel-1
+#     nas-gezin-for-profiel-1-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin
+#     nas-gezin-profiel-2-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-profiel-2
+#     nas-gezin-for-profiel-2-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin
+#     nas-gezin-profiel-3-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin-profiel-3
+#     nas-gezin-for-profiel-3-nfs-ro|family-ai|NFS_SERVER|/volume1/gezin
 #     kaart-backup-nfs|kaart|NFS_SERVER|/volume1/cluster              (kaart backup, mounted at subPath kaart-backup)
 #
 # What it covers (pods AND pod templates: a template is flagged early with a clear message, and the pod itself is
@@ -135,6 +141,12 @@ spec:
           'immich-library-nfs|photos|${NFS_SERVER}|/volume1/family-photos',
           'nas-gezin-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-test',
           'nas-gezin-for-test-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin',
+          'nas-gezin-profiel-1-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-profiel-1',
+          'nas-gezin-for-profiel-1-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin',
+          'nas-gezin-profiel-2-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-profiel-2',
+          'nas-gezin-for-profiel-2-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin',
+          'nas-gezin-profiel-3-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin-profiel-3',
+          'nas-gezin-for-profiel-3-nfs-ro|family-ai|${NFS_SERVER}|/volume1/gezin',
           'kaart-backup-nfs|kaart|${NFS_SERVER}|/volume1/cluster'
         ]
     - name: isPv
