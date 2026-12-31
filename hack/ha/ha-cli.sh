@@ -92,8 +92,9 @@ cmd_reload()  { cmd_call "automation.reload"; }
 
 cmd_history() {  # history <entity_id> [hours_back=24] — summary only
   local e="$1" h="${2:-24}"
-  local start; start=$(date -u -v-"${h}"H +"%Y-%m-%dT%H:%M:%SZ")
-  _get "/history/period/$start?filter_entity_id=$e&minimal_response&significant_changes_only" \
+  local start end; start=$(date -u -v-"${h}"H +"%Y-%m-%dT%H:%M:%SZ")
+  end=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  _get "/history/period/$start?filter_entity_id=$e&minimal_response&significant_changes_only&end_time=$end" \
     | jq -r '
       if length == 0 or (.[0] == null) then "no history"
       else .[0] |
@@ -103,8 +104,9 @@ cmd_history() {  # history <entity_id> [hours_back=24] — summary only
 
 cmd_logbook() {  # logbook <entity_id> [hours_back=12]
   local e="$1" h="${2:-12}"
-  local start; start=$(date -u -v-"${h}"H +"%Y-%m-%dT%H:%M:%SZ")
-  _get "/logbook/$start?entity=$e" | jq -r '.[] | "\(.when)  \(.name // .entity_id)  \(.state // .message // "")"' | tail -50
+  local start end; start=$(date -u -v-"${h}"H +"%Y-%m-%dT%H:%M:%SZ")
+  end=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  _get "/logbook/$start?entity=$e&end_time=$end" | jq -r '.[] | "\(.when)  \(.name // .entity_id)  \(.state // .message // "")"' | tail -50
 }
 
 cmd_forecast() {  # forecast <weather_entity> [hours=12] — sum precipitation, list temp range
