@@ -40,30 +40,13 @@ spec:
             envFrom: &envFrom
               - secretRef:
                   name: home-assistant-secret
-          # Eenmalige opruiming in /config/.storage terwijl HA nog niet draait (tsk-2026-11-23-105,
-          # tsk-2026-12-27-102). Eindigt altijd met 0. Uitslag in de termination message.
-          storage-opruim:
-            image: &haimage
-              repository: ghcr.io/home-operations/home-assistant
-              tag: 2026.12.2@sha256:5eeac1a1a11e751d20d436400ecd34d7fd50f5e63db244129ae8501171276aa4
-            command: ["/bin/sh", "-c", "timeout 60 python3 -I /scripts/opruim.py || echo 'storage-opruim: script niet gedraaid'; exit 0"]
-            resources:
-              requests:
-                cpu: 10m
-                memory: 32Mi
-              limits:
-                memory: 256Mi
-            securityContext:
-              runAsUser: 0 # /config/.storage is 0770 root
-              runAsGroup: 0
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities: { drop: ["ALL"] }
         containers:
           # code-server sidecar removed (chg-2026-11-21-002, inc-2026-09-26-001):
           # it was an unauthenticated root shell on /config. Edit config via git/kubectl.
           app:
-            image: *haimage
+            image:
+              repository: ghcr.io/home-operations/home-assistant
+              tag: 2026.12.2@sha256:5eeac1a1a11e751d20d436400ecd34d7fd50f5e63db244129ae8501171276aa4
             env:
               HASS_EXTERNAL_URL: https://hass.${SECRET_DOMAIN}
               HASS_PURGE_KEEP_DAYS: 30
@@ -182,14 +165,6 @@ spec:
           - path: /config/packages/autodienst.yaml
             subPath: autodienst.yaml
             readOnly: true
-      storage-opruim:
-        type: configMap
-        name: ha-storage-opruim
-        advancedMounts:
-          home-assistant:
-            storage-opruim:
-              - path: /scripts
-                readOnly: true
       tmp:
         type: emptyDir
       homedir:
