@@ -34,7 +34,7 @@ cilium-hubble = "1.19.3"
 
 # Supply chain (image signature + registry reads; chg-2026-11-24-003 wq-203).
 # Exact pins; the aqua backend verifies checksums (+ cosign/SLSA/GitHub attestations where the registry has them).
-"aqua:sigstore/cosign" = "3.1.4"
+"aqua:sigstore/cosign" = "3.1.7"
 "aqua:google/go-containerregistry" = "0.22.1"
 
 # Python for the ops scripts and their tests (AGR-029: not the macOS system 3.9; tsk-2026-09-15-012).
