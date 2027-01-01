@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Guards hack/ha/team_modules.yaml (tsk-2026-11-22-120). Needs pyyaml and jinja2.
+Also runs hack/ha/test_*.py files omitted from the PR workflow.
 
 Run: python3 hack/ha/test_modules.py
 The Jinja here is stock Jinja with stubbed HA functions: it checks the logic, not HA itself (that is the twin's job).
@@ -8,6 +9,8 @@ import ast
 import datetime as dt
 import pathlib
 import re
+import subprocess
+import sys
 import unittest
 
 import jinja2
@@ -226,6 +229,22 @@ class Memory(unittest.TestCase):
             self.assertIn(self.attr("gestopt", bad, states), (False, "False"))
         for fine in ({}, {**bad, "ok": True}):
             self.assertIn(self.attr("gestopt", fine, {CARD: module()}), (False, "False"))
+
+
+class OtherHATests(unittest.TestCase):
+    def test_files_missing_from_workflow(self):
+        root = HERE.parents[1]
+        workflow = (root / ".github/workflows/pr-checks.yaml").read_text()
+        for path in sorted(HERE.glob("test_*.py")):
+            relative = path.relative_to(root).as_posix()
+            if path.name == "test_modules.py" or relative in workflow:
+                continue
+            with self.subTest(file=relative):
+                result = subprocess.run(
+                    [sys.executable, "-B", relative], cwd=root, timeout=120,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout[-2000:])
 
 
 if __name__ == "__main__":
