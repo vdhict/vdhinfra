@@ -13,6 +13,9 @@ configMapGenerator:
   - name: hermes-logscrub
     files:
       - sitecustomize.py=./logscrub_sitecustomize.py
+  - name: hermes-logcheck
+    files:
+      - ./logcheck.py
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

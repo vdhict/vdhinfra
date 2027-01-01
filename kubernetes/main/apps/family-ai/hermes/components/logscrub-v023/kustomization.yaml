@@ -28,6 +28,23 @@ patches:
             annotations:
               family-ai/logscrub-rev: "v023-9"
           spec:
+            initContainers:
+              # Strategic merge puts listed entries first. Profiles patch images at 0 and 1.
+              - name: fix-owner
+              - name: seed-once
+              # Prove the venv mount works without the base PYTHONPATH.
+              - name: logcheck
+                image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+                env:
+                  - name: PYTHONPATH
+                    $patch: delete
+                volumeMounts:
+                  - mountPath: /opt/family-ai-py
+                    $patch: delete
+                  - name: logscrub
+                    mountPath: /opt/hermes/.venv/lib/python3.14/site-packages/sitecustomize.py
+                    subPath: sitecustomize.py
+                    readOnly: true
             containers:
               # v0.23.6 rewrites PYTHONPATH when it starts the gateway (pm/environments.py activate_dependencies), so the
               # PYTHONPATH mount of base/ never loads there (measured 22-12: gateway environment without it, turn lines in
