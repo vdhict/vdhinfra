@@ -12,12 +12,12 @@ BASE = HERMES / "base"
 V023 = HERMES / "components/logscrub-v023"
 
 
-def run_check(source):
+def run_check(source, args=(BASE / "logcheck.py",)):
     with tempfile.TemporaryDirectory() as tmp:
         if source is not None:
             (Path(tmp) / "sitecustomize.py").write_text(source)
         return subprocess.run(
-            [sys.executable, BASE / "logcheck.py"],
+            [sys.executable, *args],
             env={"PYTHONPATH": tmp, "PYTHONNOUSERSITE": "1"},
             capture_output=True, text=True, timeout=10,
         )
@@ -30,6 +30,29 @@ class LogCheck(unittest.TestCase):
                 result = run_check((directory / "logscrub_sitecustomize.py").read_text())
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "logcheck: ok\n")
+                self.assertEqual(result.stderr, "")
+
+    def test_scrub_install_streams(self):
+        probe = ("-c", "import os; os.write(1, b'continued')")
+        for directory in (BASE, V023):
+            scrub = (directory / "logscrub_sitecustomize.py").read_text()
+            for stream in ("stdout", "stderr"):
+                with self.subTest(directory=directory, stream=stream):
+                    result = run_check(f"""
+import sys
+class ReadOnlyStream:
+    __slots__ = ()
+    write = sys.{stream}.write
+    flush = sys.{stream}.flush
+sys.{stream} = ReadOnlyStream()
+""" + scrub, probe)
+                    self.assertEqual(result.returncode, 78, result.stderr)
+                    self.assertEqual(result.stderr, "logscrub: install failed\n")
+                    self.assertEqual(result.stdout, "")
+            with self.subTest(directory=directory, stdout=None):
+                result = run_check("import sys\nsys.stdout = None\n" + scrub, probe)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "continued")
                 self.assertEqual(result.stderr, "")
 
     def assert_rejected(self, source, reason="logcheck:"):

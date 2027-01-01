@@ -31,6 +31,7 @@ Shadows Debian's /usr/lib/python3.13/sitecustomize.py, whose only job (apport ho
 chained below.
 """
 import logging
+import os
 import re
 import sys
 from collections.abc import Mapping
@@ -87,7 +88,6 @@ _PRINT = re.compile(
     "(?:Error code: \\d{3} - |HTTP \\d{3}: )?).*?(\\n?)\\Z")
 # asyncio embeds the exception repr in Task/Future text. Its arguments can span lines and contain closing delimiters.
 _EXCEPTION_REPR = re.compile(r"(?s)\b(exception=[\w.]+\().*")
-_orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
@@ -191,18 +191,23 @@ def _scrub_prints(stream):
     stream.write = scrubbed
 
 
-logging.setLogRecordFactory(_factory)
-for _stream in (sys.stdout, sys.stderr):
+try:
+    _orig_factory = logging.getLogRecordFactory()
+    logging.setLogRecordFactory(_factory)
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None:
+            _scrub_prints(_stream)
+    # tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
+    # agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
+    # tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
+    for _name in ("plugins.web.searxng.provider", "plugins.web.firecrawl.provider", "plugins.web._common",
+                  "tools.web_tools", "agent.turn_context", "tools.web_result_cache"):
+        logging.getLogger(_name).setLevel(logging.WARNING)
+except Exception:  # site.py would swallow the error and continue unfiltered
     try:
-        _scrub_prints(_stream)
-    except Exception:  # never break start-up
-        pass
-# tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
-# agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
-# tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
-for _name in ("plugins.web.searxng.provider", "plugins.web.firecrawl.provider", "plugins.web._common",
-              "tools.web_tools", "agent.turn_context", "tools.web_result_cache"):
-    logging.getLogger(_name).setLevel(logging.WARNING)
+        os.write(2, b"logscrub: install failed\n")
+    finally:
+        os._exit(78)
 
 try:  # Debian's sitecustomize, which this file shadows
     import apport_python_hook  # type: ignore

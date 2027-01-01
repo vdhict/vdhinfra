@@ -31,6 +31,7 @@ Shadows Debian's /usr/lib/python3.13/sitecustomize.py, whose only job (apport ho
 chained below.
 """
 import logging
+import os
 import re
 import sys
 from collections.abc import Mapping
@@ -87,7 +88,6 @@ _PRINT = re.compile(
 _PROMPT = re.compile(r"(?s)^(User prompt: |(?:Generating|Editing) image with .*?\bprompt: ).*")
 # asyncio embeds the exception repr in Task/Future text. Its arguments can span lines and contain closing delimiters.
 _EXCEPTION_REPR = re.compile(r"(?s)\b(exception=[\w.]+\().*")
-_orig_factory = logging.getLogRecordFactory()
 
 
 def _redact(text: str) -> str:
@@ -191,24 +191,29 @@ def _scrub_prints(stream):
     stream.write = scrubbed
 
 
-logging.setLogRecordFactory(_factory)
-for _stream in (sys.stdout, sys.stderr):
+try:
+    _orig_factory = logging.getLogRecordFactory()
+    logging.setLogRecordFactory(_factory)
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None:
+            _scrub_prints(_stream)
+    # tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
+    # agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
+    # tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
+    # Hermes v0.23 (tsk-2026-11-13-108): modules may run inside the hermes_agent package, so the logger is named
+    # "hermes_agent.agent.turn_context" and a level set on "agent.turn_context" no longer applies (hermes_logging.py
+    # canonical_logger_name strips the prefix only for display). Every name is therefore set under both spellings,
+    # and agent.turn_context_compaction (same line family) is added.
+    _NAMES = ("plugins.web.searxng.provider", "plugins.web.firecrawl.provider", "plugins.web._common",
+              "tools.web_tools", "agent.turn_context", "agent.turn_context_compaction", "tools.web_result_cache")
+    for _name in _NAMES:
+        for _full in (_name, "hermes_agent." + _name):
+            logging.getLogger(_full).setLevel(logging.WARNING)
+except Exception:  # site.py would swallow the error and continue unfiltered
     try:
-        _scrub_prints(_stream)
-    except Exception:  # never break start-up
-        pass
-# tools.web_tools logs "Web search via <backend>: '<query>'" at INFO (land-12e finding);
-# agent.turn_context logs "conversation turn ... <user message preview>" at INFO (L12l);
-# tools.web_result_cache logs "web_search cache hit: <query>" at INFO (L12l)
-# Hermes v0.23 (tsk-2026-11-13-108): modules may run inside the hermes_agent package, so the logger is named
-# "hermes_agent.agent.turn_context" and a level set on "agent.turn_context" no longer applies (hermes_logging.py
-# canonical_logger_name strips the prefix only for display). Every name is therefore set under both spellings,
-# and agent.turn_context_compaction (same line family) is added.
-_NAMES = ("plugins.web.searxng.provider", "plugins.web.firecrawl.provider", "plugins.web._common",
-          "tools.web_tools", "agent.turn_context", "agent.turn_context_compaction", "tools.web_result_cache")
-for _name in _NAMES:
-    for _full in (_name, "hermes_agent." + _name):
-        logging.getLogger(_full).setLevel(logging.WARNING)
+        os.write(2, b"logscrub: install failed\n")
+    finally:
+        os._exit(78)
 
 try:  # Debian's sitecustomize, which this file shadows
     import apport_python_hook  # type: ignore
