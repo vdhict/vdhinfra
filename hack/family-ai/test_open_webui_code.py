@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""CI guard for code running in the family chat (tsk-2026-12-22-123).
+"""CI entry point for all family-ai tests.
+
+The PR workflow runs only this file, so it discovers the other tests recursively.
+Each runs in its own directory and process to keep local imports isolated.
+
+Open WebUI guard (tsk-2026-12-22-123)
 
 Two things must hold for Open WebUI, or Python in the chat can leave its fence:
 1. ENABLE_PYODIDE_FILE_PERSISTENCE is "true". Only then does code run in the Web Worker that carries the CSP from the
@@ -10,6 +15,9 @@ Two things must hold for Open WebUI, or Python in the chat can leave its fence:
    eval/rooktest-code.py from family-ai-cluster.
 """
 import pathlib
+import re
+import subprocess
+import sys
 import unittest
 
 import yaml
@@ -64,6 +72,27 @@ class Guard(unittest.TestCase):
 
     def test_repository_manifest(self):
         self.assertEqual(problems(MANIFEST.read_text()), [])
+
+
+class FamilyAI(unittest.TestCase):
+    def test_other_files(self):
+        here = pathlib.Path(__file__).resolve()
+        root = here.parent
+        files = sorted(p for p in root.rglob("test_*.py") if p.is_file() and p.resolve() != here)
+        for path in files:
+            with self.subTest(file=str(path.relative_to(root))):
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-m", "unittest", path.stem],
+                        cwd=path.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
+                    )
+                except subprocess.TimeoutExpired as exc:
+                    self.fail(f"Timed out after 300s\n{(exc.output or b'')[-4000:].decode(errors='replace')}")
+                tail = result.stdout[-4000:].decode(errors="replace")
+                self.assertEqual(result.returncode, 0, tail)
+                if not re.search(rb"(?m)^Ran [1-9]\d* tests?\b", result.stdout):
+                    self.fail(f"No tests reported\n{tail}")
+        self.assertIn(root / "test_check_pins.py", files)
 
 
 if __name__ == "__main__":
