@@ -1,5 +1,5 @@
 # tsk-2026-10-06-001. Meldt via Sonos welk witgoed klaar is en herinnert één keer aan de vaat.
-# Rollback: haal dit bestand uit /config/packages en herlaad automatiseringen, scripts en invoerhelpers.
+# Verwijder voor een rollback de component ha-witgoed uit kustomization.yaml van de app.
 input_boolean:
   witgoed_meldingen_uit:
     name: Witgoedmeldingen uit
@@ -206,7 +206,8 @@ script:
         name: Tekst
         required: true
         selector:
-          text: {}
+          text:
+            multiline: false
     sequence:
       - *spreektijd
       - variables:

@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: home-assistant-witgoed-pakket
+    files:
+      - witgoed_meldingen.yaml=./witgoed_meldingen.pakket
+      - witgoed_vaatwasser.yaml=./witgoed_vaatwasser.pakket
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  - target:
+      kind: HelmRelease
+    patch: |-
+      - op: add
+        path: /spec/values/persistence/witgoed-pakket
+        value:
+          type: configMap
+          name: home-assistant-witgoed-pakket
+          globalMounts:
+            - path: /config/packages/witgoed_meldingen.yaml
+              subPath: witgoed_meldingen.yaml
+              readOnly: true
+            - path: /config/packages/witgoed_vaatwasser.yaml
+              subPath: witgoed_vaatwasser.yaml
+              readOnly: true

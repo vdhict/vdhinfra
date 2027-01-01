@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo
 import jinja2.sandbox
 import yaml
 
-SOURCE = pathlib.Path(__file__).with_name("witgoed_vaatwasser.yaml").read_text()
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SOURCE = (ROOT / "kubernetes/main/components/ha-witgoed/witgoed_vaatwasser.pakket").read_text()
 DOC = yaml.safe_load(SOURCE)
 ARM, FOLLOW = DOC["automation"]
 SCRIPT = DOC["script"]["vaatwasser_slim_plan"]["sequence"]
@@ -367,6 +368,23 @@ class Automation(unittest.TestCase):
             self.states[TRACK] = f"{source}|100|slim|40" if source else ""
             calls = fire(FOLLOW, self.states, self.clock, trigger)
             self.assertEqual(calls, [(WRITE, TRACK, {"value": ""})] if source == "ha" else [])
+
+    def test_package_has_no_empty_mappings(self):
+        seen = set()
+
+        def check(node, path):
+            if not isinstance(node, (dict, list)) or id(node) in seen:
+                return
+            seen.add(id(node))
+            if isinstance(node, dict):
+                self.assertTrue(node, f"Empty mapping at {path}")
+                for key, value in node.items():
+                    check(value, f"{path}.{key}")
+            else:
+                for index, value in enumerate(node):
+                    check(value, f"{path}[{index}]")
+
+        check(DOC, "package")
 
     def test_package_scope(self):
         expected = {
