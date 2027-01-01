@@ -54,6 +54,16 @@ class LogCheck(unittest.TestCase):
             with self.subTest(stream=stream):
                 self.assert_rejected(scrub + f"\ndel sys.{stream}.write\n", f"{stream} wrapper missing")
 
+    def test_each_wrapper_must_redact(self):
+        scrub = (BASE / "logscrub_sitecustomize.py").read_text()
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream):
+                self.assert_rejected(scrub + f"""
+def scrubbed(text):
+    return type(sys.{stream}).write(sys.{stream}, text)
+sys.{stream}.write = scrubbed
+""", f"{stream} not redacted")
+
     def test_factory_must_redact(self):
         scrub = (BASE / "logscrub_sitecustomize.py").read_text()
         self.assert_rejected(scrub + "\n_redact = lambda text: text\n", "message not redacted")
