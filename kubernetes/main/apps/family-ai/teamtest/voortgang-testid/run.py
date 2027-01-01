@@ -1,12 +1,11 @@
-# tsk-2026-11-28-202: one-off wrapper around owui-voortgang-test.py (family-ai-cluster 30980a8, copied unchanged).
+# tsk-2026-11-28-202: one-off wrapper around owui-voortgang-test.py.
 # Signs in with the Open WebUI admin seed of the Secret, runs install or rollback, signs out. The installer writes only
-# the function gezin_voortgang_test and the two test models and undoes its own changes on any failure.
-# Never prints the password or the token. The STATE line (filter ids of the two test models) is the input for a rollback.
+# gezin_voortgang_test2 and the two test models. It checks reuse and undoes its own changes on install failure.
+# Never prints the password or the token.
 import importlib.util, json, os, signal, sys, time, urllib.error, urllib.request
 
 URL = os.environ.get("OWUI_URL", "http://open-webui.family-ai.svc.cluster.local:8080")
 JOB = os.environ.get("JOB_DIR", "/job")
-STATE = os.environ.get("STATE_FILE", "/tmp/voortgang-testid.json")
 
 
 def stop(tekst):
@@ -45,16 +44,7 @@ def main():
     os.environ["OWUI_ADMIN_KEY"] = token = signin()
     api = mod.Api(URL, token)
     try:
-        if actie == "install":
-            if mod.functie(api, mod.FID) is not None:
-                stop(f"{mod.FID} bestaat al; niets gewijzigd")
-            modellen = mod.modellen(api)
-            filters = {m: mod.ids(modellen[m]) for m in mod.TEST if m in modellen}
-            print("STATE " + json.dumps({"functie": None, "filters": filters}), flush=True)
-        else:
-            with open(STATE, "w", encoding="utf-8") as h:
-                json.dump(json.loads(os.environ["ROLLBACK_STATE"]), h)
-        rc = mod.main([actie, "--url", URL, "--state", STATE])
+        rc = mod.main([actie, "--url", URL])
     finally:
         try:
             api.call("GET", "/api/v1/auths/signout")

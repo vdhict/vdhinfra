@@ -1,8 +1,7 @@
 ---
 # tsk-2026-11-28-202: one-off install Job. Remove after use: this directory and its Flux Kustomization in ../install.yaml.
-# Removing it does NOT undo the function in Open WebUI. Undo = the rollback Job: rename the Job to
-# owui-voortgang-testid-rollback, set ACTION=rollback and add env ROLLBACK_STATE = the JSON of the STATE line in the
-# install log (read that log before the install Job is pruned).
+# Removing this directory does not undo anything in Open WebUI. To restore gezin_voortgang_test on both test models,
+# rename the Job to owui-voortgang-testid2-rollback and set ACTION=rollback. This leaves gezin_voortgang_test2 inactive.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
