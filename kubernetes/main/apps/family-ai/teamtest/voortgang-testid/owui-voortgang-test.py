@@ -5,13 +5,14 @@
   OWUI_ADMIN_KEY=... bin/owui-voortgang-test install  --url URL
   OWUI_ADMIN_KEY=... bin/owui-voortgang-test rollback --url URL
 
-install: creates function gezin_voortgang_test2 (never global), attaches it to hermes-agent-profiel-test and
-hermes-agent-profiel-test-kind only and takes gezin_voortgang_test off those two. Every other model and both
-existing progress functions are read back and must be equal. On failure the installer undoes its model changes
-and exits with code 1. Rollback switches the two test models back to gezin_voortgang_test without a state file.
-Neither action updates or deletes a function. The new function stays in place. The key is never printed.
+Install creates gezin_voortgang_test2 or reuses a non-global copy with byte-identical rendered code.
+It activates the function if needed and replaces gezin_voortgang_test on the two test models only.
+Model grants are compared on readback and omitted from writes. On failure, install restores the filters
+and deactivates test2 if this run created or activated it. Rollback restores both filters and verifies
+test2 is inactive if present. A global test2 still gets deactivated and rollback exits 1.
+Neither action replaces function code or deletes a function. The key is never printed.
 """
-import argparse, hashlib, json, os, sys, urllib.error, urllib.request
+import argparse, json, os, sys, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,7 +106,8 @@ def zet_filters(api, mid, doel, pogingen=None):
         m = dict(m, meta=dict(m["meta"], filterIds=nieuw))
         if pogingen is not None:
             pogingen.append(mid)  # A timeout or SIGTERM may hide a successful write.
-        write(api, "POST", "/api/v1/models/model/update", m)
+        # Open WebUI 0.11.4 preserves concurrent grant changes only when the key is omitted.
+        write(api, "POST", "/api/v1/models/model/update", {k: v for k, v in m.items() if k != "access_grants"})
     elif doel == FID:
         raise Fout(f"{mid} is intussen gewijzigd")
     return m
@@ -132,17 +134,32 @@ def controle(api, voor, functies):
         raise Fout("; ".join(fout))
 
 
-def herstel(api, voor, pogingen):
-    """Undo only attempted writes, then check both complete, normalized test models."""
+def zet_uit(api):
+    nieuw = functie(api, FID)
+    if nieuw is None:
+        return
+    globaal = nieuw["is_global"]
+    if nieuw["is_active"] is True:
+        write(api, "POST", FPAD + "/toggle")
+        nieuw = functie(api, FID)
+    if not nieuw or nieuw["is_active"] is not False:
+        raise Fout(f"{FID} niet aantoonbaar inactief")
+    if globaal is True or nieuw["is_global"] is True:
+        raise Fout(f"{FID} is globaal ingesteld en nu inactief")
+    if globaal is not False or nieuw["is_global"] is not False:
+        raise Fout(f"{FID} mogelijk globaal")
+
+
+def herstel(api, voor, pogingen, uitschakelen):
+    """Undo attempted model writes and any activation owned by this install."""
     for mid in pogingen:
         try:
             zet_filters(api, mid, OUD)
         except BaseException:
             pass  # A failed request may have landed. Check both models below.
+    if uitschakelen:
+        zet_uit(api)
     na = modellen(api)
-    nieuw = functie(api, FID)
-    if nieuw and nieuw["is_global"] is not False:
-        raise Fout(f"{FID} mogelijk globaal")
     if any(na.get(m) != voor[m] for m in TEST) or any(FID in ids(m) for m in na.values()):
         raise Fout("teststand wijkt af")
 
@@ -164,27 +181,28 @@ def vooraf(api, installatie):
     oud, basis = functie(api, OUD), functie(api, BASIS)
     if not oud or oud["is_global"] is not False:
         raise Fout(f"{OUD} ontbreekt of is globaal")
-    if installatie:
-        if functie(api, FID) is not None:
-            raise Fout(f"{FID} bestaat al")
-        if basis and basis["is_global"] is not False:
-            raise Fout(f"{BASIS} is globaal")
+    if installatie and basis and basis["is_global"] is not False:
+        raise Fout(f"{BASIS} is globaal")
     return voor, {OUD: oud, BASIS: basis}
 
 
 def install(api):
     code = bron()
     voor, functies = vooraf(api, True)
+    nieuw = functie(api, FID)
+    uitschakelen = False
     verwacht, pogingen = voor.copy(), []
     try:
-        body = {"id": FID, "name": "Gezin voortgang test 2", "content": code,
-                "meta": {"description": "Alleen de twee testmodellen"}}
-        write(api, "POST", "/api/v1/functions/create", body)
-        nieuw = functie(api, FID)
-        if not nieuw or nieuw["is_global"] is not False or hashlib.sha256(nieuw["content"].encode()).digest() != \
-                hashlib.sha256(code.encode()).digest():
+        if nieuw is None:
+            body = {"id": FID, "name": "Gezin voortgang test 2", "content": code,
+                    "meta": {"description": "Alleen de twee testmodellen"}}
+            write(api, "POST", "/api/v1/functions/create", body)
+            uitschakelen = True  # A create conflict leaves the other writer's function alone.
+            nieuw = functie(api, FID)
+        if not nieuw or nieuw["is_global"] is not False or nieuw["content"] != code:
             raise Fout(f"{FID}: ontbreekt, globaal of andere inhoud")
         if nieuw["is_active"] is False:
+            uitschakelen = True  # The toggle may land even if its response is lost.
             write(api, "POST", FPAD + "/toggle")
         nieuw = functie(api, FID)
         if not nieuw or nieuw["is_active"] is not True or nieuw["is_global"] is not False or nieuw["content"] != code:
@@ -194,7 +212,7 @@ def install(api):
         controle(api, verwacht, {**functies, FID: nieuw})
     except BaseException as e:
         try:
-            herstel(api, voor, pogingen)
+            herstel(api, voor, pogingen, uitschakelen)
         except BaseException as h:
             raise Fout(f"AFGEBROKEN ({e}); terugdraaien NIET volledig ({h})")
         raise Fout(f"AFGEBROKEN ({e}); modelwijzigingen volledig teruggedraaid, functie niet verwijderd")
@@ -204,6 +222,7 @@ def rollback(api):
     verwacht, functies = vooraf(api, False)
     for mid in TEST:
         verwacht[mid] = zet_filters(api, mid, OUD)
+    zet_uit(api)
     controle(api, verwacht, functies)
 
 

@@ -1,6 +1,6 @@
 # tsk-2026-11-28-202: one-off wrapper around owui-voortgang-test.py.
 # Signs in with the Open WebUI admin seed of the Secret, runs install or rollback, signs out. The installer writes only
-# the new function gezin_voortgang_test2 and the two test models and undoes model changes on install failure.
+# gezin_voortgang_test2 and the two test models. It checks reuse and undoes its own changes on install failure.
 # Never prints the password or the token.
 import importlib.util, json, os, signal, sys, time, urllib.error, urllib.request
 
@@ -44,8 +44,6 @@ def main():
     os.environ["OWUI_ADMIN_KEY"] = token = signin()
     api = mod.Api(URL, token)
     try:
-        if actie == "install" and mod.functie(api, mod.FID) is not None:
-            stop(f"{mod.FID} bestaat al; niets gewijzigd")
         rc = mod.main([actie, "--url", URL])
     finally:
         try:

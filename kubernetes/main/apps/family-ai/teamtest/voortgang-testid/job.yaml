@@ -1,6 +1,6 @@
 ---
-# tsk-2026-11-28-202: one-off. Creates gezin_voortgang_test2 for the two TEST models only, never globally.
-# No function updates or deletes. Remove after use. Removing this directory does not undo anything in Open WebUI.
+# tsk-2026-11-28-202: creates gezin_voortgang_test2 or reuses identical non-global code for the two TEST models.
+# Rollback deactivates test2. Removing this directory does not undo anything in Open WebUI.
 apiVersion: batch/v1
 kind: Job
 metadata:

@@ -1,5 +1,4 @@
-"""tsk-2026-11-28-202: run the one-off Job script against a small stand-in for Open WebUI: install, rollback, and
-automatic undo when a family model changes underneath."""
+"""Exercise install, reuse, rollback and automatic undo against a fake Open WebUI that preserves omitted grants."""
 import copy
 import io
 import json
@@ -65,15 +64,19 @@ class Test(unittest.TestCase):
             if self.fault == "content":
                 self.functions[mid]["content"] = "anders"
         elif path == TOGGLE:
-            self.functions[NEW]["is_active"] ^= True
+            if self.fault != "stuck":
+                self.functions[NEW]["is_active"] ^= True
         elif path == UPDATE:
+            self.assertNotIn("access_grants", body)
+            if self.fault == "concurrent" and mid == TEST[0] and NEW in body["meta"]["filterIds"]:
+                self.models[mid]["access_grants"][0]["permission"] = "write"
             if self.fault == "fresh" and mid == TEST[0]:
                 self.models[TEST[1]]["params"]["seed"] = 4
             if (self.fault in ("second", "grant") and mid == TEST[1]) or (
                 self.fault == "undo" and OLD in body["meta"]["filterIds"]
             ):
                 raise self.enterContext(urllib.error.HTTPError(path, 500, "mislukt", {}, None))
-            self.models[mid] = body
+            self.models[mid] = dict(body, access_grants=self.models[mid]["access_grants"])
             if self.fault in ("family", "undo"):
                 self.models[FAM]["name"] = "anders"
             if self.fault == "term":
@@ -122,11 +125,65 @@ class Test(unittest.TestCase):
         self.assertEqual(self.models, expected)
         self.assertEqual([p for _, p, _ in self.writes], [CREATE, TOGGLE, UPDATE, UPDATE])
         functions = copy.deepcopy(self.functions)
+        functions[NEW]["is_active"] = False
+        self.writes.clear()
         self.job("rollback")
+        self.assertEqual([p for _, p, _ in self.writes], [UPDATE, UPDATE, TOGGLE])
         self.assertEqual((self.models, self.functions), (self.before, functions))
         self.writes.clear()
         self.job("rollback")
         self.assertFalse(self.writes)
+
+    def test_rollback_global(self):
+        self.job()
+        self.functions[NEW]["is_global"] = True
+        self.assertIn("globaal", self.job("rollback", 1))
+        self.assertEqual(self.models, self.before)
+        self.assertFalse(self.functions[NEW]["is_active"])
+        self.writes.clear()
+        self.assertIn("globaal", self.job("rollback", 1))
+        self.assertFalse(self.writes)
+
+    def test_rollback_verifies_inactive(self):
+        self.job("rollback")  # Absent test2 needs no toggle.
+        self.assertFalse(self.writes)
+        self.job()
+        self.fault = "stuck"
+        self.assertIn("inactief", self.job("rollback", 1))
+        self.assertEqual(self.models, self.before)
+
+    def test_reinstall(self):
+        self.job()
+        for active in (False, True):
+            self.job("rollback")
+            self.functions[NEW]["is_active"] = active
+            self.writes.clear()
+            self.job()
+            self.assertEqual([p for _, p, _ in self.writes], ([] if active else [TOGGLE]) + [UPDATE, UPDATE])
+            self.assertTrue(self.functions[NEW]["is_active"])
+
+    def test_refuse_global_or_changed_copy(self):
+        self.job()
+        self.job("rollback")
+        self.writes.clear()
+        self.functions[NEW]["is_global"] = True
+        self.job(rc=1)
+        self.functions[NEW]["is_global"] = False
+        self.functions[NEW]["content"] += " "
+        self.job(rc=1)
+        self.assertFalse(self.writes)
+
+    def test_undo_reinstall(self):
+        self.job()
+        self.job("rollback")
+        self.fault = "second"
+        for active in (False, True):
+            self.functions[NEW]["is_active"] = active
+            self.writes.clear()
+            self.assertIn("volledig teruggedraaid", self.job(rc=1))
+            self.assertEqual(self.functions[NEW]["is_active"], active)
+            self.assertEqual([p for _, p, _ in self.writes].count(TOGGLE), 0 if active else 2)
+            self.assertEqual(self.models, self.before)
 
     def test_fresh_model(self):
         self.fault = "fresh"
@@ -140,10 +197,17 @@ class Test(unittest.TestCase):
                 output = self.job(rc=1)
                 self.assertIn(error, output)
                 self.assertIn("volledig teruggedraaid", output)
-                self.assertTrue(self.functions.pop(NEW)["is_active"])
+                self.assertFalse(self.functions.pop(NEW)["is_active"])
                 if fault == "family":
                     self.before[FAM]["name"] = "anders"
                 self.assertEqual(self.models, self.before)
+
+    def test_concurrent_grant_survives_install_and_undo(self):
+        self.fault = "concurrent"
+        self.assertIn("meer veranderd dan de filters", self.job(rc=1))
+        self.assertEqual(self.models[TEST[0]]["access_grants"][0]["permission"], "write")
+        self.assertEqual(self.models[TEST[0]]["meta"], self.before[TEST[0]]["meta"])
+        self.assertFalse(self.functions[NEW]["is_active"])
 
     def test_undo_detects_changed_grant(self):
         self.fault = "grant"
