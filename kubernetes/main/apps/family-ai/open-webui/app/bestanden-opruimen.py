@@ -25,6 +25,7 @@ and removes nothing more (Argus, PR 403, condition 4). Disk and row go per file,
 Output: one JSON line with COUNTS. Never an id, file name, user or path; an error prints its class only.
 The same line goes to the existing Kubernetes termination log (BESTANDEN_MELDING, default /dev/termination-log).
 oudste_afgesproken_dagen gives the oldest 'afgesproken' file's age in whole days before other checks (0 if unknown).
+kandidaten_testprofiel counts final candidates whose owner's only profile group is owui-profiel-test (0 if absent).
 BESTANDEN_PROFIEL has no default: empty or unknown refuses. "test" looks at the test profile only; "alle" looks at every
 profile group and is for dry runs only. A real run accepts "test" and nothing else (Argus, PR 403, condition 1), and an
 owner who is also in another profile group is left alone.
@@ -78,7 +79,7 @@ def soort(rij):
     meta = _json(rij["meta"])
     if not isinstance(meta, dict) or not isinstance(meta.get("data"), dict) or meta["data"].get("bron") != "maak_document":
         return None
-    if rij["hash"] or _json(rij["data"]) not in ({}, []) or type(meta.get("size")) is not int:
+    if rij["hash"] or meta.get("file_hash") or _json(rij["data"]) not in ({}, []) or type(meta.get("size")) is not int:
         return None
     ext = os.path.splitext(rij["filename"] or "")[1]
     for naam, typen in (("afgesproken", AFGESPROKEN), ("anders", NIET_AFGESPROKEN)):
@@ -127,12 +128,11 @@ def kies(con, uploads, dagen, nu, profiel):
         raise Geweigerd("een profielgroep ontbreekt")
     leden = [(groepen[r["group_id"]], r["user_id"])
              for r in con.execute("SELECT group_id, user_id FROM group_member") if r["group_id"] in groepen]
-    eigenaren = {u for _, u in leden}
-    if profiel == "test":
-        anderen = {r["user_id"] for r in con.execute(
-            'SELECT m.user_id FROM group_member m JOIN "group" g ON g.id = m.group_id '
-            "WHERE g.name LIKE 'owui-profiel-%' AND g.name <> ?", (TESTGROEP,))}
-        eigenaren = {u for g, u in leden if g == TESTGROEP} - anderen
+    anderen = {r["user_id"] for r in con.execute(
+        'SELECT m.user_id FROM group_member m JOIN "group" g ON g.id = m.group_id '
+        "WHERE g.name LIKE 'owui-profiel-%' AND g.name <> ?", (TESTGROEP,))}
+    testleden = {u for g, u in leden if g == TESTGROEP} - anderen
+    eigenaren = testleden if profiel == "test" else {u for _, u in leden}
     if not eigenaren:
         raise Geweigerd("de profielgroepen hebben geen leden")
     t = dict.fromkeys(("bestanden", "gemaakt", "te_jong", "buiten_afspraak_soort", "buiten_afspraak_eigenaar",
@@ -161,6 +161,7 @@ def kies(con, uploads, dagen, nu, profiel):
     t["nog_verwezen"] = len(vast)
     over = [r for r in over if r["id"] not in vast]
     t["kandidaten"] = len(over)
+    t["kandidaten_testprofiel"] = sum(r["user_id"] in testleden for r in over)
     return over, t
 
 
