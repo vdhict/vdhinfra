@@ -1,0 +1,58 @@
+# tsk-2026-09-12-001. Houd de voorraad zwarte toner en de regel voor het ochtendbericht bij.
+# Verwijder voor een rollback de component ha-printer uit kustomization.yaml van de app.
+automation:
+  - id: printer_toner_voorraad_pakket
+    alias: 'Printer zwarte toner: voorraad en regel'
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: sensor.mfc_l8390cdw_resterende_zwarte_toner
+        id: sensor
+      - trigger: state
+        entity_id: input_number.printer_zwarte_toner_reserve
+        id: reserve
+      - trigger: homeassistant
+        event: start
+        id: start
+    actions:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'sensor'
+                 and trigger.from_state is defined and trigger.from_state is not none
+                 and trigger.from_state.state | int(100) <= 30
+                 and trigger.to_state is not none and trigger.to_state.state | int(0) >= 90
+                 and states('input_number.printer_zwarte_toner_reserve') | float(0) > 0 }}
+        then:
+          - action: input_number.decrement
+            target:
+              entity_id: input_number.printer_zwarte_toner_reserve
+          - delay: "00:00:02"
+      - variables:
+          pct: "{{ states('sensor.mfc_l8390cdw_resterende_zwarte_toner') | int(-1) }}"
+          res: "{{ states('input_number.printer_zwarte_toner_reserve') | int(0) }}"
+          laag: "{{ 0 <= pct <= 10 }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.printer_zwarte_toner_regel
+        data:
+          value: >-
+            {%- if pct < 0 -%}
+              Printer: zwarte toner niet te lezen, {{ res }} reserve op de plank.
+            {%- elif laag and res == 0 -%}
+              Printer: zwarte toner laag ({{ pct }}%) en geen reserve, bestellen nodig.
+            {%- elif laag -%}
+              Printer: zwarte toner laag ({{ pct }}%), wisselen kan, {{ res }} reserve op de plank.
+            {%- else -%}
+              Printer: zwarte toner {{ pct }}%, {{ res }} reserve op de plank, niets nodig.
+            {%- endif -%}
+      - if:
+          - condition: template
+            value_template: "{{ laag and res == 0 and trigger.id != 'start' }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: printer_zwart_bestellen
+              title: 'Printer: zwarte toner bestellen'
+              message: 'Zwart {{ pct }}% en geen reserve. Voorbereide bestelling: huismerk TN-249BK.'
