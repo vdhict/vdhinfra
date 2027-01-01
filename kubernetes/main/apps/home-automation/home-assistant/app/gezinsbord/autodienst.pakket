@@ -226,6 +226,19 @@ automation:
         target: {entity_id: input_datetime.auto_vertrek_gedaan}
         data:
           datetime: "{{ states('input_datetime.auto_vertrek_om') }}"
+      # Na vertrek kan de auto nog als thuis gemeld staan.
+      - action: rest_command.autodienst_ververs
+        continue_on_error: true
+      - delay: "00:01:30"
+      - action: homeassistant.update_entity
+        target: {entity_id: binary_sensor.auto_thuis}
+        continue_on_error: true
+      - condition: state
+        entity_id: binary_sensor.auto_thuis
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.auto_vertrek_voorverwarmen
+        state: "on"
       - action: script.auto_voorverwarmen
   - id: autodienst_ververs
     alias: Auto uitlezen bij aankomst, vertrek, kabel, laden en af en toe

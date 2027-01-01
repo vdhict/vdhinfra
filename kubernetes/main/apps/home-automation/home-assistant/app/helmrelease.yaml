@@ -30,7 +30,7 @@ spec:
         pod:
           annotations:
             # Wijzig deze waarde samen met het pakket vanwege subPath.
-            pka/autodienst-pakket: "2026-12-28-vertrek"
+            pka/autodienst-pakket: "2027-01-01-vertrek-vers"
         initContainers:
           init-db:
             image:

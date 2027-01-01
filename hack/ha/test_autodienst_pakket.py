@@ -87,16 +87,50 @@ class Vertrek(unittest.TestCase):
         self.assertFalse(start(gedaan=VERTREK))
         self.assertTrue(start(gedaan=VERTREK, vertrek="2026-12-28 08:05:00"))
 
-    def test_eerst_markeren(self):
+    def test_actievolgorde(self):
         self.assertEqual(AUTO["mode"], "single")
         self.assertEqual(AUTO["triggers"][0]["trigger"], "template")
-        markeer, verwarm = AUTO["actions"]
+        markeer, ververs, wacht, lees, thuis, aan, verwarm = AUTO["actions"]
         self.assertEqual(markeer["action"], "input_datetime.set_datetime")
         self.assertEqual(markeer["target"], {"entity_id": "input_datetime.auto_vertrek_gedaan"})
         env = jinja2.sandbox.ImmutableSandboxedEnvironment()
         waarde = env.from_string(markeer["data"]["datetime"])
         self.assertEqual(waarde.render(states={"input_datetime.auto_vertrek_om": VERTREK}.__getitem__), VERTREK)
-        self.assertEqual(verwarm["action"], "script.auto_voorverwarmen")
+        self.assertEqual(ververs, {"action": "rest_command.autodienst_ververs", "continue_on_error": True})
+        self.assertEqual(wacht, {"delay": "00:01:30"})
+        self.assertEqual(lees, {
+            "action": "homeassistant.update_entity",
+            "target": {"entity_id": "binary_sensor.auto_thuis"},
+            "continue_on_error": True,
+        })
+        self.assertEqual(thuis, {"condition": "state", "entity_id": "binary_sensor.auto_thuis", "state": "on"})
+        self.assertEqual(aan, {
+            "condition": "state",
+            "entity_id": "input_boolean.auto_vertrek_voorverwarmen",
+            "state": "on",
+        })
+        self.assertEqual(verwarm, {"action": "script.auto_voorverwarmen"})
+
+    def test_voorverwarmen_na_verversen(self):
+        self.assertTrue(start(thuis="on", aan="on"))
+
+        def verwarmt(thuis, aan):
+            states = {"binary_sensor.auto_thuis": "on", "input_boolean.auto_vertrek_voorverwarmen": "on"}
+            for stap in AUTO["actions"]:
+                if stap.get("action") == "homeassistant.update_entity":
+                    states["binary_sensor.auto_thuis"] = thuis
+                    states["input_boolean.auto_vertrek_voorverwarmen"] = aan
+                elif stap.get("condition") == "state" and states[stap["entity_id"]] != stap["state"]:
+                    return False
+                elif stap.get("action") == "script.auto_voorverwarmen":
+                    return True
+            return False
+
+        self.assertTrue(verwarmt("on", "on"))
+        for status in ("off", "unknown", "unavailable"):
+            with self.subTest(status=status):
+                self.assertFalse(verwarmt(status, "on"))
+                self.assertFalse(verwarmt("on", status))
 
     def test_geen_meldingen(self):
         self.assertNotIn("notify.", yaml.safe_dump(DOC))
