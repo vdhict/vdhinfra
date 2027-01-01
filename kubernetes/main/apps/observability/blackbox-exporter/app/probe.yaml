@@ -300,3 +300,31 @@ spec:
         - https://mypka-keukenbord-uat.bluejungle.net/healthz
       labels:
         target_friendly: keukenbord-uat
+
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.ok8.sh/monitoring.coreos.com/probe_v1.json
+#
+# Probing the family chat through envoy-internal verifies TLS, the route, the pod and the database.
+# A failure raises the generic BlackboxProbeFailure warning, which Alertmanager turns into a card
+# instead of a push notification.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: gezinschat
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: blackbox-exporter
+spec:
+  jobName: blackbox-gezinschat
+  prober:
+    url: blackbox-exporter.observability.svc.cluster.local:9115
+    path: /probe
+  module: http_2xx
+  interval: 60s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - https://chat.bluejungle.net/health/db
+      labels:
+        target_friendly: gezinschat
