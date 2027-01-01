@@ -7,3 +7,4 @@ resources:
   - ./helmrelease.yaml
 components:
   - ../../../../components/ha-storage-opruim
+  - ../../../../components/ha-witgoed

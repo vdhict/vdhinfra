@@ -1,6 +1,6 @@
 # tsk-2026-10-06-001. Plan de vaatwasser na een druk op Slim of Spoed.
 # Voor een gesproken foutmelding is script.witgoed_omroep uit witgoed_meldingen.yaml nodig.
-# Rollback: haal dit bestand uit /config/packages en herlaad automatiseringen, scripts en invoerhelpers.
+# Verwijder voor een rollback de component ha-witgoed uit kustomization.yaml van de app.
 # Laden doet niets totdat de stand op advies of live staat. De eerste stand is uit.
 input_button:
   vaatwasser_slim:

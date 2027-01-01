@@ -14,7 +14,8 @@ from urllib.parse import quote
 import jinja2.sandbox
 import yaml
 
-SOURCE = pathlib.Path(__file__).with_name("witgoed_meldingen.yaml").read_text()
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SOURCE = (ROOT / "kubernetes/main/components/ha-witgoed/witgoed_meldingen.pakket").read_text()
 DOC = yaml.safe_load(SOURCE)
 REGISTER, SPEAK = DOC["automation"]
 SCRIPT = DOC["script"]["witgoed_omroep"]["sequence"]
@@ -95,6 +96,23 @@ class Meldingen(unittest.TestCase):
 
     def script(self, time="12:00"):
         return walk(SCRIPT, self.states, time, tekst="Klaar & droog?")
+
+    def test_package_has_no_empty_mappings(self):
+        seen = set()
+
+        def check(node, path):
+            if not isinstance(node, (dict, list)) or id(node) in seen:
+                return
+            seen.add(id(node))
+            if isinstance(node, dict):
+                self.assertTrue(node, f"Empty mapping at {path}")
+                for key, value in node.items():
+                    check(value, f"{path}.{key}")
+            else:
+                for index, value in enumerate(node):
+                    check(value, f"{path}[{index}]")
+
+        check(DOC, "package")
 
     def test_windows(self):
         for time, allowed in [("06:59", False), ("07:00", True), ("22:57", True),
