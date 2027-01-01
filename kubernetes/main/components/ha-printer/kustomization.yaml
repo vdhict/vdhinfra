@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: home-assistant-printer-pakket
+    files:
+      - printer_toner.yaml=./printer_toner.pakket
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  - target:
+      kind: HelmRelease
+    patch: |-
+      - op: add
+        path: /spec/values/persistence/printer-pakket
+        value:
+          type: configMap
+          name: home-assistant-printer-pakket
+          globalMounts:
+            - path: /config/packages/printer_toner.yaml
+              subPath: printer_toner.yaml
+              readOnly: true
