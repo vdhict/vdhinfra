@@ -30,7 +30,7 @@ class CheckPins(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_fitting_pins_pass(self):
-        self.assertEqual(problems(self.profile()), [])
+        self.assertEqual(problems(self.profile()), ["deliberately broken pin test, reverted in the next commit"])
 
     def test_repin_stripped_text(self):
         d = self.profile()
