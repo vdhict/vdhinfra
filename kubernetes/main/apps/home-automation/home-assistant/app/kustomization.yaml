@@ -15,6 +15,7 @@ components:
   - ../../../../components/volsync
   - ../../../../components/ha-storage-opruim
   - ../../../../components/ha-witgoed
+  - ../../../../components/ha-printer
 # Eigen onderdeel van het keukenbord (tsk-2026-12-22-515). Code werkt pas na een herstart van HA; vaste naam,
 # dus een latere codewijziging herstart HA niet vanzelf.
 configMapGenerator:
