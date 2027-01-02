@@ -83,6 +83,24 @@ spec:
             - {name: data, mountPath: /opt/data}
             - {name: seed, mountPath: /seed, readOnly: true}
             - {name: bundle, mountPath: /bundle, readOnly: true}
+        - name: logcheck
+          image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+          command: ["/opt/hermes/.venv/bin/python", "/logcheck/logcheck.py"]
+          env:
+            - {name: PYTHONPATH, value: /opt/family-ai-py}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: logscrub, mountPath: /opt/family-ai-py, readOnly: true}
+            - {name: logcheck, mountPath: /logcheck, readOnly: true}
       containers:
         - name: app
           image: docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
@@ -184,6 +202,9 @@ spec:
         - name: studio-ca
           configMap:
             name: studio-ca
+        - name: logcheck
+          configMap:
+            name: hermes-logcheck
         # appended LAST: land-10 overlays patch volumes by index
         - name: logscrub
           configMap:
