@@ -85,3 +85,30 @@ spec:
   interval: 30m
   retryInterval: 10m
   timeout: 12m
+---
+# tsk-2026-11-28-202: second one-off, reuses the network policy of the first Job.
+# yaml-language-server: $schema=https://schemas.zinn.ca/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app family-ai-teamtest-voortgang-testid2
+  namespace: flux-system
+spec:
+  targetNamespace: family-ai
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: family-ai
+      app.kubernetes.io/component: teamtest
+  dependsOn:
+    - name: family-ai-open-webui
+    - name: family-ai-teamtest-voortgang-testid
+  path: ./kubernetes/main/apps/family-ai/teamtest/voortgang-testid2
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  prune: true
+  wait: true
+  interval: 30m
+  retryInterval: 10m
+  timeout: 12m

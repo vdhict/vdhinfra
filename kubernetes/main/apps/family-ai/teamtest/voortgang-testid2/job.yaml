@@ -1,0 +1,55 @@
+---
+# tsk-2026-11-28-202. Rollback: rename the Job to owui-voortgang-testid2-rollback and set ACTION=rollback.
+# Keep the pod label for the CiliumNetworkPolicy in ../voortgang-testid/.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: owui-voortgang-testid2-install
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: owui-voortgang-test
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 120
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      dnsConfig:
+        options: [{name: ndots, value: "1"}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: ghcr.io/open-webui/open-webui:v0.11.4@sha256:9591b13f13843c7721c2b8eaf7382846c81b3ffe126526d1888d1fed50c6a33f
+          command: ["python3", "-I", "-B", "/job/install.py"]
+          env:
+            - {name: ACTION, value: install}
+            - name: WEBUI_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_EMAIL}
+            - name: WEBUI_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: family-ai-openwebui, key: WEBUI_ADMIN_PASSWORD}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: script, mountPath: /job, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 8Mi}
+        - name: script
+          configMap:
+            name: owui-voortgang-testid2
