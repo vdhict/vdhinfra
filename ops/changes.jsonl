@@ -10602,3 +10602,4 @@
 {"actor":"ha-engineer","chg":"chg-2027-01-02-001","event":"executed","payload":{},"ts":"2027-01-02T02:32:50Z"}
 {"actor":"ha-engineer","chg":"chg-2027-01-02-001","event":"validated","payload":{"evidence":"tweeling herstart Ready; productie herstart 03:30, automatisering heeft de trigger open naar closed, helpers behouden"},"ts":"2027-01-02T02:32:54Z"}
 {"actor":"ha-engineer","chg":"chg-2027-01-02-001","event":"closed","payload":{},"ts":"2027-01-02T02:32:58Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 11% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 11% free"},"ts":"2027-01-02T02:37:20Z"}
