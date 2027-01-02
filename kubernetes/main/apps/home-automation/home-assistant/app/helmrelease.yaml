@@ -31,6 +31,7 @@ spec:
           annotations:
             # Wijzig deze waarde samen met het pakket vanwege subPath.
             pka/autodienst-pakket: "2027-01-01-vertrek-vers"
+            pka/witgoed-pakket: "2027-01-02-deur"
         initContainers:
           init-db:
             image:
