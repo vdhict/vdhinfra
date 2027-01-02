@@ -220,9 +220,14 @@ class Meldingen(unittest.TestCase):
     def test_reconnect_clears(self):
         clears = [t for t in REGISTER["triggers"] if t["id"] in ("vaat_weg", "was_weg")]
         self.assertCountEqual([(t["id"], t["to"]) for t in clears],
-                              [("vaat_weg", "open"), ("vaat_weg", "run"), ("was_weg", "active")])
+                              [("vaat_weg", "open"), ("vaat_weg", "closed"),
+                               ("vaat_weg", "run"), ("was_weg", "active")])
         for trigger in clears:
             self.assertNotIn("not_from", trigger)
+
+    def test_dishwasher_close_requires_open_door(self):
+        self.assertIn({"trigger": "state", "entity_id": "sensor.vaatwasser_deur",
+                       "from": "open", "to": "closed", "id": "vaat_weg"}, REGISTER["triggers"])
 
     def test_first_button_press(self):
         button, = [t for t in REGISTER["triggers"] if t["entity_id"] == "input_button.witgoed_uitgeruimd"]
@@ -231,9 +236,9 @@ class Meldingen(unittest.TestCase):
 
     def test_registration(self):
         triggers = REGISTER["triggers"]
-        self.assertEqual(len(triggers), 8)
+        self.assertEqual(len(triggers), 9)
         for trigger, targets in zip(triggers, [[DISH], [WASH], [DRY], [DISH], [DISH],
-                                               [WASH], [DRY, WASH], RECORDS]):
+                                               [DISH], [WASH], [DRY, WASH], RECORDS]):
             self.assertEqual(trigger["trigger"], "state")
             if trigger["id"] in ("vaatwasser", "wasmachine", "droger", "droger_start"):
                 self.assertCountEqual(trigger["not_from"], ["unknown", "unavailable"])
