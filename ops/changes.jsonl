@@ -10636,3 +10636,5 @@
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 11% < 15%: cleaned own temp data (brew,npm); now 11% free"},"ts":"2027-01-02T08:38:30Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2027-01-02T09:08:34Z"}
 {"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 11% < 15%: cleaned own temp data (brew,npm); now 11% free"},"ts":"2027-01-02T09:08:36Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhmini01","summary":"free 10% < 15%: cleaned own temp data (brew,npm,uv,scratch:0); now 10% free"},"ts":"2027-01-02T09:38:40Z"}
+{"actor":"infra-ops","chg":"chg-2026-10-23-003","event":"executed","payload":{"step":"disk-guard vdhllmsrv01","summary":"free 11% < 15%: cleaned own temp data (brew,npm); now 11% free"},"ts":"2027-01-02T09:38:42Z"}
