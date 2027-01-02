@@ -49,6 +49,12 @@ automation:
         entity_id: sensor.vaatwasser_deur
         to: open
         id: vaat_weg
+      # De deur gaat al vóór het einde vanzelf open om te drogen.
+      - trigger: state
+        entity_id: sensor.vaatwasser_deur
+        from: open
+        to: closed
+        id: vaat_weg
       - trigger: state
         entity_id: sensor.vaatwasser_status
         to: run
